@@ -1,0 +1,660 @@
+extends CanvasLayer
+const STOCK = [
+	["橙斑",1,40,0,"218f9e","ff7a19","25293d"],
+	["礼服",1,40,0,"354988","ef472a","a32c25"],
+	["草尾",2,65,1,"54968b","badd57","30482f"],
+	["紫蓝",2,75,1,"5650ad","9462ef","362269"],
+	["玫瑰",3,98,2,"df7793","f481af","ba405d"],
+	["金属蓝",3,120,2,"294ab3","2997ef","152c88"],
+	["白金",4,155,3,"97bcd3","daeefa","729bb8"],
+	["蛇纹",2,70,1,"95834c","f6c647","382717"],
+	["马赛克",3,110,2,"2388af","38cbe2","542c35"],
+	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"]]
+const RANK = ["普通","少见","稀有","珍稀"]
+var CAP = 3
+var guide=preload("res://guide.gd").new()
+var file := "user://shop_v1.json"
+var state = {"coins":300,"wet":false,"owned":[],"xp":0,"day":"","daily":[]}
+var garden=preload("res://garden.gd").new()
+var gear=preload("res://equipment.gd").new()
+var page := -1
+var hud := Label.new()
+var action := Button.new()
+var modal := ColorRect.new()
+var grid := GridContainer.new()
+var hint := Label.new()
+var notice := Label.new()
+var tabs := []
+var water:Node3D
+var selling := -1
+var last := -1
+var previews := {}
+var icons := HBoxContainer.new()
+
+func now():
+	return int(Time.get_unix_time_from_system())
+
+func level():
+	return 1+int(state.xp/50.0)
+
+func save_game():
+	var f = FileAccess.open(file+".tmp",FileAccess.WRITE)
+	if not f: return false
+	f.store_string(JSON.stringify(state))
+	f.close()
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".tmp"),ProjectSettings.globalize_path(file)) == OK
+
+func rotate_stock(day):
+	if day == state.day: return
+	var rng = RandomNumberGenerator.new()
+	rng.seed = day.hash()
+	var pool = range(STOCK.size())
+	state.daily = []
+	for slot in 3:
+		var weights = PackedFloat32Array()
+		for id in pool:
+			weights.append([60,25,10,3][STOCK[id][3]])
+		state.daily.append(pool.pop_at(rng.rand_weighted(weights)))
+	state.day = day
+	save_game()
+
+func style(color,edge,r=14):
+	var b = StyleBoxFlat.new()
+	b.bg_color = Color(color)
+	b.border_color = Color(edge)
+	b.set_border_width_all(2)
+	b.set_corner_radius_all(r)
+	b.shadow_color = Color("152a2630")
+	b.shadow_offset = Vector2(0,3)
+	b.shadow_size = 3
+	b.set_content_margin_all(8)
+	return b
+
+func put(parent,node,x,y,w,h):
+	parent.add_child(node)
+	node.position = Vector2(x,y)
+	node.size = Vector2(w,h)
+	return node
+
+func caption(node,s,sz=17,c="26463d"):
+	node.text = s
+	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node.add_theme_font_size_override("font_size",sz)
+	node.add_theme_color_override("font_color",Color(c))
+	return node
+
+func paint(b,on):
+	var normal = style("b4eb7b" if on else "fff4d9","76b949" if on else "dec8a3")
+	normal.border_width_bottom = 4
+	b.add_theme_stylebox_override("normal",normal)
+	b.add_theme_stylebox_override("hover",style("d5ffa0","85be52"))
+	b.add_theme_stylebox_override("pressed",style("a2d971","619747"))
+	b.add_theme_stylebox_override("disabled",style("e1e3dd","abb5b0"))
+	for key in ["font_color","font_pressed_color","font_hover_color","font_disabled_color","font_focus_color"]:
+		b.add_theme_color_override(key,Color("294731"))
+
+func btn(b,s,cb,on=false):
+	b.text = s
+	b.add_theme_font_size_override("font_size",17)
+	paint(b,on)
+	b.pressed.connect(cb)
+	return b
+
+func _ready():
+	water = get_parent().water
+	if file=="user://shop_v1.json":
+		file="user://shop_v2.json"
+		if not FileAccess.file_exists(file) and FileAccess.file_exists("user://shop_v1.json"):
+			DirAccess.copy_absolute(ProjectSettings.globalize_path("user://shop_v1.json"),ProjectSettings.globalize_path(file))
+	if FileAccess.file_exists(file):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if data is Dictionary:
+			state = data
+			for key in ["daily","extras","done"]:
+				if state.has(key):
+					for i in state[key].size(): state[key][i]=int(state[key][i])
+	state.merge({"tier":0})
+	CAP=3+3*int(state.tier)
+	state.merge({"fry":[],"due":0,"duration":180})
+	for entry in state.owned:
+		entry.merge({"female":false})
+	rotate_stock(Time.get_date_string_from_system())
+	for i in state.owned.size():
+		if state.owned[i].inside: spawn(i)
+	put(self,hud,22,19,575,57)
+	hud.add_theme_stylebox_override("normal",style("233f38f5","6d8065"))
+	add_child(icons)
+	icons.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	icons.offset_left = -493
+	icons.offset_right = -22
+	icons.offset_top = 18
+	icons.offset_bottom = 76
+	icons.add_theme_constant_override("separation",9)
+	icons.add_child(btn(nursery_btn,"育苗区",toggle_nursery))
+	nursery_btn.custom_minimum_size=Vector2(116,57)
+	icons.add_child(btn(switcher,"检疫池",toggle_pool))
+	switcher.custom_minimum_size = Vector2(120,57)
+	for i in [2,0]:
+		var b = btn(Button.new(),"仓库" if i==2 else "商店",show_page.bind(i))
+		icons.add_child(b)
+		b.custom_minimum_size = Vector2(89,57)
+		var dark = style("304f44ef","879576")
+		for k in ["normal","hover","pressed"]:
+			b.add_theme_stylebox_override(k,dark if k=="normal" else style("52765a","efe8bc"))
+		for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+			b.add_theme_color_override(k,Color("fff6dd"))
+		if i==0:
+			var image = Image.new()
+			image.load_svg_from_string(FileAccess.get_file_as_string("res://bag.svg"))
+			b.icon = ImageTexture.create_from_image(image)
+	add_child(action)
+	action.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	action.offset_left=-100
+	action.offset_right=100
+	action.offset_top=-80
+	action.offset_bottom=-26
+	btn(action,"",fill)
+	add_child(slots)
+	slots.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	slots.offset_left=-426
+	slots.offset_right=426
+	slots.offset_top=-122
+	slots.offset_bottom=-63
+	slots.add_theme_constant_override("separation",12)
+	add_child(note)
+	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	note.offset_left=-375
+	note.offset_right=375
+	note.offset_top=-55
+	note.offset_bottom=-14
+	note.add_theme_stylebox_override("normal",style("24443df5","768d72"))
+	caption(note,"游戏检疫 5 分钟  ·  现实中需更长时间",16,"fff4d1")
+	add_child(preload("res://courtship.gd").new())
+	setup_breeding()
+	add_child(garden)
+	add_child(gear)
+	add_child(guide)
+	add_child(modal)
+	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal.color = Color("09282999")
+	var board = Panel.new()
+	modal.add_child(board)
+	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	board.offset_left=-465
+	board.offset_right=465
+	board.offset_top=-286
+	board.offset_bottom=286
+	board.add_theme_stylebox_override("panel",style("fff8e6","e6c898",24))
+	for i in 4:
+		tabs.append(btn(put(board,Button.new(),24+i*146,19,134,45),["常规商店","每日商店","我的仓库","设备"][i],show_page.bind(i)))
+	btn(put(board,Button.new(),837,19,69,45),"关闭",show_page.bind(-1))
+	put(board,hint,20,68,890,32)
+	var sc = put(board,ScrollContainer.new(),24,109,886,354)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.add_child(grid)
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation",14)
+	grid.add_theme_constant_override("v_separation",13)
+	put(board,notice,15,470,900,45)
+	caption(put(board,Label.new(),14,520,902,32),"新鱼需在检疫池停留 5 分钟，期间预留 1 个主缸位置。现实中检疫需要更长时间。",16,"806c52")
+	show_page(-1)
+
+func spawn(i):
+	var fish = preload("res://guppy.gd").new()
+	fish.palette = STOCK[int(state.owned[i].id)]
+	fish.female=state.owned[i].female
+	water.add_child(fish)
+	fish.scale=Vector3.ONE*.75*40/(40+20*state.tier)
+	fish.position = Vector3((i%3-1)*1.5,1.35+(i%3)*.52,.3-(i%3)*.3)
+	fish.choose_goal()
+	previews[i]=fish
+
+var switcher := Button.new()
+var slots := HBoxContainer.new()
+var note := Label.new()
+var viewing := false
+var elapsed := -1.0
+var cycle := 0
+
+func toggle_pool():
+	if elapsed>=0: return
+	viewing=not viewing or nursery
+	nursery=false
+	show_page(-1)
+
+func rebuild_pool():
+	var pool=get_parent().pool
+	for fish in pool.get_children():
+		if fish.has_meta("patient"): fish.queue_free()
+	for b in slots.get_children():
+		slots.remove_child(b)
+		b.queue_free()
+	if nursery:
+		build_fry(pool)
+		return
+	var indices=[]
+	for i in state.owned.size():
+		if not state.owned[i].inside: indices.append(i)
+	for bay in 3:
+		var b=Button.new()
+		slots.add_child(b)
+		b.custom_minimum_size=Vector2(276,59)
+		if bay>=indices.size():
+			btn(b,"空位  %02d"%(bay+1),func(): pass)
+			b.disabled=true
+			continue
+		var i=indices[bay]
+		var fish=preload("res://guppy.gd").new()
+		fish.palette=STOCK[int(state.owned[i].id)]
+		fish.female=state.owned[i].female
+		fish.set_meta("patient",true)
+		pool.add_child(fish)
+		fish.bay=bay
+		fish.position=Vector3((bay-1)*2.78,1.8,.2)
+		fish.choose_goal()
+		b.set_meta("slot",i)
+		btn(b,"",admit.bind(i),true)
+	update_pool()
+
+func update_pool():
+	if nursery:
+		update_fry()
+		return
+	for b in slots.get_children():
+		if not b.has_meta("slot"): continue
+		var entry=state.owned[b.get_meta("slot")]
+		var left=maxi(0,int(entry.until)-now())
+		b.disabled=left>0 or not state.wet
+		b.text=STOCK[int(entry.id)][0]+sex(entry)+"  ·  "+("检疫 %02d:%02d"%[int(left/60.0),left%60] if left else ("移入主缸" if state.wet else "请先给主缸注水"))
+
+func fill():
+	if elapsed>=0 or viewing: return
+	if not state.wet:
+		state.wet=true
+		if not save_game(): state.wet=false
+		refresh()
+		return
+	elapsed=0
+	garden.sync()
+	gear.sync()
+	guide.update()
+	action.disabled=true
+	icons.hide()
+	var tank=get_parent()
+	tank.hose.show()
+	var list=previews.values()
+	list.shuffle()
+	var curious=randi_range(0,mini(3,list.size()))
+	var x=0.0
+	if list.size():
+		x=clampf(list[cycle%list.size()].position.x+.4,-1.1,1.1)
+	tank.hose.position=Vector3(x,4.6,.26)
+	for j in list.size():
+		var f=list[j]
+		f.react(Vector3(x,.81+j*.23,.26),j<curious)
+	cycle+=1
+	service(0)
+
+func service(dt):
+	var previous=elapsed
+	elapsed+=dt
+	gear.exchange(previous,elapsed)
+	var tank=get_parent()
+	var ratio=1.0-(smoothstep(1.0,6.0,elapsed)-smoothstep(13.2,18.4,elapsed))/3.0
+	tank.water_height(ratio)
+	tank.exchange(elapsed)
+	if previous<11.8 and elapsed>=11.8:
+		var list=previews.values()
+		list.shuffle()
+		var count=randi_range(0,mini(3,list.size()))
+		for j in list.size():
+			list[j].react(Vector3(1.86,1.8+j*.15,-.28),j<count)
+	if (elapsed>=6.5 and elapsed<11.8) or elapsed>=18.8:
+		for f in previews.values():
+			if f.servicing:
+				f.servicing=false
+				f.approach=false
+				f.choose_goal()
+	for f in previews.values(): f.ceiling=.14+3.28*ratio
+	action.text=("抽水中" if elapsed<7.4 else ("添加稳定剂" if elapsed<11.8 else "补水中"))+"   %d%%"%roundi(ratio*100)
+	if elapsed>=19.8:
+		elapsed=-1
+		for f in previews.values():
+			f.servicing=false
+			f.approach=false
+			f.choose_goal()
+		save_game()
+		tank.hose.hide()
+		action.disabled=false
+		icons.show()
+		refresh()
+
+func refresh():
+	water.visible = state.wet and not viewing
+	get_parent().pool.visible=viewing
+	switcher.text="回主缸" if viewing and not nursery else "检疫池  %d"%(state.owned.size()-previews.size())
+	slots.visible=viewing and page<0
+	note.visible=slots.visible
+	note.text="游戏检疫 5 分钟  ·  现实中需更长时间"
+	slots.offset_top=-122
+	if slots.visible: rebuild_pool()
+	action.text = "换水" if state.wet else "注入清水"
+	action.visible = not viewing and page<0
+	garden.sync()
+	gear.sync()
+	if garden.editing: water.hide()
+	caption(hud,"一号缸   Lv.%d"%level(),17,"fff2c8")
+	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if not hud.has_node("Totals"):
+		var totals=put(hud,Label.new(),241,0,326,57)
+		totals.name="Totals"
+	hud.get_node("Totals").visible=not viewing
+	caption(hud.get_node("Totals"),"金币 %d    入缸 %d/%d    预留 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
+	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
+	guide.update()
+	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
+	if nursery: hud.text="育苗区     |     幼鱼 %d/6     |     金币 %d"%[state.fry.size(),state.coins]
+	tick_breeding()
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,CAP-state.owned.size(),CAP]+["购鱼 +10 经验，首次入缸 +15","每日零点换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备"][maxi(page,0)],16)
+
+func show_page(p,msg=""):
+	selling=-1
+	page=p
+	modal.visible = p>=0
+	hud.visible = p<0
+	icons.visible = p<0
+	refresh()
+	action.visible = action.visible and p<0
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+	if p<0: return
+	for i in 4: paint(tabs[i],i==p)
+	if msg=="" and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
+	elif msg=="" and p!=2 and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
+	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
+	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
+	caption(notice,msg,17,"955124")
+	if p==3:
+		notice.text=msg if msg!="" else "设备一次购买，自动安装。注水后持续运行。"
+		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%[40,60,80][int(state.tier)] if msg=="" else msg
+		gear.cards()
+		grid.get_parent().scroll_vertical=0
+		return
+	var ids = [range(STOCK.size()),state.daily,range(state.owned.size())][p]
+	for key in ids:
+		var id = int(state.owned[key].id) if p==2 else int(key)
+		card(id,int(key))
+	grid.get_parent().scroll_vertical = 0
+
+func card(id,index):
+	var item = STOCK[id]
+	var locked = page==0 and level()<item[1]
+	var panel = Panel.new()
+	panel.custom_minimum_size = Vector2(278,166)
+	grid.add_child(panel)
+	var frame = style("eaeeee" if locked else "f4ffdf","acb4b2" if locked else "98d56b",18)
+	frame.border_width_bottom = 5
+	panel.add_theme_stylebox_override("panel",frame)
+	var art = preload("res://portrait.gd").new()
+	art.locked = locked
+	art.palette = item
+	put(panel,art,7,28,264,85)
+	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index]) if page==2 else RANK[item[3]]),16)
+	var b = put(panel,Button.new(),18,112,242,42)
+	if page==2:
+		btn(b,"",admit.bind(index),true)
+		b.set_meta("slot",index)
+		update_slot(b)
+	else:
+		if locked:
+			btn(b,"Lv. %d 解锁"%item[1],func(): pass)
+			b.disabled=true
+		else:
+			b.size.x=118
+			btn(b,"公鱼  %d 金币"%item[2],buy.bind(id,false),true)
+			btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],buy.bind(id,true),true)
+
+func update_slot(b):
+	var entry = state.owned[b.get_meta("slot")]
+	var left = maxi(0,int(entry.until)-now())
+	b.disabled = not entry.inside and left>0
+	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "一号缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入一号缸")
+
+func buy(id,female=false):
+	var item = STOCK[id]
+	if page==1 and state.day!=Time.get_date_string_from_system():
+		rotate_stock(Time.get_date_string_from_system())
+		show_page(1,"每日商店已刷新，请重新选择。")
+		return
+	if not ((page==0 and level()>=item[1]) or (page==1 and id in state.daily)): return
+
+	if state.owned.size()>=CAP:
+		notice.text="没有空位了，检疫中的鱼已预留主缸位置。"
+		return
+	if state.owned.size()-previews.size()>=3:
+		notice.text="检疫池已满，请先移入主缸。"
+		return
+	if state.coins<item[2]:
+		notice.text="金币不足"
+		return
+	state.coins-=item[2]
+	state.xp+=10
+	state.owned.append({"id":id,"until":now()+300,"inside":false,"female":female})
+	if not save_game():
+		state.owned.pop_back()
+		state.coins+=item[2]
+		state.xp-=10
+		notice.text="无法保存，本次购买已取消。"
+		return
+	show_page(page,item[0]+"孔雀鱼已送入检疫池，关闭商店后点击「检疫池」查看。")
+
+func admit(i):
+	var entry = state.owned[i]
+	if entry.inside:
+		if selling!=i:
+			selling=i
+			notice.text="再次点击确认半价卖回，关闭仓库可取消。"
+			for panel in grid.get_children(): update_slot(panel.get_child(-1))
+			return
+		var price = int(STOCK[int(entry.id)][2]/2.0)
+		state.coins+=price
+		state.owned.remove_at(i)
+		if not save_game():
+			state.owned.insert(i,entry)
+			state.coins-=price
+			notice.text="无法保存，卖回已取消。"
+			return
+		previews[i].queue_free()
+		var remaining = {}
+		for key in previews:
+			if key!=i: remaining[remaining.size()]=previews[key]
+		previews=remaining
+		show_page(2,"卖回成功，获得 %d 金币。"%price)
+		return
+	if not state.wet:
+		notice.text="请先回到一号缸注入清水。"
+		return
+	if now()<entry.until or elapsed>=0: return
+	entry.inside=true
+	state.xp+=15
+	if not save_game():
+		entry.inside=false
+		state.xp-=15
+		notice.text="无法保存，请稍后再试。"
+		return
+	spawn(i)
+	if viewing and page<0:
+		show_page(-1)
+		return
+	show_page(2,"已移入一号缸，关闭窗口即可观察。")
+
+func _process(_dt):
+	if elapsed>=0: service(_dt)
+	if last==now(): return
+	last=now()
+	tick_breeding()
+	if slots.visible: update_pool()
+	var day = Time.get_date_string_from_system()
+	if day!=state.day:
+		rotate_stock(day)
+		if page==1: show_page(1,"每日商店已刷新")
+	if page==2:
+		for panel in grid.get_children(): update_slot(panel.get_child(-1))
+
+func _unhandled_input(event):
+	if event.is_action_pressed("ui_cancel") and page>=0: show_page(-1)
+
+
+
+
+
+var nursery := false
+var nursery_btn := Button.new()
+var meter := ProgressBar.new()
+var status := Label.new()
+var babies := []
+var choice := ConfirmationDialog.new()
+var selected := -1
+
+func sex(entry):
+	return "母鱼" if entry.female else "公鱼"
+
+func setup_breeding():
+	add_child(meter)
+	meter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	meter.offset_left=-240
+	meter.offset_right=240
+	meter.offset_top=-130
+	meter.offset_bottom=-92
+	meter.show_percentage=false
+	meter.add_theme_stylebox_override("background",style("24443df5","789481"))
+	meter.add_theme_stylebox_override("fill",style("538b46","aade87"))
+	meter.add_child(status)
+	status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	caption(status,"",16,"fff9df")
+	add_child(choice)
+	choice.title="育苗区 · 成鱼去向"
+	choice.ok_button_text="移入主缸"
+	choice.cancel_button_text="取消"
+	choice.add_button("出售",true,"sell")
+	choice.confirmed.connect(move_fry.bind(false))
+	choice.custom_action.connect(func(_key): move_fry(true))
+
+func toggle_nursery():
+	if elapsed>=0: return
+	nursery=not nursery
+	viewing=nursery
+	show_page(-1)
+
+func clock_text(seconds):
+	return "%02d:%02d"%[int(seconds/60.0),int(seconds)%60]
+
+func tick_breeding():
+	meter.visible=not garden.editing and not viewing and page<0 and state.wet and elapsed<0
+	nursery_btn.text="回主缸" if nursery else "育苗区  %d"%state.fry.size()
+	var mother=null
+	var father=null
+	for e in state.owned:
+		if e.inside:
+			if e.female and mother==null: mother=e
+			elif not e.female and father==null: father=e
+	meter.value=0
+	if mother==null or father==null or state.fry.size()>4:
+		status.text="繁殖需要一公一母入缸" if state.fry.size()<=4 else "育苗区需要空出两个位置"
+		if state.due!=0:
+			state.due=0
+			save_game()
+		return
+	if state.due==0:
+		state.duration=[180,360,720,900][maxi(STOCK[int(mother.id)][3],STOCK[int(father.id)][3])]
+		state.due=now()+state.duration
+		save_game()
+	if now()>=state.due:
+		var before=state.duplicate(true)
+		for parent in [mother,father]:
+			state.fry.append({"id":int(parent.id),"female":randf()<.5,"until":int(state.due)+120,"inside":true})
+		state.born=true
+		state.xp+=8
+		state.due=0
+		if not save_game():
+			state=before
+			status.text="存档失败，正在重试"
+			return
+		refresh()
+		return
+	var left=int(state.due)-now()
+	meter.value=100.0*(1.0-float(left)/state.duration)
+	status.text="繁殖中   ·   "+STOCK[int(mother.id)][0]+"母鱼   "+clock_text(left)+"   →   鱼苗 × 2"
+
+func build_fry(pool):
+	babies.clear()
+	slots.offset_top=-151
+	note.text="幼鱼成长 2 分钟   ·   长成后点击选择入缸或出售"
+	for bay in 3:
+		var col=VBoxContainer.new()
+		slots.add_child(col)
+		col.custom_minimum_size.x=276
+		for row in 2:
+			var i=bay+row*3
+			var b=Button.new()
+			col.add_child(b)
+			b.custom_minimum_size=Vector2(276,44)
+			btn(b,"空位",pick_fry.bind(i),true)
+			b.disabled=true
+			if i>=state.fry.size(): continue
+			var e=state.fry[i]
+			var f=preload("res://guppy.gd").new()
+			f.palette=STOCK[int(e.id)]
+			f.female=e.female
+			f.set_meta("patient",true)
+			pool.add_child(f)
+			f.bay=bay
+			f.position=Vector3((bay-1)*2.78-.29+row*.58,1.6+row*.72,.27-row*.59)
+			f.choose_goal()
+			babies.append([i,f,b])
+	update_fry()
+
+func update_fry():
+	for pair in babies:
+		var e=state.fry[pair[0]]
+		var left=clampi(int(e.until)-now(),0,120)
+		pair[1].scale=Vector3.ONE*lerpf(.31,.75,1.0-left/120.0)
+		pair[2].disabled=left>0
+		pair[2].text=STOCK[int(e.id)][0]+sex(e)+"  ·  "+("成长 "+clock_text(left) if left else "已长成")
+
+func pick_fry(i):
+	if i>=state.fry.size() or state.fry[i].until>now(): return
+	selected=i
+	var e=state.fry[i]
+	choice.get_ok_button().disabled=state.owned.size()>=CAP
+	choice.dialog_text=STOCK[int(e.id)][0]+sex(e)+"已长成，可出售获得 %d 金币。"%fry_price(e)
+	if state.owned.size()>=CAP: choice.dialog_text+="主缸暂无空位。"
+	choice.popup_centered()
+
+func fry_price(e):
+	return int(STOCK[int(e.id)][2]*.45)
+
+func move_fry(sell):
+	if selected<0 or selected>=state.fry.size(): return
+	var e=state.fry[selected]
+	if e.until>now() or (not sell and state.owned.size()>=CAP): return
+	var before=state.duplicate(true)
+	state.fry.remove_at(selected)
+	if sell: state.coins+=fry_price(e)
+	else: state.owned.append(e)
+	selected=-1
+	choice.hide()
+	if not save_game():
+		state=before
+		note.text="未能保存，请重试"
+		return
+	if not sell: spawn(state.owned.size()-1)
+	refresh()
+
+
+
+
+
+

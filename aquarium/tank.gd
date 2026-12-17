@@ -1,0 +1,186 @@
+extends Node3D
+
+var water := Node3D.new()
+
+
+func box(parent, pos, dimensions, tint):
+	var obj := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = dimensions
+	obj.mesh = shape
+	obj.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(tint)
+	if mat.albedo_color.a < 1:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	obj.material_override = mat
+	parent.add_child(obj)
+	return obj
+
+func _ready():
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.position = Vector3(0,3.5,12)
+	camera.look_at(Vector3(0,1.7,0))
+	camera.fov = 33
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	sun.rotation_degrees = Vector3(-48,-32,0)
+	sun.light_color = Color("ffe3b1")
+	sun.light_energy = 1.45
+	sun.shadow_enabled = true
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("ffe9b3")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("fff4e7")
+	env.ambient_light_energy = 0.64
+	camera.environment = env
+	# 店内窗格、木台和缸外盆栽
+	for x in range(-12,13,3):
+		box(self,Vector3(x,3,-5),Vector3(.16,12,.2),"98522c")
+	for y in [0,4,7]:
+		box(self,Vector3(0,y,-5),Vector3(26,.16,.2),"ad6836")
+	for i in range(9):
+		box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),["b76c39","c67e43","cd8951"][i%3])
+	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
+	seed(27)
+	for side in [-1,1]:
+		var x = side*5.95
+		box(self,Vector3(x,.61,-1),Vector3(1.4,1.22,1.4),"c56540")
+		for i in 24:
+			var leaf := MeshInstance3D.new()
+			var mesh := PrismMesh.new()
+			mesh.size = Vector3(randf_range(.45,1),randf_range(1.6,3.8),.32)
+			leaf.mesh = mesh
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(["548738","8cab32","2c694b","c2d54d"][i%4])
+			leaf.material_override = mat
+			add_child(leaf)
+			leaf.rotation = Vector3(randf_range(-.32,.32),randf_range(-.5,.5),side*randf_range(-.65,.17))
+			leaf.position = Vector3(x,1,-1)+leaf.basis.y*mesh.size.y*.47
+	# 玻璃与水体分层
+	box(self,Vector3.ZERO,Vector3(8.5,.16,3.1),"244544")
+	box(self,Vector3(0,.11,0),Vector3(8.4,.08,3),"a7dcd4")
+	for side in [-1,1]:
+		box(self,Vector3(side*4.18,2,0),Vector3(.04,3.8,3),"bdeae887")
+		box(self,Vector3(side*4.18,3.9,0),Vector3(.055,.055,3),"ebfffa")
+		for z in [-1.5,1.5]:
+			box(self,Vector3(side*4.18,2,z),Vector3(.045,3.8,.045),"c8f2ea")
+		box(self,Vector3(0,3.9,side*1.5),Vector3(8.4,.046,.046),"cbf9f3")
+	box(self,Vector3(0,2,1.5),Vector3(8.36,3.8,.012),"bdfaff03")
+	add_child(water)
+	var back = box(water,Vector3(0,1.78,-1.48),Vector3(8.34,3.28,.02),"ffffff")
+	var fx := ShaderMaterial.new()
+	fx.shader = Shader.new()
+	fx.shader.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform bool blue=false;
+uniform float murk = 0.0;
+void fragment(){
+	float p=UV.x*40.0+UV.y*7.0+sin(TIME*.55+UV.x*17.0);
+	float rays=pow(.5+.5*sin(p+sin(p*2.3)),5.0);
+	ALBEDO=mix(vec3(.23,.72,.59),vec3(.012,.16,.17),UV.y)+vec3(.27,.23,.11)*rays*(1.0-UV.y);
+	if(blue){ALBEDO=mix(ALBEDO,vec3(.015,.13,.42),.66);}
+	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
+}
+"""
+	back.material_override = fx
+	box(water,Vector3(0,3.42,0),Vector3(8.32,.035,2.96),"60d7cbb0")
+	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.024,.02),"e2ffed")
+	for i in 75:
+		box(water,Vector3(randf_range(-3.9,3.9),3.445,randf_range(-1.4,1.4)),Vector3(randf_range(.05,.45),.008,.026),"fffac7ac")
+	surface = water.get_children()
+	pool = water.duplicate()
+	surface[1].material_override=surface[1].material_override.duplicate()
+	add_child(pool)
+	pool.hide()
+	for x in [-1.39,1.39]:
+		box(pool,Vector3(x,1.99,0),Vector3(.046,3.75,2.96),"b5efee88")
+		box(pool,Vector3(x,2,1.48),Vector3(.028,3.76,.03),"f4fff9")
+		box(pool,Vector3(x,3.87,0),Vector3(.056,.05,3),"eeeece")
+	add_child(hose)
+	hose.hide()
+	for part in [[.065,4.8,2.4,"409d99"],[.106,.23,.115,"294e55"],[.113,.035,.24,"e8dca1"],[.11,.025,.04,"86e2cc"]]:
+		var piece := MeshInstance3D.new()
+		var tube := CylinderMesh.new()
+		tube.top_radius=part[0]
+		tube.bottom_radius=part[0]
+		tube.height=part[1]
+		piece.mesh=tube
+		var mat=StandardMaterial3D.new()
+		mat.albedo_color=Color(part[3])
+		piece.material_override=mat
+		piece.position.y=part[2]
+		hose.add_child(piece)
+	equipment()
+	add_child(preload("res://shop.gd").new())
+
+var pool: Node3D
+var hose := Node3D.new()
+var surface: Array
+
+func water_height(fraction):
+	var depth = 3.28*fraction
+	surface[1].material_override.albedo_color.a=lerpf(.12,.69,smoothstep(.33,1.0,fraction))
+	surface[0].scale.y=fraction
+	surface[0].position.y=.14+depth*.5
+	for i in range(1,surface.size()):
+		surface[i].position.y=.14+depth+(.025 if i>=3 else 0.0)
+
+
+var refill := Node3D.new()
+var bottle := Node3D.new()
+var drops := []
+
+func equipment():
+	add_child(refill)
+	add_child(bottle)
+	refill.hide()
+	bottle.hide()
+	box(refill,Vector3(0,2.4,0),Vector3(.16,4.8,.16),"4279c5")
+	box(refill,Vector3(0,.1,0),Vector3(.24,.2,.24),"d9eff9")
+	box(refill,Vector3(0,.23,0),Vector3(.22,.06,.22),"285491")
+	box(bottle,Vector3.ZERO,Vector3(.63,.82,.32),"ffd21c")
+	box(bottle,Vector3(0,.43,0),Vector3(.48,.1,.29),"ffcc09")
+	box(bottle,Vector3(0,.55,0),Vector3(.23,.2,.22),"ffb812")
+	box(bottle,Vector3(0,.66,0),Vector3(.155,.05,.15),"ffe778")
+	box(bottle,Vector3(0,0,.166),Vector3(.585,.44,.018),"204c99")
+	var label=Label3D.new()
+	bottle.add_child(label)
+	label.text="Fefra"
+	label.font_size=68
+	label.pixel_size=.0032
+	label.position=Vector3(0,0,.18)
+	label.outline_size=4
+	label.modulate=Color("fffae4")
+	for i in 3:
+		var drop=MeshInstance3D.new()
+		var mesh=SphereMesh.new()
+		mesh.radial_segments=8
+		drop.mesh=mesh
+		drop.scale=Vector3(.084,.073,.084)
+		var mat=StandardMaterial3D.new()
+		mat.albedo_color=Color("3185df")
+		drop.material_override=mat
+		add_child(drop)
+		drop.hide()
+		drops.append(drop)
+
+func exchange(t):
+	hose.visible=t<7.4
+	hose.position.y=5.7-4.93*(smoothstep(0.,1.4,t)-smoothstep(6.,7.4,t))
+	bottle.visible=t>=7.4 and t<11.8
+	bottle.position=Vector3(.55,5.7-2.05*(smoothstep(7.4,8.4,t)-smoothstep(10.9,11.8,t)),.6)
+	bottle.rotation.z=2.17*(smoothstep(8.4,9.1,t)-smoothstep(10.2,10.9,t))
+	for i in 3:
+		var a=(t-9.1-i*.29)/.49
+		drops[i].visible=a>=0 and a<1
+		drops[i].position=bottle.position+bottle.basis.y*.69-Vector3.UP*.95*a*a
+	refill.visible=t>=11.8 and t<19.8
+	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
+
+
+
