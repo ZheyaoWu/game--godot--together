@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $repo='https://github.com/ZheyaoWu/godot-together.git'
 function Invoke-GameGit {
     & git @args
@@ -36,3 +36,4 @@ if ((Read-Host "确认发布 $game 到双人私有仓库？输入 Y") -ne 'Y') {
 Invoke-GameGit -c "user.name=$game" -c "user.email=$game@users.noreply.github.com" commit -m "$game - $msg"
 Invoke-GameGit push origin HEAD:main
 Write-Host '已发布，对方可以下载最新试玩版。'
+
