@@ -1,6 +1,15 @@
 extends Node3D
 
+var spots=[]
 var female := false
+var subadult=false
+# Tail spread, radius, number of body markings, alternating ray spacing.
+const YOUNG={
+	"橙斑":[.067,.83,3,4],"礼服":[.074,.85,2,6],
+	"草尾":[.081,.79,4,2],"紫蓝":[.073,.89,2,5],
+	"玫瑰":[.078,.83,2,3],"金属蓝":[.072,.88,3,6],
+	"白金":[.076,.87,1,4],"蛇纹":[.069,.82,5,2],
+	"马赛克":[.081,.86,4,3],"玻璃种":[.066,.84,1,5]}
 var courting := false
 var lean := 0.0
 var anal_fin: Node3D
@@ -83,6 +92,14 @@ func _ready():
 		palette[4]="98a795"
 		palette[5]=Color(palette[5]).lerp(Color("baa982"),.52).to_html(false)
 		palette[6]="685a46"
+	var profile=YOUNG[palette[0]] if subadult else []
+	if subadult:
+		palette=palette.duplicate()
+		for j in [4,5,6]:
+			palette[j]=Color(palette[j]).lerp(Color("ecdac5"),.23 if j==5 else .37).to_html(false)
+		for ring in rings:
+			ring[1]*=.77 if female else .86
+			ring[2]*=.65
 	var colors = ["207184","219baf","74e5db","ffe49b","fff2bf","fff2bf","ffe49b","74e5db","219baf","207184"]
 	if not palette.is_empty():
 		for index in [0,1,2,7,8,9]:
@@ -105,6 +122,7 @@ func _ready():
 	else:
 		anal_fin=Node3D.new()
 		add_child(anal_fin)
+		anal_fin.visible=not subadult
 		anal_fin.position=Vector3(-.075,-.127,0)
 		oval(anal_fin,Vector3(-.125,0,0),Vector3(.28,.021,.037),"ffbf53")
 	finish(st,self)
@@ -130,9 +148,9 @@ func _ready():
 		finish(gill,self)
 		for eye in [[.083,.12,"ffca51"],[.096,.092,"15223a"],[.122,.029,"ffffff"]]:
 			oval(self,Vector3(.34,.052,side*eye[0]),Vector3(1,.86,.6)*eye[1],eye[2])
-		if female:
-			oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c")
-		for i in (1 if female else 5):
+		if female and not subadult:
+			spots.append(oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c"))
+		for i in (profile[2] if subadult else (1 if female else 5)):
 			var mark = oval(self,Vector3(-.38+.102*i,.026+.029*sin(i*2),side*(.044+.017*i)),Vector3(.085,.039,.028),("ff7115" if i%2==0 else "142f46") if palette.is_empty() else palette[5+i%2])
 			marks[mark] = mark.position
 		pectoral(side)
@@ -141,26 +159,31 @@ func _ready():
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 18:
-		var a = (i-9)*.085
-		var b = a+.085
+		var spread=profile[0] if subadult else .085
+		var a = (i-9)*spread
+		var b = a+spread
 		var v = Vector3(-cos(a),sin(a),.035*sin(i*2))
 		var w = Vector3(-cos(b),sin(b),.035*sin((i+1)*2))
 		if female:
 			v *= .57
 			w *= .57
+		if subadult:
+			v*=profile[1]
+			w*=profile[1]
 		for n in 12:
 			var r = n*.59/12
 			var s = (n+1)*.59/12
 			var tint = ["ff7108","ff9a18","ff5417"][i%3]
 			if not palette.is_empty():
 				tint = Color(palette[5]).lightened(.07*(i%3)).to_html(false)
+			if subadult and i%profile[3]==0 and n>4: tint=palette[6]
 			tri(st,v*r,v*s,w*s,tint)
 			if n > 0:
 				tri(st,v*r,w*s,w*r,tint)
 		tri(st,v*.59,v*.625,w*.59,"222a41")
 		tri(st,w*.59,v*.625,w*.625,"222a41")
 		for j in 3:
-			if (i*7+j*3)%5 < 2 and (not female or j==2):
+			if (not subadult or (j==2 and i%profile[3]==0)) and (i*7+j*3)%5 < 2 and (not female or j==2):
 				var p = (v+w)*(.12+.06*j)
 				var spot = oval(tail,p,Vector3(.064,.027,.056),"222237" if palette.is_empty() else palette[6])
 				marks[spot] = p+tail.position
@@ -170,6 +193,7 @@ func _ready():
 	choose_goal()
 
 var rng := RandomNumberGenerator.new()
+var detour=0.0
 var goal := Vector3.ZERO
 var heading := 0.0
 var speed := 0.0
@@ -188,6 +212,7 @@ var reaction_time := 0.0
 var approach := false
 
 func choose_goal():
+	detour=0.0
 	if bay>=0:
 		var center = (bay-1)*2.78
 		goal = Vector3(center+(.52 if position.x<center else -.52),rng.randf_range(1.15,2.55),rng.randf_range(-.38,.38))
@@ -233,7 +258,7 @@ func _process(delta):
 	phase += dt*(6.5+7*speed)
 	rotation.y = heading+.026*sin(phase)+lean*.26
 	rotation.x = lean*.49
-	if not female:
+	if anal_fin!=null:
 		anal_fin.rotation.z=.26+absf(lean)*1.96
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
 	rotation.z = pitch+.012*sin(time*3)
@@ -290,6 +315,10 @@ func swim(dt):
 		speed=lerpf(speed,target,1-exp(-dt*5.4))
 		position=position.move_toward(goal,speed*dt)
 	else:
+		if detour>position.y+.04:
+			target*=.48
+			position.y=move_toward(position.y,detour,.48*dt)
+		else: detour=0.0
 		speed = lerpf(speed,target,1-exp(-3*dt))
 		position += Vector3(cos(heading),clampf(offset.y*.85,-.32,.32),-sin(heading))*speed*dt
 	position = position.clamp(Vector3(-3.1,.8,-.6),Vector3(3.1,2.9,.6))
@@ -299,3 +328,13 @@ func swim(dt):
 	pitch = lerpf(pitch,clampf(offset.y*.35,-.13,.13),1-exp(-4*dt))
 
 
+
+
+
+func pregnancy(t):
+	skins[0].set_shader_parameter("gravid",t)
+	for spot in spots:
+		spot.scale=Vector3(.09,.055,.047)*(1.0+.82*t)
+		spot.position.y=-.112-.044*t
+		spot.position.z=signf(spot.position.z)*(.105+.035*t)
+		spot.material_override.albedo_color=Color("977759").lerp(Color("301c28"),t)

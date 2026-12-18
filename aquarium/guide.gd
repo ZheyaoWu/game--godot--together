@@ -6,7 +6,7 @@ const STEPS=[
 	["挑选亲鱼","常规商店里各买一尾公鱼和母鱼。\n不同品系的孔雀鱼也可以配对。",50,20],
 	["完成检疫","在检疫池等待公母鱼各完成 5 分钟检疫。",25,15],
 	["移入主缸","在检疫池点击「移入主缸」，放入一公一母。",30,20],
-	["迎接鱼苗","保持亲鱼在主缸，等繁殖条走完。\n新生小鱼会自动进入育苗区。",80,30]]
+	["迎接鱼苗","让亲鱼留在主缸，点爱心看孕期。\n新生小鱼会自动进入育苗区。",80,30]]
 var shop
 var xp=ProgressBar.new()
 var amount=Label.new()
@@ -74,12 +74,12 @@ func update():
 	panel.visible=button.visible and opened
 	if i>=STEPS.size(): return
 	var task=STEPS[i]
-	var ready=i in s.done
-	button.text=("收起" if opened else "新手任务")+"  %d/7  ·  "%(i+1)+("可领取" if ready else task[0])
+	var earned=i in s.done
+	button.text=("收起" if opened else "新手任务")+"  %d/7  ·  "%(i+1)+("可领取" if earned else task[0])
 	title.text=task[0]+("   %d / 60 秒"%int(s.cycled) if i==2 else "")
 	detail.text=task[1]
-	claim.text=("领取" if ready else "奖励")+"   %d 金币   +%d 经验"%[task[2],task[3]]
-	claim.disabled=not ready
+	claim.text=("领取" if earned else "奖励")+"   %d 金币   +%d 经验"%[task[2],task[3]]
+	claim.disabled=not earned
 
 func collect():
 	var s=shop.state

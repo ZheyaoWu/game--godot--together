@@ -5,12 +5,12 @@ var male
 var female
 var stage := "rest"
 var timer := 0.0
-var cooldown := 1.8
+
 var duration := 1.5
 var direction := 1.0
 var flee := false
 var spark := false
-var first := true
+
 var hearts := []
 var rng := RandomNumberGenerator.new()
 
@@ -28,23 +28,23 @@ func release_pair():
 	male=null
 	female=null
 	stage="rest"
-	cooldown=rng.randf_range(8,15)
+
 	hearts.clear()
 	queue_redraw()
 
-func begin():
-	for i in shop.state.owned.size():
-		if not shop.previews.has(i): continue
-		var f=shop.previews[i]
-		if f.female and female==null: female=f
-		elif not f.female and male==null: male=f
-	if male==null or female==null:
-		release_pair()
-		return
+var dad_id=""
+var mom_id=""
+var accepted=true
+func begin(d,m):
+	male=shop.previews[d]
+	female=shop.previews[m]
+	dad_id=shop.state.owned[d].uid
+	mom_id=shop.state.owned[m].uid
+	accepted=rng.randf()>.15
 	direction=1.0 if female.position.x<0 else -1.0
-	flee=rng.randf()<.45
-	spark=first or rng.randf()<.65
-	first=false
+	flee=not accepted or rng.randf()<.45
+	spark=rng.randf()<.78
+
 	duration=rng.randf_range(1,2)
 	stage="chase"
 	timer=0
@@ -85,6 +85,9 @@ func advance(dt):
 		male.position=male.position.move_toward(target,male.speed*dt)
 		male.pitch=lerpf(male.pitch,clampf(diff.y*.5,-.25,.25),5*dt)
 		if dist<.07 and timer>1.55 and absf(angle_difference(male.heading,facing))<.12:
+			if not accepted:
+				release_pair()
+				return
 			stage="display"
 			timer=0
 		elif timer>9: release_pair()
@@ -98,7 +101,9 @@ func advance(dt):
 		if spark and timer>.31:
 			spark=false
 			burst()
-		if timer>=duration: release_pair()
+		if timer>=duration:
+			shop.family.conceive(dad_id,mom_id)
+			release_pair()
 
 func burst():
 	var center=get_viewport().get_camera_3d().unproject_position((male.global_position+female.global_position)*.5)
@@ -107,6 +112,7 @@ func burst():
 		hearts.append([center,Vector2(vx,-rng.randf_range(180,244)+absf(vx)*.52),-j*.025,rng.randf_range(.40,.69)])
 
 func _draw():
+	if shop.viewing: return
 	for h in hearts:
 		var t=h[2]
 		if t<0: continue
@@ -123,14 +129,10 @@ func _draw():
 
 func _process(delta):
 	var dt=minf(delta,.05)
-	var enabled=shop.page<0 and not shop.viewing and not shop.garden.editing and shop.elapsed<0 and shop.state.due>shop.now()
-	if not enabled:
-		if stage!="rest": release_pair()
+	if shop.garden.editing or shop.elapsed>=0:
+		release_pair()
 		return
-	if stage=="rest":
-		cooldown-=dt
-		if cooldown<=0: begin()
-		return
+	if stage=="rest": return
 	if not is_instance_valid(male) or not is_instance_valid(female) or male.servicing or female.servicing:
 		release_pair()
 		return

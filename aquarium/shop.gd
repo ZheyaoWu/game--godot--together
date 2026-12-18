@@ -11,6 +11,8 @@ const STOCK = [
 	["马赛克",3,110,2,"2388af","38cbe2","542c35"],
 	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"]]
 const RANK = ["普通","少见","稀有","珍稀"]
+var family=preload("res://family.gd").new()
+var journal=preload("res://journal.gd").new()
 var CAP = 3
 var guide=preload("res://guide.gd").new()
 var file := "user://shop_v1.json"
@@ -111,14 +113,22 @@ func _ready():
 		var data = JSON.parse_string(FileAccess.get_file_as_string(file))
 		if data is Dictionary:
 			state = data
+			# Legacy tier zero was a 40 cm tank. Shift installed equipment just once.
+			if not state.has("tank_schema"):
+				for key in ["tier","filter_size","light_size"]:
+					state[key]=int(state.get(key,0))+1
 			for key in ["daily","extras","done"]:
 				if state.has(key):
 					for i in state[key].size(): state[key][i]=int(state[key][i])
-	state.merge({"tier":0})
-	CAP=3+3*int(state.tier)
+	state.merge({"tier":0,"tank_schema":2})
+	CAP=gear.LIMIT[int(state.tier)]
 	state.merge({"fry":[],"due":0,"duration":180})
+	for e in state.fry:
+		e.merge({"sub_at":int(e.until)-45})
 	for entry in state.owned:
 		entry.merge({"female":false})
+	add_child(family)
+	family.init(self)
 	rotate_stock(Time.get_date_string_from_system())
 	for i in state.owned.size():
 		if state.owned[i].inside: spawn(i)
@@ -170,11 +180,12 @@ func _ready():
 	note.offset_bottom=-14
 	note.add_theme_stylebox_override("normal",style("24443df5","768d72"))
 	caption(note,"游戏检疫 5 分钟  ·  现实中需更长时间",16,"fff4d1")
-	add_child(preload("res://courtship.gd").new())
+
 	setup_breeding()
 	add_child(garden)
 	add_child(gear)
 	add_child(guide)
+	add_child(preload("res://clearance.gd").new())
 	add_child(modal)
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.color = Color("09282999")
@@ -199,14 +210,21 @@ func _ready():
 	put(board,notice,15,470,900,45)
 	caption(put(board,Label.new(),14,520,902,32),"新鱼需在检疫池停留 5 分钟，期间预留 1 个主缸位置。现实中检疫需要更长时间。",16,"806c52")
 	show_page(-1)
+	add_child(journal)
+
+func fish_scale():
+	return Vector3.ONE*30.0/gear.LENGTH[int(state.tier)]
 
 func spawn(i):
 	var fish = preload("res://guppy.gd").new()
-	fish.palette = STOCK[int(state.owned[i].id)]
+	fish.palette = family.palette(state.owned[i])
 	fish.female=state.owned[i].female
 	water.add_child(fish)
-	fish.scale=Vector3.ONE*.75*40/(40+20*state.tier)
-	fish.position = Vector3((i%3-1)*1.5,1.35+(i%3)*.52,.3-(i%3)*.3)
+	fish.scale=fish_scale()
+	var slot=i%25
+	fish.position=Vector3((slot%5-2)*1.21,1.25+(int(slot/5.0)%5)*.37+.15*(slot%3),.32-(slot%3)*.32)
+	if state.tier==0:
+		fish.position=Vector3((i%3-1)*1.75,1.35+(i%3)*.52,.3-(i%3)*.3)
 	fish.choose_goal()
 	previews[i]=fish
 
@@ -224,6 +242,8 @@ func toggle_pool():
 	show_page(-1)
 
 func rebuild_pool():
+	babies.clear()
+	next_group.hide()
 	var pool=get_parent().pool
 	for fish in pool.get_children():
 		if fish.has_meta("patient"): fish.queue_free()
@@ -246,7 +266,7 @@ func rebuild_pool():
 			continue
 		var i=indices[bay]
 		var fish=preload("res://guppy.gd").new()
-		fish.palette=STOCK[int(state.owned[i].id)]
+		fish.palette=family.palette(state.owned[i])
 		fish.female=state.owned[i].female
 		fish.set_meta("patient",true)
 		pool.add_child(fish)
@@ -331,6 +351,7 @@ func service(dt):
 		refresh()
 
 func refresh():
+	get_parent().room_size(20 if viewing else gear.LENGTH[int(state.tier)])
 	water.visible = state.wet and not viewing
 	get_parent().pool.visible=viewing
 	switcher.text="回主缸" if viewing and not nursery else "检疫池  %d"%(state.owned.size()-previews.size())
@@ -354,7 +375,7 @@ func refresh():
 	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
 	guide.update()
 	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
-	if nursery: hud.text="育苗区     |     幼鱼 %d/6     |     金币 %d"%[state.fry.size(),state.coins]
+	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
 	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,CAP-state.owned.size(),CAP]+["购鱼 +10 经验，首次入缸 +15","每日零点换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备"][maxi(page,0)],16)
 
@@ -371,14 +392,14 @@ func show_page(p,msg=""):
 		child.queue_free()
 	if p<0: return
 	for i in 4: paint(tabs[i],i==p)
-	if msg=="" and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
-	elif msg=="" and p!=2 and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
+	if msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
+	elif msg=="" and p in [0,1] and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
 	if p==3:
 		notice.text=msg if msg!="" else "设备一次购买，自动安装。注水后持续运行。"
-		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%[40,60,80][int(state.tier)] if msg=="" else msg
+		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
 		return
@@ -389,7 +410,7 @@ func show_page(p,msg=""):
 	grid.get_parent().scroll_vertical = 0
 
 func card(id,index):
-	var item = STOCK[id]
+	var item = family.palette(state.owned[index]) if page==2 else STOCK[id]
 	var locked = page==0 and level()<item[1]
 	var panel = Panel.new()
 	panel.custom_minimum_size = Vector2(278,166)
@@ -401,7 +422,7 @@ func card(id,index):
 	art.locked = locked
 	art.palette = item
 	put(panel,art,7,28,264,85)
-	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index]) if page==2 else RANK[item[3]]),16)
+	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else RANK[item[3]]),16)
 	var b = put(panel,Button.new(),18,112,242,42)
 	if page==2:
 		btn(b,"",admit.bind(index),true)
@@ -441,9 +462,11 @@ func buy(id,female=false):
 		return
 	state.coins-=item[2]
 	state.xp+=10
+	var prior=state.duplicate(true)
 	state.owned.append({"id":id,"until":now()+300,"inside":false,"female":female})
+	family.register(state.owned.back(),"商店")
 	if not save_game():
-		state.owned.pop_back()
+		state=prior
 		state.coins+=item[2]
 		state.xp-=10
 		notice.text="无法保存，本次购买已取消。"
@@ -453,6 +476,9 @@ func buy(id,female=false):
 func admit(i):
 	var entry = state.owned[i]
 	if entry.inside:
+		if entry.due>0 or family.busy(entry.uid):
+			notice.text="求偶或怀孕期间暂不能出售"
+			return
 		if selling!=i:
 			selling=i
 			notice.text="再次点击确认半价卖回，关闭仓库可取消。"
@@ -469,7 +495,7 @@ func admit(i):
 		previews[i].queue_free()
 		var remaining = {}
 		for key in previews:
-			if key!=i: remaining[remaining.size()]=previews[key]
+			if key!=i: remaining[key-1 if key>i else key]=previews[key]
 		previews=remaining
 		show_page(2,"卖回成功，获得 %d 金币。"%price)
 		return
@@ -512,8 +538,8 @@ func _unhandled_input(event):
 
 var nursery := false
 var nursery_btn := Button.new()
-var meter := ProgressBar.new()
-var status := Label.new()
+
+
 var babies := []
 var choice := ConfirmationDialog.new()
 var selected := -1
@@ -522,18 +548,15 @@ func sex(entry):
 	return "母鱼" if entry.female else "公鱼"
 
 func setup_breeding():
-	add_child(meter)
-	meter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	meter.offset_left=-240
-	meter.offset_right=240
-	meter.offset_top=-130
-	meter.offset_bottom=-92
-	meter.show_percentage=false
-	meter.add_theme_stylebox_override("background",style("24443df5","789481"))
-	meter.add_theme_stylebox_override("fill",style("538b46","aade87"))
-	meter.add_child(status)
-	status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	caption(status,"",16,"fff9df")
+
+	note.add_child(next_group)
+	next_group.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	next_group.offset_left=-105
+	next_group.offset_right=-4
+	next_group.offset_top=-20
+	next_group.offset_bottom=20
+	btn(next_group,"换组",switch_group,true)
+	next_group.hide()
 	add_child(choice)
 	choice.title="育苗区 · 成鱼去向"
 	choice.ok_button_text="移入主缸"
@@ -544,6 +567,7 @@ func setup_breeding():
 
 func toggle_nursery():
 	if elapsed>=0: return
+	group_page=0
 	nursery=not nursery
 	viewing=nursery
 	show_page(-1)
@@ -552,77 +576,109 @@ func clock_text(seconds):
 	return "%02d:%02d"%[int(seconds/60.0),int(seconds)%60]
 
 func tick_breeding():
-	meter.visible=not garden.editing and not viewing and page<0 and state.wet and elapsed<0
+	family.tick()
 	nursery_btn.text="回主缸" if nursery else "育苗区  %d"%state.fry.size()
-	var mother=null
-	var father=null
-	for e in state.owned:
-		if e.inside:
-			if e.female and mother==null: mother=e
-			elif not e.female and father==null: father=e
-	meter.value=0
-	if mother==null or father==null or state.fry.size()>4:
-		status.text="繁殖需要一公一母入缸" if state.fry.size()<=4 else "育苗区需要空出两个位置"
-		if state.due!=0:
-			state.due=0
-			save_game()
-		return
-	if state.due==0:
-		state.duration=[180,360,720,900][maxi(STOCK[int(mother.id)][3],STOCK[int(father.id)][3])]
-		state.due=now()+state.duration
-		save_game()
-	if now()>=state.due:
-		var before=state.duplicate(true)
-		for parent in [mother,father]:
-			state.fry.append({"id":int(parent.id),"female":randf()<.5,"until":int(state.due)+120,"inside":true})
-		state.born=true
-		state.xp+=8
-		state.due=0
-		if not save_game():
-			state=before
-			status.text="存档失败，正在重试"
-			return
-		refresh()
-		return
-	var left=int(state.due)-now()
-	meter.value=100.0*(1.0-float(left)/state.duration)
-	status.text="繁殖中   ·   "+STOCK[int(mother.id)][0]+"母鱼   "+clock_text(left)+"   →   鱼苗 × 2"
+
+var next_group=Button.new()
+var group_page=0
+# Game seconds. New species can override the family defaults.
+const GROWTH={"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
+const FAMILY_BY_NAME={}
+const SPECIES_TIMES={}
+
+func new_fry(id,birth):
+	var stock=STOCK[id]
+	var family=FAMILY_BY_NAME.get(stock[0],"孔雀鱼")
+	var span=SPECIES_TIMES.get(stock[0],GROWTH[family])
+	var factor=[1.0,1.25,1.6,2.0][stock[3]]
+	var sub_at=birth+roundi(span[0]*factor)
+	return {"id":id,"female":randi()%2==0,"sub_at":sub_at,"until":sub_at+roundi(span[1]*factor),"inside":true}
+
+func switch_group():
+	group_page+=1
+	rebuild_pool()
 
 func build_fry(pool):
-	babies.clear()
-	slots.offset_top=-151
-	note.text="幼鱼成长 2 分钟   ·   长成后点击选择入缸或出售"
+	var groups={}
+	for i in state.fry.size():
+		var id=int(state.fry[i].id)
+		if not groups.has(id): groups[id]=[]
+		groups[id].append(i)
+	var bays=[]
+	for indices_group in groups.values():
+		for start in range(0,indices_group.size(),6):
+			bays.append(indices_group.slice(start,start+6))
+	var pages=maxi(1,ceili(bays.size()/3.0))
+	group_page=group_page%pages
+	next_group.visible=pages>1
+	next_group.text="换组 %d/%d"%[group_page+1,pages]
+	slots.offset_top=-163
+	note.text="同品种合养   ·   倒计时至下一阶段   ·   点击成体入缸或出售"
 	for bay in 3:
+		var scroll=ScrollContainer.new()
+		slots.add_child(scroll)
+		scroll.custom_minimum_size=Vector2(276,96)
+		scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 		var col=VBoxContainer.new()
-		slots.add_child(col)
-		col.custom_minimum_size.x=276
-		for row in 2:
-			var i=bay+row*3
+		scroll.add_child(col)
+		col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var n=group_page*3+bay
+		if n>=bays.size():
+			var empty=Button.new()
+			col.add_child(empty)
+			empty.custom_minimum_size.y=44
+			btn(empty,"空池",func(): pass)
+			empty.disabled=true
+			continue
+		var indices=bays[n]
+		for row in indices.size():
+			var i=indices[row]
 			var b=Button.new()
 			col.add_child(b)
-			b.custom_minimum_size=Vector2(276,44)
-			btn(b,"空位",pick_fry.bind(i),true)
-			b.disabled=true
-			if i>=state.fry.size(): continue
-			var e=state.fry[i]
-			var f=preload("res://guppy.gd").new()
-			f.palette=STOCK[int(e.id)]
-			f.female=e.female
-			f.set_meta("patient",true)
-			pool.add_child(f)
-			f.bay=bay
-			f.position=Vector3((bay-1)*2.78-.29+row*.58,1.6+row*.72,.27-row*.59)
-			f.choose_goal()
-			babies.append([i,f,b])
+			b.custom_minimum_size.y=44
+			btn(b,"",pick_fry.bind(i),true)
+			b.add_theme_font_size_override("font_size",16)
+			babies.append([i,null,b,bay,row,-1])
+		if indices.size()>2: note.text="同品种合养   ·   滚轮查看更多   ·   点击成体入缸或出售"
 	update_fry()
 
 func update_fry():
+	var stamp=now()
 	for pair in babies:
 		var e=state.fry[pair[0]]
-		var left=clampi(int(e.until)-now(),0,120)
-		pair[1].scale=Vector3.ONE*lerpf(.31,.75,1.0-left/120.0)
-		pair[2].disabled=left>0
-		pair[2].text=STOCK[int(e.id)][0]+sex(e)+"  ·  "+("成长 "+clock_text(left) if left else "已长成")
+		var stage=0 if stamp<e.sub_at else (1 if stamp<e.until else 2)
+		var stock=family.palette(e)
+		if stage!=pair[5]:
+			var f
+			if stage==0:
+				f=preload("res://fry.gd").new()
+				f.family=FAMILY_BY_NAME.get(stock[0],"孔雀鱼")
+			else:
+				f=preload("res://guppy.gd").new()
+				f.subadult=stage==1
+			f.palette=stock
+			f.female=e.female
+			f.bay=pair[3]
+			f.set_meta("patient",true)
+			get_parent().pool.add_child(f)
+			var row=pair[4]
+			f.position=Vector3((f.bay-1)*2.78-.32+row%2*.64,1.25+(row%3)*.57,.3-row%2*.6)
+			f.choose_goal()
+			if pair[1]!=null:
+				var old=pair[1]
+				f.position=old.position
+				f.heading=old.heading
+				f.rotation=old.rotation
+				f.goal=old.goal
+				f.phase=old.phase
+				f.speed=old.speed
+				old.queue_free()
+			f.scale=Vector3.ONE*.75*[.1,2.0/3.0,1.0][stage]
+			pair[1]=f
+			pair[5]=stage
+		var left=int(e.sub_at if stage==0 else e.until)-stamp
+		pair[2].disabled=stage<2
+		pair[2].text=family.label(e.uid)+" · "+["幼苗 ","亚成 ","成体"][stage]+(clock_text(left) if stage<2 else "")
 
 func pick_fry(i):
 	if i>=state.fry.size() or state.fry[i].until>now(): return
@@ -652,9 +708,3 @@ func move_fry(sell):
 		return
 	if not sell: spawn(state.owned.size()-1)
 	refresh()
-
-
-
-
-
-

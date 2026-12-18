@@ -1,0 +1,153 @@
+extends Node
+var shop
+var pairs=[]
+var retry={}
+var error=""
+const COST=[80,160,260,400]
+
+func capacity():
+	return 6+6*int(shop.state.pools)
+
+func register(e,origin="来源未知",dad="",mom=""):
+	var s=shop.state
+	if not e.has("uid"):
+		s.serial+=1
+		e.uid=str(int(s.serial))
+		var generation=1
+		if dad!="": generation=1+maxi(s.book[dad].gen,s.book[mom].gen)
+		s.book[e.uid]={"id":e.id,"female":e.female,"gen":generation,"dad":dad,"mom":mom,"origin":origin,"colors":e.get("colors",shop.STOCK[int(e.id)].slice(4))}
+	e.merge({"due":0,"rest":0,"mate":"","span":0})
+
+func init(host):
+	shop=host
+	var s=shop.state
+	s.merge({"serial":0,"book":{},"pools":0})
+	var mom=null
+	var dad=null
+	for e in s.owned+s.fry:
+		register(e)
+		if not e.inside or not s.owned.has(e): continue
+		if e.female and mom==null: mom=e
+		if not e.female and dad==null: dad=e
+	if s.due>0 and mom!=null and dad!=null:
+		mom.due=s.due
+		mom.mate=dad.uid
+		mom.span=s.duration
+	s.due=0
+
+func label(id):
+	if id=="": return "未知"
+	var a=shop.state.book[id]
+	return "#%s %s%s"%[id,shop.STOCK[int(a.id)][0],"母" if a.female else "公"]
+
+func palette(e):
+	var stock=shop.STOCK[int(e.id)].duplicate()
+	if e.has("colors"):
+		for i in 3: stock[4+i]=e.colors[i]
+	return stock
+
+func baby(m,roll):
+	var book=shop.state.book
+	var dad=book[m.mate]
+	var mom=book[m.uid]
+	var parent=dad if roll<45 else mom
+	var child=shop.new_fry(int(parent.id),int(m.due))
+	child.colors=parent.colors.duplicate()
+	var origin="父系" if roll<45 else "母系"
+	if roll>=90:
+		origin="混合"
+		child.colors=[dad.colors[0],mom.colors[1],dad.colors[2]]
+		if dad.colors==mom.colors:
+			child.colors[1]=Color(mom.colors[1]).lightened(.22).to_html(false)
+	if roll==99:
+		origin="变异"
+		child.colors[1]=Color.from_hsv(fmod(Color(child.colors[1]).h+.38,1.0),.84,1).to_html(false)
+		child.colors[2]="ffe8a4"
+	register(child,origin,m.mate,m.uid)
+	return child
+
+func persist(old):
+	if shop.save_game():
+		error=""
+		return true
+	shop.state=old
+	error="保存失败，操作已撤销"
+	return false
+
+func expand():
+	var s=shop.state
+	var n=int(s.pools)
+	if n>=COST.size() or s.coins<COST[n]: return
+	var old=s.duplicate(true)
+	s.coins-=COST[n]
+	s.pools+=1
+	if persist(old): shop.refresh()
+
+func reserved():
+	var count=0
+	for e in shop.state.owned:
+		if e.due>0: count+=2
+	for pair in pairs:
+		if pair.stage!="rest": count+=2
+	return count
+
+func busy(uid):
+	for pair in pairs:
+		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true
+	return false
+
+func conceive(dad,mom):
+	var s=shop.state
+	var old=s.duplicate(true)
+	var stamp=shop.now()
+	for e in s.owned:
+		if e.uid==mom and e.due==0:
+			var rank=maxi(shop.STOCK[int(e.id)][3],shop.STOCK[int(s.book[dad].id)][3])
+			e.span=[180,360,720,900][rank]
+			e.due=stamp+e.span
+			e.mate=dad
+		if e.uid==dad: e.rest=stamp+randi_range(15,32)
+	persist(old)
+
+func tick():
+	var s=shop.state
+	var stamp=shop.now()
+	for p in pairs.duplicate():
+		if p.stage=="rest":
+			pairs.erase(p)
+			p.queue_free()
+	var changed=false
+	for i in shop.previews:
+		var e=s.owned[i]
+		if not e.female: continue
+		if e.due>0 and stamp>=e.due and s.fry.size()+2<=capacity():
+			var old=s.duplicate(true)
+			for j in 2: s.fry.append(baby(e,randi_range(0,99)))
+			s.born=true
+			s.xp+=8
+			e.rest=stamp+150
+			e.due=0
+			e.mate=""
+			if not persist(old): return
+			changed=true
+		shop.previews[i].pregnancy(clampf(1.0-float(e.due-stamp)/maxf(e.span,1),0,1) if e.due>0 else 0.0)
+	if changed: shop.refresh()
+	if shop.page>=0 or shop.viewing or shop.garden.editing or shop.elapsed>=0: return
+	var males=[]
+	var females=[]
+	for i in shop.previews:
+		var e=s.owned[i]
+		if e.due>0 or e.rest>stamp or busy(e.uid) or retry.get(e.uid,0)>stamp: continue
+		if e.female: females.append(i)
+		else: males.append(i)
+	males.shuffle()
+	females.shuffle()
+	while males.size() and females.size() and s.fry.size()+reserved()+2<=capacity():
+		var d=males.pop_back()
+		var m=females.pop_back()
+		var p=preload("res://courtship.gd").new()
+		shop.add_child(p)
+		pairs.append(p)
+		p.begin(d,m)
+		retry[p.dad_id]=stamp+15
+		retry[p.mom_id]=stamp+15

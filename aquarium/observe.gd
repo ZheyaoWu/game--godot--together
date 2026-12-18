@@ -1,0 +1,152 @@
+extends CanvasLayer
+
+var shop
+var camera:Camera3D
+var home:Transform3D
+var base_fov:float
+var enter=Button.new()
+var bar=HBoxContainer.new()
+var picker=OptionButton.new()
+var ratio_label=Label.new()
+var observing=false
+var focus_id=-1
+var zoom=1.0
+var limit=1.0
+var center=Vector2.ZERO
+var dragging=false
+var start=Vector2.ZERO
+var origin=Vector2.ZERO
+
+func _ready():
+	camera=get_parent().get_child(0)
+	home=camera.transform
+	base_fov=camera.fov
+	layer=shop.layer+1
+	add_child(enter)
+	enter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	enter.offset_left=-264
+	enter.offset_right=-118
+	enter.offset_top=-80
+	enter.offset_bottom=-26
+	shop.btn(enter,"沉浸观察",begin,true)
+	enter.hide()
+	add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	bar.offset_left=-415
+	bar.offset_right=415
+	bar.offset_top=-72
+	bar.offset_bottom=-22
+	bar.alignment=BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation",8)
+	bar.add_child(ratio_label)
+	ratio_label.add_theme_stylebox_override("normal",shop.style("22443eef","86ac85"))
+	shop.caption(ratio_label,"",15,"fff6dd")
+	bar.add_child(picker)
+	picker.custom_minimum_size.x=193
+	picker.item_selected.connect(pick)
+	shop.paint(picker,true)
+	for item in [["−",adjust.bind(-.25)],["＋",adjust.bind(.25)],["退出  Esc",leave]]:
+		var b=shop.btn(Button.new(),item[0],item[1])
+		b.custom_minimum_size.x=55 if item[0].length()==1 else 114
+		bar.add_child(b)
+	bar.hide()
+
+func available():
+	return not shop.journal.shade.visible and shop.state.tier>0 and shop.state.wet and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing
+
+func begin():
+	if not available(): return
+	observing=true
+	shop.hide()
+	enter.hide()
+	bar.show()
+	picker.clear()
+	picker.add_item("自由观察",0)
+	for id in shop.previews:
+		var e=shop.state.owned[id]
+		picker.add_item(shop.family.label(e.uid),id+1)
+	pick(0)
+	limit=shop.gear.LENGTH[int(shop.state.tier)]/20.0
+	center=Vector2.ZERO
+	zoom=limit
+	frame()
+
+func leave():
+	observing=false
+	dragging=false
+	bar.hide()
+	shop.show()
+	camera.transform=home
+	camera.fov=base_fov
+
+func pick(index):
+	focus_id=picker.get_item_id(index)-1
+	picker.select(index)
+
+func adjust(step):
+	zoom=clampf(zoom+step,1.0,limit)
+	frame()
+
+func offset_of(fish):
+	var local=home.affine_inverse()*fish.global_position
+	return Vector2(local.x,local.y)
+
+func frame():
+	# Translate in the camera plane so panning preserves apparent size.
+	camera.fov=rad_to_deg(2*atan(tan(deg_to_rad(base_fov)*.5)/zoom))
+	center=center.clamp(Vector2(-3.55,-1.62),Vector2(3.55,1.88))
+	camera.transform=home.translated_local(Vector3(center.x,center.y,0))
+	ratio_label.text=" %.2f×   ·   拖动平移   ·   点鱼跟随   ·   滚轮缩放 "%zoom
+
+func _process(dt):
+	enter.visible=not observing and available()
+	if not observing: return
+	if not available():
+		leave()
+		return
+	if focus_id>=0:
+		var fish=shop.previews.get(focus_id)
+		if not is_instance_valid(fish):
+			pick(0)
+			return
+		center=center.lerp(offset_of(fish),1-exp(-8*dt))
+		frame()
+
+func _input(event):
+	if not observing: return
+	if event.is_action_pressed("ui_cancel"):
+		if picker.get_popup().visible: return
+		leave()
+		get_viewport().set_input_as_handled()
+	elif dragging and event is InputEventMouseMotion:
+		var delta=event.position-start
+		if delta.length()>4:
+			pick(0)
+			var unit=24.3*tan(deg_to_rad(camera.fov)*.5)/get_viewport().get_visible_rect().size.y
+			center=origin+Vector2(-delta.x,delta.y)*unit
+			frame()
+	elif dragging and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		dragging=false
+		if event.position.distance_to(start)>4: return
+		var nearest=36.0
+		var index=0
+		for id in shop.previews:
+			var fish=shop.previews[id]
+			var head=camera.unproject_position(fish.to_global(Vector3(.52,0,0)))
+			var tail=camera.unproject_position(fish.to_global(Vector3(-.8 if fish.female else -1.06,0,0)))
+			var d=Geometry2D.get_closest_point_to_segment(event.position,head,tail).distance_to(event.position)
+			if d<nearest:
+				nearest=d
+				index=picker.get_item_index(id+1)
+		pick(index)
+
+func _unhandled_input(event):
+	if not observing or not event is InputEventMouseButton or not event.pressed: return
+	match event.button_index:
+		MOUSE_BUTTON_LEFT:
+			dragging=true
+			start=event.position
+			origin=center
+		MOUSE_BUTTON_WHEEL_UP: adjust(.25)
+		MOUSE_BUTTON_WHEEL_DOWN: adjust(-.25)
+		MOUSE_BUTTON_RIGHT: pick(0)

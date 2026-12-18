@@ -11,9 +11,12 @@ var interval=0.0
 var lamp=OmniLight3D.new()
 var soil
 var hovering=false
-const SIZE=["40×23×25","60×30×35","80×40×40"]
-const FLOW=[180,450,1000]
-const WATT=[15,30,48]
+const LENGTH=[20,40,60,80]
+const LIMIT=[3,7,15,25]
+const PRICE=[0,100,300,700]
+const SIZE=["20×14×16","40×23×25","60×30×35","80×40×40"]
+const FLOW=[75,180,450,1000]
+const WATT=[6,15,30,48]
 const EXTRA=[["温度计",12,"显示水温"],["水质检测仪",35,"显示水质、污物与余氯"],["CO₂ 浓度监测仪",20,"显示溶解 CO₂ 浓度"],["深海蓝背景板",25,"蓝色渐变背景"],["水草泥",30,"深色底床 · 分株速度 +15%"],["CO₂ 供气套装",55,"逐步供气 · 促进水草分株"]]
 
 func _ready():
@@ -59,7 +62,7 @@ func sync():
 	var s=shop.state
 	var main=not shop.viewing and not shop.garden.editing
 	soil.visible=not shop.viewing and 4 in s.extras
-	devices[2].scale.x=float(40+20*s.light_size)/(40+20*s.tier)
+	devices[2].scale.x=float(LENGTH[int(s.light_size)])/LENGTH[int(s.tier)]
 	display.visible=main and shop.page<0 and hovering
 	var lines=["一号缸   ·   "+SIZE[int(s.tier)]+" cm"]
 	var score=clampf(100-s.waste-s.chlorine,0,100)
@@ -76,12 +79,12 @@ func sync():
 	lamp.visible=true
 	tank.surface[0].material_override.set_shader_parameter("murk",s.waste/100.0)
 
-func offer(name,desc,price,locked,callback):
+func offer(title,desc,price,locked,callback):
 	var p=Panel.new()
 	p.custom_minimum_size=Vector2(278,157)
 	shop.grid.add_child(p)
 	p.add_theme_stylebox_override("panel",shop.style("f4ffdf","98d56b",16))
-	shop.caption(shop.put(p,Label.new(),4,8,270,32),name,19)
+	shop.caption(shop.put(p,Label.new(),4,8,270,32),title,19)
 	shop.caption(shop.put(p,Label.new(),4,40,270,54),desc,15)
 	var b=shop.btn(shop.put(p,Button.new(),14,100,250,43),locked if locked!="" else "购买   %d 金币"%price,callback,true)
 	b.disabled=locked!=""
@@ -90,21 +93,21 @@ func cards():
 	var s=shop.state
 	var t=int(s.tier)
 	for i in 3:
-		var price=COST[i]+(t*25 if i!=1 else 0)
+		var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 		var installed=s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t)
-		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["小","中","大"][t],40+20*t],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[40+20*t,WATT[t]]][i]
+		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["迷你","小","中","大"][t],LENGTH[t]],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[LENGTH[t],WATT[t]]][i]
 		offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
 	for i in EXTRA.size():
 		var row=EXTRA[i]
 		offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
-	for i in 3:
+	for i in SIZE.size():
 		var lock="当前主缸" if i==t else ("已升级" if i<t else "")
-		offer(SIZE[i]+" cm", "容量 %d  ·  过滤 %d L/h\n灯长 %d cm  ·  %d W"%[3+i*3,FLOW[i],40+i*20,WATT[i]],(i-t)*120,lock,upgrade.bind(i))
+		offer(SIZE[i]+" cm", "容量 %d  ·  过滤 %d L/h\n灯长 %d cm  ·  %d W"%[LIMIT[i],FLOW[i],LENGTH[i],WATT[i]],PRICE[i],lock,upgrade.bind(i))
 
 func upgrade(i):
 	var s=shop.state
 	if i<=s.tier: return
-	var price=(i-int(s.tier))*120
+	var price=PRICE[i]
 	if s.coins<price:
 		shop.notice.text="金币不足"
 		return
@@ -115,9 +118,9 @@ func upgrade(i):
 		shop.state=old
 		shop.notice.text="保存失败"
 		return
-	shop.CAP=3+3*i
+	shop.CAP=LIMIT[i]
 	for key in shop.previews:
-		shop.previews[key].scale=Vector3.ONE*.75*40/(40+20*i)
+		shop.previews[key].scale=shop.fish_scale()
 	shop.show_page(3,"主缸已升级，旧过滤器和灯具继续运行，可购买适配款。")
 
 func extra(i):
@@ -139,7 +142,7 @@ func purchase(i):
 	var s=shop.state
 	var t=int(s.tier)
 	if s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t): return
-	var price=COST[i]+(t*25 if i!=1 else 0)
+	var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 	if s.coins<price:
 		shop.notice.text="金币不足"
 		return
@@ -186,7 +189,7 @@ func _process(dt):
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.temp=move_toward(s.temp,25.0 if s.devices[1] else 22.0,step*(.075 if s.devices[1] else .012))
-		s.waste=clampf(s.waste+step*(.012+.033*shop.previews.size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1+s.tier*.75) if s.devices[0] else 0.0)),0,100)
+		s.waste=clampf(s.waste+step*(.012+.033*shop.previews.size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
 		var growth=(.5*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+(.15 if 4 in s.extras else 0.0)+.25*clampf((s.co2-3)/17,0,1)
 		if growth>0:
 			for e in s.decor:
@@ -197,5 +200,3 @@ func _process(dt):
 			interval=0
 			shop.save_game()
 	sync()
-
-

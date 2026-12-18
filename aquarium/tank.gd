@@ -1,5 +1,7 @@
 extends Node3D
 
+var panes := Node3D.new()
+var plants := []
 var water := Node3D.new()
 
 
@@ -38,17 +40,32 @@ func _ready():
 	env.ambient_light_energy = 0.64
 	camera.environment = env
 	# 店内窗格、木台和缸外盆栽
-	for x in range(-12,13,3):
-		box(self,Vector3(x,3,-5),Vector3(.16,12,.2),"98522c")
-	for y in [0,4,7]:
-		box(self,Vector3(0,y,-5),Vector3(26,.16,.2),"ad6836")
+	add_child(panes)
+	var sky_panel=box(self,Vector3(0,3,-8),Vector3(42,15,.1),"ffffff")
+	var sky_mat=ShaderMaterial.new()
+	sky_mat.shader=Shader.new()
+	sky_mat.shader.code="""
+shader_type spatial;
+render_mode unshaded;
+void fragment(){
+	float haze=smoothstep(.25,.62,UV.y);
+	ALBEDO=mix(vec3(.32,.75,.94),vec3(1.,.86,.57),haze);
+}
+"""
+	sky_panel.material_override=sky_mat
+	for x in range(-30,31,3):
+		box(panes,Vector3(x,3,0),Vector3(.16,32,.2),"98522c")
+	for y in range(-4,17,4):
+		box(panes,Vector3(0,y,0),Vector3(60,.16,.2),"ad6836")
 	for i in range(9):
 		box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),["b76c39","c67e43","cd8951"][i%3])
 	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
 	seed(27)
 	for side in [-1,1]:
-		var x = side*5.95
-		box(self,Vector3(x,.61,-1),Vector3(1.4,1.22,1.4),"c56540")
+		var pot=Node3D.new()
+		add_child(pot)
+		plants.append(pot)
+		box(pot,Vector3(0,.61,0),Vector3(1.4,1.22,1.4),"c56540")
 		for i in 24:
 			var leaf := MeshInstance3D.new()
 			var mesh := PrismMesh.new()
@@ -57,9 +74,9 @@ func _ready():
 			var mat := StandardMaterial3D.new()
 			mat.albedo_color = Color(["548738","8cab32","2c694b","c2d54d"][i%4])
 			leaf.material_override = mat
-			add_child(leaf)
+			pot.add_child(leaf)
 			leaf.rotation = Vector3(randf_range(-.32,.32),randf_range(-.5,.5),side*randf_range(-.65,.17))
-			leaf.position = Vector3(x,1,-1)+leaf.basis.y*mesh.size.y*.47
+			leaf.position = Vector3(0,1,0)+leaf.basis.y*mesh.size.y*.47
 	# 玻璃与水体分层
 	box(self,Vector3.ZERO,Vector3(8.5,.16,3.1),"244544")
 	box(self,Vector3(0,.11,0),Vector3(8.4,.08,3),"a7dcd4")
@@ -116,7 +133,20 @@ void fragment(){
 		piece.position.y=part[2]
 		hose.add_child(piece)
 	equipment()
-	add_child(preload("res://shop.gd").new())
+	var shop=preload("res://shop.gd").new()
+	add_child(shop)
+	var lens=preload("res://observe.gd").new()
+	lens.shop=shop
+	add_child(lens)
+
+func room_size(length):
+	var ratio=20.0/length
+	panes.position=Vector3(.4,0,-5.0-2.0*ratio)
+	panes.scale=Vector3.ONE*pow(ratio,.72)
+	for i in plants.size():
+		var pot=plants[i]
+		pot.scale=Vector3.ONE*ratio
+		pot.position=Vector3((2*i-1)*(5.42+.53*ratio),0,.35-1.35*ratio)
 
 var pool: Node3D
 var hose := Node3D.new()
@@ -181,6 +211,3 @@ func exchange(t):
 		drops[i].position=bottle.position+bottle.basis.y*.69-Vector3.UP*.95*a*a
 	refill.visible=t>=11.8 and t<19.8
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
-
-
-
