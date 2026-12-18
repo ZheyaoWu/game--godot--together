@@ -59,6 +59,8 @@ func finish(st,parent,flex=0.0):
 		if parent==tail or flex>0:
 			skin.shader=preload("res://silk.gdshader")
 			skin.set_shader_parameter("flex",flex)
+			if parent==tail and palette.size() and palette[0]=="蓝草尾":
+				skin.set_shader_parameter("grass",true)
 		skin.set_shader_parameter("origin", -.47 if parent == tail else 0.0)
 		node.material_override = skin
 		skins.append(skin)
@@ -188,11 +190,12 @@ func _ready():
 			var speck=h-floor(h)
 			if breed=="银河": tint=Color("ff5031").lerp(Color("ffe458"),1.-r).lerp(Color("1fc6ed"),smoothstep(0.,.55,1.-r))
 			if breed in ["蓝草尾","草尾","银河","马赛克","蛇纹"]:
-				if n>3 and speck<.33: tint=ink
+				if breed!="蓝草尾" and n>3 and speck<.33: tint=ink
 			elif breed=="黄虎纹":
 				if sin(i*.91+sin(n*.87)*1.3+n*.41)>.39 and n>1: tint=ink
 			elif breed not in ["全红","黑礼服","樱花粉"] and n>5 and (i/2+n/2*7)%9<2: tint=ink
 			if subadult and i%profile[3]==0 and n>4: tint=ink
+			tint.a=.91-.22*r
 			if n>=13:
 				tint=tint.lerp(Color.WHITE,.3)
 				tint.a=[.61,.32,.11][n-13]
@@ -358,25 +361,37 @@ func ray(i,count,spread,radius):
 
 func streamer(side,z):
 	var spec=FORMS[form]
-	var base=Vector3(.03,.13 if side>0 else (-.232 if female else -.14),z)
+	var dorsal=side>0
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev=[]
-	for i in 25:
-		var u=i/24.
-		var p=base.bezier_interpolate(base+Vector3(.06,side*spec[1],0),base+Vector3(-spec[0]*.47,side*spec[1]*1.18,z),base+Vector3(-spec[0],side*.11,2*z),u)
-		var width=spec[2]*(.08+pow(sin(PI*u),.66))
+	var tint=Color(palette[5]).lightened(.17)
+	var span=spec[0]*(1.12 if dorsal else 1.)
+	var height=spec[1]*(.82 if dorsal else .68)
+	for i in 33:
+		var u=i/32.
 		var row=[]
-		for j in 5:
-			row.append(p+Vector3(-1.+u,side*u,.11*sin(u*6))*(j*.5-1)*width)
+		for j in 17:
+			var v=j/16.
+			var width=spec[2]*(1.4 if dorsal else .73)
+			var root=Vector3(.045-v*(.18 if dorsal else .063),(.143-v*.064 if dorsal else (-.235 if female else -.134)),z)
+			var reach=span*(1.-(.28 if dorsal else .31)*v+.043*sin(v*18.)+.1*exp(-v*11.))
+			var tip=Vector3(.045-reach,root.y+side*(.052+.13*(1.-v)+.028*sin(v*16.) if dorsal else .012+.16*v),z*2.1)
+			var b=root+Vector3(-.012,side*height*(1.-.62*v),0)
+			var c=tip+Vector3(.11,side*(height*.23-width*v+.027*sin(v*17.)),z*.4)
+			var p=root.bezier_interpolate(b,c,tip,u)
+			p.z+=.019*sin(v*24.+u*3.)*sin(PI*u)
+			row.append(p)
 		if i:
-			for j in 4:
-				var tint=Color(palette[5]).lightened(.12*j)
-				tint.a=(.45 if j in [0,3] else .9)*(1.-.6*u*u)
-				for k in [0,4,5,0,5,1]:
-					st.set_uv(Vector2(u if k>=4 else u-1./24.,0))
+			for j in 16:
+				for k in [0,2,3,0,3,1]:
+					var v=(j+k%2)/16.
+					var t=u if k>=2 else u-1./32.
+					var col=tint.lightened(.38*exp(-v*16.))
+					col.a=(.24+.46*exp(-v*19.)+.17*sin(v*PI))*(1.-.78*smoothstep(.82,1.,t))
 					st.set_normal(Vector3.BACK)
-					st.set_color(tint.srgb_to_linear())
-					st.add_vertex((row if k>=4 else prev)[j+k%4])
+					st.set_uv(Vector2(t,v))
+					st.set_color(col.srgb_to_linear())
+					st.add_vertex((row if k>=2 else prev)[j+k%2])
 		prev=row
-	finish(st,self,spec[0])
+	finish(st,self,span)

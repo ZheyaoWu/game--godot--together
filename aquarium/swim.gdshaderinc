@@ -5,12 +5,17 @@ uniform float steering;
 uniform float origin;
 #ifdef FIN
 uniform float flex;
+varying vec2 fan;
 #endif
 void vertex(){
 #ifdef FIN
-	float lag=phase*.69-UV.x*flex*5.;
-	VERTEX.z+=flex*UV.x*UV.x*.14*sin(lag);
-	VERTEX.y+=flex*UV.x*UV.x*.09*cos(lag);
+	fan=VERTEX.xy;
+	float reach=UV.x*flex;
+	float lag=phase*.43-reach*6.2-UV.y*.81+VERTEX.z*9.;
+	float drift=reach*UV.x*(.62+power*.48);
+	VERTEX.z+=drift*(.14*sin(lag)+.046*sin(1.61*lag)-.08*steering);
+	VERTEX.y+=drift*(.084*cos(lag)+.034*sin(lag*1.82+UV.y));
+	VERTEX.x+=drift*.045*sin(lag+.91);
 #endif
 	float x = VERTEX.x + origin;
 	float belly=gravid*(1.-smoothstep(.08,.38,abs(x-.02)))*(1.-smoothstep(-.17,.035,VERTEX.y));

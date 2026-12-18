@@ -1,5 +1,6 @@
 extends Node
 const NAMES=["循环过滤器","恒温加热棒","水草灯"]
+const FISH_BONUS=[20,15]
 const COST=[50,30,30]
 const DESC=["持续减少水中污物","逐渐加热至 25°C","补充光照，分株加快 50%"]
 var shop
@@ -18,6 +19,13 @@ const SIZE=["20×14×16","40×23×25","60×30×35","80×40×40"]
 const FLOW=[75,180,450,1000]
 const WATT=[6,15,30,48]
 const EXTRA=[["温度计",12,"显示水温"],["水质检测仪",35,"显示水质、污物与余氯"],["CO₂ 浓度监测仪",20,"显示溶解 CO₂ 浓度"],["深海蓝背景板",25,"蓝色渐变背景"],["水草泥",30,"深色底床 · 分株速度 +15%"],["CO₂ 供气套装",55,"逐步供气 · 促进水草分株"]]
+
+func fish_rate(state):
+	var boost=0
+	var installed=state.get("devices",[false,false,false])
+	for i in FISH_BONUS.size():
+		if installed[i]: boost+=FISH_BONUS[i]
+	return 1.+boost*.01
 
 func _ready():
 	shop=get_parent()
@@ -98,6 +106,8 @@ func cards():
 		var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 		var installed=s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t)
 		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["迷你","小","中","大"][t],LENGTH[t]],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[LENGTH[t],WATT[t]]][i]
+		if i<2:
+			desc=("%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]] if i==0 else DESC[i])+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
 	for i in EXTRA.size():
 		var row=EXTRA[i]
@@ -151,6 +161,7 @@ func purchase(i):
 	var old=s.duplicate(true)
 	s.coins-=price
 	s.devices[i]=true
+	shop.family.retime()
 	if i==0: s.filter_size=t
 	if i==2: s.light_size=t
 	if not shop.save_game():

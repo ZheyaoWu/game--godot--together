@@ -37,6 +37,7 @@ func init(host):
 		mom.mate=dad.uid
 		mom.span=s.duration
 	s.due=0
+	if retime(): shop.save_game()
 
 func label(id):
 	if id=="": return "未知"
@@ -117,7 +118,7 @@ func conceive(dad,mom,directed=false):
 	for e in s.owned:
 		if e.uid==mom and e.due==0:
 			var rank=maxi(shop.STOCK[int(e.id)][3],shop.STOCK[int(s.book[dad].id)][3])
-			e.span=[180,360,720,900][rank]
+			e.span=roundi([180,360,720,900][rank]/s.fish_rate)
 			e.due=stamp+e.span
 			e.mate=dad
 		if e.uid==dad: e.rest=stamp+randi_range(15,32)
@@ -175,3 +176,21 @@ func tick():
 		p.begin(d,m)
 		retry[p.dad_id]=stamp+15
 		retry[p.mom_id]=stamp+15
+
+# Store the rate alongside absolute deadlines so reloads never apply a bonus twice.
+func retime():
+	var s=shop.state
+	var rate=shop.gear.fish_rate(s)
+	var previous=s.get("fish_rate",1.)
+	s.fish_rate=rate
+	if is_equal_approx(previous,rate): return false
+	var stamp=shop.now()
+	var ratio=previous/rate
+	for e in s.owned:
+		if e.due>stamp:
+			e.due=stamp+maxi(1,roundi((e.due-stamp)*ratio))
+			e.span=maxi(1,roundi(e.span*ratio))
+	for e in s.fry:
+		for key in ["sub_at","until"]:
+			if e[key]>stamp: e[key]=stamp+maxi(1,roundi((e[key]-stamp)*ratio))
+	return true

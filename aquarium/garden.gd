@@ -100,12 +100,14 @@ func sync():
 	care.visible=open.visible
 	toolbar.visible=editing
 	info.visible=editing
+	backstep.visible=editing
 	if editing:
 		shop.action.hide()
 		shop.icons.hide()
 
 
 func toggle():
+	transactions.clear()
 	shade.hide()
 	editing=not editing
 	shop.guide.update()
@@ -286,9 +288,9 @@ func apply(p):
 				return
 			else: state.coins-=COST[k]
 			state.decor.append({"x":p.x,"z":p.z,"rot":yaw,"kind":k,"ready":shop.now()+TIME[k]})
-	commit(before,tool>=2)
+	commit(before,tool>=2,tool==7 and idx>=0 and before.decor[idx].kind in [2,3])
 
-func commit(before,full=true):
+func commit(before,full=true,wood_edit=false):
 	if not shop.save_game():
 		full=true
 		shop.state=before
@@ -296,6 +298,10 @@ func commit(before,full=true):
 		beds.clear()
 		for id in before.sand: sand(id)
 		tell("保存失败，已撤销操作")
+	elif wood_edit:
+		transactions.append([before.decor.duplicate(true),before.coins-shop.state.coins])
+	elif before.decor!=shop.state.decor:
+		transactions.clear()
 	if full: rebuild()
 	else:
 		for n in models: n.position.y=.275 if beds.has(cell(n.position)) else .15
@@ -312,13 +318,16 @@ func _process(_dt):
 		cursor.hide()
 		return
 	if not editing: return
+	backstep.disabled=drafts.is_empty() if bar.visible else transactions.is_empty()
 	if held>=0 and Time.get_ticks_msec()-held>=460:
 		var idx=nearest(press)
 		held=-1
-		if idx>=0: open_shape(int(shop.state.decor[idx].kind),idx)
+		if idx>=0:
+			open_shape(int(shop.state.decor[idx].kind),idx)
+			begin_turn(overhead.get_viewport().get_mouse_position(),true)
 	if bar.visible:
 		cursor.hide()
-		info.text=message if Time.get_ticks_msec()<until else "点击缸底定位   ·   拖动滑条旋转和缩放   ·   确认后扣款，缩小保留已购尺寸"
+		info.text=message if Time.get_ticks_msec()<until else "短按缸底定位   ·   长按左右拖动旋转，上下拖动查看高度   ·   确认后扣款"
 		return
 
 	var p=overhead.project_ray_origin(overhead.get_viewport().get_mouse_position())
@@ -345,15 +354,11 @@ func _unhandled_input(event):
 	if bar.visible:
 		if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed):
 			select(6)
-		elif event is InputEventKey and event.pressed and event.keycode==KEY_R: angle.value=fmod(angle.value+15,360)
+		elif event is InputEventKey and event.pressed and event.keycode==KEY_R:
+			remember()
+			angle.value=fmod(angle.value+15,360)
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-			var p=overhead.project_ray_origin(event.position)
-			if abs(p.x)<4.14 and abs(p.z)<1.47:
-				var hit=nearest(p)
-				if target<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
-					held=Time.get_ticks_msec()
-					press=p
-				ghost.position=Vector3(p.x,.275 if beds.has(cell(p)) else .15,p.z)
+			begin_turn(event.position,false)
 		return
 	if event.is_action_pressed("ui_cancel"):
 		toggle()
@@ -374,6 +379,28 @@ func _unhandled_input(event):
 
 
 func _input(event):
+	if not editing: return
+	if bar.visible and turning:
+		if event is InputEventMouseMotion:
+			if not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				turning=false
+				return
+			var delta=event.position-anchor
+			if Time.get_ticks_msec()>=deadline or delta.length()>5:
+				if not rotated: remember()
+				rotated=true
+				angle.value=fposmod(initial_angle+delta.x*.75,360.)
+				set_view(clampf(initial_view+delta.y*.28,15.,89.9))
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			turning=false
+			if not rotated and Time.get_ticks_msec()<deadline:
+				var p=Plane(Vector3.UP,.15).intersects_ray(overhead.project_ray_origin(event.position),overhead.project_ray_normal(event.position))
+				if p!=null and abs(p.x)<4.14 and abs(p.z)<1.47:
+					remember()
+					ghost.position=Vector3(p.x,.275 if beds.has(cell(p)) else .15,p.z)
+			get_viewport().set_input_as_handled()
+		return
 	if held>=0 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		held=-1
 		if editing and not bar.visible: apply(press)
@@ -537,13 +564,26 @@ var held=-1
 var press=Vector3.ZERO
 
 func setup_shape():
+	shop.put(shop,backstep,0,0,158,43)
+	backstep.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+	backstep.offset_left=-190
+	backstep.offset_right=-32
+	backstep.position.y=24
+	shop.btn(backstep,"撤销上一步",undo)
+	backstep.hide()
+	for slider in [angle,factor]:
+		slider.drag_started.connect(remember)
+		slider.gui_input.connect(func(event):
+			if event is InputEventKey and event.pressed: remember())
 	shop.put(shop,bar,0,0,952,78)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_KEEP_SIZE)
 	bar.position.y=83
 	bar.add_theme_stylebox_override("panel",shop.style("183e39","83b799"))
 	shop.put(bar,menu,13,16,169,45)
 	shop.paint(menu,false)
-	menu.item_selected.connect(replace_shape)
+	menu.item_selected.connect(func(id):
+		remember()
+		replace_shape(id))
 	shop.put(bar,angle,203,43,178,25)
 	angle.max_value=360
 	shop.put(bar,factor,409,43,175,25)
@@ -558,6 +598,9 @@ func setup_shape():
 	bar.hide()
 
 func close_shape():
+	turning=false
+	drafts.clear()
+	set_view(90.)
 	if tool in [2,3]: tool=6
 	held=-1
 	if target>=0 and target<models.size(): models[target].show()
@@ -582,9 +625,11 @@ func open_shape(k,index=-1):
 	menu.select(int(e.get("model",0)))
 	if index>=0: models[index].hide()
 	bar.show()
+	set_view(34.)
 	replace_shape(menu.selected)
 
 func replace_shape(id):
+	current_model=id
 	var pos=models[target].position if target>=0 else Vector3(0,.275 if beds.has(cell(Vector3.ZERO)) else .15,0)
 	if ghost:
 		pos=ghost.position
@@ -633,4 +678,69 @@ func purchase():
 	state.coins-=cost
 	if target<0: state.decor.append(e)
 	select(6)
-	commit(before)
+	commit(before,true,true)
+
+var backstep=Button.new()
+var drafts=[]
+var transactions=[]
+var current_model=0
+var turning=false
+var rotated=false
+var deadline=0
+var initial_angle=0.
+var initial_view=0.
+var anchor=Vector2.ZERO
+var elevation=90.
+
+func set_view(degrees):
+	elevation=degrees
+	overhead.rotation.x=-deg_to_rad(degrees)
+	overhead.position=overhead.basis.z*10.+Vector3.UP*(.82 if degrees<90 else 0.)
+
+func begin_turn(point,from_hold):
+	turning=true
+	rotated=false
+	deadline=Time.get_ticks_msec()+(0 if from_hold else 320)
+	anchor=point
+	initial_angle=angle.value
+	initial_view=elevation
+
+func remember():
+	if not ghost: return
+	var data=[current_model,ghost.position,angle.value,factor.value,elevation]
+	if drafts.is_empty() or drafts.back()!=data: drafts.append(data)
+
+func undo():
+	turning=false
+	if bar.visible:
+		if drafts.is_empty(): return
+		var data=drafts.pop_back()
+		menu.select(data[0])
+		if current_model!=data[0]: replace_shape(data[0])
+		ghost.position=data[1]
+		angle.value=data[2]
+		factor.value=data[3]
+		set_view(data[4])
+		adjust(0)
+		return
+	if transactions.is_empty(): return
+	var action=transactions.back()
+	var s=shop.state
+	if s.coins+action[1]<0:
+		tell("金币不足，无法退回移除款项")
+		return
+	var before=s.duplicate(true)
+	var plants=s.decor.filter(func(e):return e.kind>=4)
+	s.decor=action[0].duplicate(true)
+	for i in s.decor.size():
+		if s.decor[i].kind>=4: s.decor[i]=plants.pop_front()
+	s.coins+=action[1]
+	if not shop.save_game():
+		shop.state=before
+		tell("保存失败，未撤销")
+		return
+	transactions.pop_back()
+	select(6)
+	rebuild()
+	shop.refresh()
+	tell("已撤销木石改动并恢复差价")

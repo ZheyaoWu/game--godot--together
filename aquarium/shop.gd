@@ -407,8 +407,9 @@ func show_page(p,msg=""):
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
 	if p==3:
-		notice.text=msg if msg!="" else "设备一次购买，自动安装。注水后持续运行。"
+
 		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
+		notice.text+="    ·    成长与繁育 ×%.2f"%state.fish_rate
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
 		return
@@ -430,6 +431,7 @@ func card(id,index):
 	var art = preload("res://portrait.gd").new()
 	art.locked = locked
 	art.palette = item
+	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else item[7]),16)
 	if not locked:
@@ -446,7 +448,9 @@ func card(id,index):
 		else:
 			b.size.x=118
 			btn(b,"公鱼  %d 金币"%item[2],buy.bind(id,false),true)
-			btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],buy.bind(id,true),true)
+			var mother=btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],buy.bind(id,true),true)
+			mother.mouse_entered.connect(art.preview.bind(true))
+			mother.mouse_exited.connect(art.preview.bind(false))
 
 func update_slot(b):
 	var entry = state.owned[b.get_meta("slot")]
@@ -606,8 +610,9 @@ func new_fry(id,birth):
 	var family=FAMILY_BY_NAME.get(stock[0],"孔雀鱼")
 	var span=SPECIES_TIMES.get(stock[0],GROWTH[family])
 	var factor=[1.0,1.25,1.6,2.0][stock[3]]
+	factor/=state.fish_rate
 	var sub_at=birth+roundi(span[0]*factor)
-	return {"id":id,"female":randi()%2==0,"sub_at":sub_at,"until":sub_at+roundi(span[1]*factor),"inside":true}
+	return {"id":id,"female":randi()%2==0,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
 
 func switch_group():
 	group_page+=1
