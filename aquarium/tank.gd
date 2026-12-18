@@ -2,6 +2,7 @@ extends Node3D
 
 var panes := Node3D.new()
 var plants := []
+var amber:MeshInstance3D
 var water := Node3D.new()
 
 
@@ -95,6 +96,7 @@ void fragment(){
 shader_type spatial;
 render_mode unshaded;
 uniform bool blue=false;
+uniform float yellow=0.;
 uniform float murk = 0.0;
 void fragment(){
 	float p=UV.x*40.0+UV.y*7.0+sin(TIME*.55+UV.x*17.0);
@@ -102,6 +104,7 @@ void fragment(){
 	ALBEDO=mix(vec3(.23,.72,.59),vec3(.012,.16,.17),UV.y)+vec3(.27,.23,.11)*rays*(1.0-UV.y);
 	if(blue){ALBEDO=mix(ALBEDO,vec3(.015,.13,.42),.66);}
 	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
+	ALBEDO=mix(ALBEDO,vec3(.64,.38,.035)+.08*rays,1.-pow(1.-yellow,1.65));
 }
 """
 	back.material_override = fx
@@ -111,6 +114,10 @@ void fragment(){
 		box(water,Vector3(randf_range(-3.9,3.9),3.445,randf_range(-1.4,1.4)),Vector3(randf_range(.05,.45),.008,.026),"fffac7ac")
 	surface = water.get_children()
 	pool = water.duplicate()
+	amber=box(water,Vector3(0,1.78,1.46),Vector3(8.28,3.28,.002),"ffb74400")
+	amber.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	amber.material_override.render_priority=10
+	pool.get_child(0).material_override=fx.duplicate()
 	surface[1].material_override=surface[1].material_override.duplicate()
 	add_child(pool)
 	pool.hide()
@@ -155,6 +162,8 @@ var surface: Array
 func water_height(fraction):
 	var depth = 3.28*fraction
 	surface[1].material_override.albedo_color.a=lerpf(.12,.69,smoothstep(.33,1.0,fraction))
+	amber.scale.y=fraction
+	amber.position.y=.14+depth*.5
 	surface[0].scale.y=fraction
 	surface[0].position.y=.14+depth*.5
 	for i in range(1,surface.size()):

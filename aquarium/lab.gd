@@ -10,6 +10,13 @@ var fin_type=OptionButton.new()
 var count=Label.new()
 var focus=Button.new()
 var pause=Button.new()
+var chosen
+var azimuth=0.
+var elevation=0.
+var holding=false
+var dragging=false
+var down=Vector2.ZERO
+var since=0
 var zoomed=true
 var frozen=false
 
@@ -28,6 +35,7 @@ func button(row,b,title,cb):
 	return b
 
 func _ready():
+	process_priority=5
 	get_window().title="草缸模拟器  ·  小鱼测试缸"
 	add_child(cam)
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -69,7 +77,7 @@ func _ready():
 	button(bar,Button.new(),"移出最后一条",remove_last)
 	var note=Label.new()
 	bar.add_child(note)
-	note.text="   特写跟随最后放入的小鱼    /    不限数量    /    不读写游戏存档"
+	note.text="   点鱼跟踪   ·   滚轮缩放   ·   长按拖动环视   ·   右键回全缸"
 	spawn()
 
 func spawn():
@@ -85,6 +93,7 @@ func spawn():
 	f.choose_goal()
 	f.set_process(not frozen)
 	school.append(f)
+	chosen=f
 	update_view()
 
 func all_fish():
@@ -114,20 +123,73 @@ func freeze():
 	pause.text="继续" if frozen else "暂停"
 
 func update_view():
+	if not school.has(chosen): chosen=null if school.is_empty() else school.back()
+	azimuth=0.
+	elevation=0.
+	holding=false
 	count.text="测试缸   /   %d 条"%school.size()
-	focus.text="全缸游动" if zoomed else "侧面特写"
+	focus.text="全缸游动" if zoomed else "跟踪特写"
 	for f in school:
-		f.visible=not zoomed or f==school.back()
-		f.courting=zoomed and f.visible
-		if f.courting:
-			f.rotation=Vector3.ZERO
-			f.heading=0.
-			f.pitch=0.
-			f.steering=0.
-			f.speed=.23
-	cam.size=4.95
-	cam.position=Vector3(0,1.8,8)
-	if zoomed and school:
-		var f=school.back()
-		cam.size=f.scale.x*1.55
-		cam.position=f.position+Vector3(-.26*f.scale.x,0,5)
+		f.visible=not zoomed or f==chosen
+	cam.size=chosen.scale.x*1.65 if zoomed and chosen else 4.95
+	_process(0)
+
+func _process(_dt):
+	var center=Vector3(0,1.8,0)
+	var basis_view=Basis.IDENTITY
+	if zoomed and chosen:
+		basis_view=chosen.basis.orthonormalized()
+		center=chosen.position-chosen.basis.x*.25
+	basis_view=basis_view*Basis(Vector3.UP,azimuth)*Basis(Vector3.RIGHT,elevation)
+	cam.transform=Transform3D(basis_view,center+basis_view.z*8.)
+
+func pick(point):
+	var best=INF
+	var hit=null
+	for f in school:
+		if not f.visible: continue
+		var a=cam.unproject_position(f.to_global(Vector3(.49,0,0)))
+		var b=cam.unproject_position(f.to_global(Vector3(-.49,0,0)))
+		var c=cam.unproject_position(f.to_global(Vector3(-.86,0,0)))
+		var px=f.scale.x*get_viewport().get_visible_rect().size.y/cam.size
+		var body=point.distance_to(Geometry2D.get_closest_point_to_segment(point,a,b))
+		var tail=point.distance_to(c)
+		var score=minf(body/maxf(8.,px*.23),tail/maxf(8.,px*(.24 if f.female else .41)))
+		if score<=1. and score<best:
+			best=score
+			hit=f
+	return hit
+
+func _unhandled_input(event):
+	if not event is InputEventMouseButton or not event.pressed: return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+			cam.size=clampf(cam.size*(.85 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.85),.045,8.)
+		MOUSE_BUTTON_RIGHT:
+			zoomed=false
+			update_view()
+		MOUSE_BUTTON_LEFT:
+			if not zoomed:
+				var fish=pick(event.position)
+				if not fish: return
+				chosen=fish
+				zoomed=true
+				update_view()
+			holding=true
+			dragging=false
+			since=Time.get_ticks_msec()
+			down=event.position
+
+func _input(event):
+	if not holding: return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		holding=false
+	elif event is InputEventMouseMotion:
+		if not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			holding=false
+			return
+		if Time.get_ticks_msec()-since<220: return
+		var delta=event.relative if dragging else event.position-down
+		dragging=true
+		azimuth=wrapf(azimuth-delta.x*.012,-PI,PI)
+		elevation=wrapf(elevation+delta.y*.012,-PI,PI)

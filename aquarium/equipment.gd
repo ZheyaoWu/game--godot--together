@@ -32,6 +32,12 @@ func _ready():
 	tank=shop.get_parent()
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
+	var s=shop.state
+	s.merge({"yellow":0.,"next_yellow":0,"reward_date":"","media":[0,0],"doses":[]})
+	if s.wet and not s.next_yellow:
+		s.next_yellow=shop.now()+PERIOD
+		shop.save_game()
+	settle(shop.now())
 	shop.put(shop,display,22,82,330,214)
 	display.z_index=5
 	display.hide()
@@ -88,6 +94,9 @@ func sync():
 		return
 	lamp.visible=true
 	tank.surface[0].material_override.set_shader_parameter("murk",s.waste/100.0)
+	var yellow=yellow_at(shop.now())*.01
+	tank.surface[0].material_override.set_shader_parameter("yellow",yellow)
+	tank.amber.material_override.albedo_color.a=.28*yellow
 
 func offer(title,desc,price,locked,callback):
 	var p=Panel.new()
@@ -98,6 +107,7 @@ func offer(title,desc,price,locked,callback):
 	shop.caption(shop.put(p,Label.new(),4,40,270,54),desc,15)
 	var b=shop.btn(shop.put(p,Button.new(),14,100,250,43),locked if locked!="" else "购买   %d 金币"%price,callback,true)
 	b.disabled=locked!=""
+	return b
 
 func cards():
 	var s=shop.state
@@ -109,6 +119,12 @@ func cards():
 		if i<2:
 			desc=("%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]] if i==0 else DESC[i])+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
+	for i in 2:
+		var b=offer(MEDIA[i],"3 分钟内减黄 20 个百分点\n持有 %d 份"%s.media[i],COST_MEDIA,"",buy_media.bind(i))
+		b.size.x=137
+		b.text="购买  %d 金币"%COST_MEDIA
+		var use=shop.btn(shop.put(b.get_parent(),Button.new(),157,100,107,43),"使用一份",use_media.bind(i))
+		use.disabled=s.media[i]<1 or not s.wet or available()<.001
 	for i in EXTRA.size():
 		var row=EXTRA[i]
 		offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
@@ -199,6 +215,7 @@ func _process(dt):
 	clock=0
 	var s=shop.state
 	if s.wet:
+		settle(shop.now())
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.temp=move_toward(s.temp,25.0 if s.devices[1] else 22.0,step*(.075 if s.devices[1] else .012))
@@ -213,3 +230,77 @@ func _process(dt):
 			interval=0
 			shop.save_game()
 	sync()
+
+const MEDIA=["蛋白棉","活性炭"]
+const COST_MEDIA=15
+const PERIOD=5*86400
+var message=""
+var message_end=0
+
+func yellow_at(stamp):
+	var s=shop.state
+	var result=float(s.yellow)
+	for d in s.doses:
+		result-=d.amount*clampf((stamp-d.start)/180.,0,1)
+	return clampf(result,0,100)
+
+func available():
+	var s=shop.state
+	var amount=float(s.yellow)
+	for d in s.doses: amount-=d.amount
+	return maxf(amount,0)
+
+func settle(stamp):
+	var s=shop.state
+	if not s.wet or not s.next_yellow: return
+	for d in s.doses.duplicate():
+		if stamp>=d.start+180:
+			s.yellow=maxf(0,s.yellow-d.amount)
+			s.doses.erase(d)
+	if stamp>=s.next_yellow:
+		var cycles=1+floori((stamp-s.next_yellow)/float(PERIOD))
+		var event_time=s.next_yellow+(cycles-1)*PERIOD
+		s.yellow+=minf(100.-yellow_at(event_time),20.*cycles)
+		s.next_yellow+=cycles*PERIOD
+
+func buy_media(i):
+	var s=shop.state
+	if s.coins<COST_MEDIA:
+		shop.notice.text="金币不足"
+		return
+	var old=s.duplicate(true)
+	s.coins-=COST_MEDIA
+	s.media[i]+=1
+	if not shop.save_game():
+		shop.state=old
+		shop.notice.text="保存失败，购买已取消"
+		return
+	shop.show_page(3,"已购入一份"+MEDIA[i])
+
+func use_media(i):
+	var s=shop.state
+	settle(shop.now())
+	if not s.wet or s.media[i]<1 or available()<.001: return
+	var old=s.duplicate(true)
+	s.media[i]-=1
+	s.doses.append({"start":shop.now(),"amount":minf(20.,available())})
+	if not shop.save_game():
+		shop.state=old
+		shop.notice.text="未保存，已退回耗材"
+		return
+	shop.show_page(3,MEDIA[i]+"净化中，3 分钟后完成")
+
+func complete_change(stamp,day):
+	var s=shop.state
+	settle(stamp)
+	var old=s.duplicate(true)
+	s.next_yellow=stamp+PERIOD
+	var grant=day>s.reward_date
+	if grant:
+		s.reward_date=day
+		s.coins+=60
+	message="今日首次换水  +60 金币" if grant else "换水完成 · 今日已领奖"
+	if not shop.save_game():
+		shop.state=old
+		message="保存失败，换水奖励未结算"
+	message_end=stamp+6

@@ -191,6 +191,7 @@ func _ready():
 	add_child(garden)
 	add_child(gear)
 	add_child(guide)
+	add_child(preload("res://dayclock.gd").new())
 	add_child(preload("res://clearance.gd").new())
 	add_child(modal)
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -301,7 +302,10 @@ func fill():
 	if elapsed>=0 or viewing: return
 	if not state.wet:
 		state.wet=true
-		if not save_game(): state.wet=false
+		state.next_yellow=now()+gear.PERIOD
+		if not save_game():
+			state.wet=false
+			state.next_yellow=0
 		refresh()
 		return
 	elapsed=0
@@ -353,7 +357,7 @@ func service(dt):
 			f.servicing=false
 			f.approach=false
 			f.choose_goal()
-		save_game()
+		gear.complete_change(now(),Time.get_date_string_from_system(false))
 		tank.hose.hide()
 		action.disabled=false
 		icons.show()
