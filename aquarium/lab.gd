@@ -19,6 +19,9 @@ var down=Vector2.ZERO
 var since=0
 var zoomed=true
 var frozen=false
+var comparison=Node3D.new()
+var guide=Control.new()
+var gallery=false
 
 func button(row,b,title,cb):
 	row.add_child(b)
@@ -67,6 +70,12 @@ func _ready():
 	button(row,Button.new(),"放入",spawn)
 	button(row,Button.new(),"全品种",all_fish)
 	button(row,Button.new(),"清空",clear)
+	button(row,Button.new(),"体长对照",compare)
+	add_child(comparison)
+	ui.add_child(guide)
+	guide.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	guide.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	guide.hide()
 	var bar=HBoxContainer.new()
 	ui.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -75,26 +84,71 @@ func _ready():
 	button(bar,focus,"",toggle)
 	button(bar,pause,"暂停",freeze)
 	button(bar,Button.new(),"移出最后一条",remove_last)
+	button(bar,Button.new(),"同种 × 6",group_spawn)
 	var note=Label.new()
 	bar.add_child(note)
 	note.text="   点鱼跟踪   ·   滚轮缩放   ·   长按拖动环视   ·   右键回全缸"
 	spawn()
 
+func compare():
+	if gallery:
+		update_view()
+		return
+	if not comparison.get_child_count():
+		for i in 15:
+			var id=i+16 if i<12 else (25 if i==14 else 0)
+			var item=Catalog.STOCK[id]
+			var f=Catalog.Models.make(item[0])
+			f.palette=item.duplicate()
+			f.female=i>=13
+			comparison.add_child(f)
+			f.courting=true
+			f.scale=Catalog.Models.size_for(f,35.)
+			var slot=[0,1,2,3,4,5,12,7,8,14,6,11,9,13,15][i]
+			var x=(slot%4-1.5)*2.3
+			var y=1.8+(1.5-floori(slot/4.))*1.12
+			if id==25: y-=.045
+			f.position=Vector3(x+.24*f.scale.x,y+.09,0)
+			var title=Label.new()
+			guide.add_child(title)
+			title.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			title.grow_horizontal=Control.GROW_DIRECTION_END
+			title.set_meta("offset",Vector2(x,-y+(2.33 if id in [22,25] else 2.22)))
+			title.size=Vector2(238,28)
+			title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			title.text=((item[0]+("母" if f.female else "公")) if id==25 else (item[0] if i<12 else ("孔雀鱼公" if i==12 else "孔雀鱼母")))+"   "+str(Catalog.Models.cm(item[0],f.female))+" cm"
+	for f in school:
+		f.hide()
+		f.set_process(false)
+	zoomed=false
+	gallery=true
+	comparison.show()
+	guide.show()
+	count.text="成体等比例"
+	cam.size=6.05
+	azimuth=0.
+	elevation=0.
+
 func spawn():
 	var id=breed.selected
-	var f=preload("res://fry.gd").new() if stage.selected==2 else preload("res://guppy.gd").new()
+	var f=preload("res://fry.gd").new() if stage.selected==2 else Catalog.Models.make(Catalog.STOCK[id][0])
 	f.palette=Catalog.STOCK[id].duplicate()
+	if stage.selected==2 and id>=16: f.family="灯鱼"
 	f.palette.append(Family.FIN.get(id,"普通") if fin_type.selected==0 else fin_type.get_item_text(fin_type.selected))
 	f.female=sex.selected==1
 	f.subadult=stage.selected==1
 	add_child(f)
 	f.position=Vector3(randf_range(-2.7,2.7),randf_range(.96,2.7),randf_range(-.75,.75))
-	f.scale=Vector3.ONE*[.8,.53,.08][stage.selected]
+	f.scale=Catalog.Models.size_for(f,36.)*[1.,2./3.,.1][stage.selected]
 	f.choose_goal()
 	f.set_process(not frozen)
 	school.append(f)
 	chosen=f
 	update_view()
+
+func group_spawn():
+	zoomed=false
+	for i in 6: spawn()
 
 func all_fish():
 	var old=breed.selected
@@ -118,11 +172,17 @@ func toggle():
 	update_view()
 
 func freeze():
+	if gallery: update_view()
 	frozen=not frozen
 	for f in school: f.set_process(not frozen)
 	pause.text="继续" if frozen else "暂停"
 
 func update_view():
+	if gallery:
+		for f in school: f.set_process(not frozen)
+	gallery=false
+	comparison.hide()
+	guide.hide()
 	if not school.has(chosen): chosen=null if school.is_empty() else school.back()
 	azimuth=0.
 	elevation=0.
@@ -135,6 +195,12 @@ func update_view():
 	_process(0)
 
 func _process(_dt):
+	if gallery:
+		var screen=get_viewport().get_visible_rect().size
+		cam.size=maxf(6.05,10.*screen.y/screen.x)
+		for title in guide.get_children():
+			title.position=title.get_meta("offset")*screen.y/cam.size+screen*.5-Vector2(119,14)
+	fin_type.disabled=breed.selected>=16
 	var center=Vector3(0,1.8,0)
 	var basis_view=Basis.IDENTITY
 	if zoomed and chosen:
@@ -161,6 +227,9 @@ func pick(point):
 	return hit
 
 func _unhandled_input(event):
+	if gallery:
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT: update_view()
+		return
 	if not event is InputEventMouseButton or not event.pressed: return
 	match event.button_index:
 		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:

@@ -52,7 +52,9 @@ func begin(d,m):
 	female.courting=true
 
 func steer(f,angle,dt):
-	var turn=clampf(angle_difference(f.heading,angle),-5.5*dt,5.5*dt)
+	var delta_angle=angle_difference(f.heading,angle)
+	f.turn_velocity=lerpf(f.turn_velocity,clampf(delta_angle*8.,-5.5,5.5),1.-exp(-dt*15.))
+	var turn=clampf(f.turn_velocity*dt,-absf(delta_angle),absf(delta_angle))
 	f.heading+=turn
 	f.steering=lerpf(f.steering,turn/maxf(.001,dt*5.5),1-exp(-9*dt))
 

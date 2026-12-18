@@ -17,7 +17,7 @@ func register(e,origin="来源未知",dad="",mom=""):
 		var generation=1
 		if dad!="": generation=1+maxi(s.book[dad].gen,s.book[mom].gen)
 		s.book[e.uid]={"id":e.id,"female":e.female,"gen":generation,"dad":dad,"mom":mom,"origin":origin,"colors":e.get("colors",shop.STOCK[int(e.id)].slice(4))}
-	e.merge({"fin":FIN.get(int(e.id),"普通")})
+	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
 	s.book[e.uid].fin=e.fin
 	e.merge({"due":0,"rest":0,"mate":"","span":0})
 
@@ -49,7 +49,7 @@ func palette(e):
 	var stock=shop.STOCK[int(e.id)].duplicate()
 	if e.has("colors"):
 		for i in 3: stock[4+i]=e.colors[i]
-	stock.append(e.get("fin",FIN.get(int(e.id),"普通")))
+	stock.append(e.get("fin",FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")))
 	return stock
 
 func baby(m,roll):
@@ -61,6 +61,9 @@ func baby(m,roll):
 	child.fin=(dad if randi()%2 else mom).get("fin","普通")
 	child.colors=parent.colors.duplicate()
 	var origin="父系" if roll<45 else "母系"
+	if int(parent.id)>=16:
+		register(child,origin,m.mate,m.uid)
+		return child
 	if roll>=90:
 		origin="混合"
 		child.colors=[dad.colors[0],mom.colors[1],dad.colors[2]]
@@ -103,7 +106,15 @@ func busy(uid):
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true
 	return false
 
+func compatible(dad,mom):
+	var book=shop.state.book
+	if not book.has(dad) or not book.has(mom): return false
+	var a=int(book[dad].id)
+	var b=int(book[mom].id)
+	return a==b or (a<16 and b<16)
+
 func conceive(dad,mom,directed=false):
+	if not compatible(dad,mom): return
 	var s=shop.state
 	var old=s.duplicate(true)
 	if directed:
@@ -170,7 +181,9 @@ func tick():
 	females.shuffle()
 	while males.size() and females.size() and s.fry.size()+reserved()+2<=capacity():
 		var d=males.pop_back()
-		var m=females.pop_back()
+		var match_index=females.find_custom(func(i): return compatible(s.owned[d].uid,s.owned[i].uid))
+		if match_index<0: continue
+		var m=females.pop_at(match_index)
 		var p=preload("res://courtship.gd").new()
 		shop.add_child(p)
 		pairs.append(p)

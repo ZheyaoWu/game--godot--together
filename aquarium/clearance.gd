@@ -31,6 +31,8 @@ func obstacles():
 
 func body(f):
 	var axis=f.basis.x
+	if "kind" in f:
+		return [f.position+axis*.38,f.position-axis*.81,maxf(.18,f.depth*.88)*f.scale.x]
 	return [f.position+axis*.38,f.position-axis*(.64 if f.female else .89),(.235 if f.female else .21)*f.scale.x]
 
 func bounds(f):
@@ -43,7 +45,10 @@ func bounds(f):
 	var tail=-axis*(.84 if f.female else 1.1)
 	var head=axis*.56
 	var rim=Vector3(.17,.425,.31)*f.scale.x
-	if f.female: rim*=.73
+	if "kind" in f:
+		tail=-axis*1.06
+		rim.y=(f.depth+.22)*f.scale.x
+	elif f.female: rim*=.73
 	var a=low-(tail-rim).min(head-Vector3.ONE*.14*f.scale.x)
 	var b=high-(tail+rim).max(head+Vector3.ONE*.14*f.scale.x)
 	f.position=f.position.clamp(a,b)

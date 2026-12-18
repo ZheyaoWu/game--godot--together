@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Models=preload("res://fish_models.gd")
 const STOCK = [
 	["橙斑",1,40,0,"218f9e","ff7a19","25293d"],
 	["礼服",1,40,0,"354988","ef472a","a32c25"],
@@ -15,7 +16,19 @@ const STOCK = [
 	["黄虎纹",2,86,1,"a87924","ffce29","322331"],
 	["樱花粉",2,94,1,"ed9eaf","ffbad8","d8719b"],
 	["黑礼服",3,128,2,"182233","192135","070c18"],
-	["银河",3,146,2,"065388","ff8038","1b1834"]]
+	["银河",3,146,2,"065388","ff8038","1b1834"],
+	["红绿灯",1,22,0,"439ec1","dfd8c6","363d42"],
+	["宝莲灯",2,38,1,"4388b3","dfd8c6","363d42"],
+	["绿莲灯",2,35,1,"58a99a","dfd8c6","363d42"],
+	["红鼻剪刀",1,32,0,"a3b0bd","dfd8c6","363d42"],
+	["黑莲灯",2,29,1,"434952","dfd8c6","363d42"],
+	["火焰灯",1,22,0,"ed6021","dfd8c6","363d42"],
+	["黑裙鱼",2,38,1,"383942","dfd8c6","363d42"],
+	["柠檬灯",2,40,1,"dacd69","dfd8c6","363d42"],
+	["红眼灯",2,35,1,"9ca6b6","dfd8c6","363d42"],
+	["刚果灯",4,115,3,"4985a4","dfd8c6","363d42"],
+	["钻石灯",3,80,2,"938bae","dfd8c6","363d42"],
+	["玻璃血鳍",3,69,2,"b4c6c9","dfd8c6","363d42"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -228,15 +241,15 @@ func _ready():
 	show_page(-1)
 	add_child(journal)
 
-func fish_scale():
-	return Vector3.ONE*30.0/gear.LENGTH[int(state.tier)]
+func fish_scale(fish):
+	return Models.size_for(fish,gear.LENGTH[int(state.tier)])
 
 func spawn(i):
-	var fish = preload("res://guppy.gd").new()
+	var fish = Models.make(STOCK[int(state.owned[i].id)][0])
 	fish.palette = family.palette(state.owned[i])
 	fish.female=state.owned[i].female
 	water.add_child(fish)
-	fish.scale=fish_scale()
+	fish.scale=fish_scale(fish)
 	var slot=i%25
 	fish.position=Vector3((slot%5-2)*1.21,1.25+(int(slot/5.0)%5)*.37+.15*(slot%3),.32-(slot%3)*.32)
 	if state.tier==0:
@@ -281,11 +294,12 @@ func rebuild_pool():
 			b.disabled=true
 			continue
 		var i=indices[bay]
-		var fish=preload("res://guppy.gd").new()
+		var fish=Models.make(STOCK[int(state.owned[i].id)][0])
 		fish.palette=family.palette(state.owned[i])
 		fish.female=state.owned[i].female
 		fish.set_meta("patient",true)
 		pool.add_child(fish)
+		fish.scale=Models.size_for(fish,40.)
 		fish.bay=bay
 		fish.position=Vector3((bay-1)*2.78,1.8,.2)
 		fish.choose_goal()
@@ -458,7 +472,7 @@ func card(id,index):
 	art.palette = item
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
-	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else item[7]),16)
+	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else Models.title(item[0])+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else item[7])),16)
 	if not locked:
 		caption(put(panel,Label.new(),5,78,58,26),RANK[item[3]],13,"6b7a58")
 	var b = put(panel,Button.new(),18,112,242,42)
@@ -516,7 +530,7 @@ func buy(id,female=false):
 		notice.text="无法保存，本次购买已取消。"
 		return
 	soundscape.purchase()
-	show_page(page,item[0]+"孔雀鱼已送入检疫池，关闭商店后点击「检疫池」查看。")
+	show_page(page,Models.title(item[0])+"已送入检疫池，关闭商店后点击「检疫池」查看。")
 
 func admit(i):
 	var entry = state.owned[i]
@@ -641,7 +655,7 @@ var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
 const GROWTH={"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={}
+const FAMILY_BY_NAME={"红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):
@@ -713,7 +727,7 @@ func update_fry():
 				f=preload("res://fry.gd").new()
 				f.family=FAMILY_BY_NAME.get(stock[0],"孔雀鱼")
 			else:
-				f=preload("res://guppy.gd").new()
+				f=Models.make(stock[0])
 				f.subadult=stage==1
 			f.palette=stock
 			f.female=e.female
@@ -732,7 +746,7 @@ func update_fry():
 				f.phase=old.phase
 				f.speed=old.speed
 				old.queue_free()
-			f.scale=Vector3.ONE*.75*[.1,2.0/3.0,1.0][stage]
+			f.scale=Models.size_for(f,48.)*[.1,2.0/3.0,1.0][stage]
 			pair[1]=f
 			pair[5]=stage
 		var left=int(e.sub_at if stage==0 else e.until)-stamp

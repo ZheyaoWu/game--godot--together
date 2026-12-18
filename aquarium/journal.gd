@@ -272,6 +272,9 @@ func readiness():
 	if "" in chosen:
 		status.text="主缸需要至少一公一母"
 		return
+	if not family.compatible(chosen[0],chosen[1]):
+		status.text="灯鱼只能选择同种亲鱼"
+		return
 	var warning=relatives(chosen[0],chosen[1])
 	var reason=""
 	for e in s.owned:
@@ -324,11 +327,11 @@ func pool_view(row):
 	for i in 2:
 		for e in options(i):
 			if e.uid!=chosen[i]: continue
-			var f=preload("res://guppy.gd").new()
+			var f=shop.Models.make(shop.STOCK[int(e.id)][0])
 			f.palette=family.palette(e)
 			f.female=e.female
 			view.add_child(f)
-			f.scale=Vector3.ONE*1.05
+			f.scale=shop.Models.size_for(f,28.)
 			f.courting=true
 			if i: f.pregnancy(clampf(1.-float(e.due-shop.now())/maxf(e.span,1),0,1))
 			swimmers.append(f)
@@ -393,7 +396,7 @@ func mailbox():
 			art.palette=family.palette(letter)
 			art.female=letter.female
 			shop.put(card,art,9,6,202,94)
-			shop.caption(shop.put(card,Label.new(),211,8,301,42),"Lv.%d    ·    %s孔雀鱼   %s"%[letter.level,art.palette[0],shop.sex(letter)],18)
+			shop.caption(shop.put(card,Label.new(),211,8,301,42),"Lv.%d    ·    %s   %s"%[letter.level,shop.Models.title(art.palette[0]),shop.sex(letter)],18)
 			shop.caption(shop.put(card,Label.new(),211,52,301,36),art.palette[7]+"    /    "+shop.RANK[art.palette[3]],16,"706342")
 			var label="已领取  #"+letter.uid if claimed else "领取至检疫缸"
 			shop.btn(shop.put(card,Button.new(),535,30,187,46),label,claim_reward.bind(idx),not claimed).disabled=claimed

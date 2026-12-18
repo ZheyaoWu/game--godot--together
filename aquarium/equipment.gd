@@ -150,7 +150,7 @@ func upgrade(i):
 		return
 	shop.CAP=LIMIT[i]
 	for key in shop.previews:
-		shop.previews[key].scale=shop.fish_scale()
+		shop.previews[key].scale=shop.fish_scale(shop.previews[key])
 	shop.show_page(3,"主缸已升级，旧过滤器和灯具继续运行，可购买适配款。")
 
 func extra(i):

@@ -213,6 +213,9 @@ var phase := 0.0
 var effort := 0.0
 var pitch := 0.0
 var steering := 0.0
+var turn_velocity:=0.
+var trail_turn:=0.
+var bank:=0.
 var age := 0.0
 
 var bay := -1
@@ -269,7 +272,9 @@ func _process(delta):
 	effort = minf(1.23,.48+.64*speed+.12*absf(steering))
 	phase += dt*(6.5+7*speed)
 	rotation.y = heading+.026*sin(phase)+lean*.26
-	rotation.x = lean*.49
+	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
+	bank=lerpf(bank,clampf(steering,-1.,1.)*.17,1.-exp(-dt*5.))
+	rotation.x = lean*.49+bank
 	if anal_fin!=null:
 		anal_fin.rotation.z=.26+absf(lean)*1.96
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
@@ -278,6 +283,7 @@ func _process(delta):
 		skin.set_shader_parameter("phase",phase)
 		skin.set_shader_parameter("power",effort)
 		skin.set_shader_parameter("steering",steering)
+		if strain()>=0: skin.set_shader_parameter("trail_turn",trail_turn)
 	for i in 2:
 		var beat := phase+.38*i
 		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat))
@@ -308,7 +314,9 @@ func swim(dt):
 	var angle := angle_difference(heading,atan2(-offset.z,offset.x))
 	if servicing and offset.length()<.12: angle=0
 	if approach: angle=angle_difference(heading,atan2(position.z-intake.z,intake.x-position.x))
-	var turn := clampf(angle*7,-6.8,6.8) if servicing else clampf(angle*3.3,-3.1,3.1)
+	var turn := clampf(angle*7,-6.8,6.8) if servicing else clampf(angle*2.85,-2.65,2.65)
+	turn_velocity=lerpf(turn_velocity,turn,1.-exp(-dt*(12. if servicing else 5.6)))
+	turn=turn_velocity
 	heading += turn*dt
 	steering = lerpf(steering,turn/3.1,1-exp(-7*dt))
 	var target := (.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))

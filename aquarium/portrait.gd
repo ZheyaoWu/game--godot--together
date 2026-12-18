@@ -46,12 +46,12 @@ func render():
 	sun.rotation_degrees=Vector3(-48,-32,0)
 	sun.light_color=Color("ffe3b1")
 	sun.light_energy=1.45
-	var fish=preload("res://guppy.gd").new()
+	var fish=preload("res://fish_models.gd").make(palette[0])
 	fish.palette=palette
 	fish.female=female
 	view.add_child(fish)
 	fish.position=Vector3.ZERO
-	fish.scale=Vector3.ONE*1.04
+	fish.scale=Vector3.ONE*(.86 if "kind" in fish else 1.04)
 	fish.courting=true
 	fish._process(.02)
 	fish.set_process(false)

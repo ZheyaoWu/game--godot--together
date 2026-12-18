@@ -17,6 +17,7 @@ uniform float gravid=0.;
 uniform float phase;
 uniform float power;
 uniform float steering;
+uniform float trail_turn;
 uniform float origin;
 #ifdef FIN
 uniform float flex;
@@ -27,10 +28,10 @@ void vertex(){
 #ifdef FIN
 	fan=VERTEX.xy;
 	float reach=UV.x*flex;
-	float lag=phase*.43-reach*6.2-UV.y*.81+VERTEX.z*9.;
+	float lag=phase*.34-reach*7.35-UV.y*1.36+VERTEX.z*9.;
 	float drift=reach*UV.x*(.62+power*.48);
-	VERTEX.z+=drift*(.14*sin(lag)+.046*sin(1.61*lag)-.08*steering);
-	VERTEX.y+=drift*(.084*cos(lag)+.034*sin(lag*1.82+UV.y));
+	VERTEX.z+=drift*(.21*sin(lag)+.063*sin(1.61*lag)-.21*trail_turn);
+	VERTEX.y+=drift*(.118*cos(lag)+.054*sin(lag*1.82+UV.y));
 	VERTEX.x+=drift*.045*sin(lag+.91);
 #endif
 	float x = VERTEX.x + origin;
@@ -39,9 +40,20 @@ void vertex(){
 	VERTEX.z*=1.+.46*belly;
 	float u = clamp((0.12-x)/0.59,0.,1.);
 	float r = max(0.,-x-0.47);
-	float wave = phase-1.32*u-3.65*r;
+	float wave = phase-1.32*u-4.28*r;
+#ifdef FIN
+	if(flex==0.){
+		float reach_tail=length(fan);
+		float hem=reach_tail*reach_tail;
+		float flutter=.59*phase-6.7*reach_tail+fan.y*5.2;
+		wave+=fan.y*r*2.8;
+		VERTEX.z+=hem*(.18*sin(flutter)+.065*sin(1.7*flutter+fan.y*8.)-.26*trail_turn);
+		VERTEX.y+=hem*(.102*cos(flutter)-.15*fan.y*abs(trail_turn));
+		VERTEX.x+=hem*.079*sin(flutter+fan.y*6.);
+	}
+#endif
 	float amp = power*(0.145*u*u+0.34*r);
-	VERTEX.z += amp*sin(wave)-steering*(0.045*u*u+0.16*r);
+	VERTEX.z += amp*sin(wave)-mix(steering,trail_turn,smoothstep(.0,.52,r))*(0.075*u*u+0.24*r);
 	VERTEX.x += amp*0.37*sin(wave)*sin(wave);
 	VERTEX.y += r*0.052*sin(wave+VERTEX.y*5.);
 }

@@ -1,0 +1,36 @@
+extends RefCounted
+# Adult display length (cm), half-depth, widest point, fork height, dorsal, anal, shoaling response
+const SHAPE={
+	"红绿灯":[3.,.184,.04,.225,.16,.104,.78],
+	"宝莲灯":[4.,.203,.07,.234,.175,.11,.81],
+	"绿莲灯":[2.5,.151,.015,.205,.133,.09,.77],
+	"红鼻剪刀":[5.,.164,.055,.222,.136,.102,.97],
+	"黑莲灯":[4.,.196,.025,.221,.153,.126,.73],
+	"火焰灯":[2.3,.213,.09,.201,.177,.105,.66],
+	"黑裙鱼":[6.,.335,.104,.266,.213,.242,.56],
+	"柠檬灯":[4.5,.255,.048,.255,.185,.158,.65],
+	"红眼灯":[6.5,.219,.047,.234,.145,.112,.69],
+	"刚果灯":[8.,.246,.015,.258,.243,.162,.74],
+	"钻石灯":[5.5,.274,.064,.23,.226,.154,.58],
+	"玻璃血鳍":[5.,.157,.038,.241,.129,.103,.84]
+}
+static func make(kind):
+	if kind in SHAPE:
+		var f=preload("res://tetra.gd").new()
+		f.spec=SHAPE[kind]
+		f.kind=SHAPE.keys().find(kind)
+		return f
+	return preload("res://guppy.gd").new()
+
+static func cm(kind,female=false):
+	if kind=="刚果灯" and female: return 6.
+	if kind in SHAPE: return SHAPE[kind][0]
+	return 5. if female else 4.
+
+static func size_for(f,width_cm):
+	var kind=f.palette[0]
+	var length=1.6 if kind in SHAPE else (1.41 if f.female else 1.69)
+	return Vector3.ONE*8.36*cm(kind,f.female)/(width_cm*length)
+
+static func title(kind):
+	return kind if kind in SHAPE else kind+"孔雀鱼"
