@@ -64,6 +64,7 @@ func begin():
 	picker.add_item("自由观察",0)
 	for id in shop.previews:
 		var e=shop.state.owned[id]
+		if e.uid in shop.state.suite: continue
 		picker.add_item(shop.family.label(e.uid),id+1)
 	pick(0)
 	limit=shop.gear.LENGTH[int(shop.state.tier)]/20.0
@@ -132,6 +133,7 @@ func _input(event):
 		var index=0
 		for id in shop.previews:
 			var fish=shop.previews[id]
+			if not fish.visible: continue
 			var head=camera.unproject_position(fish.to_global(Vector3(.52,0,0)))
 			var tail=camera.unproject_position(fish.to_global(Vector3(-.8 if fish.female else -1.06,0,0)))
 			var d=Geometry2D.get_closest_point_to_segment(event.position,head,tail).distance_to(event.position)

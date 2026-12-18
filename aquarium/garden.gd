@@ -26,7 +26,7 @@ const SANDS=[
 	["黄金砂",60,"edaa39","c37a20","ffda68","fff2ae"],
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
 	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"]]
-const TOOLS=["底砂 ▾","擦除砂","青石","沉木","莫丝 20","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
+const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","莫丝 20","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
 const COST=[0,0,0,0,20,40,0,0,0,0,30]
 const TIME=[0,0,0,0,120,300,0,0,0,0,180]
 const SALE=[0,0,0,0,8,15,0,0,0,0,12]
@@ -45,6 +45,7 @@ func _ready():
 	overhead.rotation.x=-PI/2
 	overhead.environment=tank.get_viewport().get_camera_3d().environment
 	root.add_child(cursor)
+	setup_shape()
 	tank.box(cursor,Vector3.ZERO,Vector3(.35,.018,.35),"eaff7eaa")
 	cursor.hide()
 	shop.add_child(open)
@@ -112,8 +113,9 @@ func toggle():
 	if editing:
 		overhead.make_current()
 		tank.water.hide()
-		select(2)
+		select(6)
 	else:
+		close_shape()
 		overhead.clear_current(false)
 		tank.get_child(0).make_current()
 		cursor.hide()
@@ -121,6 +123,7 @@ func toggle():
 	sync()
 
 func select(i):
+	close_shape()
 	if i==9:
 		toggle()
 		return
@@ -133,6 +136,7 @@ func select(i):
 		return
 	tool=i
 	moving=-1
+	if i in [2,3]: open_shape(i)
 	until=0
 	for j in TOOLS.size(): shop.paint(toolbar.get_node("T"+str(j)),i==j)
 
@@ -146,15 +150,6 @@ func part(parent,mesh,pos,sz,color):
 	obj.material_override=mat
 	parent.add_child(obj)
 	return obj
-
-func branch(parent,a,b,r):
-	var c=CylinderMesh.new()
-	c.radial_segments=7
-	c.top_radius=r*.55
-	c.bottom_radius=r
-	c.height=a.distance_to(b)
-	var obj=part(parent,c,(a+b)*.5,Vector3.ONE,"804326")
-	obj.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
 
 func sand(key):
 	var ij=key.split(",")
@@ -184,20 +179,9 @@ func rebuild():
 		if beds.has(cell(obj.position)): obj.position.y=.275
 		obj.rotation.y=e.rot
 		var k=int(e.kind)
-		if k==2:
-			for j in 3:
-				var m=SphereMesh.new()
-				m.radial_segments=5
-				m.rings=2
-				var rock=part(obj,m,Vector3(.18*j-.13,.11,.08*j),Vector3(.69-j*.16,.47-j*.14,.58-j*.13),["53686a","829394","657272"][j])
-				rock.rotation.z=.32-j*.24
-		elif k==3:
-			var fork=Vector3(.06,.47,0)
-			branch(obj,Vector3(-.53,0,.04),fork,.16)
-			branch(obj,fork,Vector3(.48,1.01,-.14),.105)
-			branch(obj,fork,Vector3(-.27,.92,.18),.07)
-			branch(obj,Vector3(-.22,.26,0),Vector3(.57,.06,.15),.1)
-			branch(obj,Vector3(.3,.78,-.08),Vector3(.24,1.2,.07),.048)
+		if k in [2,3]:
+			Hard.new().build(obj,k,int(e.get("model",0)))
+			obj.scale=Vector3.ONE*e.get("factor",1.)
 		elif k==10:
 			stems(obj)
 		else:
@@ -231,13 +215,21 @@ func nearest(p):
 	var best=.43
 	var found=-1
 	for i in models.size():
-		var d=Vector2(p.x-models[i].position.x,p.z-models[i].position.z).length()
+		var obj=models[i]
+		var d=Vector2(p.x-obj.position.x,p.z-obj.position.z).length()
+		for cap in obj.get_meta("caps",[]):
+			var a=obj.transform*cap[0]
+			var b=obj.transform*cap[1]
+			var point=Vector2(p.x,p.z)
+			var dist=point.distance_to(Geometry2D.get_closest_point_to_segment(point,Vector2(a.x,a.z),Vector2(b.x,b.z)))
+			d=minf(d,maxf(0.,dist-cap[2]*obj.scale.x)+.19)
 		if d<best:
 			best=d
 			found=i
 	return found
 
 func apply(p):
+	if tool in [2,3] or bar.visible: return
 	var state=shop.state
 	var key=cell(p)
 	var idx=nearest(p)
@@ -257,10 +249,13 @@ func apply(p):
 	elif tool==7:
 		if idx<0: return
 		var k=int(state.decor[idx].kind)
-		state.coins+=int(COST[k]*.5)
+		state.coins+=int(state.decor[idx].get("paid",COST[k])*.5)
 		state.decor.remove_at(idx)
 	elif tool==6 and moving<0:
 		if idx>=0:
+			if state.decor[idx].kind in [2,3]:
+				open_shape(int(state.decor[idx].kind),idx)
+				return
 			moving=idx
 			yaw=state.decor[idx].rot
 		return
@@ -317,13 +312,21 @@ func _process(_dt):
 		cursor.hide()
 		return
 	if not editing: return
+	if held>=0 and Time.get_ticks_msec()-held>=460:
+		var idx=nearest(press)
+		held=-1
+		if idx>=0: open_shape(int(shop.state.decor[idx].kind),idx)
+	if bar.visible:
+		cursor.hide()
+		info.text=message if Time.get_ticks_msec()<until else "点击缸底定位   ·   拖动滑条旋转和缩放   ·   确认后扣款，缩小保留已购尺寸"
+		return
 
 	var p=overhead.project_ray_origin(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
 	cursor.position=Vector3(p.x,.32,p.z)
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
-	var tip="拖动铺砂或清砂   ·   点击摆放   ·   R 旋转   ·   右键取消移动   ·   移除水草返还半价"
+	var tip="长按木石编辑   ·   R 旋转   ·   右键取消移动   ·   移除返还半价"
 	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
 	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
 	elif moving>=0: tip="点击新位置移栽或摆放   ·   R 旋转   ·   右键取消"
@@ -339,6 +342,19 @@ func _unhandled_input(event):
 		if event.is_action_pressed("ui_cancel"): shade.hide()
 		return
 	if not editing: return
+	if bar.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed):
+			select(6)
+		elif event is InputEventKey and event.pressed and event.keycode==KEY_R: angle.value=fmod(angle.value+15,360)
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			var p=overhead.project_ray_origin(event.position)
+			if abs(p.x)<4.14 and abs(p.z)<1.47:
+				var hit=nearest(p)
+				if target<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
+					held=Time.get_ticks_msec()
+					press=p
+				ghost.position=Vector3(p.x,.275 if beds.has(cell(p)) else .15,p.z)
+		return
 	if event.is_action_pressed("ui_cancel"):
 		toggle()
 		return
@@ -348,9 +364,19 @@ func _unhandled_input(event):
 	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if click or drag:
 		var p=overhead.project_ray_origin(event.position)
-		if abs(p.x)<4.14 and abs(p.z)<1.47: apply(p)
+		if abs(p.x)<4.14 and abs(p.z)<1.47:
+			var hit=nearest(p)
+			if click and tool>=2 and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
+				held=Time.get_ticks_msec()
+				press=p
+			else: apply(p)
 
 
+
+func _input(event):
+	if held>=0 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		held=-1
+		if editing and not bar.visible: apply(press)
 
 func stems(obj):
 	for i in 5:
@@ -497,3 +523,114 @@ func harvest(i,sell):
 	shade.hide()
 	commit(before)
 	show_care()
+
+const Hard=preload("res://hardscape.gd")
+var bar=Panel.new()
+var menu=OptionButton.new()
+var angle=HSlider.new()
+var factor=HSlider.new()
+var quote=Label.new()
+var ghost
+var kind=2
+var target=-1
+var held=-1
+var press=Vector3.ZERO
+
+func setup_shape():
+	shop.put(shop,bar,0,0,952,78)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_KEEP_SIZE)
+	bar.position.y=83
+	bar.add_theme_stylebox_override("panel",shop.style("183e39","83b799"))
+	shop.put(bar,menu,13,16,169,45)
+	shop.paint(menu,false)
+	menu.item_selected.connect(replace_shape)
+	shop.put(bar,angle,203,43,178,25)
+	angle.max_value=360
+	shop.put(bar,factor,409,43,175,25)
+	factor.min_value=50
+	factor.max_value=165
+	factor.step=5
+	shop.caption(shop.put(bar,quote,192,5,554,31),"",16,"fff1cf")
+	angle.value_changed.connect(adjust)
+	factor.value_changed.connect(adjust)
+	shop.btn(shop.put(bar,Button.new(),750,16,97,45),"确认",purchase,true)
+	shop.btn(shop.put(bar,Button.new(),853,16,86,45),"取消",select.bind(6))
+	bar.hide()
+
+func close_shape():
+	if tool in [2,3]: tool=6
+	held=-1
+	if target>=0 and target<models.size(): models[target].show()
+	target=-1
+	bar.hide()
+	if ghost:
+		ghost.queue_free()
+		ghost=null
+
+func open_shape(k,index=-1):
+	close_shape()
+	tool=k if index<0 else 6
+	moving=-1
+	kind=k
+	target=index
+	menu.clear()
+	for item in Hard.TYPES[k]: menu.add_item("%s · %d 金币"%item)
+	menu.disabled=index>=0
+	var e=shop.state.decor[index] if index>=0 else {}
+	angle.set_value_no_signal(fposmod(rad_to_deg(e.get("rot",0)),360))
+	factor.set_value_no_signal(e.get("factor",1.)*100)
+	menu.select(int(e.get("model",0)))
+	if index>=0: models[index].hide()
+	bar.show()
+	replace_shape(menu.selected)
+
+func replace_shape(id):
+	var pos=models[target].position if target>=0 else Vector3(0,.275 if beds.has(cell(Vector3.ZERO)) else .15,0)
+	if ghost:
+		pos=ghost.position
+		ghost.queue_free()
+	ghost=Node3D.new()
+	root.add_child(ghost)
+	ghost.position=pos
+	Hard.new().build(ghost,kind,id)
+	adjust(0)
+
+func price():
+	var cost=Hard.price(kind,menu.selected,factor.value*.01)
+	if target<0: return cost
+	var e=shop.state.decor[target]
+	return maxi(0,cost-Hard.price(kind,menu.selected,e.get("limit",e.get("factor",1.))))
+
+func adjust(_v):
+	ghost.rotation.y=deg_to_rad(angle.value)
+	ghost.scale=Vector3.ONE*factor.value*.01
+	quote.text="角度 %d°                       大小 %d%%                 %s %d 金币"%[angle.value,factor.value,"补差" if target>=0 else "售价",price()]
+
+func purchase():
+	var state=shop.state
+	for v in ghost.get_meta("points"):
+		var p=ghost.transform*v
+		if abs(p.x)>4.14 or abs(p.z)>1.47 or p.y>3.4:
+			tell("超出缸壁，请缩小、旋转或换个位置")
+			return
+	for i in models.size():
+		if i!=target and models[i].position.distance_to(ghost.position)<.28:
+			tell("这里已经有东西了")
+			return
+	var cost=price()
+	if state.coins<cost:
+		tell("金币不足，可以试试更小的尺寸")
+		return
+	var before=state.duplicate(true)
+	var e=state.decor[target] if target>=0 else {"kind":kind,"ready":0}
+	e.x=ghost.position.x
+	e.z=ghost.position.z
+	e.rot=deg_to_rad(angle.value)
+	e.model=menu.selected
+	e.factor=factor.value*.01
+	e.limit=maxf(e.get("limit",1. if target>=0 else 0.),e.factor)
+	e.paid=e.get("paid",0)+cost
+	state.coins-=cost
+	if target<0: state.decor.append(e)
+	select(6)
+	commit(before)

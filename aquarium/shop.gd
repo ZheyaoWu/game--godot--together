@@ -9,7 +9,13 @@ const STOCK = [
 	["白金",4,155,3,"97bcd3","daeefa","729bb8"],
 	["蛇纹",2,70,1,"95834c","f6c647","382717"],
 	["马赛克",3,110,2,"2388af","38cbe2","542c35"],
-	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"]]
+	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"],
+	["全红",1,55,0,"cd2222","ff351c","ad131b"],
+	["蓝草尾",1,62,1,"1762ab","4aceff","0b2348"],
+	["黄虎纹",2,86,1,"a87924","ffce29","322331"],
+	["樱花粉",2,94,1,"ed9eaf","ffbad8","d8719b"],
+	["黑礼服",3,128,2,"182233","192135","070c18"],
+	["银河",3,146,2,"065388","ff8038","1b1834"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var family=preload("res://family.gd").new()
 var journal=preload("res://journal.gd").new()
@@ -288,6 +294,9 @@ func update_pool():
 		b.disabled=left>0 or not state.wet
 		b.text=STOCK[int(entry.id)][0]+sex(entry)+"  ·  "+("检疫 %02d:%02d"%[int(left/60.0),left%60] if left else ("移入主缸" if state.wet else "请先给主缸注水"))
 
+func residents():
+	return previews.values().filter(func(f): return f.visible)
+
 func fill():
 	if elapsed>=0 or viewing: return
 	if not state.wet:
@@ -303,7 +312,7 @@ func fill():
 	icons.hide()
 	var tank=get_parent()
 	tank.hose.show()
-	var list=previews.values()
+	var list=residents()
 	list.shuffle()
 	var curious=randi_range(0,mini(3,list.size()))
 	var x=0.0
@@ -325,22 +334,22 @@ func service(dt):
 	tank.water_height(ratio)
 	tank.exchange(elapsed)
 	if previous<11.8 and elapsed>=11.8:
-		var list=previews.values()
+		var list=residents()
 		list.shuffle()
 		var count=randi_range(0,mini(3,list.size()))
 		for j in list.size():
 			list[j].react(Vector3(1.86,1.8+j*.15,-.28),j<count)
 	if (elapsed>=6.5 and elapsed<11.8) or elapsed>=18.8:
-		for f in previews.values():
+		for f in residents():
 			if f.servicing:
 				f.servicing=false
 				f.approach=false
 				f.choose_goal()
-	for f in previews.values(): f.ceiling=.14+3.28*ratio
+	for f in residents(): f.ceiling=.14+3.28*ratio
 	action.text=("抽水中" if elapsed<7.4 else ("添加稳定剂" if elapsed<11.8 else "补水中"))+"   %d%%"%roundi(ratio*100)
 	if elapsed>=19.8:
 		elapsed=-1
-		for f in previews.values():
+		for f in residents():
 			f.servicing=false
 			f.approach=false
 			f.choose_goal()
@@ -371,7 +380,7 @@ func refresh():
 		var totals=put(hud,Label.new(),241,0,326,57)
 		totals.name="Totals"
 	hud.get_node("Totals").visible=not viewing
-	caption(hud.get_node("Totals"),"金币 %d    入缸 %d/%d    预留 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
+	caption(hud.get_node("Totals"),"金币 %d    占位 %d/%d    预留 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
 	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
 	guide.update()
 	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
@@ -410,7 +419,7 @@ func show_page(p,msg=""):
 	grid.get_parent().scroll_vertical = 0
 
 func card(id,index):
-	var item = family.palette(state.owned[index]) if page==2 else STOCK[id]
+	var item = family.palette(state.owned[index]) if page==2 else family.palette({"id":id})
 	var locked = page==0 and level()<item[1]
 	var panel = Panel.new()
 	panel.custom_minimum_size = Vector2(278,166)
@@ -422,7 +431,9 @@ func card(id,index):
 	art.locked = locked
 	art.palette = item
 	put(panel,art,7,28,264,85)
-	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else RANK[item[3]]),16)
+	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else item[0]+"孔雀鱼  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else item[7]),16)
+	if not locked:
+		caption(put(panel,Label.new(),5,78,58,26),RANK[item[3]],13,"6b7a58")
 	var b = put(panel,Button.new(),18,112,242,42)
 	if page==2:
 		btn(b,"",admit.bind(index),true)
@@ -440,6 +451,10 @@ func card(id,index):
 func update_slot(b):
 	var entry = state.owned[b.get_meta("slot")]
 	var left = maxi(0,int(entry.until)-now())
+	if entry.uid in state.suite:
+		b.disabled=true
+		b.text="繁殖缸   ·   已保留席位"
+		return
 	b.disabled = not entry.inside and left>0
 	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "一号缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入一号缸")
 
@@ -476,8 +491,8 @@ func buy(id,female=false):
 func admit(i):
 	var entry = state.owned[i]
 	if entry.inside:
-		if entry.due>0 or family.busy(entry.uid):
-			notice.text="求偶或怀孕期间暂不能出售"
+		if entry.uid in state.suite or entry.due>0 or family.busy(entry.uid):
+			notice.text="繁殖期间暂不能出售"
 			return
 		if selling!=i:
 			selling=i

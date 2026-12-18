@@ -15,13 +15,8 @@ func obstacles():
 		var obj=shop.garden.models[i]
 		var k=int(shop.state.decor[i].kind)
 		if k==2 or k==3:
-			for mesh in obj.get_children():
-				var p=mesh.global_position
-				if k==3:
-					var axis=mesh.global_basis.y*mesh.mesh.height*.5
-					solids.append([p-axis,p+axis,mesh.mesh.bottom_radius])
-				else:
-					solids.append([p,p,mesh.scale.x*.5])
+			for c in obj.get_meta("caps",[]):
+				solids.append([obj.global_transform*c[0],obj.global_transform*c[1],c[2]*obj.scale.x])
 		elif k==10 or k==5:
 			var p=obj.position
 			solids.append([p,p+Vector3.UP*obj.scale.y,.19])
@@ -95,7 +90,7 @@ func _process(dt):
 	if shop.viewing:
 		for f in shop.get_parent().pool.get_children():
 			if f.has_meta("patient") and not f.is_queued_for_deletion(): fish.append(f)
-	else: fish=shop.previews.values()
+	else: fish=shop.residents()
 	if fish.is_empty(): return
 	timer-=dt
 	if timer<=0:

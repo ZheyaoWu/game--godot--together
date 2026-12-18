@@ -1,0 +1,163 @@
+extends RefCounted
+
+const TYPES={
+	2:[["溪涧卵石",18],["青龙峰",45],["玄武片岩",37],["黄蜡石",31],["雪脉山岩",51]],
+	3:[["斜风木",36],["盘根古桩",61],["鹿角枝",48],["月拱木",55],["流木双翼",43]]
+}
+
+static func price(k,id,factor):
+	return roundi(TYPES[k][id][1]*factor*factor)
+
+var st=SurfaceTool.new()
+var capsules=[]
+var rng=RandomNumberGenerator.new()
+var bounds=[]
+var timber=false
+
+func build(obj,k,id):
+	timber=k==3
+	rng.seed=981+id
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if timber: wood(id)
+	else: stone(id)
+	var node=MeshInstance3D.new()
+	node.mesh=st.commit()
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://grain.gdshader")
+	mat.set_shader_parameter("timber",timber)
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	node.material_override=mat
+	obj.add_child(node)
+	obj.set_meta("caps",capsules)
+	obj.set_meta("points",bounds)
+
+func face(a,b,c,center,col,uv_a,uv_b,uv_c):
+	var normal=(c-a).cross(b-a)
+	if normal.length_squared()<1e-13: return
+	if normal.dot((a+b+c)/3.-center)<0:
+		var tmp=b
+		b=c
+		c=tmp
+		var tex=uv_b
+		uv_b=uv_c
+		uv_c=tex
+		normal=-normal
+	st.set_normal(normal.normalized())
+	st.set_color(col.srgb_to_linear())
+	for i in 3:
+		st.set_uv([uv_a,uv_b,uv_c][i])
+		st.add_vertex([a,b,c][i])
+
+func strip(last,row,center,col,layer):
+	for j in row.size():
+		var a=last[j-1]
+		var b=last[j]
+		var c=row[j]
+		var d=row[j-1]
+		var f=rng.randf_range(-.07,.07)
+		if timber:
+			f+=.14*sin(j*13.71)+.07*cos(j*5.6+layer*.41)
+			if j%7==0: f-=.17
+		var tint=col.lightened(f) if f>0 else col.darkened(-f)
+		var uv=Vector2(j,layer)/Vector2(20,16)
+		var x=Vector2(.05,0)
+		var y=Vector2(0,.0625)
+		face(a,b,c,center,tint,uv-x-y,uv-y,uv)
+		face(c,d,a,center,tint.darkened(.022),uv,uv-x,uv-x-y)
+
+func stone(id):
+	var profiles=[
+		[[0,0,.46,.43,.33,.03],[.41,.09,.24,.26,.21,.04],[-.33,.21,.17,.18,.15,0]],
+		[[-.17,0,.4,1.38,.32,.31],[.27,.07,.29,.84,.26,.16],[-.48,.04,.19,.63,.2,.13]],
+		[[-.45,0,.29,1.15,.17,.99],[-.23,.22,.22,.72,.12,.68],[-.56,-.17,.17,.6,.1,.53]],
+		[[-.22,0,.39,.88,.36,.21],[.31,0,.35,.58,.31,-.06],[.02,.31,.29,.37,.21,.07]],
+		[[-.26,0,.47,1.07,.35,.31],[.29,-.03,.34,.79,.29,.04],[.24,.27,.24,.51,.18,-.1],[-.48,.24,.18,.35,.14,0]]]
+	var col=Color(["788586","487676","3d434f","aa8052","59616a"][id])
+	for part in profiles[id]:
+		var base=Vector3(part[0],0,part[1])
+		var up=Vector3(part[5],part[3],0)
+		var last=[]
+		var prev=base
+		var steps=10 if id==0 else 8
+		var sides=16 if id==0 else 13
+		for i in steps+1:
+			var t=i/float(steps)
+			var center=base+up*t
+			var r=sqrt(maxf(0.,1.-pow((t-.38)/.62,2))) if id==0 else pow(1.-t,.59 if id in [1,2] else .31)
+			var row=[]
+			for j in sides:
+				var a=TAU*j/sides
+				var noise=.03 if id==0 else .21
+				var radial=r*(1.+noise*(sin(j*17.3)+rng.randf_range(-.84,.84)))
+				var p=center+Vector3(part[2]*cos(a),0,part[4]*sin(a))*radial
+				if i and i<steps: p.y+=noise*part[3]*(.25*sin(a+.4*i)+rng.randf_range(-.22,.22))
+				row.append(p)
+				bounds.append(p)
+			if i:
+				var tint=col.darkened(.23*(1-t))
+				if i in [3,6] and id==4: tint=col.lightened(.38)
+				strip(last,row,(center+prev)*.5,tint,i)
+			if i%2==0 and i:
+				var radius=maxf(part[2],part[4])*maxf(.2,r+.18)
+				capsules.append([center-up*2./steps,center,radius])
+			prev=center
+			last=row
+
+func limb(a,b,c,d,r,col):
+	var last=[]
+	var prev=a
+	var start=a
+	var steps=16
+	var axis=Vector3.FORWARD
+	for i in steps+1:
+		var t=i/float(steps)
+		var center=a.bezier_interpolate(b,c,d,t)
+		var tangent=a.bezier_derivative(b,c,d,t).normalized()
+		var cross=axis.cross(tangent).normalized()
+		axis=tangent.cross(cross).normalized()
+		var row=[]
+		var radius=r*pow(1.-t,.7)
+		for j in 20:
+			var angle=TAU*j/20.+.47*t+.13*sin(t*6.)
+			var ridge=1.+.16*sin(j*5.4)+.09*cos(j*11.7+t*7.)
+			var p=center+(axis*cos(angle)+cross*sin(angle))*radius*ridge
+			p.y=maxf(.001,p.y)
+			row.append(p)
+			bounds.append(p)
+		if i: strip(last,row,(prev+center)*.5,col,i)
+		if i and i%4==0:
+			capsules.append([start,center,r*pow(1.25-t,.7)])
+			start=center
+		prev=center
+		last=row
+
+func wood(id):
+	var col=Color(["785036","613d30","a17850","774932","8c533c"][id])
+	var joint=Vector3(-.15,.32,0)
+	var base=Vector3(-.46,.01,0)
+	if id==1: joint=Vector3(.12,.52,0)
+	if id==2: joint=Vector3(0,.26,0)
+	if id==3:
+		limb(Vector3(-.97,0,0),Vector3(-.61,1.27,.24),Vector3(.51,1.26,-.11),Vector3(.93,0,0),.18,col)
+		joint=Vector3(-.24,.85,.09)
+		base=Vector3(-.85,.04,0)
+	var end=[Vector3(1.15,1.28,-.23),Vector3(.61,1.63,-.16),Vector3(-.37,1.48,.13),Vector3(.42,1.36,.17),Vector3(1.23,.72,-.26)][id]
+	limb(base,joint,joint*.7+end*.3,end,.245 if id==1 else .16,col)
+	for j in (9 if id==1 else 5):
+		var a=TAU*j/(9. if id==1 else 5.)
+		var foot=base+Vector3(.51*cos(a),0,.41*sin(a))
+		if id==1: foot=Vector3(.84*cos(a),0,.53*sin(a))
+		var start=joint.lerp(end,.17 if id==1 else .04)
+		limb(start,joint+Vector3(.21*cos(a),-.13,.18*sin(a)),foot*.77,foot,.139 if id==1 else .076,col.darkened(.12))
+	for j in (7 if id==2 else 4):
+		var sign_x=1 if j%2 else -1
+		var start=base.bezier_interpolate(joint,joint*.7+end*.3,end,.34+.11*(j%4))
+		var tip=start+Vector3(sign_x*rng.randf_range(.35,.83),rng.randf_range(.3,.75),rng.randf_range(-.45,.45))
+		if id==1: tip=start+Vector3(.11*sign_x,.81,.11*sign_x)
+		if id==4: tip=Vector3(sign_x*(.98+.07*j),.54+.12*j,.14*j-.23)
+		if id==0 and j==0: tip=Vector3(-.54,1.05,.08)
+		var control=start.lerp(tip,.45)-Vector3.UP*.19
+		limb(start,control,tip-Vector3.UP*.28,tip,.082 if id!=1 else .12,col)
+		if id in [2,4]:
+			var p=start.bezier_interpolate(control,tip-Vector3.UP*.28,tip,.6)
+			limb(p,p+Vector3.UP*.13,tip+Vector3(.11*sign_x,-.18,0),tip+Vector3(.24*sign_x,-.06,-.16),.033,col)

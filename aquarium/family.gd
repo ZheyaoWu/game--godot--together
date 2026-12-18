@@ -3,6 +3,7 @@ var shop
 var pairs=[]
 var retry={}
 var error=""
+const FIN={10:"小C",11:"大C",12:"粗C",13:"缎带",14:"长鳍",15:"长鳍"}
 const COST=[80,160,260,400]
 
 func capacity():
@@ -16,12 +17,14 @@ func register(e,origin="来源未知",dad="",mom=""):
 		var generation=1
 		if dad!="": generation=1+maxi(s.book[dad].gen,s.book[mom].gen)
 		s.book[e.uid]={"id":e.id,"female":e.female,"gen":generation,"dad":dad,"mom":mom,"origin":origin,"colors":e.get("colors",shop.STOCK[int(e.id)].slice(4))}
+	e.merge({"fin":FIN.get(int(e.id),"普通")})
+	s.book[e.uid].fin=e.fin
 	e.merge({"due":0,"rest":0,"mate":"","span":0})
 
 func init(host):
 	shop=host
 	var s=shop.state
-	s.merge({"serial":0,"book":{},"pools":0})
+	s.merge({"serial":0,"book":{},"pools":0,"suite":[],"natural":true})
 	var mom=null
 	var dad=null
 	for e in s.owned+s.fry:
@@ -44,6 +47,7 @@ func palette(e):
 	var stock=shop.STOCK[int(e.id)].duplicate()
 	if e.has("colors"):
 		for i in 3: stock[4+i]=e.colors[i]
+	stock.append(e.get("fin",FIN.get(int(e.id),"普通")))
 	return stock
 
 func baby(m,roll):
@@ -52,6 +56,7 @@ func baby(m,roll):
 	var mom=book[m.uid]
 	var parent=dad if roll<45 else mom
 	var child=shop.new_fry(int(parent.id),int(m.due))
+	child.fin=(dad if randi()%2 else mom).get("fin","普通")
 	child.colors=parent.colors.duplicate()
 	var origin="父系" if roll<45 else "母系"
 	if roll>=90:
@@ -96,9 +101,18 @@ func busy(uid):
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true
 	return false
 
-func conceive(dad,mom):
+func conceive(dad,mom,directed=false):
 	var s=shop.state
 	var old=s.duplicate(true)
+	if directed:
+		if s.suite or s.fry.size()+reserved()+2>capacity(): return
+		var ready=0
+		for e in s.owned:
+			if e.uid not in [dad,mom] or not e.inside or e.female!=(e.uid==mom): continue
+			if e.due>0 or e.rest>shop.now() or busy(e.uid): return
+			ready+=1
+		if ready!=2: return
+		s.suite=[dad,mom]
 	var stamp=shop.now()
 	for e in s.owned:
 		if e.uid==mom and e.due==0:
@@ -107,7 +121,13 @@ func conceive(dad,mom):
 			e.due=stamp+e.span
 			e.mate=dad
 		if e.uid==dad: e.rest=stamp+randi_range(15,32)
-	persist(old)
+	if persist(old) and directed: sync_suite()
+
+func sync_suite():
+	for i in shop.previews:
+		var f=shop.previews[i]
+		f.visible=shop.state.owned[i].uid not in shop.state.suite
+		f.set_process(f.visible)
 
 func tick():
 	var s=shop.state
@@ -128,16 +148,20 @@ func tick():
 			e.rest=stamp+150
 			e.due=0
 			e.mate=""
+			if e.uid in s.suite: s.suite=[]
 			if not persist(old): return
 			changed=true
 		shop.previews[i].pregnancy(clampf(1.0-float(e.due-stamp)/maxf(e.span,1),0,1) if e.due>0 else 0.0)
-	if changed: shop.refresh()
+	if changed:
+		sync_suite()
+		shop.refresh()
+	if not s.natural or shop.journal.shade.visible: return
 	if shop.page>=0 or shop.viewing or shop.garden.editing or shop.elapsed>=0: return
 	var males=[]
 	var females=[]
 	for i in shop.previews:
 		var e=s.owned[i]
-		if e.due>0 or e.rest>stamp or busy(e.uid) or retry.get(e.uid,0)>stamp: continue
+		if e.uid in s.suite or e.due>0 or e.rest>stamp or busy(e.uid) or retry.get(e.uid,0)>stamp: continue
 		if e.female: females.append(i)
 		else: males.append(i)
 	males.shuffle()

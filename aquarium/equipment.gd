@@ -54,6 +54,8 @@ func _ready():
 	devices[2].add_child(lamp)
 	lamp.position=Vector3(0,3.76,0)
 	lamp.omni_range=6
+	lamp.shadow_enabled=true
+	lamp.shadow_bias=.04
 	lamp.light_color=Color("ffffe6")
 	lamp.light_energy=1.25
 	sync()
@@ -189,7 +191,7 @@ func _process(dt):
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.temp=move_toward(s.temp,25.0 if s.devices[1] else 22.0,step*(.075 if s.devices[1] else .012))
-		s.waste=clampf(s.waste+step*(.012+.033*shop.previews.size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
+		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
 		var growth=(.5*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+(.15 if 4 in s.extras else 0.0)+.25*clampf((s.co2-3)/17,0,1)
 		if growth>0:
 			for e in s.decor:

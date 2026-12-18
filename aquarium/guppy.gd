@@ -1,6 +1,9 @@
 extends Node3D
 
 var spots=[]
+const FORMS={"小C":[.42,.27,.045],"大C":[.69,.44,.056],"粗C":[.68,.46,.112],"缎带":[.92,.29,.047],"长鳍":[.88,.38,.15]}
+var form="普通"
+
 var female := false
 var subadult=false
 # Tail spread, radius, number of body markings, alternating ray spacing.
@@ -40,7 +43,7 @@ func tri(st, a, b, c, color):
 	for v in [a,b,c]:
 		st.add_vertex(v)
 
-func finish(st,parent):
+func finish(st,parent,flex=0.0):
 	var node := MeshInstance3D.new()
 	node.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
@@ -50,9 +53,12 @@ func finish(st,parent):
 	node.material_override = mat
 	parent.add_child(node)
 
-	if skins.is_empty() or parent == tail:
+	if skins.is_empty() or parent == tail or flex>0:
 		var skin := ShaderMaterial.new()
 		skin.shader = preload("res://swim.gdshader")
+		if parent==tail or flex>0:
+			skin.shader=preload("res://silk.gdshader")
+			skin.set_shader_parameter("flex",flex)
 		skin.set_shader_parameter("origin", -.47 if parent == tail else 0.0)
 		node.material_override = skin
 		skins.append(skin)
@@ -92,7 +98,8 @@ func _ready():
 		palette[4]="98a795"
 		palette[5]=Color(palette[5]).lerp(Color("baa982"),.52).to_html(false)
 		palette[6]="685a46"
-	var profile=YOUNG[palette[0]] if subadult else []
+	if palette.size()>7 and not subadult: form=palette[7]
+	var profile=YOUNG.get(palette[0],[.075,.86,3,4]) if subadult else []
 	if subadult:
 		palette=palette.duplicate()
 		for j in [4,5,6]:
@@ -113,10 +120,14 @@ func _ready():
 					var a = h*TAU/10
 					q.append(Vector3(r[0],r[2]+r[1]*cos(a),r[1]*.69*sin(a)))
 			var col = colors[j] if i<4 else "ffc06e"
+			if not female and palette.size() and palette[0] in ["全红","黑礼服","银河","黄虎纹","蓝草尾","樱花粉"]:
+				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,9] else 0.)
+				if j in [4,5]: col=col.lightened(.33)
 			tri(st,q[0],q[1],q[2],col)
 			tri(st,q[1],q[3],q[2],col)
-	tri(st,Vector3(-.3,.1,0),Vector3(-.36,.29,0),Vector3(.06,.16,0),"ff761d" if palette.is_empty() else palette[5])
-	tri(st,Vector3(-.36,.29,0),Vector3(-.13,.28,0),Vector3(.06,.16,0),"25394a")
+	if form not in FORMS or form=="缎带":
+		tri(st,Vector3(-.3,.1,0),Vector3(-.36,.29,0),Vector3(.06,.16,0),"ff761d" if palette.is_empty() else palette[5])
+		tri(st,Vector3(-.36,.29,0),Vector3(-.13,.28,0),Vector3(.06,.16,0),"25394a")
 	if female:
 		tri(st,Vector3(-.14,-.19,0),Vector3(-.26,-.26,0),Vector3(-.04,-.22,0),"ef992e")
 	else:
@@ -126,6 +137,9 @@ func _ready():
 		anal_fin.position=Vector3(-.075,-.127,0)
 		oval(anal_fin,Vector3(-.125,0,0),Vector3(.28,.021,.037),"ffbf53")
 	finish(st,self)
+	if form in FORMS:
+		if form!="缎带": streamer(1,0.)
+		for side in [-1,1]: streamer(-1,.052*side)
 	# 上位口，前伸的下颌与深色口裂
 	oval(self,Vector3(.477,.036,0),Vector3(.173,.039,.104),"ff974d").rotation.z = .66
 	oval(self,Vector3(.475,.062,0),Vector3(.164,.019,.099),"471f2c").rotation.z = .61
@@ -158,35 +172,32 @@ func _ready():
 	tail.position = Vector3(-.47,.025,0)
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 18:
-		var spread=profile[0] if subadult else .085
-		var a = (i-9)*spread
-		var b = a+spread
-		var v = Vector3(-cos(a),sin(a),.035*sin(i*2))
-		var w = Vector3(-cos(b),sin(b),.035*sin((i+1)*2))
-		if female:
-			v *= .57
-			w *= .57
-		if subadult:
-			v*=profile[1]
-			w*=profile[1]
-		for n in 12:
-			var r = n*.59/12
-			var s = (n+1)*.59/12
-			var tint = ["ff7108","ff9a18","ff5417"][i%3]
-			if not palette.is_empty():
-				tint = Color(palette[5]).lightened(.07*(i%3)).to_html(false)
-			if subadult and i%profile[3]==0 and n>4: tint=palette[6]
-			tri(st,v*r,v*s,w*s,tint)
-			if n > 0:
-				tri(st,v*r,w*s,w*r,tint)
-		tri(st,v*.59,v*.625,w*.59,"222a41")
-		tri(st,w*.59,v*.625,w*.625,"222a41")
-		for j in 3:
-			if (not subadult or (j==2 and i%profile[3]==0)) and (i*7+j*3)%5 < 2 and (not female or j==2):
-				var p = (v+w)*(.12+.06*j)
-				var spot = oval(tail,p,Vector3(.064,.027,.056),"222237" if palette.is_empty() else palette[6])
-				marks[spot] = p+tail.position
+	var breed=palette[0] if palette.size() else ""
+	var count=40 if not subadult else 24
+	var spread=profile[0]*9 if subadult else .92
+	var radius=(.39 if female else .67)*(profile[1] if subadult else 1.)
+	for i in count:
+		var v=ray(i,count,spread,radius)
+		var w=ray(i+1,count,spread,radius)
+		for n in 16:
+			var r=n/16.
+			var z=(n+1)/16.
+			var tint=Color(palette[5] if palette.size() else "ff7515").lightened(.045*(i%4))
+			var ink=Color(palette[6] if palette.size() else "282433")
+			var h=abs(sin(i*78.233+n*12.989)*43758.54)
+			var speck=h-floor(h)
+			if breed=="银河": tint=Color("ff5031").lerp(Color("ffe458"),1.-r).lerp(Color("1fc6ed"),smoothstep(0.,.55,1.-r))
+			if breed in ["蓝草尾","草尾","银河","马赛克","蛇纹"]:
+				if n>3 and speck<.33: tint=ink
+			elif breed=="黄虎纹":
+				if sin(i*.91+sin(n*.87)*1.3+n*.41)>.39 and n>1: tint=ink
+			elif breed not in ["全红","黑礼服","樱花粉"] and n>5 and (i/2+n/2*7)%9<2: tint=ink
+			if subadult and i%profile[3]==0 and n>4: tint=ink
+			if n>=13:
+				tint=tint.lerp(Color.WHITE,.3)
+				tint.a=[.61,.32,.11][n-13]
+			tri(st,v*r,v*z,w*z,tint)
+			if n: tri(st,v*r,w*z,w*r,tint.darkened(.08))
 	finish(st,tail)
 	rng.randomize()
 	position = Vector3(0,2,.4)
@@ -338,3 +349,34 @@ func pregnancy(t):
 		spot.position.y=-.112-.044*t
 		spot.position.z=signf(spot.position.z)*(.105+.035*t)
 		spot.material_override.albedo_color=Color("977759").lerp(Color("301c28"),t)
+
+func ray(i,count,spread,radius):
+	var t=2.*i/count-1.
+	var a=t*spread
+	var length=radius*(1.-.21*pow(abs(t),6)+.009*sin(i*2.7))
+	return Vector3(-cos(a),sin(a),.043*sin(i*1.1))*length
+
+func streamer(side,z):
+	var spec=FORMS[form]
+	var base=Vector3(.03,.13 if side>0 else (-.232 if female else -.14),z)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prev=[]
+	for i in 25:
+		var u=i/24.
+		var p=base.bezier_interpolate(base+Vector3(.06,side*spec[1],0),base+Vector3(-spec[0]*.47,side*spec[1]*1.18,z),base+Vector3(-spec[0],side*.11,2*z),u)
+		var width=spec[2]*(.08+pow(sin(PI*u),.66))
+		var row=[]
+		for j in 5:
+			row.append(p+Vector3(-1.+u,side*u,.11*sin(u*6))*(j*.5-1)*width)
+		if i:
+			for j in 4:
+				var tint=Color(palette[5]).lightened(.12*j)
+				tint.a=(.45 if j in [0,3] else .9)*(1.-.6*u*u)
+				for k in [0,4,5,0,5,1]:
+					st.set_uv(Vector2(u if k>=4 else u-1./24.,0))
+					st.set_normal(Vector3.BACK)
+					st.set_color(tint.srgb_to_linear())
+					st.add_vertex((row if k>=4 else prev)[j+k%4])
+		prev=row
+	finish(st,self,spec[0])
