@@ -34,8 +34,9 @@ func _ready():
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
 	var s=shop.state
 	s.merge({"yellow":0.,"next_yellow":0,"reward_date":"","media":[0,0],"doses":[]})
-	if s.wet and not s.next_yellow:
-		s.next_yellow=shop.now()+PERIOD
+	if not s.has("reward_day"):
+		s.reward_day=0
+		s.next_yellow=s.playtime+PERIOD if s.wet else 0
 		shop.save_game()
 	settle(shop.now())
 	shop.put(shop,display,22,82,330,214)
@@ -233,7 +234,7 @@ func _process(dt):
 
 const MEDIA=["蛋白棉","活性炭"]
 const COST_MEDIA=15
-const PERIOD=5*86400
+const PERIOD=5*1200
 var message=""
 var message_end=0
 
@@ -257,9 +258,9 @@ func settle(stamp):
 		if stamp>=d.start+180:
 			s.yellow=maxf(0,s.yellow-d.amount)
 			s.doses.erase(d)
-	if stamp>=s.next_yellow:
-		var cycles=1+floori((stamp-s.next_yellow)/float(PERIOD))
-		var event_time=s.next_yellow+(cycles-1)*PERIOD
+	if s.playtime>=s.next_yellow:
+		var cycles=1+floori((s.playtime-s.next_yellow)/float(PERIOD))
+		var event_time=stamp-(s.playtime-s.next_yellow-(cycles-1)*PERIOD)
 		s.yellow+=minf(100.-yellow_at(event_time),20.*cycles)
 		s.next_yellow+=cycles*PERIOD
 
@@ -294,10 +295,10 @@ func complete_change(stamp,day):
 	var s=shop.state
 	settle(stamp)
 	var old=s.duplicate(true)
-	s.next_yellow=stamp+PERIOD
-	var grant=day>s.reward_date
+	s.next_yellow=s.playtime+PERIOD
+	var grant=day>s.reward_day
 	if grant:
-		s.reward_date=day
+		s.reward_day=day
 		s.coins+=60
 	message="今日首次换水  +60 金币" if grant else "换水完成 · 今日已领奖"
 	if not shop.save_game():

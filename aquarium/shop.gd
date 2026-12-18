@@ -133,9 +133,11 @@ func _ready():
 		e.merge({"sub_at":int(e.until)-45})
 	for entry in state.owned:
 		entry.merge({"female":false})
+	state.merge({"playtime":0.,"vista":0,"views":[0],"cloud_seed":RandomNumberGenerator.new().randf_range(0.,850.)})
+	for i in state.views.size(): state.views[i]=int(state.views[i])
 	add_child(family)
 	family.init(self)
-	rotate_stock(Time.get_date_string_from_system())
+	rotate_stock(day_key())
 	for i in state.owned.size():
 		if state.owned[i].inside: spawn(i)
 	put(self,hud,22,19,575,57)
@@ -190,6 +192,7 @@ func _ready():
 	setup_breeding()
 	add_child(garden)
 	add_child(gear)
+	get_parent().illuminate(state)
 	add_child(guide)
 	add_child(preload("res://dayclock.gd").new())
 	add_child(preload("res://clearance.gd").new())
@@ -204,8 +207,8 @@ func _ready():
 	board.offset_top=-286
 	board.offset_bottom=286
 	board.add_theme_stylebox_override("panel",style("fff8e6","e6c898",24))
-	for i in 4:
-		tabs.append(btn(put(board,Button.new(),24+i*146,19,134,45),["常规商店","每日商店","我的仓库","设备"][i],show_page.bind(i)))
+	for i in 5:
+		tabs.append(btn(put(board,Button.new(),24+i*146,19,134,45),["常规商店","每日商店","我的仓库","设备","窗景"][i],show_page.bind(i)))
 	btn(put(board,Button.new(),837,19,69,45),"关闭",show_page.bind(-1))
 	put(board,hint,20,68,890,32)
 	var sc = put(board,ScrollContainer.new(),24,109,886,354)
@@ -302,7 +305,7 @@ func fill():
 	if elapsed>=0 or viewing: return
 	if not state.wet:
 		state.wet=true
-		state.next_yellow=now()+gear.PERIOD
+		state.next_yellow=state.playtime+gear.PERIOD
 		if not save_game():
 			state.wet=false
 			state.next_yellow=0
@@ -357,7 +360,7 @@ func service(dt):
 			f.servicing=false
 			f.approach=false
 			f.choose_goal()
-		gear.complete_change(now(),Time.get_date_string_from_system(false))
+		gear.complete_change(now(),game_day())
 		tank.hose.hide()
 		action.disabled=false
 		icons.show()
@@ -390,7 +393,7 @@ func refresh():
 	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,CAP-state.owned.size(),CAP]+["购鱼 +10 经验，首次入缸 +15","每日零点换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,CAP-state.owned.size(),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	selling=-1
@@ -404,12 +407,15 @@ func show_page(p,msg=""):
 		grid.remove_child(child)
 		child.queue_free()
 	if p<0: return
-	for i in 4: paint(tabs[i],i==p)
+	for i in 5: paint(tabs[i],i==p)
 	if msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
 	elif msg=="" and p in [0,1] and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
+	if p==4:
+		window_cards(msg)
+		return
 	if p==3:
 
 		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
@@ -468,8 +474,8 @@ func update_slot(b):
 
 func buy(id,female=false):
 	var item = STOCK[id]
-	if page==1 and state.day!=Time.get_date_string_from_system():
-		rotate_stock(Time.get_date_string_from_system())
+	if page==1 and state.day!=day_key():
+		rotate_stock(day_key())
 		show_page(1,"每日商店已刷新，请重新选择。")
 		return
 	if not ((page==0 and level()>=item[1]) or (page==1 and id in state.daily)): return
@@ -540,12 +546,18 @@ func admit(i):
 	show_page(2,"已移入一号缸，关闭窗口即可观察。")
 
 func _process(_dt):
+	state.playtime+=_dt
+	if page==4:
+		for panel in grid.get_children():
+			panel.get_node("View").material.set_shader_parameter("motion",state.playtime)
+	get_parent().illuminate(state)
 	if elapsed>=0: service(_dt)
 	if last==now(): return
 	last=now()
 	tick_breeding()
 	if slots.visible: update_pool()
-	var day = Time.get_date_string_from_system()
+	if not state.wet and now()%15==0: save_game()
+	var day = day_key()
 	if day!=state.day:
 		rotate_stock(day)
 		if page==1: show_page(1,"每日商店已刷新")
@@ -732,3 +744,45 @@ func move_fry(sell):
 		return
 	if not sell: spawn(state.owned.size()-1)
 	refresh()
+
+func game_day():
+	return 1+floori(state.playtime/1200.)
+
+func day_key():
+	return "sunrise-"+str(game_day())
+
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"): save_game()
+
+const VIEWS=["晴空","城市景","海景","森林景"]
+const VIEW_PRICE=500
+func window_cards(msg):
+	notice.text=msg if msg else "每款 500 金币，永久解锁。已购窗景可免费切换。"
+	grid.get_parent().scroll_vertical=0
+	for id in [1,2,3,0]:
+		var active=state.vista==id
+		var owned=id in state.views
+		var b=gear.offer(VIEWS[id],"",VIEW_PRICE,"使用中" if active else "",choose_window.bind(id))
+		if owned and not active: b.text="切换窗景"
+		var preview=put(b.get_parent(),ColorRect.new(),10,39,258,56)
+		preview.name="View"
+		preview.material=ShaderMaterial.new()
+		preview.material.shader=preload("res://postcard.gdshader")
+		preview.material.set_shader_parameter("vista",id)
+		preview.material.set_shader_parameter("seed_offset",state.cloud_seed)
+
+func choose_window(id):
+	var old=state.duplicate(true)
+	if id not in state.views:
+		if state.coins<VIEW_PRICE:
+			notice.text="还差 %d 金币即可解锁%s"%[VIEW_PRICE-state.coins,VIEWS[id]]
+			return
+		state.coins-=VIEW_PRICE
+		state.views.append(id)
+	state.vista=id
+	if not save_game():
+		state=old
+		notice.text="保存失败，已恢复原窗景与金币"
+		return
+	get_parent().illuminate(state)
+	show_page(4,"已换上"+VIEWS[id])

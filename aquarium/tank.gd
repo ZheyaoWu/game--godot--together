@@ -21,19 +21,24 @@ func box(parent, pos, dimensions, tint):
 	parent.add_child(obj)
 	return obj
 
+var sky_mat=ShaderMaterial.new()
+var sun=DirectionalLight3D.new()
+var env=Environment.new()
+var beams=ColorRect.new()
+
 func _ready():
 	var camera := Camera3D.new()
 	add_child(camera)
 	camera.position = Vector3(0,3.5,12)
 	camera.look_at(Vector3(0,1.7,0))
 	camera.fov = 33
-	var sun := DirectionalLight3D.new()
+
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-48,-32,0)
 	sun.light_color = Color("ffe3b1")
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	var env := Environment.new()
+
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("ffe9b3")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -43,17 +48,14 @@ func _ready():
 	# 店内窗格、木台和缸外盆栽
 	add_child(panes)
 	var sky_panel=box(self,Vector3(0,3,-8),Vector3(42,15,.1),"ffffff")
-	var sky_mat=ShaderMaterial.new()
-	sky_mat.shader=Shader.new()
-	sky_mat.shader.code="""
-shader_type spatial;
-render_mode unshaded;
-void fragment(){
-	float haze=smoothstep(.25,.62,UV.y);
-	ALBEDO=mix(vec3(.32,.75,.94),vec3(1.,.86,.57),haze);
-}
-"""
+	sky_mat.shader=preload("res://vista.gdshader")
 	sky_panel.material_override=sky_mat
+	sky_panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beams)
+	beams.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	beams.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	beams.material=ShaderMaterial.new()
+	beams.material.shader=preload("res://rays.gdshader")
 	for x in range(-30,31,3):
 		box(panes,Vector3(x,3,0),Vector3(.16,32,.2),"98522c")
 	for y in range(-4,17,4):
@@ -96,6 +98,7 @@ void fragment(){
 shader_type spatial;
 render_mode unshaded;
 uniform bool blue=false;
+uniform float daylight=1.;
 uniform float yellow=0.;
 uniform float murk = 0.0;
 void fragment(){
@@ -105,6 +108,7 @@ void fragment(){
 	if(blue){ALBEDO=mix(ALBEDO,vec3(.015,.13,.42),.66);}
 	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
 	ALBEDO=mix(ALBEDO,vec3(.64,.38,.035)+.08*rays,1.-pow(1.-yellow,1.65));
+	ALBEDO*=mix(vec3(.34,.42,.67),vec3(1.),daylight);
 }
 """
 	back.material_override = fx
@@ -220,3 +224,24 @@ func exchange(t):
 		drops[i].position=bottle.position+bottle.basis.y*.69-Vector3.UP*.95*a*a
 	refill.visible=t>=11.8 and t<19.8
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
+
+func illuminate(s):
+	var phase=fmod(s.playtime,1200.)
+	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
+	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
+	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
+	sky_mat.set_shader_parameter("lightness",light)
+	sky_mat.set_shader_parameter("dusk",glow)
+	sky_mat.set_shader_parameter("sun_x",-7.4+14.8*(phase/720. if phase<720. else 1.-(phase-720.)/480.))
+	sky_mat.set_shader_parameter("vista",int(s.vista))
+	sky_mat.set_shader_parameter("motion",s.playtime)
+	sky_mat.set_shader_parameter("seed_offset",s.cloud_seed)
+	sun.light_color=Color("94abff").lerp(Color("ffeac6"),light).lerp(Color("ff9658"),glow*.83)
+	sun.light_energy=.24+1.21*light
+	sun.rotation_degrees=Vector3(-31.-25.*light,-32.*cos(PI*(phase/720. if phase<720. else 1.+(phase-720.)/480.)),0)
+	env.ambient_light_color=Color("9caeed").lerp(Color("fff4e7"),light)
+	env.ambient_light_energy=.39+.25*light
+	surface[0].material_override.set_shader_parameter("daylight",maxf(.72 if s.devices[2] else 0.,light))
+	beams.visible=morning>0.
+	beams.material.set_shader_parameter("intensity",morning)
+	beams.material.set_shader_parameter("motion",s.playtime)

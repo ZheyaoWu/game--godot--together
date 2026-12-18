@@ -5,7 +5,7 @@ var minute=0
 var pulse=0.
 var night=false
 var status=""
-var test_hour=-1
+
 
 func _ready():
 	shop=get_parent()
@@ -15,7 +15,7 @@ func _ready():
 	offset_top=85
 	offset_bottom=165
 	mouse_filter=Control.MOUSE_FILTER_PASS
-	tooltip_text="本地时间  ·  06:00 日出，18:00 日落\n每天首次完成换水获得 60 金币\n每满 5 天未换水，黄度增加 20 个百分点\n商店 › 设备可购买蛋白棉或活性炭"
+	tooltip_text="一天 20 分钟  ·  白天 12 分钟，夜晚 8 分钟\n每次日出后首次完成换水获得 60 金币\n每满 5 个游戏日未换水，黄度增加 20 个百分点\n商店 › 设备可购买蛋白棉或活性炭"
 	refresh_time()
 
 func _process(dt):
@@ -27,10 +27,11 @@ func _process(dt):
 		refresh_time()
 
 func refresh_time():
-	var local=Time.get_time_dict_from_system(false)
-	hour=local.hour if test_hour<0 else test_hour
-	minute=local.minute
-	night=hour<6 or hour>=18
+	var phase=fmod(shop.state.playtime,1200.)
+	night=phase>=720.
+	var minutes=floori(1080.+(phase-720.)*1.5 if night else 360.+phase)
+	hour=floori(minutes/60.)%24
+	minute=minutes%60
 	var s=shop.state
 	var gear=shop.gear
 	var stamp=shop.now()
@@ -39,7 +40,7 @@ func refresh_time():
 	else:
 		var left=0
 		for d in s.doses: left=maxi(left,int(d.start+180-stamp))
-		var text="净化 "+shop.clock_text(left) if left else ("换水 +60" if Time.get_date_string_from_system(false)>s.reward_date else "已领奖")
+		var text="净化 "+shop.clock_text(left) if left else ("换水 +60" if shop.game_day()>s.reward_day else "已领奖")
 		status="黄度 %.1f%%   ·   %s"%[gear.yellow_at(stamp),text]
 	queue_redraw()
 
