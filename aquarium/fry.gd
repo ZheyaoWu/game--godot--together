@@ -4,6 +4,7 @@ extends "res://guppy.gd"
 var family="孔雀鱼"
 
 func _ready():
+	set_meta("plain_fry",true)
 	var dark=Color(palette[4]).v<.38 or Color(palette[5]).v<.32
 	var back="494c58" if dark else "efc6af"
 	var belly="858892" if dark else "fff3e5"

@@ -1,3 +1,18 @@
+uniform int pattern=-1;
+uniform vec3 ink;
+uniform vec3 accent;
+uniform float intensity=1.;
+varying vec2 pigment;
+float grain_id(vec2 p){
+	return fract(sin(dot(p,vec2(75.31,19.57)))*1245.2);
+}
+float dots(vec2 p,float radius){
+	float h=grain_id(floor(p));
+	return 1.-smoothstep(radius*.44+h*.1,radius+h*.08,length(fract(p)-.5+.21*(h-.5)));
+}
+float lace(vec2 p){
+	return abs(sin(p.x*2.+sin(p.y*3.))+cos(p.y*2.+sin(p.x*2.2)));
+}
 uniform float gravid=0.;
 uniform float phase;
 uniform float power;
@@ -8,6 +23,7 @@ uniform float flex;
 varying vec2 fan;
 #endif
 void vertex(){
+	pigment=VERTEX.xy;
 #ifdef FIN
 	fan=VERTEX.xy;
 	float reach=UV.x*flex;

@@ -1,6 +1,11 @@
 extends Node3D
 
 var spots=[]
+# Pattern identifiers match the two fish shaders.
+const STRAINS=["橙斑","礼服","草尾","紫蓝","玫瑰","金属蓝","白金","蛇纹","马赛克","玻璃种","全红","蓝草尾","黄虎纹","樱花粉","黑礼服","银河"]
+func strain():
+	return STRAINS.find(palette[0]) if palette.size() else -1
+
 const FORMS={"小C":[.42,.27,.045],"大C":[.69,.44,.056],"粗C":[.68,.46,.112],"缎带":[.92,.29,.047],"长鳍":[.88,.38,.15]}
 var form="普通"
 
@@ -21,7 +26,7 @@ var fins: Array[Node3D] = []
 var palette := []
 var time := 0.0
 var skins: Array[ShaderMaterial] = []
-var marks := {}
+
 
 func oval(parent, p, size, color):
 	var node := MeshInstance3D.new()
@@ -59,8 +64,11 @@ func finish(st,parent,flex=0.0):
 		if parent==tail or flex>0:
 			skin.shader=preload("res://silk.gdshader")
 			skin.set_shader_parameter("flex",flex)
-			if parent==tail and palette.size() and palette[0]=="蓝草尾":
-				skin.set_shader_parameter("grass",true)
+		if palette.size() and not self.has_meta("plain_fry"):
+			skin.set_shader_parameter("pattern",strain())
+			skin.set_shader_parameter("accent",Color(palette[5]).srgb_to_linear())
+			skin.set_shader_parameter("ink",Color(palette[6]).srgb_to_linear())
+			skin.set_shader_parameter("intensity",(.58 if female else 1.)*(.56 if subadult else 1.))
 		skin.set_shader_parameter("origin", -.47 if parent == tail else 0.0)
 		node.material_override = skin
 		skins.append(skin)
@@ -127,9 +135,6 @@ func _ready():
 				if j in [4,5]: col=col.lightened(.33)
 			tri(st,q[0],q[1],q[2],col)
 			tri(st,q[1],q[3],q[2],col)
-	if form not in FORMS or form=="缎带":
-		tri(st,Vector3(-.3,.1,0),Vector3(-.36,.29,0),Vector3(.06,.16,0),"ff761d" if palette.is_empty() else palette[5])
-		tri(st,Vector3(-.36,.29,0),Vector3(-.13,.28,0),Vector3(.06,.16,0),"25394a")
 	if female:
 		tri(st,Vector3(-.14,-.19,0),Vector3(-.26,-.26,0),Vector3(-.04,-.22,0),"ef992e")
 	else:
@@ -139,6 +144,7 @@ func _ready():
 		anal_fin.position=Vector3(-.075,-.127,0)
 		oval(anal_fin,Vector3(-.125,0,0),Vector3(.28,.021,.037),"ffbf53")
 	finish(st,self)
+	if form not in FORMS or form=="缎带": dorsal_fan()
 	if form in FORMS:
 		if form!="缎带": streamer(1,0.)
 		for side in [-1,1]: streamer(-1,.052*side)
@@ -166,18 +172,18 @@ func _ready():
 			oval(self,Vector3(.34,.052,side*eye[0]),Vector3(1,.86,.6)*eye[1],eye[2])
 		if female and not subadult:
 			spots.append(oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c"))
-		for i in (profile[2] if subadult else (1 if female else 5)):
-			var mark = oval(self,Vector3(-.38+.102*i,.026+.029*sin(i*2),side*(.044+.017*i)),Vector3(.085,.039,.028),("ff7115" if i%2==0 else "142f46") if palette.is_empty() else palette[5+i%2])
-			marks[mark] = mark.position
 		pectoral(side)
 	add_child(tail)
 	tail.position = Vector3(-.47,.025,0)
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var breed=palette[0] if palette.size() else ""
+	var variant=strain()
 	var count=40 if not subadult else 24
 	var spread=profile[0]*9 if subadult else .92
 	var radius=(.39 if female else .67)*(profile[1] if subadult else 1.)
+	if variant>=0:
+		spread*=[.91,1.04,.98,1.09,1.2,.92,.95,.9,1.12,.81,1.13,1.,.95,1.16,1.06,1.08][variant]
+		radius*=[.93,1.,1.,1.05,.93,1.08,1.09,1.,1.03,1.,.96,1.,1.07,.99,1.05,1.04][variant]
 	for i in count:
 		var v=ray(i,count,spread,radius)
 		var w=ray(i+1,count,spread,radius)
@@ -185,16 +191,6 @@ func _ready():
 			var r=n/16.
 			var z=(n+1)/16.
 			var tint=Color(palette[5] if palette.size() else "ff7515").lightened(.045*(i%4))
-			var ink=Color(palette[6] if palette.size() else "282433")
-			var h=abs(sin(i*78.233+n*12.989)*43758.54)
-			var speck=h-floor(h)
-			if breed=="银河": tint=Color("ff5031").lerp(Color("ffe458"),1.-r).lerp(Color("1fc6ed"),smoothstep(0.,.55,1.-r))
-			if breed in ["蓝草尾","草尾","银河","马赛克","蛇纹"]:
-				if breed!="蓝草尾" and n>3 and speck<.33: tint=ink
-			elif breed=="黄虎纹":
-				if sin(i*.91+sin(n*.87)*1.3+n*.41)>.39 and n>1: tint=ink
-			elif breed not in ["全红","黑礼服","樱花粉"] and n>5 and (i/2+n/2*7)%9<2: tint=ink
-			if subadult and i%profile[3]==0 and n>4: tint=ink
 			tint.a=.91-.22*r
 			if n>=13:
 				tint=tint.lerp(Color.WHITE,.3)
@@ -280,15 +276,6 @@ func _process(delta):
 		skin.set_shader_parameter("phase",phase)
 		skin.set_shader_parameter("power",effort)
 		skin.set_shader_parameter("steering",steering)
-	# 斑点和网格共用同一条波形
-	for mark in marks:
-		var p: Vector3 = marks[mark]
-		var u := clampf((.12-p.x)/.59,0,1)
-		var r := maxf(0,-p.x-.47)
-		var wave := phase-1.32*u-3.65*r
-		var amp := effort*(.145*u*u+.34*r)
-		var shift := Vector3(amp*.37*sin(wave)*sin(wave),r*.052*sin(wave+p.y*5),amp*sin(wave)-steering*(.045*u*u+.16*r))
-		mark.position = p+shift-(tail.position if mark.get_parent()==tail else Vector3.ZERO)
 	for i in 2:
 		var beat := phase+.38*i
 		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat))
@@ -357,6 +344,13 @@ func ray(i,count,spread,radius):
 	var t=2.*i/count-1.
 	var a=t*spread
 	var length=radius*(1.-.21*pow(abs(t),6)+.009*sin(i*2.7))
+	match strain():
+		4: length*=1.+.051*cos(17*t)
+		5: length*=1.+.12*t
+		6: length*=.89+.21*abs(t)
+		9: length*=.84+.24*t*t
+		13: length*=1.-.11*exp(-t*t*27.)
+		15: length*=1.+.04*cos(t*24.)
 	return Vector3(-cos(a),sin(a),.043*sin(i*1.1))*length
 
 func streamer(side,z):
@@ -395,3 +389,37 @@ func streamer(side,z):
 					st.add_vertex((row if k>=2 else prev)[j+k%2])
 		prev=row
 	finish(st,self,span)
+
+func dorsal_fan():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var height=.19
+	var length=.44
+	var id=strain()
+	if id>=0:
+		height*=[.88,1.,1.12,1.21,1.06,.82,.92,1.13,1.2,.72,1.,1.,1.,.79,1.1,1.][id]
+		length*=[.88,1.03,.98,1.15,.91,1.2,1.22,.96,1.05,.8,1.,1.,1.,.87,1.,1.][id]
+	if female or subadult: height*=.78
+	var tint=Color(palette[5] if palette.size() else "ff992e")
+	var prev=[]
+	for i in 33:
+		var t=i/32.
+		var base=Vector3(.048-.337*t,.145-.069*t,0)
+		var edge=Vector3(.048-length*t,base.y+height*pow(maxf(0.,sin(PI*t)),.65)*(1.16-.32*t),.019*sin(14*t))
+		var row=[]
+		for j in 9:
+			var v=j/8.
+			row.append(base.lerp(edge,v)+Vector3(-.069*v*t,.035*v*t,0))
+		if i:
+			for j in 8:
+				for k in [0,2,3,0,3,1]:
+					var u=t if k>=2 else t-1./32.
+					var v=(j+k%2)/8.
+					var c=tint.lightened(.18*v)
+					c.a=.8-.47*v*v
+					st.set_color(c.srgb_to_linear())
+					st.set_normal(Vector3.BACK)
+					st.set_uv(Vector2(v,u))
+					st.add_vertex((row if k>=2 else prev)[j+k%2])
+		prev=row
+	finish(st,self,.26)

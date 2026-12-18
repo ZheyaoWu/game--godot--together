@@ -1,6 +1,9 @@
 extends Node
 var shop
 var family
+var take_all=Button.new()
+var inbox=Button.new()
+var lottery=RandomNumberGenerator.new()
 var heart=Button.new()
 var shade=ColorRect.new()
 var paper=Panel.new()
@@ -16,6 +19,9 @@ var last=-1
 func _ready():
 	shop=get_parent()
 	family=shop.family
+	shop.state.merge({"letters":[],"gifts":{}})
+	lottery.randomize()
+	shop.btn(shop.put(shop,inbox,155,90,155,46),"生涯邮箱",show_tab.bind(4))
 	family.sync_suite()
 	shop.put(shop,heart,22,90,123,46)
 	shop.btn(heart,"♥  繁殖",show_tab.bind(1))
@@ -40,8 +46,8 @@ func _ready():
 			var pin=shop.put(paper,Panel.new(),x,y,23,23)
 			pin.add_theme_stylebox_override("panel",shop.style("f3be63","744225",12))
 	shop.caption(shop.put(paper,Label.new(),56,9,177,47),"草 缸 手 记",25,"fff5d0")
-	for i in 4:
-		var b=shop.btn(shop.put(paper,Button.new(),232+i*137,13,130,40),["更新公告","♥  繁殖","家族血统","定向选育"][i],show_tab.bind(i))
+	for i in 5:
+		var b=shop.btn(shop.put(paper,Button.new(),226+i*111,13,105,40),["更新公告","♥  繁殖","家族血统","定向选育","生涯邮箱"][i],show_tab.bind(i))
 		b.name="Tab"+str(i)
 	var bg=shop.put(paper,Panel.new(),19,64,794,426)
 	bg.add_theme_stylebox_override("panel",shop.style("fff6df","824822",18))
@@ -51,6 +57,7 @@ func _ready():
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation",8)
 	shop.caption(shop.put(paper,summary,52,497,365,40),"",16,"fff6db")
+	shop.btn(shop.put(paper,take_all,422,497,204,41),"一键领取补给",collect.bind(0),true)
 	shop.btn(shop.put(paper,expand,422,497,204,41),"",upgrade,true)
 	shop.btn(shop.put(paper,Button.new(),638,497,134,41),"回到鱼缸",shade.hide,true)
 	show_tab(0)
@@ -81,7 +88,7 @@ func show_tab(i):
 	if i!=3 or not shade.visible: confirming=false
 	mode=i
 	shade.show()
-	for j in 4: shop.paint(paper.get_node("Tab"+str(j)),i==j)
+	for j in 5: shop.paint(paper.get_node("Tab"+str(j)),i==j)
 	for n in list.get_children():
 		list.remove_child(n)
 		n.queue_free()
@@ -89,8 +96,10 @@ func show_tab(i):
 	swimmers.clear()
 	scroll.scroll_vertical=0
 	expand.visible=i==1
+	take_all.visible=i==4 and gift_count()>0
 	var s=shop.state
-	if i==3: selection()
+	if i==4: mailbox()
+	elif i==3: selection()
 	elif i==0:
 		for text in FileAccess.get_file_as_string("res://CHANGELOG.md").split("\n",false):
 			if text.begins_with("## "): heading(text.substr(3))
@@ -133,7 +142,7 @@ func show_tab(i):
 	previous=signature()
 
 func signature():
-	return str(shop.state.serial)+"/"+str(shop.state.owned.size())
+	return str(shop.state.serial)+"/"+str(shop.state.owned.size())+"/"+str(shop.level())
 
 func update_stats():
 	var s=shop.state
@@ -158,6 +167,10 @@ func update_stats():
 
 func _process(_dt):
 	heart.visible=not shade.visible and shop.page<0 and not shop.garden.editing and shop.elapsed<0 and (not shop.viewing or shop.nursery)
+	inbox.visible=heart.visible and not shop.viewing
+	if inbox.visible:
+		var pending=remaining()+gift_count()+shop.state.letters.filter(func(e):return not e.claimed).size()
+		inbox.text="生涯邮箱"+("  ·  %d"%pending if pending else "")
 	if shade.visible and mode==3 and swimmers.size()==2 and shop.state.suite.size()==2:
 		var t=Time.get_ticks_msec()*.001
 		for i in 2:
@@ -319,3 +332,115 @@ func pool_view(row):
 			f.courting=true
 			if i: f.pregnancy(clampf(1.-float(e.due-shop.now())/maxf(e.span,1),0,1))
 			swimmers.append(f)
+
+func remaining():
+	return maxi(0,floori(shop.level()/5.)-shop.state.letters.size())
+
+func draw_reward(milestone):
+	var s=shop.state
+	if remaining()==0 or milestone!=5*(s.letters.size()+1): return
+	var old=s.duplicate(true)
+	s.letters.append({"id":lottery.randi_range(0,shop.STOCK.size()-1),"female":lottery.randi_range(0,1)==1,"claimed":false,"level":milestone})
+	if not family.persist(old):
+		summary.text="保存失败，抽奖机会已保留"
+		return
+	show_tab(4)
+
+func claim_reward(index):
+	var s=shop.state
+	if index<0 or index>=s.letters.size() or s.letters[index].claimed: return
+	if s.owned.size()-shop.previews.size()>=3:
+		summary.text="检疫缸没有空位，奖励仍保留在邮箱"
+		return
+	var old=s.duplicate(true)
+	var letter=s.letters[index]
+	var fish={"id":int(letter.id),"female":letter.female,"inside":false,"until":shop.now()+300}
+	family.register(fish,"生涯奖励 Lv.%d"%letter.level)
+	s.owned.append(fish)
+	letter.claimed=true
+	letter.uid=fish.uid
+	if not family.persist(old):
+		summary.text="保存失败，奖励仍保留在邮箱"
+		return
+	shop.refresh()
+	show_tab(4)
+	summary.text="已送入检疫缸，5 分钟后可移入主缸"
+
+func mailbox():
+	var s=shop.state
+	var earned=floori(shop.level()/5.)
+	heading("生涯奖励     ·     Lv.%d      下次解锁 Lv.%d      可抽 %d 次"%[shop.level(),5*(earned+1),remaining()])
+	var row=Control.new()
+	row.custom_minimum_size.y=57
+	list.add_child(row)
+	shop.caption(shop.put(row,Label.new(),0,0,494,55),"每 5 级抽一次   /   全部 %d 个品种等概率，公母各半"%shop.STOCK.size(),16)
+	var milestone=5*(s.letters.size()+1)
+	shop.btn(shop.put(row,Button.new(),510,4,215,46),"Lv.%d   ·   "%milestone+("抽取一条" if remaining() else "尚未解锁"),draw_reward.bind(milestone),true).disabled=remaining()==0
+	var n=s.owned.size()-shop.previews.size()
+	summary.text="检疫缸没有空位，奖励仍保留在邮箱" if n>=3 else "检疫缸  %d / 3    ·    邮件长期保留"%n
+	if s.letters.is_empty() and not gift_count():
+		line("还没有邮件。抽到的小鱼会先送到这里，领取后开始检疫。")
+	for claimed in [false,true]:
+		if claimed: supply_cards()
+		for idx in range(s.letters.size()-1,-1,-1):
+			var letter=s.letters[idx]
+			if letter.claimed!=claimed: continue
+			var card=Panel.new()
+			card.custom_minimum_size.y=107
+			list.add_child(card)
+			card.add_theme_stylebox_override("panel",shop.style("f6efda" if claimed else "e9f5df","d9c89e"))
+			var art=preload("res://portrait.gd").new()
+			art.palette=family.palette(letter)
+			art.female=letter.female
+			shop.put(card,art,9,6,202,94)
+			shop.caption(shop.put(card,Label.new(),211,8,301,42),"Lv.%d    ·    %s孔雀鱼   %s"%[letter.level,art.palette[0],shop.sex(letter)],18)
+			shop.caption(shop.put(card,Label.new(),211,52,301,36),art.palette[7]+"    /    "+shop.RANK[art.palette[3]],16,"706342")
+			var label="已领取  #"+letter.uid if claimed else "领取至检疫缸"
+			shop.btn(shop.put(card,Button.new(),535,30,187,46),label,claim_reward.bind(idx),not claimed).disabled=claimed
+
+# Each five-level block alternates currency and useful supplies.
+func gift_count():
+	return maxi(0,shop.level()-floori(shop.level()/5.)-shop.state.gifts.size())
+
+func gift(level):
+	var reward=[0,25,35,30,50][level%5]+mini(50,5*floori(level/5.))
+	var media=0 if level%10==3 else (1 if level%10==8 else -1)
+	return [reward,media]
+
+func collect(requested):
+	var s=shop.state
+	var old=s.duplicate(true)
+	var levels=range(1,shop.level()+1) if requested==0 else [requested]
+	var amount=0
+	var items=0
+	for level in levels:
+		var key=str(level)
+		if level<1 or level>shop.level() or level%5==0 or s.gifts.has(key): continue
+		var reward=gift(level)
+		s.gifts[key]=true
+		amount+=reward[0]
+		if reward[1]>=0:
+			s.media[reward[1]]+=1
+			items+=1
+	if not amount: return
+	s.coins+=amount
+	if not family.persist(old):
+		summary.text="保存失败，奖励仍保留在邮箱"
+		return
+	shop.refresh()
+	show_tab(4)
+	summary.text="已领取 %d 金币"%amount+("  ·  净水耗材 %d 份"%items if items else "")
+
+func supply_cards():
+	heading("成长补给    ·    %d 份待领    /    不占用检疫缸"%gift_count())
+	for level in range(shop.level(),0,-1):
+		if level%5==0 or shop.state.gifts.has(str(level)): continue
+		var row=Panel.new()
+		row.custom_minimum_size.y=60
+		row.add_theme_stylebox_override("panel",shop.style("fff0c6","ead199"))
+		list.add_child(row)
+		var reward=gift(level)
+		var label="Lv.%d    ·    %d 金币"%[level,reward[0]]
+		if reward[1]>=0: label+="    +    "+shop.gear.MEDIA[reward[1]]+" × 1"
+		shop.caption(shop.put(row,Label.new(),14,7,460,46),label,18)
+		shop.btn(shop.put(row,Button.new(),535,8,187,44),"领取补给",collect.bind(level),true)

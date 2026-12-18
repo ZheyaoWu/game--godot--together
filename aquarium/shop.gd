@@ -295,6 +295,10 @@ func update_pool():
 		if not b.has_meta("slot"): continue
 		var entry=state.owned[b.get_meta("slot")]
 		var left=maxi(0,int(entry.until)-now())
+		if previews.size()>=CAP and not left:
+			b.disabled=true
+			b.text="主缸暂无空位"
+			continue
 		b.disabled=left>0 or not state.wet
 		b.text=STOCK[int(entry.id)][0]+sex(entry)+"  ·  "+("检疫 %02d:%02d"%[int(left/60.0),left%60] if left else ("移入主缸" if state.wet else "请先给主缸注水"))
 
@@ -387,13 +391,13 @@ func refresh():
 		var totals=put(hud,Label.new(),241,0,326,57)
 		totals.name="Totals"
 	hud.get_node("Totals").visible=not viewing
-	caption(hud.get_node("Totals"),"金币 %d    占位 %d/%d    预留 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
+	caption(hud.get_node("Totals"),"金币 %d    占位 %d/%d    检疫 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
 	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
 	guide.update()
 	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,CAP-state.owned.size(),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,maxi(0,CAP-state.owned.size()),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	selling=-1
@@ -530,6 +534,9 @@ func admit(i):
 		return
 	if not state.wet:
 		notice.text="请先回到一号缸注入清水。"
+		return
+	if previews.size()>=CAP:
+		notice.text="主缸暂无空位，请先扩缸或腾出位置。"
 		return
 	if now()<entry.until or elapsed>=0: return
 	entry.inside=true
