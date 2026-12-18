@@ -209,10 +209,12 @@ func surface(lost):
 		for skin in f.skins: skin.set_shader_parameter("power",0.)
 		var tween=f.create_tween()
 		tween.tween_interval(randf_range(0.,.48))
-		tween.tween_property(f,"rotation:x",PI*.5*(1 if randf()>.5 else -1),1.34).set_trans(Tween.TRANS_SINE)
-		tween.parallel().tween_property(f,"rotation:z",0.,1.12)
+		# Roll around the fish's local head axis, preserving pitch and heading.
+		var start=f.quaternion
+		var roll=Quaternion(Vector3.RIGHT,randf_range(1.46,1.65)*(1 if randf()>.5 else -1))
+		tween.tween_property(f,"quaternion",start*roll,randf_range(1.2,1.55)).set_trans(Tween.TRANS_SINE)
 		tween.tween_property(f,"position:y",3.39-.115*f.scale.x,4.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tween.parallel().tween_property(f,"position:x",clampf(f.position.x+.14,-3.1,3.1),4.35)
+		tween.parallel().tween_property(f,"position:x",clampf(f.position.x+.14*f.basis.x.normalized().x,-3.1,3.1),4.35)
 		tween.tween_interval(1.1)
 		tween.tween_callback(f.queue_free)
 	get_tree().create_timer(7.5).timeout.connect(death_layer.hide)

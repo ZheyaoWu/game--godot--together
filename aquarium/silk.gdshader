@@ -9,7 +9,10 @@ void fragment(){
 	float ray=flex>0. ? UV.y*13. : 0.;
 	if(flex>0.){
 		float line=pow(abs(cos(ray*3.14159)),12.);
-		ALBEDO=mix(ALBEDO,vec3(.88,.95,1.),.28*line);
+		if(pattern==2 || pattern==11 || pattern==8 || pattern==7){
+			ALBEDO=mix(ALBEDO,ink,intensity*.78*dots(fan*vec2(29.,37.)+.25*sin(32.*fan.yx),pattern==8?.36:.26));
+		}
+		ALBEDO=mix(ALBEDO,vec3(.88,.95,1.),.16*line);
 		ALPHA+=.21*line*(1.-smoothstep(.8,1.,UV.x));
 	}
 	if(flex==0. && dot(fan,fan)>.0001){
@@ -27,9 +30,9 @@ void fragment(){
 			k=dots(p*vec2(27.,43.)+sin(23.*p.yx)*.28,.28);
 		}else if(pattern==3){
 			base=mix(base,vec3(.05,.15,.74),smoothstep(.12,.58,r));
-			k=smoothstep(.85,.96,cos(r*42.+a*3.));
+			base+=vec3(.062,.04,.17)*cos(13.*a+r*6.);
 		}else if(pattern==4){
-			k=.64*smoothstep(.15,.84,cos(a*18.+r*5.));
+			k=.29*smoothstep(.15,.84,cos(a*18.+r*5.));
 			base+=vec3(.36,.13,.17)*smoothstep(.26,.58,r);
 		}else if(pattern==5){
 			base+=vec3(.05,.41,.64)*pow(abs(sin(a*9.)),10.)*r;
@@ -38,10 +41,11 @@ void fragment(){
 		}else if(pattern==7){
 			k=smoothstep(.49,.75,lace(p*31.));
 		}else if(pattern==8){
-			vec2 tile=p*vec2(13.,16.)+.29*sin(p.yx*22.);
-			float h=grain_id(floor(tile));
-			base=mix(base,vec3(.93,.23,.054),step(.56,h));
-			k=1.-smoothstep(.032,.115,min(abs(fract(tile.x)-.5),abs(fract(tile.y)-.5)));
+			vec2 d=p*vec2(14.,17.)+.53*sin(p.yx*24.)+.22*sin(p*46.);
+			float veins=lace(d*.82);
+			base=mix(vec3(.25,.36,.37),vec3(.86,.116,.035),smoothstep(.08,.34,r));
+			base+=vec3(.13,.07,.01)*sin(17.*a+r*11.);
+			k=max(.92*smoothstep(.74,1.12,veins),dots(d,.24));
 		}else if(pattern==9){
 			ALPHA*=.23+.5*lines;
 			base+=vec3(.24,.27,.31);
@@ -50,19 +54,19 @@ void fragment(){
 		}else if(pattern==11){
 			k=dots(p*vec2(22.,29.)+.38*sin(p.yx*26.),.33);
 		}else if(pattern==12){
-			k=smoothstep(.29,.56,sin(24.*a+1.6*sin(19.*r)+11.*r));
+			k=smoothstep(.55,.86,sin(24.*a+1.6*sin(19.*r)+11.*r))*(.54+.46*cos(r*18.+a*4.));
 		}else if(pattern==13){
 			base+=vec3(.45,.34,.39)*smoothstep(.23,.57,r);
 			k=.42*pow(abs(cos(a*8.)),7.);
 		}else if(pattern==14){
 			base+=vec3(.26,.33,.46)*smoothstep(.52,.6,r);
 		}else if(pattern==15){
-			base=mix(base,vec3(.01,.07,.29),smoothstep(.02,.32,r));
-			base+=vec3(.86,.74,.49)*dots(p*29.,.21);
-			base+=vec3(.06,.39,.53)*smoothstep(.76,.99,cos(a*6.+r*18.));
+			base=mix(vec3(.07,.29,.37),base,smoothstep(.15,.51,r));
+			k=smoothstep(.58,.88,lace(p*26.));
 		}
 		ALBEDO=mix(ALBEDO,mix(base,ink,k*smoothstep(.015,.15,r)),intensity);
-		ALBEDO+=.14*lines;
+		ALBEDO*=.91+.085*sin(36.*a+5.*r);
+		ALBEDO+=.085*lines;
 		ALPHA*=.82+.18*lines;
 	}
 	ROUGHNESS=.43;

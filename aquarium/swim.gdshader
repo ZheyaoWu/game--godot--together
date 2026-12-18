@@ -6,6 +6,12 @@ void fragment(){
 	float x=p.x,y=p.y;
 	float flank=1.-smoothstep(.08,.25,x);
 	vec3 c=COLOR.rgb;
+	if(pattern>=0){
+		float depth=smoothstep(-.125,.05,y);
+		vec3 low=vec3(.64,.56,.41);
+		if(pattern==10 || pattern==14) low*=.36;
+		c=mix(low,mix(c,vec3(.33,.34,.3),.13),depth);
+	}
 	vec3 pearl=vec3(.87,.91,1.);
 	float streak=1.-smoothstep(.004,.016,abs(y-.026+.037*x));
 	if(pattern==0){
@@ -17,7 +23,7 @@ void fragment(){
 		c=mix(c,vec3(.015,.022,.09),1.-smoothstep(-.11,-.085,x-.35*y));
 	}else if(pattern==2){
 		c=mix(c,accent,streak*flank);
-		c=mix(c,ink,dots(p*vec2(20.,35.),.21)*flank);
+		c=mix(c,ink,dots(p*vec2(20.,35.),.15)*flank*.45);
 	}else if(pattern==3){
 		c=mix(c,accent,.84*flank*(.5+.5*cos(10.*x+12.*y)));
 		c+=vec3(.17,.08,.4)*streak;
@@ -29,15 +35,14 @@ void fragment(){
 	}else if(pattern==6){
 		c=mix(c,pearl,.49+.23*streak);
 	}else if(pattern==7){
-		c=mix(accent,ink,smoothstep(.48,.69,lace(p*27.))*flank);
+		c=mix(c,mix(accent,ink,smoothstep(.41,.63,lace(p*38.))),flank);
 	}else if(pattern==8){
-		vec2 tile=p*vec2(21.,28.)+.34*sin(34.*p.yx);
-		float h=grain_id(floor(tile));
-		vec3 glass=mix(accent,vec3(.87,.18,.035),smoothstep(.48,.76,h));
-		float rim=smoothstep(.33,.46,max(abs(fract(tile.x)-.5),abs(fract(tile.y)-.5)));
-		c=mix(c,mix(glass,ink,rim),flank*.91);
+		c=mix(vec3(.57,.49,.34),vec3(.035,.16,.19),flank);
+		c+=vec3(.085,.28,.32)*flank*(.28+.72*streak);
+		c=mix(c,ink,.72*smoothstep(.68,.92,sin(38.*x+sin(33.*y)))*flank*(1.-smoothstep(.025,.09,abs(y))));
 	}else if(pattern==9){
-		c=mix(c,pearl,.53);
+		c=mix(c,vec3(.64,.84,.88),.53);
+		c=mix(c,vec3(.63,.36,.27),.48*(1.-smoothstep(.04,.16,length(p-vec2(.04,-.09)))));
 		c+=vec3(.12,.22,.21)*streak;
 	}else if(pattern==10){
 		c=mix(c,accent,.28+.33*streak);
@@ -47,13 +52,26 @@ void fragment(){
 	}else if(pattern==12){
 		c=mix(c,ink,smoothstep(.36,.68,sin(65.*x+sin(28.*y)))*flank);
 	}else if(pattern==13){
-		c=mix(c,pearl,.35+.36*dots(p*16.,.27));
+		c=mix(c,pearl,.45+.23*streak);
 	}else if(pattern==14){
 		c=mix(c,ink,flank);
 		c+=vec3(.11,.13,.16)*streak;
 	}else if(pattern==15){
-		c=mix(c,accent,flank*dots(p*19.,.32));
-		c+=pearl*dots(p*36.,.16)*flank;
+		c=mix(c,accent,flank*.48*smoothstep(.6,.88,lace(p*23.)));
+		c+=pearl*.38*dots(p*36.,.16)*flank;
+	}
+	if(pattern>=0){
+		float head=smoothstep(.06,.39,x);
+		float silver=pattern==10 ? .06 : (pattern==14 || pattern==3 ? .22 : .68);
+		c=mix(c,vec3(.57,.48,.33)+.15*streak,head*silver);
+		c=mix(c,vec3(.75,.71,.61),.39*smoothstep(.03,.16,-y));
+		c*=1.-.33*smoothstep(.035,.17,y);
+		vec2 scale=p*vec2(27.,39.);
+		scale.x+=.5*mod(floor(scale.y),2.);
+		float lip=length((fract(scale)-.5)*vec2(.85,1.));
+		float sheen=smoothstep(.27,.41,lip)*(1.-smoothstep(.41,.51,lip));
+		c+=vec3(.6,.87,1.)*(.032+.09*grain_id(floor(scale)))*sheen*(1.-head);
+		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
 	}
 	ALBEDO=mix(COLOR.rgb,c,intensity);
 	ROUGHNESS=(pattern==5 || pattern==6) ? .24 : .58;

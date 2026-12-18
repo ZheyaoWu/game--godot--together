@@ -8,7 +8,7 @@ const STOCK = [
 	["金属蓝",3,120,2,"294ab3","2997ef","152c88"],
 	["白金",4,155,3,"97bcd3","daeefa","729bb8"],
 	["蛇纹",2,70,1,"95834c","f6c647","382717"],
-	["马赛克",3,110,2,"2388af","38cbe2","542c35"],
+	["马赛克",3,110,2,"629591","de5933","221f27"],
 	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"],
 	["全红",1,55,0,"cd2222","ff351c","ad131b"],
 	["蓝草尾",1,62,1,"1762ab","4aceff","0b2348"],
@@ -18,6 +18,7 @@ const STOCK = [
 	["银河",3,146,2,"065388","ff8038","1b1834"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
+var soundscape=preload("res://soundscape.gd").new()
 var feeding=preload("res://feeding.gd").new()
 var family=preload("res://family.gd").new()
 var journal=preload("res://journal.gd").new()
@@ -198,6 +199,7 @@ func _ready():
 	get_parent().illuminate(state)
 	add_child(guide)
 	add_child(feeding)
+	add_child(soundscape)
 	add_child(preload("res://dayclock.gd").new())
 	add_child(preload("res://clearance.gd").new())
 	add_child(modal)
@@ -513,6 +515,7 @@ func buy(id,female=false):
 		state.xp-=10
 		notice.text="无法保存，本次购买已取消。"
 		return
+	soundscape.purchase()
 	show_page(page,item[0]+"孔雀鱼已送入检疫池，关闭商店后点击「检疫池」查看。")
 
 func admit(i):

@@ -122,17 +122,19 @@ func _ready():
 		for index in [0,1,2,7,8,9]:
 			colors[index] = Color(palette[4]).lightened((index%3)*.13).to_html(false)
 	for i in 5:
-		for j in 10:
+		for j in 20:
 			var q := []
 			for k in [i,i+1]:
 				var r = rings[k]
 				for h in [j,j+1]:
-					var a = h*TAU/10
+					var a = h*TAU/20
 					q.append(Vector3(r[0],r[2]+r[1]*cos(a),r[1]*.69*sin(a)))
-			var col = colors[j] if i<4 else "ffc06e"
+			var col = colors[j>>1] if i<4 else "dab48b"
+			if palette.size() and not has_meta("plain_fry"):
+				col=Color(palette[4]).lightened(.08 if i<4 else .24)
 			if not female and palette.size() and palette[0] in ["全红","黑礼服","银河","黄虎纹","蓝草尾","樱花粉"]:
-				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,9] else 0.)
-				if j in [4,5]: col=col.lightened(.33)
+				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,19] else 0.)
+				if j in [8,9,10,11]: col=col.lightened(.33)
 			tri(st,q[0],q[1],q[2],col)
 			tri(st,q[1],q[3],q[2],col)
 	if female:
@@ -149,9 +151,9 @@ func _ready():
 		if form!="缎带": streamer(1,0.)
 		for side in [-1,1]: streamer(-1,.052*side)
 	# 上位口，前伸的下颌与深色口裂
-	oval(self,Vector3(.477,.036,0),Vector3(.173,.039,.104),"ff974d").rotation.z = .66
-	oval(self,Vector3(.475,.062,0),Vector3(.164,.019,.099),"471f2c").rotation.z = .61
-	oval(self,Vector3(.465,.089,0),Vector3(.125,.025,.09),"ffb055").rotation.z = .44
+	oval(self,Vector3(.477,.036,0),Vector3(.128,.026,.086),"cf996d").rotation.z = .66
+	oval(self,Vector3(.475,.062,0),Vector3(.124,.012,.082),"471f2c").rotation.z = .61
+	oval(self,Vector3(.465,.089,0),Vector3(.099,.019,.078),"dfb68a").rotation.z = .44
 	for side in [-1,1]:
 		# 两侧鳃盖，深色后缘与金色反光
 		var gill := SurfaceTool.new()
@@ -161,14 +163,14 @@ func _ready():
 			for k in [j,j+1]:
 				var u = k/4.0-1.0
 				var edge = Vector3(.15+.07*u*u,.103*u-.012,side*(.122-.031*u*u))
-				for offset in [0,.019,.059]:
+				for offset in [0,.011,.034]:
 					points.append(edge+Vector3(offset,0,side*(.004-offset*.11)))
 			for k in 2:
-				var tint = ["903933","ff9864"][k]
+				var tint = ["865a4c","ca977a"][k]
 				tri(gill,points[k],points[k+1],points[k+3],tint)
 				tri(gill,points[k+1],points[k+4],points[k+3],tint)
 		finish(gill,self)
-		for eye in [[.083,.12,"ffca51"],[.096,.092,"15223a"],[.122,.029,"ffffff"]]:
+		for eye in [[.083,.108,"d5b573"],[.096,.092,"15223a"],[.122,.029,"ffffff"]]:
 			oval(self,Vector3(.34,.052,side*eye[0]),Vector3(1,.86,.6)*eye[1],eye[2])
 		if female and not subadult:
 			spots.append(oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c"))
@@ -182,8 +184,8 @@ func _ready():
 	var spread=profile[0]*9 if subadult else .92
 	var radius=(.39 if female else .67)*(profile[1] if subadult else 1.)
 	if variant>=0:
-		spread*=[.91,1.04,.98,1.09,1.2,.92,.95,.9,1.12,.81,1.13,1.,.95,1.16,1.06,1.08][variant]
-		radius*=[.93,1.,1.,1.05,.93,1.08,1.09,1.,1.03,1.,.96,1.,1.07,.99,1.05,1.04][variant]
+		spread*=[.91,1.04,.98,1.09,1.2,.92,.95,.9,1.01,.81,1.13,1.,.95,1.16,1.06,1.08][variant]
+		radius*=[.93,1.,1.,1.05,.93,1.08,1.09,1.,.95,1.,.96,1.,1.07,.99,1.05,1.04][variant]
 	for i in count:
 		var v=ray(i,count,spread,radius)
 		var w=ray(i+1,count,spread,radius)
@@ -345,13 +347,13 @@ func ray(i,count,spread,radius):
 	var a=t*spread
 	var length=radius*(1.-.21*pow(abs(t),6)+.009*sin(i*2.7))
 	match strain():
-		4: length*=1.+.051*cos(17*t)
-		5: length*=1.+.12*t
+		4: length*=1.+.025*cos(17*t)
+		5: length*=1.+.055*t
 		6: length*=.89+.21*abs(t)
 		9: length*=.84+.24*t*t
 		13: length*=1.-.11*exp(-t*t*27.)
-		15: length*=1.+.04*cos(t*24.)
-	return Vector3(-cos(a),sin(a),.043*sin(i*1.1))*length
+		15: length*=1.+.018*cos(t*24.)
+	return Vector3(-cos(a),sin(a),.026*sin(i*1.1))*length
 
 func streamer(side,z):
 	var spec=FORMS[form]

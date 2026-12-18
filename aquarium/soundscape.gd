@@ -1,0 +1,52 @@
+extends Node
+
+var current=-1
+var music
+var tap
+var coins
+
+func voice(file,volume,repeat=false):
+	var path="res://"+file+".ogg"
+	var stream=load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
+	if not stream: return null
+	stream.loop=repeat
+	var player=AudioStreamPlayer.new()
+	player.stream=stream
+	player.volume_db=volume
+	add_child(player)
+	return player
+
+func _ready():
+	tap=voice("tap",-13)
+	coins=voice("coins",-9)
+	get_tree().node_added.connect(watch)
+	for b in get_tree().root.find_children("*","BaseButton",true,false): watch(b)
+	change(int(get_parent().state.vista))
+
+func watch(b):
+	if b is BaseButton and not b.button_down.is_connected(beep):
+		b.button_down.connect(beep)
+
+func beep():
+	if tap: tap.play()
+
+func purchase():
+	if coins: coins.play()
+
+func change(id):
+	current=id
+	if music:
+		if music.has_meta("rise"): music.get_meta("rise").kill()
+		var fade=music.create_tween()
+		fade.tween_property(music,"volume_db",-55.,1.65)
+		fade.tween_callback(music.queue_free)
+	music=voice("view"+str(id),-48,true)
+	if music:
+		music.play()
+		var rise=music.create_tween()
+		music.set_meta("rise",rise)
+		rise.tween_property(music,"volume_db",-10.,1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _process(_delta):
+	var id=int(get_parent().state.vista)
+	if id!=current: change(id)
