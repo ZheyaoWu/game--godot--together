@@ -52,7 +52,7 @@ func _ready():
 	bar.hide()
 
 func available():
-	return not shop.journal.shade.visible and shop.state.tier>0 and shop.state.wet and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing
+	return not shop.feeding.death_layer.visible and not shop.journal.shade.visible and shop.state.tier>0 and shop.state.wet and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing
 
 func begin():
 	if not available(): return

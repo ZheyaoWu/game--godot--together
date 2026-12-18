@@ -25,7 +25,7 @@ func fish_rate(state):
 	var installed=state.get("devices",[false,false,false])
 	for i in FISH_BONUS.size():
 		if installed[i]: boost+=FISH_BONUS[i]
-	return 1.+boost*.01
+	return (1.+boost*.01)*preload("res://feeding.gd").multiplier(state.get("burden",0))
 
 func _ready():
 	shop=get_parent()
@@ -121,11 +121,12 @@ func cards():
 			desc=("%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]] if i==0 else DESC[i])+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
 	for i in 2:
-		var b=offer(MEDIA[i],"3 分钟内减黄 20 个百分点\n持有 %d 份"%s.media[i],COST_MEDIA,"",buy_media.bind(i))
+		var effect="3 分钟内减黄 20 个百分点" if i==0 else "吸附有害物质，立即减负 30 点"
+		var b=offer(MEDIA[i],effect+"\n持有 %d 份"%s.media[i],COST_MEDIA,"",buy_media.bind(i))
 		b.size.x=137
 		b.text="购买  %d 金币"%COST_MEDIA
 		var use=shop.btn(shop.put(b.get_parent(),Button.new(),157,100,107,43),"使用一份",use_media.bind(i))
-		use.disabled=s.media[i]<1 or not s.wet or available()<.001
+		use.disabled=s.media[i]<1 or not s.wet or (available()<.001 if i==0 else s.burden<=0)
 	for i in EXTRA.size():
 		var row=EXTRA[i]
 		offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
@@ -281,15 +282,19 @@ func buy_media(i):
 func use_media(i):
 	var s=shop.state
 	settle(shop.now())
-	if not s.wet or s.media[i]<1 or available()<.001: return
+	if not s.wet or s.media[i]<1 or (available()<.001 if i==0 else s.burden<=0): return
 	var old=s.duplicate(true)
 	s.media[i]-=1
-	s.doses.append({"start":shop.now(),"amount":minf(20.,available())})
+	if i==0:
+		s.doses.append({"start":shop.now(),"amount":minf(20.,available())})
+	else:
+		s.burden=maxi(0,s.burden-30)
+		shop.family.retime()
 	if not shop.save_game():
 		shop.state=old
 		shop.notice.text="未保存，已退回耗材"
 		return
-	shop.show_page(3,MEDIA[i]+"净化中，3 分钟后完成")
+	shop.show_page(3,"蛋白棉净化中，3 分钟后完成" if i==0 else "活性炭已吸附污染，当前负担 %d%%"%s.burden)
 
 func complete_change(stamp,day):
 	var s=shop.state

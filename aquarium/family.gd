@@ -37,6 +37,7 @@ func init(host):
 		mom.mate=dad.uid
 		mom.span=s.duration
 	s.due=0
+	shop.feeding.recover(shop.now())
 	if retime(): shop.save_game()
 
 func label(id):
@@ -178,13 +179,13 @@ func tick():
 		retry[p.mom_id]=stamp+15
 
 # Store the rate alongside absolute deadlines so reloads never apply a bonus twice.
-func retime():
+func retime(at=-1):
 	var s=shop.state
 	var rate=shop.gear.fish_rate(s)
 	var previous=s.get("fish_rate",1.)
 	s.fish_rate=rate
 	if is_equal_approx(previous,rate): return false
-	var stamp=shop.now()
+	var stamp=shop.now() if at<0 else at
 	var ratio=previous/rate
 	for e in s.owned:
 		if e.due>stamp:

@@ -17,6 +17,8 @@ const STOCK = [
 	["黑礼服",3,128,2,"182233","192135","070c18"],
 	["银河",3,146,2,"065388","ff8038","1b1834"]]
 const RANK = ["普通","少见","稀有","珍稀"]
+var shop_footer=Label.new()
+var feeding=preload("res://feeding.gd").new()
 var family=preload("res://family.gd").new()
 var journal=preload("res://journal.gd").new()
 var CAP = 3
@@ -136,6 +138,7 @@ func _ready():
 	state.merge({"playtime":0.,"vista":0,"views":[0],"cloud_seed":RandomNumberGenerator.new().randf_range(0.,850.)})
 	for i in state.views.size(): state.views[i]=int(state.views[i])
 	add_child(family)
+	feeding.init(self)
 	family.init(self)
 	rotate_stock(day_key())
 	for i in state.owned.size():
@@ -194,6 +197,7 @@ func _ready():
 	add_child(gear)
 	get_parent().illuminate(state)
 	add_child(guide)
+	add_child(feeding)
 	add_child(preload("res://dayclock.gd").new())
 	add_child(preload("res://clearance.gd").new())
 	add_child(modal)
@@ -207,8 +211,8 @@ func _ready():
 	board.offset_top=-286
 	board.offset_bottom=286
 	board.add_theme_stylebox_override("panel",style("fff8e6","e6c898",24))
-	for i in 5:
-		tabs.append(btn(put(board,Button.new(),24+i*146,19,134,45),["常规商店","每日商店","我的仓库","设备","窗景"][i],show_page.bind(i)))
+	for i in 6:
+		tabs.append(btn(put(board,Button.new(),24+i*132,19,124,45),["常规商店","每日商店","我的仓库","设备","窗景","鱼食"][i],show_page.bind(i)))
 	btn(put(board,Button.new(),837,19,69,45),"关闭",show_page.bind(-1))
 	put(board,hint,20,68,890,32)
 	var sc = put(board,ScrollContainer.new(),24,109,886,354)
@@ -218,7 +222,7 @@ func _ready():
 	grid.add_theme_constant_override("h_separation",14)
 	grid.add_theme_constant_override("v_separation",13)
 	put(board,notice,15,470,900,45)
-	caption(put(board,Label.new(),14,520,902,32),"新鱼需在检疫池停留 5 分钟，期间预留 1 个主缸位置。现实中检疫需要更长时间。",16,"806c52")
+	caption(put(board,shop_footer,14,520,902,32),"新鱼需在检疫池停留 5 分钟，期间预留 1 个主缸位置。现实中检疫需要更长时间。",16,"806c52")
 	show_page(-1)
 	add_child(journal)
 
@@ -397,7 +401,7 @@ func refresh():
 	if viewing: hud.text="检疫池     |     暂养 %d/3     |     金币 %d"%[state.owned.size()-previews.size(),state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,maxi(0,CAP-state.owned.size()),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,maxi(0,CAP-state.owned.size()),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	selling=-1
@@ -411,12 +415,17 @@ func show_page(p,msg=""):
 		grid.remove_child(child)
 		child.queue_free()
 	if p<0: return
-	for i in 5: paint(tabs[i],i==p)
+	shop_footer.visible=p!=5
+	for i in 6: paint(tabs[i],i==p)
 	if msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
 	elif msg=="" and p in [0,1] and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
+	if p==5:
+		feeding.cards(msg)
+		grid.get_parent().scroll_vertical=0
+		return
 	if p==4:
 		window_cards(msg)
 		return
@@ -535,6 +544,9 @@ func admit(i):
 	if not state.wet:
 		notice.text="请先回到一号缸注入清水。"
 		return
+	if state.burden>=100:
+		notice.text="污染已达极限，请先使用活性炭"
+		return
 	if previews.size()>=CAP:
 		notice.text="主缸暂无空位，请先扩缸或腾出位置。"
 		return
@@ -561,6 +573,7 @@ func _process(_dt):
 	if elapsed>=0: service(_dt)
 	if last==now(): return
 	last=now()
+	feeding.recover(last)
 	tick_breeding()
 	if slots.visible: update_pool()
 	if not state.wet and now()%15==0: save_game()
@@ -737,6 +750,9 @@ func fry_price(e):
 
 func move_fry(sell):
 	if selected<0 or selected>=state.fry.size(): return
+	if not sell and state.burden>=100:
+		note.text="污染已达极限，请先使用活性炭"
+		return
 	var e=state.fry[selected]
 	if e.until>now() or (not sell and state.owned.size()>=CAP): return
 	var before=state.duplicate(true)

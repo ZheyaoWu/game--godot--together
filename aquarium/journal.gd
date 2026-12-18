@@ -126,7 +126,7 @@ func show_tab(i):
 		keys.reverse()
 		for uid in keys:
 			var a=s.book[uid]
-			var place="已离缸"
+			var place="污染阵亡" if a.get("lost",false) else "已离缸"
 			for e in s.owned:
 				if e.uid==uid: place="主缸" if e.inside else "检疫池"
 			for e in s.fry:
