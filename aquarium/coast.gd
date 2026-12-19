@@ -28,21 +28,13 @@ func paint(hex):
 func bar(parent,point,size,hex):
 	return shape(parent,BoxMesh.new(),point,size,paint(hex))
 
-func install(span,seed_value):
+func atmosphere(seed_value):
 	rng.seed=int(seed_value*1000.)+796
 	orb.radial_segments=16
 	orb.rings=9
 	sky.shader=preload("res://bay.gdshader")
-	ocean.shader=sky.shader
-	ocean.set_shader_parameter("quiet",span<30.)
-	ocean.set_shader_parameter("water",true)
 	cloud.shader=preload("res://puff.gdshader")
 	shape(self,BoxMesh.new(),Vector3.ZERO,Vector3.ONE*1800,sky)
-	var waves=PlaneMesh.new()
-	waves.size=Vector2(600,360)
-	waves.subdivide_width=380
-	waves.subdivide_depth=300
-	shape(self,waves,Vector3(0,-10,-180),Vector3.ONE,ocean)
 	for i in 17:
 		var bank=Node3D.new()
 		add_child(bank)
@@ -57,6 +49,17 @@ func install(span,seed_value):
 			var k=(j-3)*.39
 			var h=(1.22-.65*absf(k))*rng.randf_range(.55,1.43)
 			shape(bank,orb,Vector3(k,h*.24,rng.randf_range(-.25,.25))*r,Vector3(.82,h,.86)*r,cloud)
+
+func install(span,seed_value):
+	atmosphere(seed_value)
+	ocean.shader=sky.shader
+	ocean.set_shader_parameter("water",true)
+	ocean.set_shader_parameter("quiet",span<30.)
+	var waves=PlaneMesh.new()
+	waves.size=Vector2(600,360)
+	waves.subdivide_width=380
+	waves.subdivide_depth=300
+	shape(self,waves,Vector3(0,-10,-180),Vector3.ONE,ocean)
 	for side in [-1,1]:
 		headland(side,64.,54.,9)
 		headland(side,32.,25.,6)
@@ -126,6 +129,9 @@ func window(span):
 			bar(pivot,Vector3(-side*u*4.,0,0),Vector3(.17,14.,.18),"e7b986")
 		for y in [-6.96,-2.25,2.25,6.96]:
 			bar(pivot,Vector3(-side*2.,y,0),Vector3(4.,.14,.19),"e9be8a")
+	furnish(half)
+
+func furnish(half):
 	# Window seat at the quiet end of the table.
 	var x=half-4.1
 	bar(self,Vector3(x,-4.13,.7),Vector3(6.,1.86,7.5),"a56943")
@@ -180,6 +186,7 @@ func tide(phase,day,gold,rain):
 	var u=phase/720. if phase<720. else (phase-720.)/480.
 	var dir=Vector3(.43*cos(PI*u),.049+.102*sin(PI*u),-1.).normalized()
 	for mat in [sky,cloud,ocean]:
+		if not mat.shader: continue
 		mat.set_shader_parameter("star",dir)
 		mat.set_shader_parameter("day",day)
 		mat.set_shader_parameter("gold",gold)

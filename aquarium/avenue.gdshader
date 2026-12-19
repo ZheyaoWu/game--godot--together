@@ -1,0 +1,41 @@
+shader_type spatial;
+render_mode unshaded;
+uniform float day;
+uniform float gold;
+uniform float rain;
+uniform float quiet;
+uniform int mode;
+varying vec3 world;
+float hash(float i){return fract(sin(i*91.13)*539.45);}
+void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+void fragment(){
+	float night=1.-smoothstep(.12,.95,day-.65*gold);
+	vec3 c=vec3(.012,.02,.04)+day*vec3(.095,.127,.15);
+	if(mode==2){
+		float wave=world.x+.38*sin(5.*world.z+TIME*1.6)+.13*sin(world.x*3.+world.z*11.-TIME);
+		float glitter=.63+.21*sin(world.x*2.3+world.z*5.+TIME)+.15*sin(world.z*7.-TIME*1.3+wave*3.1);
+		float streak=pow(.5+.5*sin(wave*1.22+2.6*sin(wave*.54)),5.)*hash(floor(wave*.46));
+		streak*=smoothstep(100.,132.,-world.z)*.72+.13;
+		c=mix(vec3(.012,.03,.068),vec3(.036,.151,.235),day);
+		c+=vec3(.94,.52,.23)*glitter*(streak*.63*night+gold*.5);
+		c+=vec3(.026,.063,.085)*glitter;
+	}else{
+		vec2 road=mode==0?world.xz:world.zx;
+		float lane=(mode==0?UV.y:UV.x)*6.;
+		float sign_dir=UV.y<.5?-1.:1.;
+		if(mode==1) sign_dir=UV.x<.5?-1.:1.;
+		float speed=4.+hash(floor(lane))*3.;
+		float along=road.x+sign_dir*TIME*speed;
+		float car=mod(along,7.)-3.5;
+		float offset=abs(fract(lane)-.5);
+		float beam=exp(-offset*offset*17.-car*car*1.64);
+		vec3 tint=sign_dir>0.?vec3(1.,.054,.014):vec3(1.,.9,.63);
+		float traffic=step(.22,hash(floor(along/7.)+floor(lane)*29.));
+		c+=traffic*tint*(beam*3.4+.27*exp(-abs(car)*.96))*(.12+night)*(1.-quiet*.72);
+		float rail=mode==0?UV.y:UV.x;
+		if(abs(rail-.5)>.467) c=vec3(1.,.51,.15)*(.2+night*.69);
+	}
+	float mist=smoothstep(178.,478.,length(VERTEX));
+	vec3 horizon=mix(vec3(.074,.067,.149),vec3(.72,.865,.89),day);
+	ALBEDO=mix(c,mix(horizon,vec3(1.,.51,.24),gold),mist);
+}

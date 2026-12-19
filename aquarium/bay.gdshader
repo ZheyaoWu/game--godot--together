@@ -4,6 +4,7 @@ uniform float day;
 uniform float gold;
 uniform float rain;
 uniform vec3 star;
+uniform bool inland=false;
 uniform bool water=false;
 uniform bool quiet=false;
 varying vec3 world;
@@ -23,6 +24,7 @@ void fragment(){
 	vec3 d=normalize(world-CAMERA_POSITION_WORLD);
 	vec3 horizon=mix(vec3(.053,.095,.22),vec3(.72,.865,.89),day);
 	horizon=mix(horizon,vec3(1.,.51,.24),gold);
+	if(inland){horizon=mix(horizon,vec3(.074,.067,.149),.55*(1.-day)*(1.-gold));}
 	vec3 high=mix(vec3(.005,.012,.06),vec3(.055,.42,.85),day);
 	high=mix(high,vec3(.39,.29,.53),gold);
 	vec3 sky=mix(horizon,high,smoothstep(-.04,.44,d.y));
@@ -38,7 +40,7 @@ void fragment(){
 	sky+=mix(vec3(.14,.19,.38),vec3(.58,.39,.12),day)*halo;
 	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day));
 	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);
-	if(water || d.y<-.009){
+	if(!inland && (water || d.y<-.009)){
 		vec2 q=d.xz*(CAMERA_POSITION_WORLD.y+10.)/max(.005,-d.y);
 		if(water){q=world.xz-CAMERA_POSITION_WORLD.xz;}
 		float nearest=1.-smoothstep(15.,145.,length(q));

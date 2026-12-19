@@ -15,6 +15,7 @@ var error=""
 var schools=[]
 var sky_time={}
 var coast
+var receivers=[]
 var extent=0.
 var buttons={}
 var origin=Vector3.ZERO
@@ -112,6 +113,7 @@ func walnut(p,size,tint):
 	mat.shader=preload("res://wood.gdshader")
 	mat.set_shader_parameter("honey",Color(tint))
 	part.material_override=mat
+	receivers.append(part)
 
 func bench(mid,seats):
 	var span=seats*10.-.4
@@ -153,20 +155,21 @@ func bench(mid,seats):
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
-	var beach=int(sky_time.vista)==2
-	for j in range(7 if beach else 0,33):
-		block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4])
+	var panorama=int(sky_time.vista)!=0
+	var city=int(sky_time.vista)==1
+	for j in range(7 if panorama else 0,33):
+		receivers.append(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4]))
 	block(Vector3(mid,11,1),Vector3(w,.25,33),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
-		block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
-		if side<0 and beach: continue
+		if city and side==1:
+			block(Vector3(mid+w*.5,3,11),Vector3(.24,16.5,11),"aebbc9")
+		else: block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
+		if side<0 and panorama: continue
 		block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
 		block(Vector3(mid,-4.68,(15.8 if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
-	if beach:
-		coast=preload("res://coast.gd").new()
-		add_child(coast)
+	if panorama:
+		coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 		coast.position.x=mid
-		coast.install(w,sky_time.cloud_seed)
 	else:
 		var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
 		sky.material_override=shop.get_parent().sky_mat
@@ -179,7 +182,7 @@ func build_room():
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7,1),Vector3(.24,.42,31),"674632")
 		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
-		if beach and absf(i-mid)<w*.29: continue
+		if panorama and absf(i-mid)<w*.29: continue
 		var plant=shop.get_parent().plants[0].duplicate()
 		add_child(plant)
 		plant.show()

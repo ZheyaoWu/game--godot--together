@@ -22,6 +22,8 @@ func box(parent, pos, dimensions, tint):
 	return obj
 
 var coast
+var vista_id=-1
+var planks=[]
 var sky_panel
 var sky_mat=ShaderMaterial.new()
 var sun=DirectionalLight3D.new()
@@ -64,7 +66,7 @@ func _ready():
 	for y in range(-4,17,4):
 		box(panes,Vector3(0,y,0),Vector3(60,.16,.2),"ad6836")
 	for i in range(9):
-		box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),["b76c39","c67e43","cd8951"][i%3])
+		planks.append(box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),["b76c39","c67e43","cd8951"][i%3]))
 	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
 	seed(27)
 	for side in [-1,1]:
@@ -272,16 +274,18 @@ func illuminate(s,in_gallery=false):
 	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
 	var rain=1. if Time.get_unix_time_from_system()<s.get("rain_end",0) else 0.
 	if not in_gallery and display_data.is_empty():
-		var beach=int(s.vista)==2
-		if beach and not coast:
-			coast=preload("res://coast.gd").new()
-			add_child(coast)
-			coast.install(20.,s.cloud_seed)
-		sky_panel.visible=not beach
-		panes.visible=not beach
-		if coast:
-			coast.visible=beach
-			if beach: coast.tide(phase,light,glow,rain)
+		if vista_id!=int(s.vista):
+			vista_id=int(s.vista)
+			if coast:
+				coast.hide()
+				coast.queue_free()
+				coast=null
+			sky_panel.visible=vista_id==0
+			panes.visible=vista_id==0
+			for plank in planks: plank.material_override.next_pass=null
+			if vista_id!=0:
+				coast=outlook(vista_id,self,20.,s.cloud_seed,planks)
+		if coast: coast.tide(phase,light,glow,rain)
 	sky_mat.set_shader_parameter("rainfall",rain)
 	sky_mat.set_shader_parameter("lightness",light)
 	sky_mat.set_shader_parameter("dusk",glow)
@@ -304,3 +308,14 @@ func pane(mesh):
 	mat.shader=preload("res://glass.gdshader")
 	mat.render_priority=6
 	mesh.material_override=mat
+
+func outlook(id,host,span,seed_value,surfaces):
+	var scene
+	if id==2: scene=preload("res://coast.gd").new()
+	else:
+		scene=preload("res://inland.gd").new()
+		scene.forest=id==3
+		scene.receivers=surfaces
+	host.add_child(scene)
+	scene.install(span,seed_value)
+	return scene

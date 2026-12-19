@@ -1,0 +1,47 @@
+shader_type spatial;
+render_mode unshaded;
+uniform float day;
+uniform float gold;
+uniform float rain;
+uniform float quiet;
+varying vec3 pos;
+varying vec3 norm;
+varying flat vec4 info;
+float hash(vec2 p){return fract(sin(dot(p,vec2(27.34,74.56)))*13754.17);}
+void vertex(){
+	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	norm=MODEL_NORMAL_MATRIX*NORMAL;
+	info=INSTANCE_CUSTOM;
+}
+void fragment(){
+	vec3 n=normalize(norm);
+	vec2 uv=vec2(abs(n.z)>.5?pos.x:pos.z,pos.y)/vec2(.85+info.r*.67,1.63+info.g*.34);
+	vec2 id=floor(uv);
+	vec2 edge=abs(fract(uv)-.5);
+	vec2 aa=min(fwidth(uv)*.44,vec2(.29));
+	vec2 panes=1.-smoothstep(vec2(.34,.29)-aa,vec2(.34,.29)+aa,edge);
+	float window=panes.x*panes.y;
+	float fac=hash(id+info.xy*17.);
+	float strip=hash(vec2(id.y,info.r));
+	float lights=1.-smoothstep(.11,.9,day-gold*.31);
+	vec3 warm=mix(vec3(.98,.46,.146),vec3(1.,.86,.52),hash(floor(id*.5)));
+	if(strip>.68) warm=vec3(.56,.83,1.);
+	vec3 wall=mix(vec3(.009,.013,.032),mix(vec3(.105,.17,.27),vec3(.49,.54,.58),info.g),day);
+	wall*=.64+.39*info.r+.3*n.z;
+	float glass=.48+.3*info.b+.12*fac+.16*strip;
+	vec3 c=wall*mix(.62,glass,window);
+	c+=gold*window*vec3(.56,.21,.06)*info.b*max(0.,n.z);
+	float lit=smoothstep(.65,.72,fac*.79+strip*.45+.041*sin(TIME*.11+fac*98.));
+	c+=warm*window*lit*lights*(.33+.59*info.b)*(1.-.76*quiet);
+	if(abs(n.y)>.5) c=wall*.55;
+	if(abs(n.x)>.5) c*=.69;
+	if(info.b>.69 && abs(n.y)<.5){
+		c+=window*day*vec3(.045,.09,.126)*(.6+.4*sin(pos.y*.22+pos.x*.05));
+	}
+	if(info.a>.5) c=mix(vec3(.93,.46,.102),vec3(.24,.68,1.),step(.61,info.g))*(.22+lights);
+	if(info.a>.9) c=vec3(1.,.025,.013)*(.68+.32*sin(TIME*2.7+info.r*10.));
+	float fog=smoothstep(68.,485.,length(VERTEX));
+	vec3 haze=mix(vec3(.052,.058,.125),vec3(.54,.685,.78),day);
+	haze=mix(haze,vec3(.68,.34,.27),gold);
+	ALBEDO=mix(c,haze,clamp(.76*fog+.19*rain+.014*quiet,0.,.96));
+}
