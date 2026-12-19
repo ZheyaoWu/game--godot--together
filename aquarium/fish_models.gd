@@ -1,7 +1,7 @@
 extends RefCounted
 # Adult display length (cm), half-depth, widest point, fork height, dorsal, anal, shoaling response
 const SHAPE={
-	"红绿灯":[3.,.184,.04,.225,.16,.104,.78],
+	"红绿灯":[2.,.184,.04,.225,.16,.104,.78],
 	"宝莲灯":[4.,.203,.07,.234,.175,.11,.81],
 	"绿莲灯":[2.5,.151,.015,.205,.133,.09,.77],
 	"红鼻剪刀":[5.,.164,.055,.222,.136,.102,.97],
@@ -30,6 +30,10 @@ static func cm(kind,female=false):
 static func size_for(f,width_cm):
 	var kind=f.palette[0]
 	var length=1.6 if kind in SHAPE else (1.41 if f.female else 1.69)
+	# A straight pose from mouth to the actual caudal mesh, including long tails.
+	if f.tail.get_child_count()>0 and f.tail.get_child(0) is MeshInstance3D:
+		var tip=f.tail.get_child(0).get_aabb().position.x
+		length=(.559 if kind in SHAPE else .53)-f.tail.position.x-tip
 	return Vector3.ONE*8.36*cm(kind,f.female)/(width_cm*length)
 
 static func title(kind):

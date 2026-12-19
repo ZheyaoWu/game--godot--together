@@ -15,6 +15,7 @@ var instruments=preload("res://instruments.gd").new()
 
 var hovering=false
 const LENGTH=[20,40,60,80]
+const ROWS_Z=[5,9,11,15]
 const LIMIT=[3,7,15,25]
 const PRICE=[0,100,300,700]
 const SIZE=["20×14×16","40×23×25","60×30×35","80×40×40"]
@@ -124,12 +125,13 @@ func sync():
 
 	devices[2].scale.x=float(LENGTH[int(s.light_size)])/LENGTH[int(s.tier)]
 	display.visible=main and shop.page<0 and hovering
-	var lines=["一号缸   ·   "+SIZE[int(s.tier)]+" cm"]
+	var lines=[shop.tank_name()+"   ·   "+SIZE[int(s.tier)]+" cm"]
 	var score=clampf(100-s.waste-s.chlorine,0,100)
 	for row in [["水温",0,"%.1f °C"%s.temp],["水质",1,"%.1f / 100"%score],["污物",1,"%.1f"%s.waste],["余氯",1,"%.1f"%s.chlorine],["CO₂ 浓度",2,"%.1f mg/L"%s.co2]]:
 		lines.append(row[0]+"    "+((row[2] if s.wet else "未注水") if row[1] in s.extras else "？（未解锁相关设备）"))
 	display.text="\n".join(lines)
 	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras and not s.get("back_removed",false))
+	tank.surface[0].visible=3 in s.extras and not s.get("back_removed",false)
 	lamp.light_energy=1.25*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
 	for i in devices.size():
 		devices[i].visible=not shop.viewing and owned(i)
@@ -202,27 +204,29 @@ func cards():
 		var btn=offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
 		if i in s.extras and i in [0,1,2,5]: placement(btn,6 if i==5 else i+3)
 	for i in SIZE.size():
-		var lock="当前主缸" if i==t else ("已升级" if i<t else "")
-		offer(SIZE[i]+" cm", "容量 %d  ·  过滤 %d L/h\n灯长 %d cm  ·  %d W"%[LIMIT[i],FLOW[i],LENGTH[i],WATT[i]],PRICE[i],lock,upgrade.bind(i))
+		var lock="当前鱼缸" if i==t else ("前往鱼缸" if str(i) in s.racks else "")
+		var b=offer(SIZE[i]+" cm", "独立新缸  ·  容量 %d 尾\n造景网格 %d × %d"%[LIMIT[i],12*(i+1),ROWS_Z[i]],PRICE[i],lock,upgrade.bind(i))
+		if i!=t: b.disabled=false
 
 func upgrade(i):
 	var s=shop.state
-	if i<=s.tier: return
-	var price=PRICE[i]
-	if s.coins<price:
+	if i==s.tier: return
+	if str(i) in s.racks:
+		shop.enter_room(i)
+		return
+	if s.coins<PRICE[i]:
 		shop.notice.text="金币不足"
 		return
 	var old=s.duplicate(true)
-	s.coins-=price
-	s.tier=i
-	if not shop.save_game():
-		shop.state=old
+	s.coins-=PRICE[i]
+	s.racks[str(i)]={"tier":i,"wet":false,"owned":[],"resting_since":shop.now()}
+	s.order.append(i)
+	if not shop.family.persist(old):
 		shop.notice.text="保存失败"
 		return
-	shop.CAP=LIMIT[i]
-	for key in shop.previews:
-		shop.previews[key].scale=shop.fish_scale(shop.previews[key])
-	shop.show_page(3,"主缸已升级，旧过滤器和灯具继续运行，可购买适配款。")
+	shop.soundscape.purchase()
+	shop.show_page(-1)
+	shop.enter_room(i)
 
 func toggle_back():
 	var old=shop.state.duplicate(true)
@@ -276,7 +280,7 @@ func purchase(i):
 		sync()
 		shop.notice.text="保存失败，已取消购买"
 		return
-	shop.show_page(3,NAMES[i]+"已安装在一号缸")
+	shop.show_page(3,NAMES[i]+"已安装在"+shop.tank_name())
 
 func exchange(previous,t):
 	var s=shop.state

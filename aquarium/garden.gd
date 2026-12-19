@@ -44,6 +44,7 @@ func preview_plant(k):
 		else:
 			sprig.scale=Vector3.ONE*.83
 			sprig.get_node("Shoot").hide()
+	if moving<0: sprig.scale*=unit
 	root.add_child(sprig)
 
 var beds := {}
@@ -68,6 +69,36 @@ const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38]
 const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175]
 const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12,10,14]
 
+var cols=24
+var rows_z=9
+var dx=.345
+var dz=.326
+var unit=1.
+
+func setup_grid(s):
+	var tier=int(s.tier)
+	cols=12*(tier+1)
+	rows_z=shop.gear.ROWS_Z[tier]
+	dx=8.28/cols
+	dz=2.934/rows_z
+	unit=40./shop.gear.LENGTH[tier]
+	if not s.has("grid_version"):
+		var old=s.sand
+		s.sand={}
+		for x in cols:
+			for z in rows_z:
+				var key="%d,%d"%[floori((x+.5)*24/cols),floori((z+.5)*9/rows_z)]
+				if old.has(key): s.sand["%d,%d"%[x,z]]=old[key]
+		# Keep even a single patch under an existing plant when downsampling.
+		for key in old:
+			var pair=key.split(",")
+			var dest=cell(Vector3((int(pair[0])-11.5)*.345,0,(int(pair[1])-4)*.326))
+			if not s.sand.has(dest): s.sand[dest]=old[key]
+		s.grid_version=1
+
+func wood_unit():
+	return shop.state.decor[target].get("unit",1.) if target>=0 else unit
+
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
@@ -79,6 +110,7 @@ func _ready():
 			for j in 9:
 				var tile="%d,%d"%[i,j]
 				if not shop.state.sand.has(tile): shop.state.sand[tile]=5
+	setup_grid(shop.state)
 	tank.add_child(root)
 	tank.add_child(overhead)
 	overhead.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -90,7 +122,7 @@ func _ready():
 	root.add_child(cursor)
 	setup_shape()
 	add_child(studio)
-	tank.box(cursor,Vector3.ZERO,Vector3(.35,.018,.35),"eaff7eaa")
+	tank.box(cursor,Vector3.ZERO,Vector3(dx,.018,dz),"eaff7eaa")
 	cursor.hide()
 	shop.add_child(open)
 	open.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -210,10 +242,11 @@ func part(parent,mesh,pos,sz,color):
 
 func sand(key):
 	var ij=key.split(",")
-	var pos=Vector3((int(ij[0])-11.5)*.345,.21,(int(ij[1])-4)*.326)
+	var pos=Vector3((int(ij[0])+.5-cols*.5)*dx,.21,(int(ij[1])+.5-rows_z*.5)*dz)
 	var colors=SANDS[int(shop.state.sand[key])]
-	var tile=tank.box(root,pos,Vector3(.345,.13,.326),colors[2])
+	var tile=tank.box(root,pos,Vector3(dx,.13,dz),colors[2])
 	beds[key]=tile
+	tile.scale=Vector3(dx/.345,1.,dz/.326)
 	var rng=RandomNumberGenerator.new()
 	rng.seed=key.hash()
 	for j in (10 if shop.state.sand[key]==5 else 5):
@@ -223,7 +256,7 @@ func sand(key):
 		part(tile,m,Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12)),Vector3(.055,.049,.055) if shop.state.sand[key]==5 else Vector3(.09,.037,.07),colors[3+j%3])
 
 func cell(p):
-	return "%d,%d"%[clampi(floori(p.x/.345)+12,0,23),clampi(floori(p.z/.326+4.5),0,8)]
+	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
 
 func rebuild():
 	for n in models: n.queue_free()
@@ -240,7 +273,7 @@ func rebuild():
 			obj.position.y=e.get("height",obj.position.y)
 			obj.rotation=Vector3(e.get("tilt",0.),e.rot,e.get("roll",0.))
 			Hard.new().build(obj,k,int(e.get("model",0)),int(e.get("form",0)))
-			obj.scale=Vector3.ONE*e.get("factor",1.)
+			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
 		else:
 			plant(obj,k)
 			if e.has("attached_y"): obj.position.y=e.attached_y
@@ -314,14 +347,14 @@ func apply(p):
 		if k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
 			tell(PLANTS[k]+"请附着在石头或沉木上，保持根茎露出")
 			return
-		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41][k]
+		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41][k]*unit
 		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
 			tell("请离玻璃稍远一点")
 			return
 		for j in models.size():
 			if j==moving or (k in ATTACHED and models[j].has_meta("points")): continue
 			if (k>=15)!=(state.decor[j].kind>=15): continue
-			if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k>=15 else .22,p.z))<.29:
+			if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k>=15 else .22,p.z))<.29*unit:
 				tell("这里已经有东西了")
 				return
 		var planting=moving if moving>=0 else state.decor.size()
@@ -520,7 +553,7 @@ func _input(event):
 			var delta=event.relative*.011
 			if absf(delta.y)<absf(delta.x)*.18: delta.y=0.
 			var spin=Basis(cam.z,-delta.x+delta.y) if event.shift_pressed else Basis(Vector3.UP,delta.x)*Basis(cam.x,delta.y)
-			ghost.basis=(spin*ghost.basis).orthonormalized()*factor.value*.01
+			ghost.basis=(spin*ghost.basis).orthonormalized()*wood_unit()*factor.value*.01
 			angle.set_value_no_signal(fposmod(rad_to_deg(ghost.rotation.y),360.))
 			update_preview()
 			get_viewport().set_input_as_handled()
@@ -583,9 +616,9 @@ func update_growth():
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
 		if k in [10,11]:
-			obj.scale.y=.45+progress*1.28
+			obj.scale=Vector3(1.,.45+progress*1.28,1.)*unit
 		else:
-			obj.scale=Vector3.ONE*(.83+.22*progress)
+			obj.scale=Vector3.ONE*unit*(.83+.22*progress)
 			var shoot=obj.get_node("Shoot")
 			shoot.visible=progress>.2
 			shoot.scale=Vector3.ONE*maxf(.01,progress-.2)
@@ -812,7 +845,7 @@ func open_shape(k,index=-1,model=0):
 	menu.disabled=index>=0
 	var e=shop.state.decor[index] if index>=0 else {}
 	angle.set_value_no_signal(fposmod(rad_to_deg(e.get("rot",0)),360))
-	factor.set_value_no_signal(e.get("factor",1.)*100)
+	factor.set_value_no_signal(e.get("factor",minf(1.,1./unit) if index<0 else 1.)*100)
 	depth.set_value_no_signal(e.get("burial",0.))
 	form=int(e.get("form",0))
 	menu.select(int(e.get("model",model)))
@@ -825,7 +858,7 @@ func open_shape(k,index=-1,model=0):
 
 func replace_shape(id):
 	current_model=id
-	var pos=models[target].position if target>=0 else Vector3(.1725,.15,0)
+	var pos=models[target].position if target>=0 else Vector3(dx*.5,.15,0)
 	if ghost:
 		pos=ghost.position
 		ghost.queue_free()
@@ -848,7 +881,7 @@ func adjust(_v):
 
 func update_preview():
 	depth_label.text="埋入底砂    %d%%"%depth.value
-	ghost.scale=Vector3.ONE*factor.value*.01
+	ghost.scale=Vector3.ONE*wood_unit()*factor.value*.01
 	studio.balance()
 	quote.text="角度 %d°                       大小 %d%%                 %s %d 金币"%[angle.value,factor.value,"补差" if target>=0 else "售价",price()]
 
@@ -869,6 +902,7 @@ func purchase():
 	e.rot=ghost.rotation.y
 	e.model=menu.selected
 	e.form=form
+	e.unit=wood_unit()
 	e.factor=factor.value*.01
 	e.limit=maxf(e.get("limit",1. if target>=0 else 0.),e.factor)
 	e.paid=e.get("paid",0)+cost
@@ -899,7 +933,7 @@ var rotating=false
 var moved_right=false
 func locate(point):
 	var p=studio.snap(studio.ray(point))
-	ghost.position=p.clamp(Vector3(-3.9675,0,-1.304),Vector3(3.9675,0,1.304))
+	ghost.position=p.clamp(Vector3(-4.14+dx*.5,0,-1.467+dz*.5),Vector3(4.14-dx*.5,0,1.467-dz*.5))
 	studio.balance()
 
 func begin_turn(point,from_hold):
@@ -1052,7 +1086,7 @@ func waterline():
 	return 3.42 if editing else tank.surface[1].position.y
 
 func pick_item(screen):
-	var best=.22
+	var best=.22*unit
 	var result=-1
 	for i in models.size():
 		if shop.state.decor[i].kind<4: continue

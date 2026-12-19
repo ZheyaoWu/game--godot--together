@@ -1,0 +1,245 @@
+extends Node3D
+var shop
+var focus
+var cam=Camera3D.new()
+var ui=CanvasLayer.new()
+var label=Label.new()
+var tanks={}
+var centers={}
+var radius=10.
+var yaw=0.
+var tilt=.18
+var orbit=false
+var leaving=false
+var error=""
+var schools=[]
+var sky_time={}
+var extent=0.
+var buttons={}
+var origin=Vector3.ZERO
+
+
+func block(p,size,color):
+	return shop.get_parent().box(self,p,size,color)
+
+func _ready():
+	var main=get_parent()
+	for part in main.get_children():
+		if part==self: continue
+		part.process_mode=Node.PROCESS_MODE_DISABLED
+		if part is Node3D or part is CanvasLayer or part is Control: part.hide()
+	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
+	add_child(cam)
+	cam.environment=main.env
+	cam.fov=55
+	cam.make_current()
+	process_priority=4
+	main.sun.show()
+	sky_time={"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
+	var x=0.
+	for tier in shop.state.order:
+		var dims=shop.gear.SIZE[tier].split("×")
+		var width=float(dims[0])*.1
+		var depth=float(dims[1])*.1
+		var height=float(dims[2])*.1
+		if x>0: x+=4.4
+		x+=width*.5
+		var tank=load("res://Main.tscn").instantiate()
+		tank.display_data=shop.snapshot(tier)
+		add_child(tank)
+		tank.position.x=x
+		tank.scale=Vector3(width/8.36,height/3.9,depth/3.)
+		tanks[tier]=tank
+		centers[tier]=Vector3(x,height*.5,0)
+		# Counteract the aspect correction of the glass on each turning fish.
+		for fish in tank.water.get_children():
+			if not "heading" in fish: continue
+			var visual=Node3D.new()
+			for child in fish.get_children():
+				fish.remove_child(child)
+				visual.add_child(child)
+			fish.add_child(visual)
+			schools.append([fish,visual,Basis.from_scale(Vector3.ONE*tank.scale.x/tank.scale)])
+		for layer in tank.get_children():
+			if layer is CanvasLayer and "garden" in layer:
+				for plant in layer.garden.models:
+					if not plant.has_meta("points"):
+						plant.scale*=Vector3(1.,tank.scale.x/tank.scale.y,tank.scale.x/tank.scale.z)
+		var span=width+1.1
+		block(Vector3(x,-.23,0),Vector3(span,.3,depth+.75),"b87747")
+		block(Vector3(x,-2.63,0),Vector3(span-.16,4.55,depth+.48),"244746")
+		for side in [-1,1]:
+			block(Vector3(x+side*span*.24,-2.55,depth*.5+.26),Vector3(span*.46,4.13,.085),"39615a")
+			block(Vector3(x+side*.19,-1.82,depth*.5+.36),Vector3(.065,.61,.12),"eac18b")
+		block(Vector3(x,-4.96,0),Vector3(span-.36,.26,depth+.26),"553831")
+		var top=height+1.48
+		for side in [-1,1]:
+			block(Vector3(x+side*width*.32,(top+10.8)*.5,0),Vector3(.028,10.8-top,.028),"423f32")
+		block(Vector3(x,top,0),Vector3(width*.86,.22,.65),"224140")
+		block(Vector3(x,top-.11,0),Vector3(width*.82,.065,.56),"ffedbb").material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		var key=OmniLight3D.new()
+		add_child(key)
+		key.position=Vector3(x,top-.3,1.)
+		key.omni_range=height+5.
+		key.light_energy=2.4
+		key.light_color=Color("fff4da")
+		x+=width*.5
+	extent=x
+	build_room()
+	add_child(ui)
+	ui.layer=30
+	shop.caption(shop.put(ui,label,20,15,1112,44),"",17,"fff2ce")
+	label.add_theme_stylebox_override("normal",shop.style("143837eb","699a87"))
+	var row=HBoxContainer.new()
+	ui.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	row.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	row.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	row.offset_bottom=-23
+	row.add_theme_constant_override("separation",9)
+	for tier in shop.state.order:
+		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
+	button(row,"全景",overview)
+	button(row,"环绕 / 行走",toggle)
+	button(row,"管理选中缸",manage,true)
+	button(row,"返回",back)
+	look(focus)
+	if shop.state.order.size()>1: overview()
+
+func build_room():
+	var mid=extent*.5
+	var w=extent+22
+	for j in 33:
+		block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4])
+	block(Vector3(mid,11,1),Vector3(w,.25,33),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side in [-1,1]:
+		block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
+		block(Vector3(mid,2.96,side*16),Vector3(w,16.5,.2),"e7d8b9")
+		block(Vector3(mid,-4.68,side*15.8),Vector3(w,.66,.21),"73472c")
+	var sky=block(Vector3(mid,4,-15.82),Vector3(w-3,10,.08),"ffffff")
+	sky.material_override=shop.get_parent().sky_mat
+	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for y in [-1,4,9]:
+		block(Vector3(mid,y,-15.59),Vector3(w-2.5,.21,.36),"8b5434")
+	for i in range(-9,int(extent)+11,4):
+		block(Vector3(i,4,-15.58),Vector3(.17,10,.35),"98613f")
+	block(Vector3(mid,-1.26,-15.23),Vector3(w-2,.28,1.32),"cb9057")
+	for i in range(-6,int(extent)+8,5):
+		block(Vector3(i,10.7,1),Vector3(.24,.42,31),"674632")
+		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
+		var plant=shop.get_parent().plants[0].duplicate()
+		add_child(plant)
+		plant.show()
+		plant.position=Vector3(i,-5.08,-9.5)
+		plant.scale=Vector3.ONE*.92
+	for i in range(-6,int(extent)+8,6):
+		block(Vector3(i,3,15.76),Vector3(4.65,5,.18),"75472d")
+		block(Vector3(i,3,15.64),Vector3(4.3,4.65,.12),"51867e")
+		for j in 6:
+			var leaf=block(Vector3(i+sin(j*2.)*.96,2.1+j*.38,15.52),Vector3(1.26,.44,.065),["d3db94","e5b47d"][j%2])
+			leaf.rotation.z=sin(j*2.)*.59
+
+func button(row,title,cb,on=false):
+	var b=shop.btn(Button.new(),title,cb,on)
+	b.custom_minimum_size=Vector2(108,49)
+	row.add_child(b)
+	return b
+
+func look(tier):
+	focus=tier
+	cam.fov=55
+	for k in buttons: shop.paint(buttons[k],k==focus)
+	origin=centers[tier]
+	radius=shop.gear.LENGTH[tier]*.067+1.6
+	yaw=0.
+	tilt=.19
+	orbit=true
+	frame()
+
+func overview():
+	orbit=false
+	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
+	cam.position=Vector3(extent*.5,4.05,minf(14.8,extent*.59+3.3))
+	cam.look_at(Vector3(extent*.5,1.05,0))
+
+func toggle():
+	if orbit: orbit=false
+	else: look(focus)
+
+func frame():
+	cam.position=origin+Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))*radius
+	cam.look_at(origin)
+
+func _process(dt):
+	if leaving: return
+	sky_time.playtime+=dt
+	get_parent().illuminate(sky_time)
+	for pair in schools:
+		var basis_f=pair[0].basis
+		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
+	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_E))-int(Input.is_key_pressed(KEY_Q)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if v.length_squared()>0:
+		orbit=false
+		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
+		p=p.clamp(Vector3(-9,-1.5,-13),Vector3(extent+9,8.5,15))
+		for k in tanks:
+			var delta=(p-centers[k]).abs()
+			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and p.y<centers[k].y*2.+.7: return
+		cam.position=p
+	label.text=error if error else "%d 号缸   ·   %s cm     |     %s     ·     WASD 行走   Q/E 升降   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
+
+func _unhandled_input(e):
+	if leaving: return
+	if e.is_action_pressed("ui_cancel"):
+		back()
+		return
+	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+		if orbit:
+			yaw-=e.relative.x*.007
+			tilt=clampf(tilt+e.relative.y*.007,-.28,1.52)
+			frame()
+		else:
+			cam.rotation.y-=e.relative.x*.005
+			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.005,-1.52,1.52)
+	if not e is InputEventMouseButton or not e.pressed: return
+	if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		cam.fov=clampf(cam.fov+(4 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -4),15.,79.)
+	if e.button_index==MOUSE_BUTTON_LEFT:
+		var near=INF
+		var hit=-1
+		var ray=cam.project_ray_normal(e.position)
+		for k in tanks:
+			var half=tanks[k].scale*Vector3(4.2,1.95,1.5)
+			var pt=AABB(centers[k]-half,2.*half).intersects_ray(cam.position,ray)
+			if pt!=null and pt.distance_to(cam.position)<near:
+				hit=k
+				near=pt.distance_to(cam.position)
+		if hit>=0:
+			look(hit)
+			if e.double_click: manage()
+		elif e.double_click and orbit: manage()
+
+func back():
+	focus=int(shop.state.tier)
+	manage()
+
+func manage():
+	if leaving: return
+	if not shop.switch_to(focus):
+		error="保存失败，原缸已保留"
+		return
+	leaving=true
+	reopen.call_deferred()
+
+func reopen():
+	var old=get_parent()
+	var host=old.get_parent()
+	var scene=get_tree()
+	var replace=scene.current_scene==old
+	host.remove_child(old)
+	old.queue_free()
+	var game=load("res://Main.tscn").instantiate()
+	host.add_child(game)
+	if replace: scene.current_scene=game
+	for node in game.get_children():
+		if node is CanvasLayer and "journal" in node: node.journal.shade.hide()

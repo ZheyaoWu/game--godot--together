@@ -19,7 +19,7 @@ func obstacles():
 				solids.append([obj.global_transform*c[0],obj.global_transform*c[1],c[2]*obj.scale.x])
 		elif k==10 or k==5:
 			var p=obj.position
-			solids.append([p,p+Vector3.UP*obj.scale.y,.19])
+			solids.append([p,p+Vector3.UP*obj.scale.y,.19*obj.scale.x])
 	for d in shop.gear.devices:
 		if not d.visible: continue
 		for m in d.get_children():

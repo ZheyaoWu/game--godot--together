@@ -14,16 +14,17 @@ float wave(vec2 v,float t){
 }
 void vertex(){
 	p=VERTEX.xz;
-	VERTEX.y+=.027*wave(p,TIME);
+	VERTEX.y+=.016*wave(p,TIME);
 }
 void fragment(){
 	float h=wave(p,TIME);
 	vec2 slope=vec2(wave(p+vec2(.023,0.),TIME),wave(p+vec2(0.,.023),TIME))-h;
-	vec2 uv=SCREEN_UV+slope*.055;
+	vec2 uv=SCREEN_UV+slope*.026;
 	vec3 through=texture(scene,uv).rgb;
 	vec3 reflected=mirror_on?texture(reflection,vec2(uv.x,1.-uv.y)).rgb:texture(scene,uv+vec2(0.,.044)).rgb;
 	float crest=pow(max(0.,1.-abs(slope.y+.31*slope.x-.09)*6.),6.);
-	float light=.54*crest+.46*smoothstep(.09,.24,slope.y);
-	ALBEDO=mix(through,reflected,mirror_on?.83:.24)*vec3(.47,.71,.72)+sun*(vec3(.025,.095,.084)+light*vec3(.7,.84,.59));
-	ALPHA=fill*(.68+.29*light);
+	float fresnel=pow(1.-abs(dot(NORMAL,VIEW)),4.);
+	float light=.24*crest+.35*smoothstep(.15,.32,slope.y);
+	ALBEDO=mix(through,reflected,mirror_on?.61+.3*fresnel:.08+.38*fresnel)*vec3(.88,.985,1.)+sun*(vec3(.008,.032,.036)+light*vec3(.76,.91,1.));
+	ALPHA=fill*(.36+.39*fresnel+.22*light);
 }

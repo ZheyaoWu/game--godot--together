@@ -30,11 +30,11 @@ func _ready():
 	diagram.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	diagram.draw.connect(draw_support)
 	g.root.add_child(pad)
-	for i in 25:
-		g.tank.box(pad,Vector3((i-12)*.345,.294,0),Vector3(.011,.006,2.94),"fff4b579")
-	for i in 10:
-		g.tank.box(pad,Vector3(0,.294,(i-4.5)*.326),Vector3(8.28,.006,.011),"fff4b579")
-	marker=g.tank.box(pad,Vector3.ZERO,Vector3(.34,.017,.32),"98f5bbbc")
+	for i in g.cols+1:
+		g.tank.box(pad,Vector3((i-g.cols*.5)*g.dx,.294,0),Vector3(.011,.006,2.94),"fff4b579")
+	for i in g.rows_z+1:
+		g.tank.box(pad,Vector3(0,.294,(i-g.rows_z*.5)*g.dz),Vector3(8.28,.006,.011),"fff4b579")
+	marker=g.tank.box(pad,Vector3.ZERO,Vector3(g.dx,.017,g.dz),"98f5bbbc")
 	marker.hide()
 	pad.hide()
 	shop.put(shop,rail,0,0,466,46)
@@ -89,7 +89,7 @@ func ray(point,y=.15):
 	return Plane(Vector3.UP,y).intersects_ray(cam.project_ray_origin(point),cam.project_ray_normal(point))
 
 func snap(p):
-	return Vector3(snappedf(p.x-.1725,.345)+.1725,0,snappedf(p.z,.326))
+	return Vector3(snappedf(p.x-g.dx*.5,g.dx)+g.dx*.5,0,snappedf(p.z,g.dz))
 
 func install(i):
 	if shop.elapsed>=0: return

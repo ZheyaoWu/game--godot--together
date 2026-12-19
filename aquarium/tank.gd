@@ -26,6 +26,7 @@ var sun=DirectionalLight3D.new()
 var env=Environment.new()
 var beams=ColorRect.new()
 
+var display_data={}
 func _ready():
 	var camera := Camera3D.new()
 	add_child(camera)
@@ -80,6 +81,10 @@ func _ready():
 			pot.add_child(leaf)
 			leaf.rotation = Vector3(randf_range(-.32,.32),randf_range(-.5,.5),side*randf_range(-.65,.17))
 			leaf.position = Vector3(0,1,0)+leaf.basis.y*mesh.size.y*.47
+	if not display_data.is_empty():
+		for part in get_children():
+			if part is Node3D and part!=camera: part.hide()
+		beams.hide()
 	# 玻璃与水体分层
 	box(self,Vector3.ZERO,Vector3(8.5,.16,3.1),"244544")
 	box(self,Vector3(0,.11,0),Vector3(8.4,.08,3),"a7dcd4")
@@ -90,6 +95,7 @@ func _ready():
 			box(self,Vector3(side*4.18,2,z),Vector3(.045,3.8,.045),"85ded89f")
 		box(self,Vector3(0,3.9,side*1.5),Vector3(8.4,.046,.046),"befaf79f")
 	pane(box(self,Vector3(0,2,1.5),Vector3(8.36,3.8,.012),"bdfaff03"))
+	pane(box(self,Vector3(0,2,-1.505),Vector3(8.36,3.8,.012),"eaffff03"))
 	add_child(water)
 	var back = box(water,Vector3(0,1.78,-1.48),Vector3(8.34,3.28,.02),"ffffff")
 	var fx := ShaderMaterial.new()
@@ -128,6 +134,13 @@ void fragment(){
 	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.014,.012),"e2ffedaa")
 	surface = water.get_children()
 	pool = water.duplicate()
+	var clear=box(water,Vector3(0,1.78,0),Vector3(8.3,3.28,2.944),"ffffff")
+	clear.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	clear.material_override=ShaderMaterial.new()
+	clear.material_override.shader=preload("res://water_view.gdshader")
+	clear.material_override.render_priority=-5
+	clear.layers=2
+	clear.name="ClearWater"
 	amber=box(water,Vector3(0,1.78,1.46),Vector3(8.28,3.28,.002),"ffb74400")
 	amber.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	amber.material_override.render_priority=10
@@ -155,7 +168,17 @@ void fragment(){
 		hose.add_child(piece)
 	equipment()
 	var shop=preload("res://shop.gd").new()
+	if not display_data.is_empty():
+		shop.preview=true
+		shop.state=display_data
 	add_child(shop)
+	if shop.preview:
+		process_mode=Node.PROCESS_MODE_DISABLED
+		for ui in find_children("*","CanvasLayer",true,false): ui.hide()
+		beams.hide()
+		for fish in shop.previews.values(): fish.process_mode=Node.PROCESS_MODE_INHERIT
+		water.process_mode=Node.PROCESS_MODE_ALWAYS
+		return
 	var lens=preload("res://observe.gd").new()
 	lens.shop=shop
 	add_child(lens)
@@ -179,6 +202,8 @@ var surface: Array
 func water_height(fraction):
 	var depth = 3.28*fraction
 	surface[1].material_override.set_shader_parameter("fill",smoothstep(.13,1.,fraction))
+	water.get_node("ClearWater").scale.y=fraction
+	water.get_node("ClearWater").position.y=.14+depth*.5
 	amber.scale.y=fraction
 	amber.position.y=.14+depth*.5
 	surface[0].scale.y=fraction

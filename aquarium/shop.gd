@@ -65,13 +65,68 @@ func now():
 func level():
 	return 1+int(state.xp/50.0)
 
+var preview=false
+var room_button=Button.new()
+var walking=false
+const COMMON=["coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+
+func tank_name():
+	return str(state.order.find(int(state.tier))+1)+" 号缸"
+
+func snapshot(tier):
+	var result={}
+	for key in COMMON:
+		if key in state and key!="racks": result[key]=state[key]
+	result.racks={}
+	var current=int(state.tier)
+	if tier==current: return state.duplicate(true)
+	result.merge(state.racks[str(tier)],true)
+	result=result.duplicate(true)
+	result.owned.append_array(state.owned.filter(func(e):return not e.inside).duplicate(true))
+	return result
+
+func switch_to(tier):
+	if tier==int(state.tier): return true
+	if not str(tier) in state.racks: return false
+	var next=snapshot(tier)
+	var local={}
+	for key in state:
+		if key not in COMMON: local[key]=state[key]
+	local.owned=state.owned.filter(func(e):return e.inside)
+	local.resting_since=state.saved_at
+	next.racks=state.racks.duplicate(true)
+	next.racks.erase(str(tier))
+	next.racks[str(int(state.tier))]=local
+	return write_state(next)
+
+func enter_room(focus=-1):
+	if walking or preview or elapsed>=0 or garden.editing or feeding.selected>=0: return
+	if viewing:
+		viewing=false
+		nursery=false
+		show_page(-1)
+	if not save_game():
+		show_page(3,"无法保存当前鱼缸，请检查存储空间")
+		return
+	walking=true
+	var room=preload("res://gallery.gd").new()
+	room.shop=self
+	room.focus=int(state.tier) if focus<0 else focus
+	get_parent().add_child(room)
+
 func save_game():
+	if preview or walking: return true
 	if state.has("book"):
 		for juvenile in state.fry: family.growth(juvenile)
 	state.saved_at=now()
+	return write_state(state)
+
+func write_state(data):
 	var f = FileAccess.open(file+".tmp",FileAccess.WRITE)
 	if not f: return false
-	f.store_string(JSON.stringify(state))
+	f.store_string(JSON.stringify(data))
+	f.flush()
+	if f.get_error()!=OK: return false
 	f.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".tmp"),ProjectSettings.globalize_path(file)) == OK
 
@@ -139,12 +194,12 @@ func btn(b,s,cb,on=false):
 
 func _ready():
 	water = get_parent().water
-	if file=="user://shop_v1.json":
+	if not preview and file=="user://shop_v1.json":
 		file="user://shop_v2.json"
 		if not FileAccess.file_exists(file) and FileAccess.file_exists("user://shop_v1.json"):
 			DirAccess.copy_absolute(ProjectSettings.globalize_path("user://shop_v1.json"),ProjectSettings.globalize_path(file))
-	if FileAccess.file_exists(file):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if preview or FileAccess.file_exists(file):
+		var data = state if preview else JSON.parse_string(FileAccess.get_file_as_string(file))
 		if data is Dictionary:
 			state = data
 			# Legacy tier zero was a 40 cm tank. Shift installed equipment just once.
@@ -155,6 +210,8 @@ func _ready():
 				if state.has(key):
 					for i in state[key].size(): state[key][i]=int(state[key][i])
 	state.merge({"tier":0,"tank_schema":2})
+	state.merge({"racks":{},"order":[int(state.tier)]})
+	for idx in state.order.size(): state.order[idx]=int(state.order[idx])
 	CAP=gear.LIMIT[int(state.tier)]
 	state.merge({"fry":[],"due":0,"duration":180})
 	for e in state.fry:
@@ -170,7 +227,8 @@ func _ready():
 	add_child(family)
 	feeding.init(self)
 	family.init(self)
-	hatch.away_seconds=away
+	hatch.away_seconds=maxi(away,now()-int(state.get("resting_since",now())))
+	state.erase("resting_since")
 	for i in state.owned.size():
 		if state.owned[i].inside: spawn(i)
 	put(self,hud,22,19,575,57)
@@ -229,7 +287,8 @@ func _ready():
 	add_child(guide)
 	add_child(feeding)
 	add_child(hatch)
-	add_child(soundscape)
+	if preview: soundscape.free()
+	else: add_child(soundscape)
 	add_child(preload("res://dayclock.gd").new())
 	add_child(preload("res://clearance.gd").new())
 	add_child(modal)
@@ -261,6 +320,8 @@ func _ready():
 	show_page(-1)
 	add_child(journal)
 	add_child(diary)
+	btn(put(self,room_button,708,90,150,46),"鱼缸房间",enter_room,true)
+	move_child(room_button,journal.inbox.get_index())
 
 func fish_scale(fish):
 	return Models.size_for(fish,gear.LENGTH[int(state.tier)])
@@ -457,7 +518,7 @@ func refresh():
 	garden.sync()
 	gear.sync()
 	if garden.editing: water.hide()
-	caption(hud,"一号缸   Lv.%d"%level(),17,"fff2c8")
+	caption(hud,"%d缸 %dcm Lv.%d"%[state.order.find(int(state.tier))+1,gear.LENGTH[int(state.tier)],level()],15,"fff2c8")
 	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if not hud.has_node("Totals"):
 		var totals=put(hud,Label.new(),241,0,326,57)
@@ -469,7 +530,7 @@ func refresh():
 	if viewing: hud.text="检疫池     |     暂养 %d/%d     |     金币 %d"%[quarantine_count(),state.bays,state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	selling=-1
@@ -486,7 +547,7 @@ func show_page(p,msg=""):
 	shop_footer.visible=p<5
 	for i in 7: paint(tabs[i],i==p)
 	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
-	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
+	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
 	elif msg=="" and p in [0,1] and main_full(): msg="主缸已满，仍可购鱼。检疫结束后可继续暂养。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
@@ -504,7 +565,7 @@ func show_page(p,msg=""):
 		return
 	if p==3:
 
-		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与扩缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
+		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
 		notice.text+="    ·    成长与繁育 ×%.2f"%state.fish_rate
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
@@ -560,7 +621,7 @@ func update_slot(b):
 		b.text="检疫完成 · 主缸已满，暂养中"
 		return
 	b.disabled = not entry.inside and left>0
-	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "一号缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入一号缸")
+	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "主缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入主缸")
 
 func buy(id,female=false):
 	var item = STOCK[id]
@@ -617,13 +678,13 @@ func admit(i):
 		show_page(2,"卖回成功，获得 %d 金币。"%price)
 		return
 	if not state.wet:
-		notice.text="请先回到一号缸注入清水。"
+		notice.text="请先回到主缸注入清水。"
 		return
 	if state.burden>=100:
 		notice.text="污染已达极限，请先使用活性炭"
 		return
 	if main_full():
-		notice.text="主缸暂无空位，请先扩缸或腾出位置。"
+		notice.text="主缸暂无空位，请先腾出位置。"
 		return
 	if now()<entry.until or elapsed>=0: return
 	entry.inside=true
@@ -637,9 +698,10 @@ func admit(i):
 	if viewing and page<0:
 		show_page(-1)
 		return
-	show_page(2,"已移入一号缸，关闭窗口即可观察。")
+	show_page(2,"已移入主缸，关闭窗口即可观察。")
 
 func _process(_dt):
+	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
 	state.playtime+=_dt
 	if page==4:
 		for panel in grid.get_children():
@@ -861,7 +923,7 @@ func day_key():
 	return "sunrise-"+str(game_day())
 
 func _notification(what):
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"):
+	if not preview and not walking and what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"):
 		if diary.is_inside_tree(): diary.save()
 		save_game()
 
