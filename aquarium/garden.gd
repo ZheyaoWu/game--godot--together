@@ -27,10 +27,11 @@ const SANDS=[
 	["黄金砂",60,"edaa39","c37a20","ffda68","fff2ae"],
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
 	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"]]
-const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","莫丝 20","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
-const COST=[0,0,0,0,20,40,0,0,0,0,30]
-const TIME=[0,0,0,0,120,300,0,0,0,0,180]
-const SALE=[0,0,0,0,8,15,0,0,0,0,12]
+const PLANTS={4:"莫丝",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草"}
+const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","水草 ▾","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
+const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32]
+const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210]
+const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12]
 
 func _ready():
 	shop=get_parent()
@@ -71,6 +72,7 @@ func _ready():
 	for i in TOOLS.size():
 		toolbar.get_child(i).name="T"+str([0,1,2,3,4,5,10,6,7,8,9][i])
 		toolbar.get_child(i).add_theme_font_size_override("font_size",15)
+	for j in [5,10]: toolbar.get_node("T"+str(j)).hide()
 	shop.add_child(care)
 	care.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	care.offset_left=268
@@ -128,12 +130,17 @@ func toggle():
 	studio.show_tools(editing)
 	sync()
 
-func select(i):
+func select(i,chosen=false):
 	close_shape()
 	if i==9:
 		toggle()
 		return
 	shade.hide()
+	if not chosen and i in [2,3,4]:
+		tool=6
+		moving=-1
+		catalog(i)
+		return
 	if i==0:
 		sand_menu()
 		return
@@ -144,7 +151,7 @@ func select(i):
 	moving=-1
 	if i in [2,3]: open_shape(i)
 	until=0
-	for j in TOOLS.size(): shop.paint(toolbar.get_node("T"+str(j)),i==j)
+	for j in TOOLS.size(): shop.paint(toolbar.get_node("T"+str(j)),(i==j or (i in PLANTS and j==4)))
 
 func part(parent,mesh,pos,sz,color):
 	var obj=MeshInstance3D.new()
@@ -188,31 +195,9 @@ func rebuild():
 		if k in [2,3]:
 			obj.position.y=e.get("height",obj.position.y)
 			obj.rotation=Vector3(e.get("tilt",0.),e.rot,e.get("roll",0.))
-			Hard.new().build(obj,k,int(e.get("model",0)))
+			Hard.new().build(obj,k,int(e.get("model",0)),int(e.get("form",0)))
 			obj.scale=Vector3.ONE*e.get("factor",1.)
-		elif k==10:
-			stems(obj)
-		else:
-			for j in 17:
-				var leaf=PrismMesh.new()
-				if k==4:
-					var bud=SphereMesh.new()
-					bud.radial_segments=6
-					bud.rings=3
-					part(obj,bud,Vector3(.16*cos(j*2.4),.1+.04*cos(j),.16*sin(j*2.4)),Vector3(.24,.15,.22),["548924","96be29","376425"][j%3])
-					continue
-				var h=(.26 if k==4 else 1.14)*(.63+.36*sin(j*4.1))
-				var v=Vector3(cos(j*2.4),0,sin(j*2.4))
-				var blade=part(obj,leaf,v*(.13 if k==4 else .17)+Vector3.UP*h*.48,Vector3(.15,h,.082),["618f29","96c837","306f36","448e43"][j%4])
-				blade.rotation=Vector3(.24*v.z,0,-.46*v.x)
-				blade.position=v*(.068+.21*h)+Vector3.UP*h*.45
-
-		if k in [4,5]:
-			var child=Node3D.new()
-			child.name="Shoot"
-			for j in 9: child.add_child(obj.get_child(j).duplicate())
-			obj.add_child(child)
-			child.position=Vector3(.31,0,.06)
+		else: plant(obj,k)
 	update_growth()
 
 func tell(s):
@@ -274,7 +259,7 @@ func apply(p):
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
-		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31][k]
+		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39][k]
 		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
 			tell("请离玻璃稍远一点")
 			return
@@ -343,7 +328,7 @@ func _process(_dt):
 			begin_turn(overhead.get_viewport().get_mouse_position(),true)
 	if bar.visible:
 		cursor.hide()
-		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 长按拖动旋转 · Shift 拖动侧倾 · 右拖环绕 · 滚轮缩放"
+		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 长按拖动旋转 · Shift 拖动侧倾 · 右拖环绕 · 滚轮调大小 · Ctrl 滚轮缩放"
 		return
 
 	var p=studio.ray(overhead.get_viewport().get_mouse_position())
@@ -355,11 +340,12 @@ func _process(_dt):
 	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
 	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
 	elif moving>=0: tip="点击新位置移栽或摆放   ·   R 旋转   ·   右键取消"
+	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   R 旋转"
 	elif idx>=0 and shop.state.decor[idx].kind>=4:
 		var e=shop.state.decor[idx]
 		var k=int(e.kind)
 		var left=maxi(0,ceili(e.ready-shop.now()))
-		tip=TOOLS[k].split(" ")[0]+"   ·   "+(method(k)+"倒计时 "+shop.clock_text(left) if left else "打开「打理水草」可"+method(k)+"或出售")
+		tip=PLANTS[k]+"   ·   "+(method(k)+"倒计时 "+shop.clock_text(left) if left else "打开「打理水草」可"+method(k)+"或出售")
 	info.text=message if Time.get_ticks_msec()<until else tip
 
 func _unhandled_input(event):
@@ -367,6 +353,11 @@ func _unhandled_input(event):
 		if event.is_action_pressed("ui_cancel"): shade.hide()
 		return
 	if not editing: return
+	if bar.visible and event is InputEventMouseButton and event.pressed and not event.ctrl_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		remember()
+		factor.value+=5 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -5
+		get_viewport().set_input_as_handled()
+		return
 	if studio.unhandled(event): return
 	if bar.visible:
 		if event.is_action_pressed("ui_cancel"):
@@ -458,7 +449,7 @@ func stems(obj):
 			leaf.rotation=Vector3(.95*sin(a),0,-.95*cos(a))
 
 func method(k):
-	return "打头" if k==10 else "分株"
+	return "打头" if k in [10,11] else "分株"
 
 func update_growth():
 	var now=shop.now()
@@ -468,7 +459,7 @@ func update_growth():
 		if k<4: continue
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
-		if k==10:
+		if k in [10,11]:
 			obj.scale.y=.45+progress*1.28
 		else:
 			obj.scale=Vector3.ONE*(.83+.22*progress)
@@ -579,17 +570,14 @@ func show_care():
 		line.custom_minimum_size=Vector2(644,53)
 		col.add_child(line)
 		var zone=("左" if e.x<-1 else ("右" if e.x>1 else "中"))+("前" if e.z>0 else "后")
-		shop.caption(shop.put(line,Label.new(),0,3,180,45),"%02d   %s · %s"%[i+1,TOOLS[k].split(" ")[0],zone])
+		shop.caption(shop.put(line,Label.new(),0,3,180,45),"%02d   %s · %s"%[i+1,PLANTS[k],zone])
 		var clock=shop.caption(shop.put(line,Label.new(),183,3,112,45),"")
 		var cut=shop.btn(shop.put(line,Button.new(),310,3,148,45),method(k)+"留苗",harvest.bind(i,false),true)
 		var sell=shop.btn(shop.put(line,Button.new(),470,3,166,45),"出售 +%d 金币"%SALE[k],harvest.bind(i,true))
 		rows.append([i,clock,cut,sell])
 	if rows.is_empty():
 		shop.caption(shop.put(box,Label.new(),10,148,690,100),"还没有水草。先注水，再点击下方品种，选个位置种下吧。")
-	for j in 3:
-		var k=[4,5,10][j]
-		var count=shop.state.shoots.get(str(k),0)
-		shop.btn(shop.put(box,Button.new(),24+j*222,362,214,46),"种"+TOOLS[k].split(" ")[0]+(" · 幼苗 ×%d"%count if count else " · %d 金币"%COST[k]),select.bind(k),true)
+	shop.btn(shop.put(box,Button.new(),203,362,304,46),"挑选水草与幼苗",catalog.bind(4),true)
 	update_growth()
 
 func harvest(i,sell):
@@ -608,6 +596,8 @@ const Hard=preload("res://hardscape.gd")
 var bar=Panel.new()
 var menu=OptionButton.new()
 var angle=HSlider.new()
+var form=0
+var change=Button.new()
 var factor=HSlider.new()
 var quote=Label.new()
 var ghost
@@ -629,7 +619,7 @@ func setup_shape():
 		slider.drag_started.connect(remember)
 		slider.gui_input.connect(func(event):
 			if event is InputEventKey and event.pressed: remember())
-	shop.put(shop,bar,0,0,952,78)
+	shop.put(shop,bar,0,0,1052,78)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_KEEP_SIZE)
 	bar.position.y=83
 	bar.add_theme_stylebox_override("panel",shop.style("183e39","83b799"))
@@ -647,8 +637,9 @@ func setup_shape():
 	shop.caption(shop.put(bar,quote,192,5,554,31),"",16,"fff1cf")
 	angle.value_changed.connect(adjust)
 	factor.value_changed.connect(adjust)
-	shop.btn(shop.put(bar,Button.new(),750,16,97,45),"确认",purchase,true)
-	shop.btn(shop.put(bar,Button.new(),853,16,86,45),"取消",select.bind(6))
+	shop.btn(shop.put(bar,change,748,16,94,45),"",cycle)
+	shop.btn(shop.put(bar,Button.new(),850,16,97,45),"确认",purchase,true)
+	shop.btn(shop.put(bar,Button.new(),953,16,86,45),"取消",select.bind(6))
 	bar.hide()
 
 func close_shape():
@@ -666,7 +657,15 @@ func close_shape():
 		ghost.queue_free()
 		ghost=null
 
-func open_shape(k,index=-1):
+func cycle():
+	remember()
+	form=(form+1)%3
+	var rot=ghost.rotation
+	replace_shape(menu.selected)
+	ghost.rotation=rot
+	adjust(0)
+
+func open_shape(k,index=-1,model=0):
 	if index>=0 and studio.holds(index):
 		tell("请先移开上方的木石")
 		return
@@ -681,7 +680,8 @@ func open_shape(k,index=-1):
 	var e=shop.state.decor[index] if index>=0 else {}
 	angle.set_value_no_signal(fposmod(rad_to_deg(e.get("rot",0)),360))
 	factor.set_value_no_signal(e.get("factor",1.)*100)
-	menu.select(int(e.get("model",0)))
+	form=int(e.get("form",0))
+	menu.select(int(e.get("model",model)))
 	if index>=0: models[index].hide()
 	bar.show()
 	studio.survey()
@@ -698,7 +698,8 @@ func replace_shape(id):
 	ghost=Node3D.new()
 	root.add_child(ghost)
 	ghost.position=pos
-	Hard.new().build(ghost,kind,id)
+	change.text="换形 "+["Ⅰ","Ⅱ","Ⅲ"][form]
+	Hard.new().build(ghost,kind,id,form)
 	adjust(0)
 
 func price():
@@ -728,6 +729,7 @@ func purchase():
 	e.z=ghost.position.z
 	e.rot=deg_to_rad(angle.value)
 	e.model=menu.selected
+	e.form=form
 	e.factor=factor.value*.01
 	e.limit=maxf(e.get("limit",1. if target>=0 else 0.),e.factor)
 	e.paid=e.get("paid",0)+cost
@@ -771,7 +773,7 @@ func begin_turn(point,from_hold):
 
 func remember():
 	if not ghost: return
-	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation]
+	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation,form]
 	if drafts.is_empty() or drafts.back()!=data: drafts.append(data)
 
 func undo():
@@ -785,7 +787,8 @@ func undo():
 		if drafts.is_empty(): return
 		var data=drafts.pop_back()
 		menu.select(data[0])
-		if current_model!=data[0]: replace_shape(data[0])
+		form=data[6]
+		replace_shape(data[0])
 		ghost.position=data[1]
 		angle.value=data[2]
 		factor.value=data[3]
@@ -813,3 +816,86 @@ func undo():
 	rebuild()
 	shop.refresh()
 	tell("已撤销木石改动并恢复差价")
+
+func plant(obj,k):
+	if k>=11:
+		preload("res://leaves.gd").new().grow(obj,k)
+		return
+	if k==10:
+		stems(obj)
+	else:
+		for j in 17:
+			var leaf=PrismMesh.new()
+			if k==4:
+				var bud=SphereMesh.new()
+				bud.radial_segments=6
+				bud.rings=3
+				part(obj,bud,Vector3(.16*cos(j*2.4),.1+.04*cos(j),.16*sin(j*2.4)),Vector3(.24,.15,.22),["548924","96be29","376425"][j%3])
+				continue
+			var h=(.26 if k==4 else 1.14)*(.63+.36*sin(j*4.1))
+			var v=Vector3(cos(j*2.4),0,sin(j*2.4))
+			var blade=part(obj,leaf,v*(.13 if k==4 else .17)+Vector3.UP*h*.48,Vector3(.15,h,.082),["618f29","96c837","306f36","448e43"][j%4])
+			blade.rotation=Vector3(.24*v.z,0,-.46*v.x)
+			blade.position=v*(.068+.21*h)+Vector3.UP*h*.45
+
+	if k in [4,5]:
+		var child=Node3D.new()
+		child.name="Shoot"
+		for j in 9: child.add_child(obj.get_child(j).duplicate())
+		obj.add_child(child)
+		child.position=Vector3(.31,0,.06)
+
+func catalog(k):
+	var box=dialog({2:"石景图册",3:"沉木图册",4:"水草图册"}[k],536)
+	var items=PLANTS.keys() if k==4 else range(Hard.TYPES[k].size())
+	for i in items.size():
+		var id=items[i]
+		var x=17+170*(i%4)
+		var y=70+210*floori(i/4.)
+		var obj=Node3D.new()
+		var label=""
+		if k==4:
+			plant(obj,id)
+			var count=shop.state.shoots.get(str(id),0)
+			label=PLANTS[id]+(" ×%d"%count if count else "  %d 金"%COST[id])
+		else:
+			Hard.new().build(obj,k,id)
+			label="%s  %d 金"%Hard.TYPES[k][id]
+		var b=shop.btn(shop.put(box,Button.new(),x,y,164,201),label,pick.bind(k,id))
+		b.text=""
+		shop.caption(shop.put(b,Label.new(),0,157,164,37),label,15)
+		b.add_theme_font_size_override("font_size",16)
+		var view=shop.put(b,SubViewportContainer.new(),6,6,152,152)
+		view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		view.stretch=true
+		var vp=SubViewport.new()
+		vp.own_world_3d=true
+		vp.transparent_bg=true
+		vp.msaa_3d=Viewport.MSAA_4X
+		view.add_child(vp)
+		vp.add_child(obj)
+		var bounds=AABB()
+		for mesh in obj.find_children("*","MeshInstance3D",true,false):
+			bounds=bounds.merge(mesh.global_transform*mesh.get_aabb())
+		var cam=Camera3D.new()
+		vp.add_child(cam)
+		cam.environment=Environment.new()
+		cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+		cam.environment.ambient_light_color=Color("e5f3ff")
+		cam.environment.ambient_light_energy=.47
+		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+		cam.size=bounds.size[bounds.size.max_axis_index()]*1.3
+		cam.position=bounds.get_center()+Vector3(1,2.6 if k==4 else 1.6,5)
+		cam.look_at(bounds.get_center())
+		for sign_x in [-1,1]:
+			var sun=DirectionalLight3D.new()
+			vp.add_child(sun)
+			sun.rotation_degrees=Vector3(-38,sign_x*39,0)
+			sun.light_energy=1.1 if sign_x<0 else .47
+		vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击底砂种植，优先使用幼苗。" if k==4 else "选择后在缸内摆放，可换形、调大小，按最终尺寸计价。",15)
+
+func pick(k,id):
+	shade.hide()
+	if k==4: select(id,true)
+	else: open_shape(k,-1,id)

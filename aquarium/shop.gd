@@ -55,6 +55,7 @@ var tabs := []
 var water:Node3D
 var selling := -1
 var last := -1
+var diary=preload("res://diary.gd").new()
 var previews := {}
 var icons := HBoxContainer.new()
 
@@ -65,6 +66,8 @@ func level():
 	return 1+int(state.xp/50.0)
 
 func save_game():
+	if state.has("book"):
+		for juvenile in state.fry: family.growth(juvenile)
 	state.saved_at=now()
 	var f = FileAccess.open(file+".tmp",FileAccess.WRITE)
 	if not f: return false
@@ -252,6 +255,7 @@ func _ready():
 	rotate_stock(day_key())
 	show_page(-1)
 	add_child(journal)
+	add_child(diary)
 
 func fish_scale(fish):
 	return Models.size_for(fish,gear.LENGTH[int(state.tier)])
@@ -723,7 +727,7 @@ func new_fry(id,birth):
 	var factor=[1.0,1.25,1.6,2.0][stock[3]]
 	factor/=state.fish_rate
 	var sub_at=birth+roundi(span[0]*factor)
-	return {"id":id,"female":randi()%2==0,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
+	return {"id":id,"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
 
 func switch_group():
 	if nursery: group_page+=1
@@ -832,6 +836,7 @@ func move_fry(sell):
 	var e=state.fry[selected]
 	if e.until>now() or (not sell and main_full()): return
 	var before=state.duplicate(true)
+	family.growth(e)
 	state.fry.remove_at(selected)
 	if sell: state.coins+=fry_price(e)
 	else: state.owned.append(e)
@@ -851,7 +856,9 @@ func day_key():
 	return "sunrise-"+str(game_day())
 
 func _notification(what):
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"): save_game()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"):
+		if diary.is_inside_tree(): diary.save()
+		save_game()
 
 const VIEWS=["晴空","城市景","海景","森林景"]
 const VIEW_PRICE=500

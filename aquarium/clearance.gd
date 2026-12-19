@@ -105,7 +105,7 @@ func _process(dt):
 		timer=.12
 		if not shop.viewing: obstacles()
 		for f in fish:
-			if not shop.viewing: habits(f,fish,shop.garden.models)
+			if not shop.viewing and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
 			if f.activity=="": plan(f,fish)
 	for pass_id in 3:
 		for i in fish.size():
@@ -159,7 +159,7 @@ static func habits(f,fish,models):
 		b.remaining=f.remaining
 		b.idle_wait=14.
 		b.destination=Vector3(-2.9 if b.position.x>0 else 2.9,f.rng.randf_range(1.,2.6),.92 if b.position.z<0 else -.92)
-		return
+		return true
 	f.activity="啄食"
 	f.remaining=7.
 	var p=f.position

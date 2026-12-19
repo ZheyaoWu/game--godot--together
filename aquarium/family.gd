@@ -19,6 +19,8 @@ func register(e,origin="来源未知",dad="",mom=""):
 		var generation=1
 		if dad!="": generation=1+maxi(s.book[dad].gen,s.book[mom].gen)
 		s.book[e.uid]={"id":e.id,"female":e.female,"gen":generation,"dad":dad,"mom":mom,"origin":origin,"colors":e.get("colors",shop.STOCK[int(e.id)].slice(4))}
+		if e.has("born_at"): s.book[e.uid].born_at=e.born_at
+		elif origin!="来源未知": s.book[e.uid].arrived=shop.now()
 	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
 	s.book[e.uid].fin=e.fin
 	if not e.has("nature"):
@@ -52,7 +54,7 @@ func init(host):
 func label(id):
 	if id=="": return "未知"
 	var a=shop.state.book[id]
-	return "#%s %s%s"%[id,shop.STOCK[int(a.id)][0],"母" if a.female else "公"]
+	return "#%s %s%s"%[id,a.get("nickname",shop.STOCK[int(a.id)][0]),"母" if a.female else "公"]
 
 func palette(e):
 	var stock=shop.STOCK[int(e.id)].duplicate()
@@ -145,6 +147,7 @@ func conceive(dad,mom,directed=false):
 			e.span=roundi([180,360,720,900][rank]/s.fish_rate)
 			e.due=stamp+e.span
 			e.mate=dad
+			pair_event(dad,mom,stamp)
 		if e.uid==dad: e.rest=stamp+randi_range(15,32)
 	if persist(old) and directed: sync_suite()
 
@@ -220,3 +223,27 @@ func retime(at=-1):
 		for key in ["sub_at","until"]:
 			if e[key]>stamp: e[key]=stamp+maxi(1,roundi((e[key]-stamp)*ratio))
 	return true
+
+func pair_event(dad,mom,stamp):
+	for key in [dad,mom]:
+		var a=shop.state.book[key]
+		a.merge({"pairings":[]})
+		a.pairings.append([stamp,mom if key==dad else dad])
+
+func play(f,b):
+	var i=shop.previews.find_key(f)
+	var j=shop.previews.find_key(b)
+	if i==null or j==null: return
+	var first=shop.state.owned[i].uid
+	var second=shop.state.owned[j].uid
+	for key in [first,second]:
+		var other=second if key==first else first
+		var a=shop.state.book[key]
+		a.merge({"playmates":{}})
+		a.playmates[other]=a.playmates.get(other,0)+1
+
+func growth(e):
+	if not e.has("uid"): return
+	var a=shop.state.book[e.uid]
+	a.sub_at=e.sub_at
+	a.adult_at=e.until

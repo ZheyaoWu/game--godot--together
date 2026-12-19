@@ -1,8 +1,8 @@
 extends RefCounted
 
 const TYPES={
-	2:[["溪涧卵石",18],["青龙峰",45],["玄武片岩",37],["黄蜡石",31],["雪脉山岩",51],["叠岸台岩",39]],
-	3:[["斜风木",36],["盘根古桩",61],["鹿角枝",48],["月拱木",55],["流木双翼",43]]
+	2:[["溪涧卵石",18],["青龙峰",45],["玄武片岩",37],["黄蜡石",31],["雪脉山岩",51],["叠岸台岩",39],["黄龙石",46],["火山岩",32]],
+	3:[["斜风木",36],["盘根古桩",61],["鹿角枝",48],["月拱木",55],["流木双翼",43],["杜鹃根",57],["莫帕尼木",68],["曼扎尼塔木",53]]
 }
 
 static func price(k,id,factor):
@@ -14,9 +14,11 @@ var rng=RandomNumberGenerator.new()
 var bounds=[]
 var timber=false
 
-func build(obj,k,id):
+var form=0
+func build(obj,k,id,variant=0):
+	form=variant
 	timber=k==3
-	rng.seed=981+id
+	rng.seed=981+id+form*527
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if timber: wood(id)
 	else: stone(id)
@@ -25,6 +27,7 @@ func build(obj,k,id):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://grain.gdshader")
 	mat.set_shader_parameter("timber",timber)
+	mat.set_shader_parameter("species",id)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	node.material_override=mat
 	obj.add_child(node)
@@ -72,9 +75,18 @@ func stone(id):
 		[[-.45,0,.29,1.15,.17,.99],[-.23,.22,.22,.72,.12,.68],[-.56,-.17,.17,.6,.1,.53],[.06,-.02,.32,.29,.21,.13]],
 		[[-.22,0,.39,.88,.36,.21],[.31,0,.35,.58,.31,-.06],[.02,.31,.29,.37,.21,.07]],
 		[[-.26,0,.47,1.07,.35,.31],[.29,-.03,.34,.79,.29,.04],[.24,.27,.24,.51,.18,-.1],[-.48,.24,.18,.35,.14,0]],
-		[[0,0,.82,.29,.57,.02]]]
-	var col=Color(["788586","487676","3d434f","aa8052","59616a","625a52"][id])
-	for part in profiles[id]:
+		[[0,0,.82,.29,.57,.02]],
+		[[-.23,0,.32,1.21,.31,.37],[.24,.08,.23,.89,.28,.32],[-.52,.08,.17,.74,.17,.28],[.08,.29,.2,.46,.18,.23]],
+		[[0,0,.53,.72,.43,.06],[-.45,.12,.28,.43,.28,.07],[.4,.18,.22,.34,.2,-.05]]]
+	var col=Color(["788586","487676","3d434f","aa8052","59616a","625a52","bc884b","533934"][id])
+	var pieces=profiles[id]
+	if form==1: pieces.append([-.24,-.28,.26,.46,.22,-.14])
+	if form==2: pieces.append([.34,.18,.31,.33,.23,.17])
+	for part in pieces:
+		if form:
+			part[3]*=1.23 if form==1 else .71
+			part[5]=part[5]*-.66 if form==1 else part[5]+.17
+			part[0]*=.84 if form==1 else 1.14
 		var base=Vector3(part[0],0,part[1])
 		var up=Vector3(part[5],part[3],0)
 		var last=[]
@@ -139,6 +151,9 @@ func limb(a,b,c,d,r,col):
 		last=row
 
 func wood(id):
+	if id>=5:
+		rootwood(id)
+		return
 	var col=Color(["785036","613d30","a17850","774932","8c533c"][id])
 	var joint=Vector3(-.15,.32,0)
 	var base=Vector3(-.46,.01,0)
@@ -149,6 +164,8 @@ func wood(id):
 		joint=Vector3(-.24,.85,.09)
 		base=Vector3(-.85,.04,0)
 	var end=[Vector3(1.15,1.28,-.23),Vector3(.61,1.63,-.16),Vector3(-.37,1.48,.13),Vector3(.42,1.36,.17),Vector3(1.23,.72,-.26)][id]
+	if form==1: end=Vector3(-end.x*.65,end.y*.85,.34)
+	if form==2: end=Vector3(end.x*.72+.31,end.y*1.18,-.06)
 	limb(base,joint,joint*.7+end*.3,end,.245 if id==1 else .16,col)
 	for j in (9 if id==1 else 5):
 		var a=TAU*j/(9. if id==1 else 5.)
@@ -156,7 +173,7 @@ func wood(id):
 		if id==1: foot=Vector3(.84*cos(a),0,.53*sin(a))
 		var start=joint.lerp(end,.17 if id==1 else .04)
 		limb(start,joint+Vector3(.21*cos(a),-.13,.18*sin(a)),foot*.77,foot,.139 if id==1 else .076,col.darkened(.12))
-	for j in (7 if id==2 else 4):
+	for j in (7 if id==2 else 4)+form:
 		var sign_x=1 if j%2 else -1
 		var start=base.bezier_interpolate(joint,joint*.7+end*.3,end,.34+.11*(j%4))
 		var tip=start+Vector3(sign_x*rng.randf_range(.35,.83),rng.randf_range(.3,.75),rng.randf_range(-.45,.45))
@@ -168,3 +185,36 @@ func wood(id):
 		if id in [2,4]:
 			var p=start.bezier_interpolate(control,tip-Vector3.UP*.28,tip,.6)
 			limb(p,p+Vector3.UP*.13,tip+Vector3(.11*sign_x,-.18,0),tip+Vector3(.24*sign_x,-.06,-.16),.033,col)
+func rootwood(id):
+	var tone=Color(["aa5730","512c20","b0875c"][id-5])
+	var hub=Vector3(0,.24,0)
+	var roots=[8,5,4][id-5]+form
+	for j in roots:
+		var angle=TAU*j/roots
+		var radial=Vector3(cos(angle),0,sin(angle))
+		var toe=radial*rng.randf_range(.53,.84)
+		var bend=radial.cross(Vector3.UP)*.22
+		limb(hub,hub+radial*.3+bend,toe*.54-bend,toe,[.09,.19,.11][id-5],tone)
+		if id==5:
+			limb(hub,hub+radial*.43-bend,toe+bend,toe*1.23,.045,tone.lightened(.1))
+	if id==6:
+		var end=Vector3(.96-form*.26,.47+form*.26,.04)
+		for j in 4:
+			var offset=Vector3(0,.08*j,.1*cos(j*2.2))
+			limb(Vector3(-.69,.07,0),Vector3(-.25,.46,.1)+offset,Vector3(.49,.14,-.09)+offset,end+offset,.24-j*.027,tone if j%2==0 else Color("c88c50"))
+		limb(hub,Vector3(-.14,.29,.14),Vector3(-.16,.64,.2),Vector3(-.55,.75,.1),.17,tone)
+		return
+	for j in (6 if id==5 else 3)+form:
+		var side=1 if j%2 else -1
+		var tip=Vector3(side*rng.randf_range(.36,1.09),rng.randf_range(.57,1.25)+.13*form,rng.randf_range(-.43,.43))
+		var knee=Vector3(-side*.19,.47,tip.z*.7)
+		var elbow=tip+Vector3(-.17*side,-.49,.19)
+		if id==7: elbow=tip*.71+Vector3.UP*.18
+		limb(hub,knee,elbow,tip,.084,tone)
+		for m in (2 if id==5 else 5):
+			var start=hub.bezier_interpolate(knee,elbow,tip,.35+m*.135)
+			var twig=start+Vector3(side*rng.randf_range(-.21,.32),rng.randf_range(.18,.54),rng.randf_range(-.24,.24))
+			limb(start,start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.031,tone.lightened(.08))
+			if id==7:
+				var fork=start.bezier_interpolate(start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.59)
+				limb(fork,fork+Vector3.UP*.09,twig+Vector3(.07,0,.02),twig+Vector3(.23,.05,.1),.014,tone)

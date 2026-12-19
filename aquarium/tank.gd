@@ -84,12 +84,12 @@ func _ready():
 	box(self,Vector3.ZERO,Vector3(8.5,.16,3.1),"244544")
 	box(self,Vector3(0,.11,0),Vector3(8.4,.08,3),"a7dcd4")
 	for side in [-1,1]:
-		box(self,Vector3(side*4.18,2,0),Vector3(.04,3.8,3),"bdeae887")
-		box(self,Vector3(side*4.18,3.9,0),Vector3(.055,.055,3),"ebfffa")
+		pane(box(self,Vector3(side*4.18,2,0),Vector3(.04,3.8,3),"bdeae887"))
+		box(self,Vector3(side*4.18,3.9,0),Vector3(.055,.055,3),"dbfffacf")
 		for z in [-1.5,1.5]:
-			box(self,Vector3(side*4.18,2,z),Vector3(.045,3.8,.045),"c8f2ea")
-		box(self,Vector3(0,3.9,side*1.5),Vector3(8.4,.046,.046),"cbf9f3")
-	box(self,Vector3(0,2,1.5),Vector3(8.36,3.8,.012),"bdfaff03")
+			box(self,Vector3(side*4.18,2,z),Vector3(.045,3.8,.045),"85ded89f")
+		box(self,Vector3(0,3.9,side*1.5),Vector3(8.4,.046,.046),"befaf79f")
+	pane(box(self,Vector3(0,2,1.5),Vector3(8.36,3.8,.012),"bdfaff03"))
 	add_child(water)
 	var back = box(water,Vector3(0,1.78,-1.48),Vector3(8.34,3.28,.02),"ffffff")
 	var fx := ShaderMaterial.new()
@@ -260,3 +260,8 @@ func illuminate(s):
 	beams.visible=morning>0.
 	beams.material.set_shader_parameter("intensity",morning)
 	beams.material.set_shader_parameter("motion",s.playtime)
+func pane(mesh):
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://glass.gdshader")
+	mat.render_priority=6
+	mesh.material_override=mat

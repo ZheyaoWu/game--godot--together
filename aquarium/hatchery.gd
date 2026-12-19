@@ -145,6 +145,7 @@ func settle(stamp):
 		for e in s.owned:
 			if e.uid in s.suite: e.rest=c.spawn+180
 		s.suite=[]
+		shop.family.pair_event(c.dad,c.mom,c.spawn)
 		c.returned=true
 		if not shop.family.persist(old): return
 		shop.family.sync_suite()
@@ -204,6 +205,7 @@ func resume_game():
 					m.span=roundi([180,360,720,900][rank]/s.fish_rate)
 					m.due=at+m.span
 					m.mate=d.uid
+					shop.family.pair_event(d.uid,m.uid,at)
 					d.rest=at+30
 					advanced=true
 					break
