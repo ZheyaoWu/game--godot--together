@@ -223,6 +223,8 @@ var ceiling := 3.42
 var servicing := false
 var inspect := false
 var intake := Vector3.ZERO
+var meal_target
+var chewing=0.
 var reaction_time := 0.0
 var approach := false
 
@@ -267,7 +269,10 @@ func react(tip:Vector3, curious:bool):
 func _process(delta):
 	var dt := minf(delta,.05)
 	time += dt
-	if not courting or servicing:
+	chewing=maxf(0.,chewing-dt)
+	if not courting and not servicing and is_instance_valid(meal_target):
+		chase_food(dt)
+	elif not courting or servicing:
 		swim(dt)
 	effort = minf(1.23,.48+.64*speed+.12*absf(steering))
 	phase += dt*(6.5+7*speed)
@@ -294,6 +299,23 @@ func _process(delta):
 
 
 
+
+func mouth():
+	return position+basis*Vector3(.52,.035,0)
+
+func chase_food(dt):
+	var gap=meal_target.position-position
+	var yaw=angle_difference(heading,atan2(-gap.z,gap.x))
+	if Vector2(gap.x,gap.z).length()<.09: yaw=0.
+	turn_velocity=lerpf(turn_velocity,clampf(yaw*5.,-4.5,4.5),1.-exp(-dt*9.))
+	heading+=turn_velocity*dt
+	steering=lerpf(steering,turn_velocity*.22,dt*7.)
+	var reach=Vector2(gap.x,gap.z).length()
+	pitch=lerpf(pitch,clampf(atan2(gap.y,reach),-.82,1.04),dt*6.)
+	speed=lerpf(speed,minf(1.55,gap.length()*2.2),dt*5.)
+	var aim=meal_target.position-Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.52,.035,0)*scale.x
+	position=position.move_toward(aim,speed*dt*maxf(.22,cos(yaw)))
+	position.y=minf(position.y,ceiling-.085)
 
 func swim(dt):
 	age += dt

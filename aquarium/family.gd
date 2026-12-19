@@ -94,7 +94,7 @@ func expand():
 	if persist(old): shop.refresh()
 
 func reserved():
-	var count=0
+	var count=2 if shop.state.clutch else 0
 	for e in shop.state.owned:
 		if e.due>0: count+=2
 	for pair in pairs:
@@ -115,6 +115,9 @@ func compatible(dad,mom):
 
 func conceive(dad,mom,directed=false):
 	if not compatible(dad,mom): return
+	if shop.state.book[mom].id>=16:
+		shop.hatch.start(dad,mom,shop.now())
+		return
 	var s=shop.state
 	var old=s.duplicate(true)
 	if directed:
@@ -174,7 +177,7 @@ func tick():
 	var females=[]
 	for i in shop.previews:
 		var e=s.owned[i]
-		if e.uid in s.suite or e.due>0 or e.rest>stamp or busy(e.uid) or retry.get(e.uid,0)>stamp: continue
+		if is_instance_valid(shop.previews[i].meal_target) or e.id>=16 or e.uid in s.suite or e.due>0 or e.rest>stamp or busy(e.uid) or retry.get(e.uid,0)>stamp: continue
 		if e.female: females.append(i)
 		else: males.append(i)
 	males.shuffle()

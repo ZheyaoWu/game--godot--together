@@ -230,6 +230,7 @@ func illuminate(s):
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
 	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
+	sky_mat.set_shader_parameter("rainfall",1. if Time.get_unix_time_from_system()<s.get("rain_end",0) else 0.)
 	sky_mat.set_shader_parameter("lightness",light)
 	sky_mat.set_shader_parameter("dusk",glow)
 	sky_mat.set_shader_parameter("sun_x",-7.4+14.8*(phase/720. if phase<720. else 1.-(phase-720.)/480.))

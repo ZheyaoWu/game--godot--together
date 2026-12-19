@@ -1,7 +1,7 @@
 extends Node
 const FOOD=[
 	["溪谷日粮",30,4,"d7a04d","基础碎粒"],
-	["绯丸小粒",60,8,"e97852","细粒配方"],
+	["绯丸小粒",60,8,"e97852","藻香贴片"],
 	["彩澜薄片",120,14,"3bb4ab","彩色薄片"],
 	["锦耀微珠",180,20,"8461bb","精选微粒"]]
 const PORTIONS=60
@@ -55,6 +55,7 @@ func _process(_dt):
 	open.add_theme_color_override("font_color",Color("ac3128" if s.burden>=75 else "294731"))
 	hud.visible=open.visible and Time.get_ticks_msec()<busy_until
 	if shop.page==5: describe()
+	if morsels: drift(minf(.08,_dt))
 
 func recover(stamp):
 	var s=shop.state
@@ -138,6 +139,7 @@ func feed(i,confirmed=false):
 		return
 	var old=s.duplicate(true)
 	s.food[i]-=1
+	s.meal=stamp
 	s.fed_count=today()+1
 	s.fed_day=shop.game_day()
 	if not s.burden and cost: s.decay_at=stamp+DECAY
@@ -176,28 +178,105 @@ func scatter(i):
 	var s=shop.state
 	hud.text="%s  ·  进度 +%d 秒  ·  剩余 %d 次  ·  负担 %d%%"%[FOOD[i][0],FOOD[i][2],s.food[i],s.burden]
 	busy_until=Time.get_ticks_msec()+3700
-	var tank=shop.get_parent()
-	for f in shop.residents():
-		if f.courting: continue
-		f.goal=Vector3(f.position.x*.66,2.82,randf_range(-.48,.48))
-		f.age=0.
-	for j in 26:
-		var pellet=MeshInstance3D.new()
-		var mesh=SphereMesh.new()
-		mesh.radial_segments=6
-		mesh.rings=3
-		pellet.mesh=mesh
+	var water=shop.get_parent().water
+	for j in [15,6,12,20][i]:
+		var obj=MeshInstance3D.new()
+		var shape
+		if i==1:
+			shape=CylinderMesh.new()
+			shape.top_radius=.094
+			shape.bottom_radius=.104
+			shape.height=.037
+			shape.radial_segments=16
+		elif i==2:
+			shape=PrismMesh.new()
+			shape.size=Vector3(.14,.019,.09)
+			shape.left_to_right=randf_range(.13,.87)
+		else:
+			shape=SphereMesh.new()
+			shape.radial_segments=8
+			shape.rings=4
+			shape.radius=.035 if i==0 else .023
+			shape.height=.058 if i==0 else .048
+		obj.mesh=shape
 		var mat=StandardMaterial3D.new()
-		mat.albedo_color=Color(["bd642c","f6c453","904326"][j%3])
-		pellet.material_override=mat
-		tank.water.add_child(pellet)
-		pellet.scale=Vector3.ONE*.055
-		pellet.position=Vector3(randf_range(-2.65,2.65),3.4,randf_range(-.68,.68))
-		var tween=pellet.create_tween()
-		tween.tween_interval(randf_range(.0,.45))
-		tween.tween_property(pellet,"position",pellet.position+Vector3(.13,-randf_range(.65,1.95),.08),randf_range(2.,4.))
-		tween.tween_property(pellet,"scale",Vector3.ZERO,.33)
-		tween.tween_callback(pellet.queue_free)
+		mat.albedo_color=Color(["b56527","80a544","f59846","de4121"][i]).lightened(randf_range(0.,.2))
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		obj.material_override=mat
+		water.add_child(obj)
+		obj.rotation.y=randf()*TAU
+		obj.position=Vector3(randf_range(-2.62,2.62),3.38,randf_range(-.64,.64))
+		morsels.append({"node":obj,"age":0.,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
+	assign()
+
+var morsels=[]
+var timer=0.
+func assign():
+	for f in shop.residents():
+		if f.courting or f.servicing or f.chewing>0 or is_instance_valid(f.meal_target): continue
+		var best=INF
+		for food in morsels:
+			if food.rest>0 or food.node.position.y<.82: continue
+			var dist=f.position.distance_squared_to(food.node.position)
+			if dist<best:
+				best=dist
+				f.meal_target=food.node
+
+func landing(p):
+	var g=shop.garden
+	var height=.28 if g.beds.has(g.cell(p)) else .18
+	for obj in g.models:
+		if not obj.visible: continue
+		for m in obj.find_children("*","MeshInstance3D",true,false):
+			if not m.is_visible_in_tree() or not m.mesh: continue
+			var local=m.global_transform.affine_inverse()
+			var hit=m.get_aabb().intersects_segment(local*Vector3(p.x,3.41,p.z),local*Vector3(p.x,0,p.z))
+			if hit!=null: height=maxf(height,(m.global_transform*hit).y)
+	return minf(3.32,height+.022)
+
+func drift(dt):
+	timer-=dt
+	if timer<=0:
+		timer=.17
+		assign()
+	var fish=shop.residents()
+	for food in morsels.duplicate():
+		var obj=food.node
+		food.age+=dt
+		var u=food.age
+		var wave=sin(u*3.+food.seed)
+		var gone=false
+		if shop.elapsed>=0 or shop.feeding.death_layer.visible: gone=true
+		elif food.rest>0:
+			food.rest+=dt
+			obj.material_override.albedo_color.a=1.-smoothstep(3.,4.,food.rest)
+			gone=food.rest>=4.
+		else:
+			obj.rotation.z=wave*(.54 if food.i==2 else .11)
+			obj.position.x+=dt*wave*.065
+			if u<food.float: obj.position.y=3.38+.012*wave
+			else:
+				obj.position.y-=dt*food.sink*(1.+.22*wave)
+				if not food.has("floor") or food.check<=u:
+					food.floor=landing(obj.position)
+					food.check=u+.26
+				if obj.position.y<=food.floor:
+					obj.position.y=food.floor
+					food.rest=.001
+			for f in fish:
+				if f.meal_target!=obj: continue
+				if f.courting or f.servicing or obj.position.y<.78:
+					f.meal_target=null
+				elif f.mouth().distance_to(obj.position)<.085+.064*f.scale.x:
+					f.chewing=.68
+					gone=true
+					break
+		if gone:
+			for f in fish:
+				if f.meal_target==obj: f.meal_target=null
+			morsels.erase(food)
+			obj.queue_free()
 
 func surface(lost):
 	hud.text="污染超限  ·  主缸 %d 条鱼阵亡  ·  请先净化"%lost.size()

@@ -98,9 +98,15 @@ func show_tab(i):
 	expand.visible=i==1
 	take_all.visible=i==4 and gift_count()>0
 	var s=shop.state
-	if i==4: mailbox()
-	elif i==3: selection()
+	if i==5: shop.hatch.display(self)
+	elif i==4: mailbox()
+	elif i==3:
+		if s.clutch: shop.hatch.display(self)
+		else: selection()
 	elif i==0:
+		if s.amazon: heading("成就  ·  亚马逊的第一场雨")
+		if shop.hatch.returned: line("离线新增 %d 条鱼苗，已进入育苗区"%shop.hatch.returned)
+		if s.report: line(s.report)
 		for text in FileAccess.get_file_as_string("res://CHANGELOG.md").split("\n",false):
 			if text.begins_with("## "): heading(text.substr(3))
 			elif not text.begins_with("#"): line(text)
@@ -157,6 +163,8 @@ func update_stats():
 		for e in s.owned:
 			if e.uid!=row[0]: continue
 			var status="等待择偶" if space>=2 else "育苗区空间不足"
+			if e.id>=16: status="定向选育 › 设置灯鱼繁殖缸"
+			if e.uid in s.suite and s.clutch: status="等待撒卵"
 			row[2].value=0
 			if e.due>0:
 				status="配偶 "+family.label(e.mate)+"     ·     预计生产 "+shop.clock_text(maxi(0,e.due-stamp))
@@ -171,7 +179,7 @@ func _process(_dt):
 	if inbox.visible:
 		var pending=remaining()+gift_count()+shop.state.letters.filter(func(e):return not e.claimed).size()
 		inbox.text="生涯邮箱"+("  ·  %d"%pending if pending else "")
-	if shade.visible and mode==3 and swimmers.size()==2 and shop.state.suite.size()==2:
+	if shade.visible and mode in [3,5] and swimmers.size()==2 and (shop.state.suite.size()==2 or mode==5 and not shop.state.clutch):
 		var t=Time.get_ticks_msec()*.001
 		for i in 2:
 			var f=swimmers[i]
@@ -179,12 +187,17 @@ func _process(_dt):
 				for e in shop.state.owned:
 					if e.uid==chosen[i]: f.pregnancy(clampf(1.-float(e.due-shop.now())/maxf(e.span,1),0,1))
 			var u=t*.68-i*.48
+			if shop.state.clutch:
+				var when=Time.get_unix_time_from_system()-shop.state.clutch.spawn
+				u=when*.95-i*.25+.11*sin(when*4.)
 			f.heading=atan2(.42*sin(u),cos(u))
 			f.position=Vector3(2.22*sin(u),.13*sin(2*u)+.59*i-.29,.52*cos(u)-i*.36)
 			f.lean=.35*sin(u) if i==0 else 0
+			if shop.state.clutch: f.position.y*=.53
 	if last==shop.now(): return
 	last=shop.now()
 	if not shade.visible or mode==0: return
+	if mode==5 or (mode==3 and shop.state.clutch): return
 	if previous!=signature():
 		confirming=false
 		show_tab(mode)
@@ -266,6 +279,7 @@ func selection():
 	readiness()
 
 func readiness():
+	if shop.state.clutch: return
 	var s=shop.state
 	summary.text="育苗区可用 %d 格    ·    每窝需要 2 格"%(family.capacity()-s.fry.size()-family.reserved())
 	start.disabled=true
@@ -285,7 +299,7 @@ func readiness():
 	if s.suite.is_empty():
 		if s.fry.size()+family.reserved()+2>family.capacity(): reason="请先腾出 2 格育苗位置"
 		start.disabled=reason!=""
-		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else "放入繁殖缸"
+		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else ("设置灯鱼繁殖缸" if s.book[chosen[1]].id>=16 else "放入繁殖缸")
 	status.add_theme_color_override("font_color",Color("9f3e2e" if warning else "296558"))
 	status.text=(warning+"    "+reason) if warning or reason else "已知两代祖先中未发现重合，未知亲本不参与判断"
 	if family.error: status.text=family.error
@@ -296,6 +310,10 @@ func breed():
 	if relatives(chosen[0],chosen[1]) and not confirming:
 		confirming=true
 		readiness()
+		return
+	if shop.state.book[chosen[1]].id>=16:
+		shop.hatch.notice=""
+		show_tab(5)
 		return
 	family.conceive(chosen[0],chosen[1],true)
 	confirming=false
@@ -352,7 +370,7 @@ func draw_reward(milestone):
 func claim_reward(index):
 	var s=shop.state
 	if index<0 or index>=s.letters.size() or s.letters[index].claimed: return
-	if s.owned.size()-shop.previews.size()>=3:
+	if s.owned.size()-shop.previews.size()>=s.bays:
 		summary.text="检疫缸没有空位，奖励仍保留在邮箱"
 		return
 	var old=s.duplicate(true)
@@ -380,7 +398,7 @@ func mailbox():
 	var milestone=5*(s.letters.size()+1)
 	shop.btn(shop.put(row,Button.new(),510,4,215,46),"Lv.%d   ·   "%milestone+("抽取一条" if remaining() else "尚未解锁"),draw_reward.bind(milestone),true).disabled=remaining()==0
 	var n=s.owned.size()-shop.previews.size()
-	summary.text="检疫缸没有空位，奖励仍保留在邮箱" if n>=3 else "检疫缸  %d / 3    ·    邮件长期保留"%n
+	summary.text="检疫缸没有空位，奖励仍保留在邮箱" if n>=s.bays else "检疫缸  %d / %d    ·    邮件长期保留"%[n,s.bays]
 	if s.letters.is_empty() and not gift_count():
 		line("还没有邮件。抽到的小鱼会先送到这里，领取后开始检疫。")
 	for claimed in [false,true]:
