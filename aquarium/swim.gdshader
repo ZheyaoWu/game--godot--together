@@ -71,16 +71,21 @@ void fragment(){
 		scale.x+=.5*mod(floor(scale.y),2.);
 		float lip=length((fract(scale)-.5)*vec2(.85,1.));
 		float sheen=smoothstep(.27,.41,lip)*(1.-smoothstep(.41,.51,lip));
-		c+=vec3(.6,.87,1.)*(.032+.09*grain_id(floor(scale)))*sheen*(1.-head);
+		float resolved=1.-smoothstep(.48,1.36,length(fwidth(p)*vec2(27.,39.)));
+		c+=resolved*vec3(.6,.87,1.)*(.032+.09*grain_id(floor(scale)))*sheen*(1.-head);
 		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
 	}
 	ALBEDO=mix(COLOR.rgb,c,intensity);
+	float gill=length((p-vec2(.224,-.008))*vec2(1.,.76));
+	float blush=(1.-smoothstep(.036,.092,gill))*.23;
+	ALBEDO=mix(ALBEDO,vec3(.66,.22,.135),blush);
+	ALBEDO+=vec3(.065,.12,.15)*(1.-smoothstep(.003,.016,abs(gill-.078)))*smoothstep(-.07,.038,y);
 	float lateral=flank*(1.-smoothstep(.075,.16,abs(y)));
 	float mask=(.53*streak+.14*lateral)*intensity;
 	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
-	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.17);
+	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.075);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
-	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.78;
+	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.89;
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,mask,glints);
 	ROUGHNESS=.32;
 	SPECULAR=.26;

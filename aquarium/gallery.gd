@@ -14,6 +14,7 @@ var leaving=false
 var error=""
 var schools=[]
 var sky_time={}
+var coast
 var extent=0.
 var buttons={}
 var origin=Vector3.ZERO
@@ -141,6 +142,7 @@ func bench(mid,seats):
 			var tag=Label3D.new()
 			add_child(tag)
 			tag.position=Vector3(x,.74,1.9)
+			tag.visibility_range_begin=6.
 			tag.font_size=52
 			tag.pixel_size=.011
 			tag.outline_size=10
@@ -151,24 +153,33 @@ func bench(mid,seats):
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
-	for j in 33:
+	var beach=int(sky_time.vista)==2
+	for j in range(7 if beach else 0,33):
 		block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4])
 	block(Vector3(mid,11,1),Vector3(w,.25,33),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
+		if side<0 and beach: continue
 		block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
 		block(Vector3(mid,-4.68,(15.8 if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
-	var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
-	sky.material_override=shop.get_parent().sky_mat
-	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for y in [-1,4,9]:
-		block(Vector3(mid,y,-7.59),Vector3(w-2.5,.21,.36),"8b5434")
-	for i in range(-9,int(extent)+11,4):
-		block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
-	block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
+	if beach:
+		coast=preload("res://coast.gd").new()
+		add_child(coast)
+		coast.position.x=mid
+		coast.install(w,sky_time.cloud_seed)
+	else:
+		var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
+		sky.material_override=shop.get_parent().sky_mat
+		sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for y in [-1,4,9]:
+			block(Vector3(mid,y,-7.59),Vector3(w-2.5,.21,.36),"8b5434")
+		for i in range(-9,int(extent)+11,4):
+			block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
+		block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7,1),Vector3(.24,.42,31),"674632")
 		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
+		if beach and absf(i-mid)<w*.29: continue
 		var plant=shop.get_parent().plants[0].duplicate()
 		add_child(plant)
 		plant.show()
@@ -202,7 +213,7 @@ func overview():
 	orbit=false
 	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
 	cam.position=Vector3(extent*.5,5.5,minf(14.8,extent*.59+3.3))
-	cam.look_at(Vector3(extent*.5,1.05,0))
+	cam.look_at(Vector3(extent*.5,2.54 if coast else 1.05,0))
 
 func toggle():
 	if orbit: orbit=false
@@ -217,7 +228,10 @@ func _process(dt):
 	if leaving: return
 	for lamp in lamps: lamp[1].visible=not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
-	get_parent().illuminate(sky_time)
+	get_parent().illuminate(sky_time,true)
+	if coast:
+		var sky=get_parent().sky_mat
+		coast.tide(fmod(sky_time.playtime,1200.),sky.get_shader_parameter("lightness"),sky.get_shader_parameter("dusk"),sky.get_shader_parameter("rainfall"))
 	for pair in schools:
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
@@ -226,6 +240,7 @@ func _process(dt):
 		orbit=false
 		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
 		p=p.clamp(Vector3(-9,-1.5,-6.5),Vector3(extent+9,8.5,15))
+		if coast and p.y<.13 and p.x>extent+3.4 and absf(p.z-.7)<4.3: return
 		if p.y<.32 and abs(p.z)<3.1 and p.x>-.99 and p.x<extent+.99: return
 		for k in tanks:
 			var delta=(p-centers[k]).abs()

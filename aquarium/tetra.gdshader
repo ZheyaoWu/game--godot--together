@@ -36,14 +36,21 @@ void fragment(){
 		float band=y-.23+.44*x*x+.023*sin(12.*x);
 		float scale_glow=pow(max(0.,1.-abs(y-.46)),4.);
 		float side=1.-smoothstep(.28,.37,x);
-		float stripe=(1.-smoothstep(.096,.195,abs(band)))*side;
+		float footprint=min(.31,fwidth(band)*.32);
+		float stripe=(1.-smoothstep(.096-footprint*.25,.195+footprint,abs(band)))*side;
 		col*=1.-.72*smoothstep(.05,.93,y);
 		if(kind<=2){
 			float start=kind==1?.34:(kind==0?-.024:-.19);
 			float patch=(1.-smoothstep(start-.095,start+.052,x-.036*y))*(1.-smoothstep(-.13,.05,band));
 			col=mix(col,red,patch*(kind==2?.43:1.));
 			col=mix(col,kind==2?vec3(.01,.94,.58):vec3(.016,.49,1.),stripe);
-			spark=stripe;
+			float shift=smoothstep(.35,.95,abs(dot(NORMAL,VIEW)));
+			col=mix(col,vec3(.014,.79,.89),stripe*(1.-shift)*.48);
+			float fade=smoothstep(-.62,-.39,x)*(1.-smoothstep(.24,.36,x));
+			float prism=.5+.5*sin(9.*x+4.*dot(NORMAL,VIEW));
+			col=mix(col,silver,(1.-fade)*stripe*.41);
+			col+=vec3(.025,.15,.18)*stripe*prism;
+			spark=stripe*(.44+.55*prism)*fade;
 		}else if(kind==3){
 			col=mix(col,red,smoothstep(.19,.38,x+.033*sin(y*6.)+.055*y));
 			col=mix(col,black,(1.-smoothstep(-.53,-.24,x))*(1.-smoothstep(.03,.136,abs(y))));
@@ -76,17 +83,22 @@ void fragment(){
 		float s=fract(sin(dot(floor(grid),vec2(12.3,71.4)))*3581.);
 		float flake=pow(max(0.,1.-length(fract(grid)-.5)*1.8),2.);
 		float flash=pow(max(0.,sin(s*19.+VIEW.x*7.+NORMAL.x*3.)),6.);
-		col*=.8+.18*s+.19*flake;
+		float resolved=1.-smoothstep(.4,1.22,length(fwidth(p)*vec2(19.,23.)));
+		col*=mix(.93,.8+.18*s+.19*flake,resolved);
 		col+=vec3(.053,.085,.116)*scale_glow;
-		spark+=flake*flash*(kind==10?2.6:(kind==9?1.3:.43));
-		col*=1.-.38*(1.-smoothstep(.004,.016,abs(x-.292+.052*cos(y*3.))));
+		spark+=mix(.021,flake*flash,resolved)*(kind==10?2.6:(kind==9?1.3:.43));
+		col*=1.-.25*(1.-smoothstep(.004,.016,abs(x-.292+.052*cos(y*3.))));
 	}else{
 		float r=UV.x;
 		float v=UV.y;
 		float lines=pow(abs(cos(v*37.7)),9.);
-		alpha=.29+.22*lines+.22*(1.-r);
+		alpha=.21+.27*lines+.24*(1.-r);
+		float rib=pow(abs(cos(v*62.83+sin(r*3.14)*.65)),8.);
+		alpha+=.14*rib;
+		col+=vec3(.08,.14,.14)*rib;
+		if(part==1) alpha*=1.-.37*smoothstep(.85,1.,r);
 		if(kind==3 && part==1){
-			col=mix(vec3(.92),black,smoothstep(.15,.48,cos((v-.5)*15.7)));
+			col=mix(vec3(.92),black,smoothstep(.21,.53,cos((v-.5)*(16.9+.93*r))));
 			alpha=.9;
 		}
 		if(kind==3 && part==1) alpha=.97;
@@ -99,14 +111,14 @@ void fragment(){
 	}
 	if(part==0){
 		float rim=abs(x-.292+.052*cos(y*3.));
-		col+=vec3(.21,.34,.33)*(1.-smoothstep(.002,.012,abs(rim-.019)))*(1.-smoothstep(.46,.7,abs(y)));
+		col+=vec3(.12,.20,.19)*(1.-smoothstep(.002,.012,abs(rim-.019)))*(1.-smoothstep(.46,.7,abs(y)));
 		col=lacquer(col,p,NORMAL,VIEW,y,1.-smoothstep(.24,.31,x));
 	}
-	ALBEDO=mix(silver,col,pale)*.71;
+	ALBEDO=mix(silver,col,pale)*.84;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	float shine=part==0 ? (kind==10?1.65:.86)*(1.-smoothstep(.19,.37,x)):.07;
 	float band_light=spark+.15*max(0.,col.r-col.g)+.11*shine;
-	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,col,band_light,shine)+.085*spark*col*radiance;
+	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,col,band_light,shine)+.154*spark*col*radiance;
 	SPECULAR=.24;
 	ALPHA=min(1.,alpha);
 	ROUGHNESS=.32;

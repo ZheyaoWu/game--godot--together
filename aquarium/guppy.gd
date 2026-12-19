@@ -38,6 +38,7 @@ func oval(parent, p, size, color):
 	node.position = p
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color)
+	mat.roughness=.26
 	node.material_override = mat
 	parent.add_child(node)
 	return node
@@ -84,10 +85,10 @@ func pectoral(side):
 		var b = a+.09
 		var v = Vector3(-.31*cos(a),.25*sin(a),side*.046)
 		var w = Vector3(-.31*cos(b),.25*sin(b),side*.046)
-		tri(fan,Vector3.ZERO,v,w,"b7e6eb50")
-		tri(fan,Vector3.ZERO,v.lerp(w,.19),v,"fffad99a")
-		tri(fan,v,w,w*1.05,"fffde3aa")
-		tri(fan,v,w*1.05,v*1.05,"fffde3aa")
+		tri(fan,Vector3.ZERO,v,w,"b7e6eb34")
+		tri(fan,Vector3.ZERO,v.lerp(w,.14),v,"e6f5f471")
+		tri(fan,v,w,w*1.05,"fffde350")
+		tri(fan,v,w*1.05,v*1.05,"fffde350")
 	finish(fan,pivot)
 	var surface = pivot.get_child(0)
 	surface.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -117,17 +118,34 @@ func _ready():
 		for ring in rings:
 			ring[1]*=.77 if female else .86
 			ring[2]*=.65
+	# Smooth longitudinal sections, keeping the original mouth and peduncle anchors.
+	var sections=[]
+	for i in rings.size()-1:
+		var a=rings[maxi(0,i-1)]
+		var b=rings[i]
+		var c=rings[i+1]
+		var d=rings[mini(i+2,rings.size()-1)]
+		for j in 4:
+			var t=j*.25
+			sections.append([lerpf(b[0],c[0],t),cubic_interpolate(b[1],c[1],a[1],d[1],t),cubic_interpolate(b[2],c[2],a[2],d[2],t)])
+	sections.append(rings[-1])
 	var colors = ["207184","219baf","74e5db","ffe49b","fff2bf","fff2bf","ffe49b","74e5db","219baf","207184"]
 	if not palette.is_empty():
 		for index in [0,1,2,7,8,9]:
 			colors[index] = Color(palette[4]).lightened((index%3)*.13).to_html(false)
-	for i in 5:
+	for section in sections.size()-1:
+		var i=section>>2
 		for j in 20:
 			var q := []
-			for k in [i,i+1]:
-				var r = rings[k]
+			var normals=[]
+			for k in [section,section+1]:
+				var r=sections[k]
+				var left=sections[maxi(0,k-1)]
+				var right=sections[mini(k+1,sections.size()-1)]
 				for h in [j,j+1]:
 					var a = h*TAU/20
+					var slope=(right[1]-left[1]+(right[2]-left[2])*cos(a))/(right[0]-left[0])
+					normals.append(Vector3(-slope,cos(a),sin(a)/.69).normalized())
 					q.append(Vector3(r[0],r[2]+r[1]*cos(a),r[1]*.69*sin(a)))
 			var col = colors[j>>1] if i<4 else "dab48b"
 			if palette.size() and not has_meta("plain_fry"):
@@ -135,8 +153,12 @@ func _ready():
 			if not female and palette.size() and palette[0] in ["全红","黑礼服","银河","黄虎纹","蓝草尾","樱花粉"]:
 				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,19] else 0.)
 				if j in [8,9,10,11]: col=col.lightened(.33)
-			tri(st,q[0],q[1],q[2],col)
-			tri(st,q[1],q[3],q[2],col)
+			st.set_color(Color(col).srgb_to_linear())
+			for k in [0,1,2,1,3,2]:
+				st.set_normal(normals[k])
+				st.add_vertex(q[k])
+			if section==sections.size()-2:
+				tri(st,q[2],q[3],Vector3(.487,.062,0),col)
 	if female:
 		tri(st,Vector3(-.14,-.19,0),Vector3(-.26,-.26,0),Vector3(-.04,-.22,0),"ef992e")
 	else:
@@ -151,9 +173,9 @@ func _ready():
 		if form!="缎带": streamer(1,0.)
 		for side in [-1,1]: streamer(-1,.052*side)
 	# 上位口，前伸的下颌与深色口裂
-	oval(self,Vector3(.477,.036,0),Vector3(.128,.026,.086),"cf996d").rotation.z = .66
-	oval(self,Vector3(.475,.062,0),Vector3(.124,.012,.082),"471f2c").rotation.z = .61
-	oval(self,Vector3(.465,.089,0),Vector3(.099,.019,.078),"dfb68a").rotation.z = .44
+	oval(self,Vector3(.477,.045,0),Vector3(.111,.019,.077),"cf996d").rotation.z = .66
+	oval(self,Vector3(.475,.062,0),Vector3(.111,.008,.075),"471f2c").rotation.z = .61
+	oval(self,Vector3(.466,.081,0),Vector3(.094,.016,.072),"dfb68a").rotation.z = .44
 	for side in [-1,1]:
 		# 两侧鳃盖，深色后缘与金色反光
 		var gill := SurfaceTool.new()
@@ -163,15 +185,15 @@ func _ready():
 			for k in [j,j+1]:
 				var u = k/4.0-1.0
 				var edge = Vector3(.15+.07*u*u,.103*u-.012,side*(.122-.031*u*u))
-				for offset in [0,.011,.034]:
+				for offset in [0,.005,.017]:
 					points.append(edge+Vector3(offset,0,side*(.004-offset*.11)))
 			for k in 2:
-				var tint = ["865a4c","ca977a"][k]
+				var tint = ["826355","d9b695"][k]
 				tri(gill,points[k],points[k+1],points[k+3],tint)
 				tri(gill,points[k+1],points[k+4],points[k+3],tint)
 		finish(gill,self)
-		for eye in [[.083,.108,"d5b573"],[.096,.092,"15223a"],[.122,.029,"ffffff"]]:
-			oval(self,Vector3(.34,.052,side*eye[0]),Vector3(1,.86,.6)*eye[1],eye[2])
+		for eye in [[.083,.108,"d5b573"],[.096,.079,"0d1824"],[.119,.023,"fffde9"]]:
+			oval(self,Vector3(.34,.052,side*eye[0])+(Vector3(.014,.013,0) if eye[1]<.035 else Vector3.ZERO),Vector3(1,.86,.6)*eye[1],eye[2])
 		if female and not subadult:
 			spots.append(oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c"))
 		pectoral(side)

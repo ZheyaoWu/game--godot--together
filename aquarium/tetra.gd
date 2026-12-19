@@ -53,7 +53,7 @@ func profile(x):
 	var u=clampf((x+.6)/1.15,0.,1.)
 	var peak=(spec[2]+.6)/1.15
 	if u<peak:
-		return .048+(depth-.048)*smoothstep(.025,peak,u)
+		return .048+(depth-.048)*smoothstep(.005,peak,u)
 	return .012+(depth-.012)*pow(maxf(0.,cos(PI*.5*(u-peak)/(1.-peak))),.74)
 
 func attach(st,part,parent):
@@ -81,15 +81,16 @@ func fan(parent,part,root,span,h):
 				var t=2.*v-1.
 				var p=Vector3.ZERO
 				if part==1:
-					var fork=.51+.54*pow(absf(t),.86)-.079*pow(t*t,10.)
+					var fork=.52+.57*pow(absf(t),1.28)-.12*pow(t*t,8.)
+					if kind==3: fork+=.095*exp(-t*t*62.)
 					if kind in [5,6,10]: fork+=.13*(1.-absf(t))
-					if veil: fork+=.55*exp(-t*t*26.)
+					if veil: fork+=.59*exp(-t*t*21.)+.044*sin(17.*t)
 					p=Vector3(span*u*fork,t*lerpf(.044,h,u),.015*u*sin(t*12.))
 				elif part==4:
 					p=Vector3(span*u*(1.-.35*t*t),u*(h*t-.046),0)
 				else:
 					var x=root+span*v*(.8 if part!=3 else .69)
-					var lift=pow(sin(PI*v),.62)*h*(1.26-.79*v)
+					var lift=pow(maxf(0.,sin(PI*v)),.62)*h*(1.26-.79*v)
 					var trail=.146 if part==2 else .085
 					if veil and part in [2,3]:
 						trail+=.43*(1.-v)

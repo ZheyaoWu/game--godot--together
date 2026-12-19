@@ -71,8 +71,12 @@ void fragment(){
 		ALPHA*=.82+.18*lines;
 	}
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
-	ALBEDO*=.84;
+	ALBEDO*=.91;
 	float ribs=pow(abs(cos(atan(fan.y,-fan.x+.00001)*75.+length(fan)*2.)),10.);
 	EMISSION=pearl_flash(fan,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,.06+.12*ribs,.16*ribs);
+	float membrane=flex>0. ? UV.x : smoothstep(.08,.65,length(fan));
+	float folds=.5+.5*sin(fan.y*34.+fan.x*8.+phase*.44);
+	EMISSION+=vec3(.041,.087,.113)*folds*membrane;
+	ALPHA*=1.-.15*membrane*(1.-folds);
 	ROUGHNESS=.35;
 }

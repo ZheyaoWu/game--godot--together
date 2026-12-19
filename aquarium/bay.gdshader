@@ -1,0 +1,70 @@
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+uniform float day;
+uniform float gold;
+uniform float rain;
+uniform vec3 star;
+uniform bool water=false;
+uniform bool quiet=false;
+varying vec3 world;
+float hash(vec2 v){return fract(sin(dot(v,vec2(61.91,22.41)))*12451.43);}
+float noise(vec2 v){
+	vec2 i=floor(v),f=fract(v);
+	f=f*f*(3.-2.*f);
+	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+}
+void vertex(){
+	if(water){
+		VERTEX.y+=.17*sin(VERTEX.z*.84+TIME*1.35+sin(VERTEX.x*.25))+.1*sin(dot(VERTEX.xz,vec2(.35,.63))+TIME);
+	}
+	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+}
+void fragment(){
+	vec3 d=normalize(world-CAMERA_POSITION_WORLD);
+	vec3 horizon=mix(vec3(.053,.095,.22),vec3(.72,.865,.89),day);
+	horizon=mix(horizon,vec3(1.,.51,.24),gold);
+	vec3 high=mix(vec3(.005,.012,.06),vec3(.055,.42,.85),day);
+	high=mix(high,vec3(.39,.29,.53),gold);
+	vec3 sky=mix(horizon,high,smoothstep(-.04,.44,d.y));
+	float dist=length(d-star);
+	float sun=1.-smoothstep(.042,.044,dist);
+	float halo=exp(-dist*8.);
+	float angle=atan(d.y-star.y,d.x-star.x+.000001);
+	float rays=(1.-smoothstep(.003,.006,abs(dist-.063)))*(smoothstep(.72,.86,cos(angle*10.+TIME*.16)));
+	vec3 warm=vec3(1.,.76,.26);
+	vec2 stars=d.xy/(.8+abs(d.z))*235.;
+	float sparkle=(1.-smoothstep(.015,.19,length(fract(stars)-.5)))*step(.985,hash(floor(stars)));
+	sky+=vec3(sparkle*(1.-day)*smoothstep(.01,.17,d.y));
+	sky+=mix(vec3(.14,.19,.38),vec3(.58,.39,.12),day)*halo;
+	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day));
+	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);
+	if(water || d.y<-.009){
+		vec2 q=d.xz*(CAMERA_POSITION_WORLD.y+10.)/max(.005,-d.y);
+		if(water){q=world.xz-CAMERA_POSITION_WORLD.xz;}
+		float nearest=1.-smoothstep(15.,145.,length(q));
+		vec2 v=q+CAMERA_POSITION_WORLD.xz;
+		float t=TIME*.63;
+		float deep=noise(v*.061+vec2(.1*t,.23*t));
+		float roll=sin(v.y*1.8+deep*7.+v.x*.27+t*2.);
+		float fine=noise(v*vec2(.54,2.8)+vec2(.36*t,t)+deep*3.);
+		float crest=roll*.19+fine*.72+.22*deep;
+		float ripple=1.-smoothstep(90.,440.,length(q));
+		float path=exp(-pow(abs(d.x-star.x)*10./(1.+1.7*abs(d.y)),2.));
+		sea+=vec3(.004,.209,.139)*nearest*(.53+deep*.74)*(.1+.9*day);
+		sea=mix(sea,vec3(.27,.192,.207),gold*.56);
+		sea*=.86+.29*deep+.26*(crest-.5)*ripple;
+		sea=mix(sea,horizon,.43*(1.-smoothstep(.0,.075,-d.y)));
+		if(quiet){sea*=.62; ripple*=.22; path*=.24;}
+		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple);
+		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.86,.99,crest)*ripple;
+		sky=mix(sky,sea,smoothstep(.009,.016,-d.y));
+	}
+	if(rain>.0){
+		vec2 drops=d.xy*vec2(180.,9.);
+		drops.x-=drops.y*.96;
+		drops.y+=TIME*3.8;
+		float hit=step(.81,hash(floor(drops)))*(1.-smoothstep(.02,.13,abs(fract(drops.x)-.5)));
+		sky+=.25*hit*rain*smoothstep(.29,.99,fract(drops.y));
+	}
+	ALBEDO=mix(sky,vec3(dot(sky,vec3(.23,.62,.15)))*vec3(.54,.73,.92),rain*.76);
+}

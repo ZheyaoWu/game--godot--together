@@ -21,6 +21,8 @@ func box(parent, pos, dimensions, tint):
 	parent.add_child(obj)
 	return obj
 
+var coast
+var sky_panel
 var sky_mat=ShaderMaterial.new()
 var sun=DirectionalLight3D.new()
 var env=Environment.new()
@@ -48,7 +50,7 @@ func _ready():
 	camera.environment = env
 	# 店内窗格、木台和缸外盆栽
 	add_child(panes)
-	var sky_panel=box(self,Vector3(0,3,-8),Vector3(42,15,.1),"ffffff")
+	sky_panel=box(self,Vector3(0,3,-8),Vector3(42,15,.1),"ffffff")
 	sky_mat.shader=preload("res://vista.gdshader")
 	sky_panel.material_override=sky_mat
 	sky_panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -263,12 +265,24 @@ func exchange(t):
 	refill.visible=t>=11.8 and t<19.8
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
 
-func illuminate(s):
+func illuminate(s,in_gallery=false):
 	var phase=fmod(s.playtime,1200.)
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
 	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
-	sky_mat.set_shader_parameter("rainfall",1. if Time.get_unix_time_from_system()<s.get("rain_end",0) else 0.)
+	var rain=1. if Time.get_unix_time_from_system()<s.get("rain_end",0) else 0.
+	if not in_gallery and display_data.is_empty():
+		var beach=int(s.vista)==2
+		if beach and not coast:
+			coast=preload("res://coast.gd").new()
+			add_child(coast)
+			coast.install(20.,s.cloud_seed)
+		sky_panel.visible=not beach
+		panes.visible=not beach
+		if coast:
+			coast.visible=beach
+			if beach: coast.tide(phase,light,glow,rain)
+	sky_mat.set_shader_parameter("rainfall",rain)
 	sky_mat.set_shader_parameter("lightness",light)
 	sky_mat.set_shader_parameter("dusk",glow)
 	sky_mat.set_shader_parameter("sun_x",-7.4+14.8*(phase/720. if phase<720. else 1.-(phase-720.)/480.))
