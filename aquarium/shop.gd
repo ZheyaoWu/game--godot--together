@@ -120,7 +120,12 @@ func paint(b,on):
 	normal.border_width_bottom = 4
 	b.add_theme_stylebox_override("normal",normal)
 	b.add_theme_stylebox_override("hover",style("d5ffa0","85be52"))
-	b.add_theme_stylebox_override("pressed",style("a2d971","619747"))
+	var pressed=style("a2d971" if on else "f3dfb9","619747" if on else "c4965b")
+	pressed.shadow_size=1
+	pressed.shadow_offset=Vector2.ZERO
+	pressed.border_width_top=3
+	pressed.border_width_bottom=1
+	b.add_theme_stylebox_override("pressed",pressed)
 	b.add_theme_stylebox_override("disabled",style("e1e3dd","abb5b0"))
 	for key in ["font_color","font_pressed_color","font_hover_color","font_disabled_color","font_focus_color"]:
 		b.add_theme_color_override(key,Color("294731"))

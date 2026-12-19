@@ -3,6 +3,7 @@ extends Node
 var current=-1
 var music
 var tap
+var release
 var coins
 
 func voice(file,volume,repeat=false):
@@ -17,18 +18,29 @@ func voice(file,volume,repeat=false):
 	return player
 
 func _ready():
-	tap=voice("tap",-13)
+	tap=voice("tap",-14)
+	release=voice("tap",-23)
+	if release: release.pitch_scale=1.44
 	coins=voice("coins",-9)
 	get_tree().node_added.connect(watch)
 	for b in get_tree().root.find_children("*","BaseButton",true,false): watch(b)
 	change(int(get_parent().state.vista))
 
 func watch(b):
-	if b is BaseButton and not b.button_down.is_connected(beep):
-		b.button_down.connect(beep)
+	if b is BaseButton and not b.has_meta("press_feedback"):
+		b.set_meta("press_feedback",true)
+		b.button_down.connect(feedback.bind(b,true))
+		b.button_up.connect(feedback.bind(b,false))
 
-func beep():
-	if tap: tap.play()
+func feedback(b,down):
+	var player=tap if down else release
+	if player: player.play()
+	if not b.is_inside_tree(): return
+	if b.has_meta("press_tween"): b.get_meta("press_tween").kill()
+	b.pivot_offset=b.size*.5+Vector2(0,22)
+	var tween=b.create_tween()
+	b.set_meta("press_tween",tween)
+	tween.tween_property(b,"scale",Vector2(.966,.92) if down else Vector2.ONE,.065 if down else .17).set_trans(Tween.TRANS_QUAD if down else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func purchase():
 	if coins: coins.play()

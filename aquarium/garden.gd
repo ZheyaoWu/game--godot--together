@@ -13,6 +13,13 @@ var cursor := Node3D.new()
 var moving := -1
 var yaw := 0.0
 var sprig
+const ROOTED=[10,11,12,14]
+const ATTACHED=[4,5,13]
+var species=0
+var support=-1
+var depth=HSlider.new()
+var depth_label=Label.new()
+var care_header
 var twisting=false
 var plant_point=Vector3.ZERO
 
@@ -24,6 +31,8 @@ func clear_sprig():
 	if moving>=0 and moving<models.size(): models[moving].show()
 
 func preview_plant(k):
+	species=k
+	support=-1
 	clear_sprig()
 	if moving>=0:
 		sprig=models[moving].duplicate()
@@ -51,18 +60,25 @@ const SANDS=[
 	["雨林砂",45,"89543d","422d28","bc7952","73452f"],
 	["黄金砂",60,"edaa39","c37a20","ffda68","fff2ae"],
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
-	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"]]
-const PLANTS={4:"莫丝",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草"}
+	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"],
+	["水草泥",30,"362a25","4b372b","624735","241d1c"]]
+const PLANTS={4:"莫丝",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍"}
 const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","水草 ▾","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
-const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32]
-const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210]
-const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12]
+const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38]
+const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175]
+const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12,10,14]
 
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
 	shop.state.merge({"sand":{},"decor":[],"sands":[0],"shoots":{}})
 	for i in shop.state.sands.size(): shop.state.sands[i]=int(shop.state.sands[i])
+	if 4 in shop.state.get("extras",[]) and 5 not in shop.state.sands:
+		shop.state.sands.append(5)
+		for i in 24:
+			for j in 9:
+				var tile="%d,%d"%[i,j]
+				if not shop.state.sand.has(tile): shop.state.sand[tile]=5
 	tank.add_child(root)
 	tank.add_child(overhead)
 	overhead.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -196,15 +212,15 @@ func sand(key):
 	var ij=key.split(",")
 	var pos=Vector3((int(ij[0])-11.5)*.345,.21,(int(ij[1])-4)*.326)
 	var colors=SANDS[int(shop.state.sand[key])]
-	var tile=tank.box(root,pos,Vector3(.347,.13,.328),colors[2])
+	var tile=tank.box(root,pos,Vector3(.345,.13,.326),colors[2])
 	beds[key]=tile
 	var rng=RandomNumberGenerator.new()
 	rng.seed=key.hash()
-	for j in 5:
+	for j in (10 if shop.state.sand[key]==5 else 5):
 		var m=SphereMesh.new()
 		m.radial_segments=5
 		m.rings=2
-		part(tile,m,Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12)),Vector3(.09,.037,.07),colors[3+j%3])
+		part(tile,m,Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12)),Vector3(.055,.049,.055) if shop.state.sand[key]==5 else Vector3(.09,.037,.07),colors[3+j%3])
 
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/.345)+12,0,23),clampi(floori(p.z/.326+4.5),0,8)]
@@ -225,7 +241,10 @@ func rebuild():
 			obj.rotation=Vector3(e.get("tilt",0.),e.rot,e.get("roll",0.))
 			Hard.new().build(obj,k,int(e.get("model",0)),int(e.get("form",0)))
 			obj.scale=Vector3.ONE*e.get("factor",1.)
-		else: plant(obj,k)
+		else:
+			plant(obj,k)
+			if e.has("attached_y"): obj.position.y=e.attached_y
+			if k>=15: obj.position.y=waterline()
 	update_growth()
 
 func tell(s):
@@ -259,7 +278,7 @@ func apply(p):
 	if tool==0 and state.sand.get(key,-1)==brush: return
 	var before=state.duplicate(true)
 	if tool<2:
-		if protected_bed(key): return
+		if tool==1 and protected_bed(key): return
 		transactions.clear()
 		if tool==0:
 			if beds.has(key): beds[key].queue_free()
@@ -269,10 +288,11 @@ func apply(p):
 			beds[key].queue_free()
 			beds.erase(key)
 			state.sand.erase(key)
+			settle_beds()
 	elif tool==7:
 		if idx<0: return
 		if studio.holds(idx):
-			tell("请先移开上方的木石")
+			tell("请先移开附生草或上方木石")
 			return
 		var k=int(state.decor[idx].kind)
 		state.coins+=int(state.decor[idx].get("paid",COST[k])*.5)
@@ -288,14 +308,23 @@ func apply(p):
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
-		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39][k]
+		if k in ROOTED and not beds.has(key):
+			tell(PLANTS[k]+"需要底砂或水草泥")
+			return
+		if k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
+			tell(PLANTS[k]+"请附着在石头或沉木上，保持根茎露出")
+			return
+		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41][k]
 		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
 			tell("请离玻璃稍远一点")
 			return
 		for j in models.size():
-			if j!=moving and Vector2(p.x-models[j].position.x,p.z-models[j].position.z).length()<.29:
+			if j==moving or (k in ATTACHED and models[j].has_meta("points")): continue
+			if (k>=15)!=(state.decor[j].kind>=15): continue
+			if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k>=15 else .22,p.z))<.29:
 				tell("这里已经有东西了")
 				return
+		var planting=moving if moving>=0 else state.decor.size()
 		if moving>=0:
 			var e=state.decor[moving]
 			e.x=p.x
@@ -314,6 +343,11 @@ func apply(p):
 				return
 			else: state.coins-=COST[k]
 			state.decor.append({"x":p.x,"z":p.z,"rot":yaw,"kind":k,"ready":shop.now()+TIME[k]})
+		if k in ATTACHED:
+			var base=state.decor[support]
+			if not base.has("anchor_id"): base.anchor_id=str(Time.get_ticks_usec())+"-"+str(support)
+			state.decor[planting].supports=[base.anchor_id]
+			state.decor[planting].attached_y=p.y
 	commit(before,tool>=2,tool==7 and idx>=0 and before.decor[idx].kind in [2,3])
 
 func commit(before,full=true,wood_edit=false):
@@ -331,12 +365,19 @@ func commit(before,full=true,wood_edit=false):
 	if full: rebuild()
 	else:
 		for n in models:
-			if not n.has_meta("points"): n.position.y=.275 if beds.has(cell(n.position)) else .15
+			if not n.has_meta("points") and not shop.state.decor[models.find(n)].has("attached_y") and shop.state.decor[models.find(n)].kind<15: n.position.y=.275 if beds.has(cell(n.position)) else .15
 	shop.refresh()
 	tank.water.hide()
 	sync()
 
 func _process(_dt):
+	for i in models.size():
+		var e=shop.state.decor[i]
+		if e.kind>=15:
+			var t=shop.state.playtime*1.65+e.x*5.+e.z
+			models[i].position=Vector3(e.x+.023*sin(t*.47),waterline()+.009*sin(t),e.z+.016*cos(t*.54))
+			models[i].rotation.z=.033*sin(t)
+
 	tick+=_dt
 	if tick>=.5:
 		tick=0
@@ -364,9 +405,9 @@ func _process(_dt):
 	var p=studio.ray(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
 	if sprig:
-		if not twisting: plant_point=studio.snap(p)
+		if not twisting: plant_point=plant_at(overhead.get_viewport().get_mouse_position())
+		cursor.visible=absf(plant_point.x)<4.14 and absf(plant_point.z)<1.47
 		sprig.position=plant_point
-		sprig.position.y=.275 if beds.has(cell(plant_point)) else .15
 		sprig.rotation.y=yaw
 		sprig.visible=twisting or cursor.visible
 		cursor.hide()
@@ -376,7 +417,7 @@ func _process(_dt):
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
 	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
 	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
-	elif moving>=0: tip="点击移栽   ·   右拖旋转   ·   Alt 右拖环绕   ·   Esc 取消"
+	elif sprig: tip=PLANTS[species]+"   ·   "+habitat(species)+"   ·   右拖旋转   ·   Esc 取消"
 	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
 	elif idx>=0 and shop.state.decor[idx].kind>=4:
 		var e=shop.state.decor[idx]
@@ -427,7 +468,10 @@ func _unhandled_input(event):
 	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if click or drag:
 		var p=studio.ray(event.position)
-		picked=studio.pick(event.position) if click and tool in [6,7] and moving<0 else -1
+		if sprig and click:
+			apply(plant_at(event.position))
+			return
+		picked=pick_item(event.position) if click and tool in [6,7] and moving<0 else -1
 		if picked>=0 or (abs(p.x)<4.14 and abs(p.z)<1.47):
 			var hit=picked if picked>=0 else nearest(p)
 			if click and tool in [6,7] and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
@@ -458,7 +502,7 @@ func _input(event):
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed:
-			get_viewport().warp_mouse(overhead.unproject_position(plant_point+Vector3.UP*.15))
+			get_viewport().warp_mouse(overhead.unproject_position(plant_point))
 			twisting=false
 			return
 	if rotating and ghost:
@@ -567,21 +611,21 @@ func dialog(title,h):
 
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",318)
-	shop.caption(shop.put(box,Label.new(),12,53,686,32),"购买一次即可反复铺设，拖动可覆盖原有底砂",16)
+	shop.caption(shop.put(box,Label.new(),12,53,686,32),"拖动铺设，可覆盖木石底部。水草泥让当格扎根草生长加快 15%。",16)
 	for i in SANDS.size():
 		var data=SANDS[i]
-		var x=21+i*135
-		var swatch=shop.put(box,Panel.new(),x,96,126,68)
+		var x=18+i*113
+		var swatch=shop.put(box,Panel.new(),x,96,106,68)
 		swatch.add_theme_stylebox_override("panel",shop.style(data[2],"fffefa"))
 		for j in 32:
-			var dot=shop.put(swatch,Panel.new(),8+(j*31)%107,7+(j*17)%49,9,7)
+			var dot=shop.put(swatch,Panel.new(),8+(j*31)%87,7+(j*17)%49,9,7)
 			var st=StyleBoxFlat.new()
 			st.bg_color=Color(data[3+j%3])
 			st.set_corner_radius_all(4)
 			dot.add_theme_stylebox_override("panel",st)
-		shop.caption(shop.put(box,Label.new(),x,164,126,32),data[0])
+		shop.caption(shop.put(box,Label.new(),x,164,106,32),data[0])
 		var owned=i in shop.state.sands
-		var b=shop.btn(shop.put(box,Button.new(),x,198,126,44),"使用" if owned else "解锁 %d 金币"%data[1],choose.bind(i),owned)
+		var b=shop.btn(shop.put(box,Button.new(),x,198,106,44),"使用" if owned else "%d 金币"%data[1],choose.bind(i),owned)
 		b.disabled=not owned and shop.state.coins<data[1]
 	if confirm:
 		shop.caption(shop.put(box,Label.new(),15,256,380,42),"清除全部底砂？保留水草、摆件和解锁记录",16)
@@ -611,13 +655,10 @@ func choose(i):
 	shop.paint(toolbar.get_node("T0"),true)
 
 func protected_bed(key):
-	for obj in models:
-		if not obj.has_meta("points"): continue
-		for v in obj.get_meta("points"):
-			var p=obj.transform*v
-			if p.y<.28 and cell(p)==key:
-				tell("请先移开这格上方的木石")
-				return true
+	for e in shop.state.decor:
+		if int(e.kind) in ROOTED and cell(Vector3(e.x,0,e.z))==key:
+			tell("这格有扎根草，请先移栽或直接换砂")
+			return true
 	return false
 
 func clear_sand():
@@ -630,6 +671,7 @@ func clear_sand():
 	beds.clear()
 	transactions.clear()
 	shop.state.sand.clear()
+	settle_beds()
 	select(1)
 	commit(before,false)
 
@@ -639,6 +681,7 @@ func show_care():
 	if not editing: toggle()
 	moving=-1
 	var box=dialog("打理水草",430)
+	care_header=box.get_child(0)
 	shop.caption(shop.put(box,Label.new(),10,58,690,30),"分株或打头保留母株，幼苗下次种植时优先使用。出售只卖新苗。",16)
 	var list=shop.put(box,ScrollContainer.new(),20,101,670,246)
 	var col=VBoxContainer.new()
@@ -669,9 +712,9 @@ func harvest(i,sell):
 	if sell: shop.state.coins+=SALE[k]
 	else: shop.state.shoots[str(k)]=shop.state.shoots.get(str(k),0)+1
 	e.ready=shop.now()+TIME[k]
-	shade.hide()
-	commit(before)
-	show_care()
+	commit(before,false)
+	care_header.text="打理水草     ·     %d 金币"%shop.state.coins
+	update_growth()
 
 const Hard=preload("res://hardscape.gd")
 var bar=Panel.new()
@@ -696,7 +739,7 @@ func setup_shape():
 	backstep.position.y=24
 	shop.btn(backstep,"撤销上一步",undo)
 	backstep.hide()
-	for slider in [angle,factor]:
+	for slider in [angle,factor,depth]:
 		slider.drag_started.connect(remember)
 		slider.gui_input.connect(func(event):
 			if event is InputEventKey and event.pressed: remember())
@@ -704,6 +747,13 @@ func setup_shape():
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP,Control.PRESET_MODE_KEEP_SIZE)
 	bar.position.y=83
 	bar.add_theme_stylebox_override("panel",shop.style("183e39","83b799"))
+	var depth_box=shop.put(bar,Panel.new(),341,80,370,42)
+	depth_box.add_theme_stylebox_override("panel",shop.style("183e39","83b799"))
+	shop.caption(shop.put(depth_box,depth_label,5,2,162,37),"",15,"fff1cf")
+	shop.put(depth_box,depth,171,6,183,29)
+	depth.step=5
+	depth.value_changed.connect(func(_v):
+		if ghost: update_preview())
 	shop.put(bar,menu,13,16,169,45)
 	shop.paint(menu,false)
 	menu.item_selected.connect(func(id):
@@ -750,7 +800,7 @@ func cycle():
 
 func open_shape(k,index=-1,model=0):
 	if index>=0 and studio.holds(index):
-		tell("请先移开上方的木石")
+		tell("请先移开附生草或上方木石")
 		return
 	close_shape()
 	tool=k if index<0 else 6
@@ -763,6 +813,7 @@ func open_shape(k,index=-1,model=0):
 	var e=shop.state.decor[index] if index>=0 else {}
 	angle.set_value_no_signal(fposmod(rad_to_deg(e.get("rot",0)),360))
 	factor.set_value_no_signal(e.get("factor",1.)*100)
+	depth.set_value_no_signal(e.get("burial",0.))
 	form=int(e.get("form",0))
 	menu.select(int(e.get("model",model)))
 	if index>=0: models[index].hide()
@@ -796,6 +847,7 @@ func adjust(_v):
 	update_preview()
 
 func update_preview():
+	depth_label.text="埋入底砂    %d%%"%depth.value
 	ghost.scale=Vector3.ONE*factor.value*.01
 	studio.balance()
 	quote.text="角度 %d°                       大小 %d%%                 %s %d 金币"%[angle.value,factor.value,"补差" if target>=0 else "售价",price()]
@@ -811,6 +863,7 @@ func purchase():
 	var before=state.duplicate(true)
 	var e=state.decor[target] if target>=0 else {"kind":kind,"ready":0}
 	studio.stack_data(e)
+	e.burial=depth.value
 	e.x=ghost.position.x
 	e.z=ghost.position.z
 	e.rot=ghost.rotation.y
@@ -861,7 +914,7 @@ func begin_turn(point,from_hold):
 
 func remember():
 	if not ghost: return
-	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation,form]
+	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation,form,depth.value]
 	if drafts.is_empty() or drafts.back()!=data: drafts.append(data)
 
 func undo():
@@ -875,6 +928,7 @@ func undo():
 		if drafts.is_empty(): return
 		var data=drafts.pop_back()
 		menu.select(data[0])
+		depth.set_value_no_signal(data[7])
 		form=data[6]
 		replace_shape(data[0])
 		ghost.position=data[1]
@@ -938,8 +992,9 @@ func catalog(k):
 	var items=PLANTS.keys() if k==4 else range(Hard.TYPES[k].size())
 	for i in items.size():
 		var id=items[i]
-		var x=17+170*(i%4)
-		var y=70+210*floori(i/4.)
+		var columns=3 if k==4 else 4
+		var x=17+(225 if k==4 else 170)*(i%columns)
+		var y=63+(142 if k==4 else 210)*floori(float(i)/columns)
 		var obj=Node3D.new()
 		var label=""
 		if k==4:
@@ -949,11 +1004,11 @@ func catalog(k):
 		else:
 			Hard.new().build(obj,k,id)
 			label="%s  %d 金"%Hard.TYPES[k][id]
-		var b=shop.btn(shop.put(box,Button.new(),x,y,164,201),label,pick.bind(k,id))
+		var b=shop.btn(shop.put(box,Button.new(),x,y,218 if k==4 else 164,137 if k==4 else 201),label,pick.bind(k,id))
 		b.text=""
-		shop.caption(shop.put(b,Label.new(),0,157,164,37),label,15)
+		shop.caption(shop.put(b,Label.new(),0,82 if k==4 else 157,218 if k==4 else 164,37),label+("\n"+habitat(id) if k==4 else ""),14)
 		b.add_theme_font_size_override("font_size",16)
-		var view=shop.put(b,SubViewportContainer.new(),6,6,152,152)
+		var view=shop.put(b,SubViewportContainer.new(),69 if k==4 else 6,5,80 if k==4 else 152,80 if k==4 else 152)
 		view.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		view.stretch=true
 		var vp=SubViewport.new()
@@ -973,7 +1028,7 @@ func catalog(k):
 		cam.environment.ambient_light_energy=.47
 		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 		cam.size=bounds.size[bounds.size.max_axis_index()]*1.3
-		cam.position=bounds.get_center()+Vector3(1,2.6 if k==4 else 1.6,5)
+		cam.position=bounds.get_center()+Vector3(1,5. if id>=15 else (2.6 if k==4 else 1.6),5)
 		cam.look_at(bounds.get_center())
 		for sign_x in [-1,1]:
 			var sun=DirectionalLight3D.new()
@@ -981,9 +1036,93 @@ func catalog(k):
 			sun.rotation_degrees=Vector3(-38,sign_x*39,0)
 			sun.light_energy=1.1 if sign_x<0 else .47
 		vp.render_target_update_mode=SubViewport.UPDATE_ONCE
-	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击底砂种植，优先使用幼苗。" if k==4 else "选择后在缸内摆放，可换形、调大小，按最终尺寸计价。",15)
+	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击对应位置种植，优先使用幼苗。" if k==4 else "选择后在缸内摆放，可换形、调大小，按最终尺寸计价。",15)
 
 func pick(k,id):
 	shade.hide()
 	if k==4: select(id,true)
 	else: open_shape(k,-1,id)
+
+func habitat(k):
+	if k>=15: return "漂浮在水面"
+	if k in ATTACHED: return "附着在沉木或石头上"
+	return "扎根于底砂或水草泥"
+
+func waterline():
+	return 3.42 if editing else tank.surface[1].position.y
+
+func pick_item(screen):
+	var best=.22
+	var result=-1
+	for i in models.size():
+		if shop.state.decor[i].kind<4: continue
+		var pos=models[i].position
+		var dst=studio.ray(screen,pos.y).distance_to(pos)
+		if dst<best:
+			best=dst
+			result=i
+	return result if result>=0 else studio.pick(screen)
+
+func plant_at(screen):
+	support=-1
+	if species>=15:
+		var water=studio.snap(studio.ray(screen,waterline()))
+		water.y=waterline()
+		return water
+	var point=studio.snap(studio.ray(screen))
+	point.y=.275 if beds.has(cell(point)) else .15
+	if species in ATTACHED:
+		var from=overhead.project_ray_origin(screen)
+		var dir=overhead.project_ray_normal(screen)
+		var best=INF
+		var i=studio.pick(screen)
+		if i<0: return point
+		var obj=models[i]
+		for v in obj.get_meta("points"):
+			var p=obj.transform*v
+			var diff=p-from
+			var distance=diff.dot(dir)
+			var lateral=diff-dir*distance
+			if lateral.length_squared()>.009 or p.y<.16: continue
+			var cost=distance+15.*lateral.length_squared()
+			if cost<best:
+				best=cost
+				point=p
+				support=i
+	return point
+
+# Lower each group as a unit when its substrate is removed.
+func settle_beds():
+	var drops={}
+	for i in models.size():
+		var e=shop.state.decor[i]
+		if e.kind>=4 or e.get("supports",[]): continue
+		var drop=.125
+		var obj=models[i]
+		for v in obj.get_meta("points"):
+			var p=obj.transform*v
+			drop=minf(drop,p.y-(.275 if beds.has(cell(p)) else .15))
+			if drop<.0001: break
+		drops[i]=maxf(0.,drop)
+	for pass_id in models.size():
+		var changed=false
+		for i in models.size():
+			var refs=shop.state.decor[i].get("supports",[])
+			if not refs: continue
+			var group=[i]
+			for j in models.size():
+				if shop.state.decor[j].get("anchor_id","") in refs: group.append(j)
+			var amount=1.
+			for j in group: amount=minf(amount,drops.get(j,1.))
+			if amount>=1.: continue
+			for j in group:
+				if drops.get(j,1.)!=amount:
+					drops[j]=amount
+					changed=true
+		if not changed: break
+	for i in drops:
+		if drops[i]<.0001: continue
+		var e=shop.state.decor[i]
+		models[i].position.y-=drops[i]
+		if e.kind<4: e.height=models[i].position.y
+		else: e.attached_y=models[i].position.y

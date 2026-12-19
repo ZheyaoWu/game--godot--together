@@ -122,11 +122,11 @@ func stone(id):
 			prev=center
 			last=row
 
-func limb(a,b,c,d,r,col):
+func limb(a,b,c,d,r,col,tip_radius=0.):
 	var last=[]
 	var prev=a
 	var start=a
-	var steps=16
+	var steps=8 if r<.05 else 16
 	var axis=Vector3.FORWARD
 	for i in steps+1:
 		var t=i/float(steps)
@@ -135,7 +135,7 @@ func limb(a,b,c,d,r,col):
 		var cross=axis.cross(tangent).normalized()
 		axis=tangent.cross(cross).normalized()
 		var row=[]
-		var radius=r*pow(1.-t,.7)
+		var radius=tip_radius+(r-tip_radius)*pow(1.-t,.7)
 		for j in 20:
 			var angle=TAU*j/20.+.47*t+.13*sin(t*6.)
 			var ridge=1.+.16*sin(j*5.4)+.09*cos(j*11.7+t*7.)
@@ -151,6 +151,9 @@ func limb(a,b,c,d,r,col):
 		last=row
 
 func wood(id):
+	if id==2:
+		antler()
+		return
 	if id>=5:
 		rootwood(id)
 		return
@@ -218,3 +221,32 @@ func rootwood(id):
 			if id==7:
 				var fork=start.bezier_interpolate(start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.59)
 				limb(fork,fork+Vector3.UP*.09,twig+Vector3(.07,0,.02),twig+Vector3(.23,.05,.1),.014,tone)
+# A swept crown with staggered forks, fine lateral shoots and a buried heel.
+func antler():
+	var bark=Color("a87643")
+	var heel=Vector3(-.81,.02,0)
+	var joint=Vector3(-1.03,1.84+.13*form,-.06)
+	for i in 6:
+		var dir=Vector3(cos(i*TAU/6.),0,sin(i*TAU/6.))
+		limb(heel+Vector3.UP*.28,heel+dir*.22,heel+dir*.39,heel+dir*.5,.082,bark.darkened(.31))
+	limb(heel,Vector3(-1.08,.56,.08),Vector3(-.93,1.32,-.18),joint,.115,bark.darkened(.18),.063)
+	for i in 6+form:
+		var start=joint-Vector3.UP*(i*.044)
+		var side=1. if i%2==0 else -1.
+		var end=Vector3(1.19-.17*i+.18*cos(i*4.1),.14+.115*(i%4),side*rng.randf_range(.12,.56))
+		if form==1: end.y+=.36+.2*sin(i)
+		if form==2: end.x-=.19
+		var b=start.lerp(end,.29)+Vector3(-.13,-.23,side*.21)
+		var c=start.lerp(end,.65)+Vector3(.19,.17*sin(i*2.7),-.09)
+		var tone=bark.lightened(.06*(i%4))
+		limb(start,b,c,end,.045-.002*i,tone,.006)
+		for j in 3:
+			var t=.24+.22*j+rng.randf_range(-.05,.05)
+			var a=start.bezier_interpolate(b,c,end,t)
+			var v=Vector3(rng.randf_range(.27,.68),maxf(.065-a.y,-rng.randf_range(.13,.64)),side*rng.randf_range(-.19,.19))
+			var bend=a+Vector3(v.x*.34,v.y*.8,-v.z*.4)
+			var fork=a+v*.81+Vector3(0,.073,0)
+			limb(a,bend,fork,a+v,.021-.003*j,tone,.003)
+			if (i+j)%2==0:
+				var p=a.bezier_interpolate(bend,fork,a+v,.59)
+				limb(p,p+Vector3(.06,-.04,0),p+Vector3(.15,.04,.055),p+Vector3(.29,-.08,.1),.009,tone)

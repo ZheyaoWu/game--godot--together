@@ -11,7 +11,8 @@ var clock=0.0
 var interval=0.0
 var lamp=OmniLight3D.new()
 var instruments=preload("res://instruments.gd").new()
-var soil
+
+
 var hovering=false
 const LENGTH=[20,40,60,80]
 const LIMIT=[3,7,15,25]
@@ -53,7 +54,8 @@ func _ready():
 		var d=Node3D.new()
 		tank.add_child(d)
 		devices.append(d)
-	soil=tank.box(tank,Vector3(0,.161,0),Vector3(8.28,.025,2.94),"4d362b")
+
+
 	var f=devices[0]
 	tank.box(f,Vector3(0,3.26,-.33),Vector3(.81,1.16,.58),"24434a")
 	tank.box(f,Vector3(0,3.83,-.33),Vector3(.89,.12,.63),"537978")
@@ -118,7 +120,8 @@ func sync():
 	var s=shop.state
 	instruments.refresh(s)
 	var main=not shop.viewing and not shop.garden.editing
-	soil.visible=not shop.viewing and 4 in s.extras
+
+
 	devices[2].scale.x=float(LENGTH[int(s.light_size)])/LENGTH[int(s.tier)]
 	display.visible=main and shop.page<0 and hovering
 	var lines=["一号缸   ·   "+SIZE[int(s.tier)]+" cm"]
@@ -126,7 +129,7 @@ func sync():
 	for row in [["水温",0,"%.1f °C"%s.temp],["水质",1,"%.1f / 100"%score],["污物",1,"%.1f"%s.waste],["余氯",1,"%.1f"%s.chlorine],["CO₂ 浓度",2,"%.1f mg/L"%s.co2]]:
 		lines.append(row[0]+"    "+((row[2] if s.wet else "未注水") if row[1] in s.extras else "？（未解锁相关设备）"))
 	display.text="\n".join(lines)
-	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras)
+	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras and not s.get("back_removed",false))
 	lamp.light_energy=1.25*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
 	for i in devices.size():
 		devices[i].visible=not shop.viewing and owned(i)
@@ -188,6 +191,14 @@ func cards():
 		use.disabled=s.media[i]<1 or not s.wet or (available()<.001 if i==0 else s.burden<=0)
 	for i in EXTRA.size():
 		var row=EXTRA[i]
+		if i==3 and 3 in s.extras:
+			var bg=offer(row[0],row[2],0,"",toggle_back)
+			bg.text="重新安装" if s.get("back_removed",false) else "拆卸背景板"
+			continue
+		if i==4:
+			var mud=offer("水草泥","在底砂工坊铺设 · 当格分株 +15%",30,"",open_soil)
+			mud.text="去铺设" if 5 in s.sands else "去底砂工坊"
+			continue
 		var btn=offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
 		if i in s.extras and i in [0,1,2,5]: placement(btn,6 if i==5 else i+3)
 	for i in SIZE.size():
@@ -212,6 +223,18 @@ func upgrade(i):
 	for key in shop.previews:
 		shop.previews[key].scale=shop.fish_scale(shop.previews[key])
 	shop.show_page(3,"主缸已升级，旧过滤器和灯具继续运行，可购买适配款。")
+
+func toggle_back():
+	var old=shop.state.duplicate(true)
+	shop.state.back_removed=not shop.state.get("back_removed",false)
+	var ok=shop.family.persist(old)
+	sync()
+	shop.show_page(3,("背景板已收起，可免费重装" if shop.state.back_removed else "背景板已装好") if ok else "保存失败")
+
+func open_soil():
+	shop.show_page(-1)
+	shop.garden.toggle()
+	shop.garden.select(0)
 
 func extra(i):
 	var s=shop.state
@@ -290,10 +313,11 @@ func _process(dt):
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.temp=move_toward(s.temp,25.0 if s.devices[1] else 22.0,step*(.075 if s.devices[1] else .012))
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
-		var growth=(.5*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+(.15 if 4 in s.extras else 0.0)+.25*clampf((s.co2-3)/17,0,1)
-		if growth>0:
-			for e in s.decor:
-				if e.kind>=4 and e.ready>shop.now(): e.ready=maxf(shop.now(),e.ready-step*growth)
+		var growth=(.5*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+.25*clampf((s.co2-3)/17,0,1)
+		for e in s.decor:
+			if e.kind<4 or e.ready<=shop.now(): continue
+			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and s.sand.get(shop.garden.cell(Vector3(e.x,0,e.z)),-1)==5 else 0.
+			e.ready=maxf(shop.now(),e.ready-step*(growth+soil_bonus))
 		shop.guide.update()
 		interval+=step
 		if interval>=10 and shop.elapsed<0:

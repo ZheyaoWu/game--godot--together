@@ -10,7 +10,20 @@ const DECAY=30
 var shop
 var open=Button.new()
 var warning=ConfirmationDialog.new()
-var pending=-1
+const COUNTS=[15,6,12,20]
+var selected=-1
+var mouse=Vector2.ZERO
+var held=false
+var next_drop=0.
+var finished=false
+var target=Vector3.ZERO
+var camera=Camera3D.new()
+var overlay=CanvasLayer.new()
+var field=Control.new()
+var hint=Label.new()
+var bar=ProgressBar.new()
+var pointer=Control.new()
+var issue=""
 var busy_until=0
 var hud=Label.new()
 var death_layer=ColorRect.new()
@@ -24,7 +37,7 @@ static func multiplier(value):
 
 func init(host):
 	shop=host
-	shop.state.merge({"food":[0,0,0,0],"burden":0,"decay_at":0,"fed_day":0,"fed_count":0})
+	shop.state.merge({"sprinkles":[0,0,0,0],"food":[0,0,0,0],"burden":0,"decay_at":0,"fed_day":0,"fed_count":0})
 
 func _ready():
 	shop.btn(shop.put(shop,open,320,90,236,46),"喂食",shop.show_page.bind(5))
@@ -34,11 +47,40 @@ func _ready():
 	shop.caption(hud,"",17,"fff6dd")
 	hud.add_theme_stylebox_override("normal",shop.style("263732ee","bb964b"))
 	hud.hide()
-	shop.add_child(warning)
+	shop.get_parent().add_child(camera)
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect=Camera3D.KEEP_WIDTH
+	camera.size=9.9
+	camera.position=Vector3(0,11,6.4)
+	camera.look_at(Vector3(0,2.66,0))
+	add_child(overlay)
+	overlay.layer=shop.layer+7
+	overlay.hide()
+	overlay.add_child(field)
+	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field.gui_input.connect(gesture)
+	shop.put(field,pointer,0,0,1,1)
+	pointer.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pointer.draw.connect(func():
+		pointer.draw_arc(Vector2.ZERO,17,0,TAU,48,Color("18423b99"),4,true)
+		pointer.draw_arc(Vector2.ZERO,17,0,TAU,48,Color("fff9c7"),2,true)
+		pointer.draw_circle(Vector2.ZERO,3,Color("fff9c7")))
+	var ribbon=shop.put(field,Panel.new(),0,0,886,92)
+	ribbon.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM,Control.PRESET_MODE_KEEP_SIZE)
+	ribbon.position.y-=19
+	ribbon.add_theme_stylebox_override("panel",shop.style("163e3cf7","88b8a4",20))
+	shop.caption(shop.put(ribbon,hint,9,5,703,58),"",16,"fff3d9")
+	shop.put(ribbon,bar,34,63,655,11)
+	bar.show_percentage=false
+	bar.size.y=12
+	bar.add_theme_stylebox_override("fill",shop.style("f5c36a","ffdc90",5))
+	shop.btn(shop.put(ribbon,Button.new(),715,20,149,50),"结束投喂",leave,true)
+	overlay.add_child(warning)
 	warning.title="污染警报  ·  不可逆"
 	warning.get_ok_button().text="确认承担后果"
 	warning.get_cancel_button().text="取消投喂"
 	warning.confirmed.connect(confirm_feed)
+	warning.canceled.connect(func(): held=false)
 	shop.add_child(death_layer)
 	death_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	death_layer.color=Color("55252c22")
@@ -55,6 +97,23 @@ func _process(_dt):
 	open.add_theme_color_override("font_color",Color("ac3128" if s.burden>=75 else "294731"))
 	hud.visible=open.visible and Time.get_ticks_msec()<busy_until
 	if shop.page==5: describe()
+	if selected>=0:
+		if not held: mouse=field.get_local_mouse_position()
+		var p=aim(mouse)
+		pointer.visible=can_drop(p) and not warning.visible
+		pointer.position=mouse
+		if held and pointer.visible:
+			next_drop-=_dt
+			if next_drop<=0:
+				drop(p)
+				next_drop=2.6/COUNTS[selected]
+		var count=int(s.sprinkles[selected])
+		bar.max_value=COUNTS[selected]
+		bar.value=COUNTS[selected]-count if count or finished else 0
+		var detail="点按水面撒食，按住拖动连续撒。第一粒扣一份，余量可续喂。"
+		if count>0: detail="本份还可撒 %d 次，松开暂停，关闭后保留余量。"%count
+		elif finished: detail="这一份已撒完。再次点击水面可确认下一份。" if s.food[selected]>0 else "本瓶已用完。"
+		hint.text="%s    ·    %d / %d    ·    库存 %d 份    ·    今日 %d 次    ·    负担 %d%%\n%s"%[FOOD[selected][0],bar.value,bar.max_value,s.food[selected],today(),s.burden,issue if issue else detail]
 	if morsels: drift(minf(.08,_dt))
 
 func recover(stamp):
@@ -81,8 +140,8 @@ func cards(msg):
 		shop.caption(shop.put(p,Label.new(),74,8,196,32),info[0]+"  ·  "+info[4],17)
 		shop.caption(shop.put(p,Label.new(),74,39,196,56),"成长 / 孕期 +%d 秒\n剩余 %d 次"%[info[2],shop.state.food[i]],16)
 		shop.btn(shop.put(p,Button.new(),10,105,143,43),"购买 %d 金币"%info[1],buy.bind(i))
-		var b=shop.btn(shop.put(p,Button.new(),158,105,108,43),"投喂",feed.bind(i),true)
-		b.disabled=shop.state.food[i]<1
+		var b=shop.btn(shop.put(p,Button.new(),158,105,108,43),"续喂" if shop.state.sprinkles[i]>0 else "投喂",feed.bind(i),true)
+		b.disabled=shop.state.food[i]<1 and shop.state.sprinkles[i]<=0
 	for note in ["每瓶 60 次  ·  全缸投喂\n推进育苗与已有孕期\n每天前两次不增加负担\n之后每次增加 18 点\n活性炭可立即减 30 点","负担  /  成长与繁育减速\n1 – 24     减慢 10%\n25 – 49     减慢 25%\n50 – 74     减慢 50%\n75 以上     减慢 75%"]:
 		var label=Label.new()
 		label.custom_minimum_size=Vector2(278,161)
@@ -114,30 +173,98 @@ func buy(i):
 	if shop.family.persist(old): shop.show_page(5,"已购入 "+FOOD[i][0]+" × 60 次")
 	else: shop.notice.text=shop.family.error
 
-func confirm_feed():
-	var i=pending
-	pending=-1
-	if i>=0: feed(i,true)
-
-func feed(i,confirmed=false):
+func feed(i):
 	var s=shop.state
-	if shop.page!=5 or shop.viewing or shop.elapsed>=0 or s.food[i]<1: return
+	if shop.page!=5 or shop.viewing or shop.elapsed>=0 or (s.food[i]<1 and s.sprinkles[i]<=0): return
 	if not s.wet or shop.previews.is_empty() and s.fry.is_empty():
 		shop.notice.text="请先注水并放入小鱼"
+		return
+	if s.burden>=100:
+		shop.notice.text="请先降低系统负担"
+		return
+	selected=i
+	finished=false
+	issue=""
+	shop.show_page(-1)
+	shop.hide()
+	overlay.show()
+	camera.make_current()
+
+func leave():
+	held=false
+	selected=-1
+	overlay.hide()
+	shop.get_parent().get_child(0).make_current()
+	shop.show()
+	shop.refresh()
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: held=false
+
+func _input(event):
+	if selected<0: return
+	if event is InputEventMouseMotion:
+		mouse=event.position
+		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT): held=false
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		held=false
+	if not warning.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		leave()
+
+func aim(screen):
+	return Plane(Vector3.UP,3.42).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+
+func can_drop(p):
+	return absf(p.x)<4.07 and absf(p.z)<1.39
+
+func gesture(event):
+	if selected<0 or warning.visible or not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	held=false
+	if not event.pressed: return
+	var p=aim(event.position)
+	if not can_drop(p): return
+	mouse=event.position
+	held=true
+	next_drop=.32
+	drop(p)
+
+func confirm_feed():
+	if selected>=0: drop(target,true)
+
+func drop(p,confirmed=false):
+	var i=selected
+	var s=shop.state
+	issue=""
+	if i<0 or not can_drop(p): return
+	if s.sprinkles[i]>0:
+		var prior=s.duplicate(true)
+		s.sprinkles[i]-=1
+		if shop.family.persist(prior): scatter(i,p)
+		else:
+			issue=shop.family.error
+			held=false
+		return
+	if s.food[i]<1 or s.burden>=100:
+		issue="没有可用鱼食或负担已满，请先结束投喂。"
+		held=false
 		return
 	var stamp=shop.now()
 	recover(stamp)
 	var cost=0 if today()<2 else LOAD_STEP
 	var fatal=s.burden+cost>=100
-	if s.burden>=100:
-		shop.notice.text="请先降低系统负担"
-		return
-	if fatal and not confirmed:
-		pending=i
-		warning.dialog_text="负担将达到 100%%，主缸内 %d 条鱼将永久阵亡。\n检疫缸、独立繁殖缸和育苗区不受波及。\n建议取消并使用活性炭。"%shop.residents().size()
+	if not confirmed and (finished or fatal):
+		held=false
+		target=p
+		warning.title="污染警报  ·  不可逆" if fatal else "再喂一份？"
+		warning.get_ok_button().text="确认承担后果" if fatal else "确认投喂"
+		warning.dialog_text="将使用一份%s，系统负担 +%d。"%[FOOD[i][0],cost]
+		if fatal: warning.dialog_text+="\n负担将达到 100%%，主缸内 %d 条鱼将永久阵亡。\n建议取消并使用活性炭。"%shop.residents().size()
+		warning.reset_size()
 		warning.popup_centered()
 		return
 	var old=s.duplicate(true)
+	s.sprinkles[i]=0 if fatal else COUNTS[i]-1
 	s.food[i]-=1
 	s.meal=stamp
 	s.fed_count=today()+1
@@ -165,49 +292,53 @@ func feed(i,confirmed=false):
 				kept.append(e)
 		s.owned=kept
 	if not shop.family.persist(old):
-		shop.notice.text=shop.family.error
+		issue=shop.family.error
+		held=false
 		return
 	if fatal:
 		for pair in shop.family.pairs: pair.release_pair()
 		shop.previews=keep
-	shop.show_page(-1)
-	if fatal: surface(lost)
-	else: scatter(i)
+	if fatal:
+		leave()
+		surface(lost)
+	else: scatter(i,p)
 
-func scatter(i):
-	var s=shop.state
-	hud.text="%s  ·  进度 +%d 秒  ·  剩余 %d 次  ·  负担 %d%%"%[FOOD[i][0],FOOD[i][2],s.food[i],s.burden]
-	busy_until=Time.get_ticks_msec()+3700
+func scatter(i,p):
+	finished=shop.state.sprinkles[i]==0
+	if finished: held=false
 	var water=shop.get_parent().water
-	for j in [15,6,12,20][i]:
-		var obj=MeshInstance3D.new()
-		var shape
-		if i==1:
-			shape=CylinderMesh.new()
-			shape.top_radius=.094
-			shape.bottom_radius=.104
-			shape.height=.037
-			shape.radial_segments=16
-		elif i==2:
-			shape=PrismMesh.new()
-			shape.size=Vector3(.14,.019,.09)
-			shape.left_to_right=randf_range(.13,.87)
-		else:
-			shape=SphereMesh.new()
-			shape.radial_segments=8
-			shape.rings=4
-			shape.radius=.035 if i==0 else .023
-			shape.height=.058 if i==0 else .048
-		obj.mesh=shape
-		var mat=StandardMaterial3D.new()
-		mat.albedo_color=Color(["b56527","80a544","f59846","de4121"][i]).lightened(randf_range(0.,.2))
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		obj.material_override=mat
-		water.add_child(obj)
-		obj.rotation.y=randf()*TAU
-		obj.position=Vector3(randf_range(-2.62,2.62),3.38,randf_range(-.64,.64))
-		morsels.append({"node":obj,"age":0.,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
+	var obj=MeshInstance3D.new()
+	var shape
+	if i==1:
+		shape=CylinderMesh.new()
+		shape.top_radius=.094
+		shape.bottom_radius=.104
+		shape.height=.037
+		shape.radial_segments=16
+	elif i==2:
+		shape=PrismMesh.new()
+		shape.size=Vector3(.14,.019,.09)
+		shape.left_to_right=randf_range(.13,.87)
+	else:
+		shape=SphereMesh.new()
+		shape.radial_segments=8
+		shape.rings=4
+		shape.radius=.035 if i==0 else .023
+		shape.height=.058 if i==0 else .048
+	obj.mesh=shape
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(["b56527","80a544","f59846","de4121"][i]).lightened(randf_range(0.,.2))
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.render_priority=5
+	mat.emission_enabled=true
+	mat.emission=mat.albedo_color
+	mat.emission_energy_multiplier=.16
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	obj.material_override=mat
+	water.add_child(obj)
+	obj.rotation.y=randf()*TAU
+	obj.position=p+Vector3.UP*.32
+	morsels.append({"node":obj,"age":0.,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
 	assign()
 
 var morsels=[]
@@ -235,6 +366,27 @@ func landing(p):
 			if hit!=null: height=maxf(height,(m.global_transform*hit).y)
 	return minf(3.32,height+.022)
 
+func ripple(obj):
+	var ring=MeshInstance3D.new()
+	var torus=TorusMesh.new()
+	torus.inner_radius=.062
+	torus.outer_radius=.072
+	torus.rings=24
+	torus.ring_segments=6
+	ring.mesh=torus
+	var tint=StandardMaterial3D.new()
+	tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	tint.albedo_color=Color(.8,1.,.96,.72)
+	tint.render_priority=5
+	ring.material_override=tint
+	obj.get_parent().add_child(ring)
+	ring.position=Vector3(obj.position.x,3.446,obj.position.z)
+	var tween=ring.create_tween()
+	tween.tween_property(ring,"scale",Vector3(4.,1.,4.),.48)
+	tween.parallel().tween_property(tint,"albedo_color:a",0.,.48)
+	tween.tween_callback(ring.queue_free)
+
 func drift(dt):
 	timer-=dt
 	if timer<=0:
@@ -254,8 +406,10 @@ func drift(dt):
 			gone=food.rest>=4.
 		else:
 			obj.rotation.z=wave*(.54 if food.i==2 else .11)
-			obj.position.x+=dt*wave*.065
-			if u<food.float: obj.position.y=3.38+.012*wave
+			obj.position.x=clampf(obj.position.x+dt*wave*.065,-4.08,4.08)
+			if u>=.22 and u-dt<.22: ripple(obj)
+			if u<.22: obj.position.y=3.74-.321*pow(u/.22,2)
+			elif u<food.float: obj.position.y=3.419+.012*wave
 			else:
 				obj.position.y-=dt*food.sink*(1.+.22*wave)
 				if not food.has("floor") or food.check<=u:

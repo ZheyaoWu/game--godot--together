@@ -298,8 +298,9 @@ func balance():
 		var p=obj.basis*v+Vector3(obj.position.x,0,obj.position.z)
 		if absf(p.x)>4.14 or absf(p.z)>1.47: issue="超出缸壁"
 		var k=key(p)
-		var bed=.275 if g.beds.has(g.cell(p)) else .15
+		var bed=.275-.00125*g.depth.value if g.beds.has(g.cell(p)) else .15
 		var base=floor_map.get(k,[bed,-1])
+		if base[0]<bed: base=[bed,-1]
 		var gap=base[0]-p.y
 		lift=maxf(lift,gap)
 		ceiling=maxf(ceiling,p.y)
@@ -309,6 +310,17 @@ func balance():
 		count+=1
 	obj.position.y=lift
 	center/=maxi(1,count)
+	# Fine tip meshes have many samples but contribute very little mass.
+	if g.kind==3 and g.current_model==2:
+		var mass=0.
+		var weighted=Vector3.ZERO
+		for cap in obj.get_meta("caps"):
+			var weight=cap[0].distance_to(cap[1])*cap[2]*cap[2]
+			mass+=weight
+			weighted+=(cap[0]+cap[1])*.5*weight
+		if mass>0.:
+			var pivot_world=obj.transform*(weighted/mass)
+			center=Vector2(pivot_world.x,pivot_world.z)
 	if ceiling+lift>3.4: issue="高出水面"
 	touched.clear()
 	var patch=PackedVector2Array()

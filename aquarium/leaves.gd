@@ -5,7 +5,8 @@ func grow(parent,k):
 	for shoot in (1 if k==11 else 2):
 		st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for j in [8,15,12,17][k-11]:
+		if k>=15: floating(k)
+		for j in ([8,15,12,17][k-11] if k<15 else 0):
 			var v=Vector3(cos(j*2.4),0,sin(j*2.4))
 			var h=.72+.22*sin(3.7*j)
 			var base=v*(.05+.1*absf(sin(j)))
@@ -35,7 +36,7 @@ func grow(parent,k):
 		model.material_override=mat
 		if shoot:
 			model.name="Shoot"
-			model.position=Vector3(.19,0,.04)
+			model.position=Vector3(.28,0,.08) if k>=15 else Vector3(.19,0,.04)
 			model.rotation.y=1.4
 		parent.add_child(model)
 
@@ -69,3 +70,37 @@ func quad(a,b,c,d,dark,light):
 	for i in [0,1,2,0,2,3]:
 		st.set_color((light if i in [1,2] else dark).srgb_to_linear())
 		st.add_vertex([a,b,c,d][i])
+func floating(k):
+	var red=k==16
+	for i in (8 if red else 7):
+		var dir=Vector3(cos(i*2.4),0,sin(i*2.4))
+		var base=dir*.025
+		var tint=Color("cd6552").lerp(Color("a2c04a"),i/8.) if red else Color("59a63a").lightened(.07*(i%4))
+		var length_x=(.16 if red else .239)*(.82+.17*cos(i*4.3))
+		var w=length_x*.42
+		var across=dir.cross(Vector3.UP)
+		var prev=[]
+		for row in 13:
+			var t=row/12.
+			var center=base+dir*length_x*t+Vector3.UP*(.019+.027*sin(i)*t+.016*t*t)
+			var edge=w*sqrt(maxf(0.,1.-pow(2*t-1.,2)))
+			var strip=[]
+			for x in [-1.,-.62,-.045,.045,.62,1.]:
+				strip.append(center+across*edge*x+Vector3.UP*edge*absf(x)*(.47 if red else .23))
+			if row>0:
+				for j in 5:
+					var c=tint.lightened(.32 if j==2 else (.095 if j in [0,4] else 0.))
+					quad(prev[j],strip[j],strip[j+1],prev[j+1],c.darkened(.15*(1.-t)),c)
+			prev=strip
+		var root=base
+		var length_y=(.39 if red else .8)*(.69+.29*sin(i*2.67))
+		for j in 10:
+			var tip=base+dir*(.045*sin(.63*j+i)+.006*j)-Vector3.UP*length_y*(j+1)*.1
+			var color=Color("b13737" if red else "acbe76")
+			var size=.005*(1.-.079*j)
+			for v in [Vector3.RIGHT,Vector3.BACK]:
+				quad(root-v*size,tip-v*size,tip+v*size,root+v*size,color,color.lightened(.15))
+			if j>1:
+				var hair=tip+dir*.029-Vector3.UP*.048
+				quad(tip,tip+across*.004,hair+across*.001,hair,color,color)
+			root=tip
