@@ -68,7 +68,9 @@ func level():
 var preview=false
 var room_button=Button.new()
 var walking=false
-const COMMON=["coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+var storage
+var med=preload("res://medicine.gd").new()
+const COMMON=["holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -283,6 +285,7 @@ func _ready():
 	setup_breeding()
 	add_child(garden)
 	add_child(gear)
+	add_child(med)
 	get_parent().illuminate(state)
 	add_child(guide)
 	add_child(feeding)
@@ -320,8 +323,11 @@ func _ready():
 	show_page(-1)
 	add_child(journal)
 	add_child(diary)
-	btn(put(self,room_button,708,90,150,46),"鱼缸房间",enter_room,true)
+	btn(put(self,room_button,708,90,115,46),"鱼缸房间",enter_room,true)
 	move_child(room_button,journal.inbox.get_index())
+	if not preview:
+		storage=preload("res://stockroom.gd").new()
+		add_child(storage)
 
 func fish_scale(fish):
 	return Models.size_for(fish,gear.LENGTH[int(state.tier)])
@@ -370,6 +376,9 @@ func toggle_pool():
 	show_page(-1)
 
 func rebuild_pool():
+	var saved=[]
+	for sc in slots.get_children():
+		if sc is ScrollContainer: saved.append(sc.scroll_vertical)
 	babies.clear()
 	next_group.hide()
 	var pool=get_parent().pool
@@ -380,30 +389,31 @@ func rebuild_pool():
 		b.queue_free()
 	if nursery:
 		build_fry(pool)
+		if group_page==last_group: restore_pool.call_deferred(slots.get_children(),saved)
+		last_group=group_page
 		return
-	var indices=[]
-	for i in state.owned.size():
-		if not state.owned[i].inside: indices.append(i)
+	med.assign()
 	var pages=int(state.bays/3.)
 	quarantine_page%=pages
 	next_group.visible=pages>1
 	next_group.text="换组 %d/%d"%[quarantine_page+1,pages]
 	upgrade_pool.text="已扩满" if pages==4 else "+3 格  %d 金币"%(100*pages)
 	upgrade_pool.disabled=pages==4
-	indices=indices.slice(quarantine_page*3,quarantine_page*3+3)
 	for bay in 3:
 		var b=Button.new()
 		slots.add_child(b)
 		b.custom_minimum_size=Vector2(276,59)
-		if bay>=indices.size():
+		var entry=med.patient(bay)
+		if not entry:
 			btn(b,"空位  %02d"%(quarantine_page*3+bay+1),func(): pass)
 			b.disabled=true
 			continue
-		var i=indices[bay]
+		var i=state.owned.find(entry)
 		var fish=Models.make(STOCK[int(state.owned[i].id)][0])
 		fish.palette=family.palette(state.owned[i])
 		fish.female=state.owned[i].female
 		fish.set_meta("patient",true)
+		fish.set_meta("patient_uid",entry.uid)
 		pool.add_child(fish)
 		fish.scale=Models.size_for(fish,40.)
 		fish.bay=bay
@@ -413,6 +423,12 @@ func rebuild_pool():
 		btn(b,"",admit.bind(i),true)
 	update_pool()
 
+var last_group=-1
+func restore_pool(nodes,saved):
+	await get_tree().process_frame
+	for i in mini(nodes.size(),saved.size()):
+		if is_instance_valid(nodes[i]): nodes[i].scroll_vertical=saved[i]
+
 func update_pool():
 	if nursery:
 		update_fry()
@@ -420,7 +436,7 @@ func update_pool():
 	for b in slots.get_children():
 		if not b.has_meta("slot"): continue
 		var entry=state.owned[b.get_meta("slot")]
-		var left=maxi(0,int(entry.until)-now())
+		var left=maxi(0,ceili(entry.until-now()))
 		if main_full() and not left:
 			b.disabled=true
 			b.text=STOCK[int(entry.id)][0]+sex(entry)+" · 暂养中，主缸满"
@@ -533,6 +549,9 @@ func refresh():
 	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
+	if p==2 and storage!=null:
+		storage.open()
+		return
 	selling=-1
 	page=p
 	modal.visible = p>=0
@@ -567,6 +586,7 @@ func show_page(p,msg=""):
 
 		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
 		notice.text+="    ·    成长与繁育 ×%.2f"%state.fish_rate
+		med.offer()
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
 		return
@@ -687,11 +707,12 @@ func admit(i):
 		notice.text="主缸暂无空位，请先腾出位置。"
 		return
 	if now()<entry.until or elapsed>=0: return
+	var xp_gain=0 if entry.get("admitted",false) else 15
 	entry.inside=true
-	state.xp+=15
+	state.xp+=xp_gain
 	if not save_game():
 		entry.inside=false
-		state.xp-=15
+		state.xp-=xp_gain
 		notice.text="无法保存，请稍后再试。"
 		return
 	spawn(i)
@@ -720,11 +741,10 @@ func _process(_dt):
 	if day!=state.day:
 		rotate_stock(day)
 		if page==1: show_page(1,"每日商店已刷新")
-	if page==2:
-		for panel in grid.get_children(): update_slot(panel.get_child(-1))
+
 
 func _unhandled_input(event):
-	if event.is_action_pressed("ui_cancel") and page>=0: show_page(-1)
+	if event.is_action_pressed("ui_cancel") and page>=0 and page!=2: show_page(-1)
 
 
 
@@ -797,6 +817,7 @@ func new_fry(id,birth):
 	return {"id":id,"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
 
 func switch_group():
+	last_group=-1
 	if nursery: group_page+=1
 	else: quarantine_page+=1
 	rebuild_pool()
@@ -862,6 +883,7 @@ func update_fry():
 			f.palette=stock
 			f.female=e.female
 			f.bay=pair[3]
+			f.set_meta("patient_uid",e.uid)
 			f.set_meta("patient",true)
 			get_parent().pool.add_child(f)
 			var row=pair[4]
@@ -896,6 +918,9 @@ func fry_price(e):
 	return int(STOCK[int(e.id)][2]*.45)
 
 func move_fry(sell):
+	if not state.wet and not sell:
+		note.text="请先给主缸注水"
+		return
 	if selected<0 or selected>=state.fry.size(): return
 	if not sell and state.burden>=100:
 		note.text="污染已达极限，请先使用活性炭"

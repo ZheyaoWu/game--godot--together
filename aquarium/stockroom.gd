@@ -1,0 +1,427 @@
+extends Node
+const Stock=preload("res://shoal_store.gd")
+var shop
+var db
+var shade=ColorRect.new()
+var board=Panel.new()
+var list=ScrollContainer.new()
+var grid=GridContainer.new()
+var species=OptionButton.new()
+var limit=OptionButton.new()
+var target=OptionButton.new()
+var status=Label.new()
+var title=Label.new()
+var expand=Button.new()
+var transfer=Button.new()
+var store_button=Button.new()
+var confirm=ConfirmationDialog.new()
+var detail=Panel.new()
+var tabs=[]
+var picks={}
+var src=Stock.MAIN
+var shown=[]
+var boxes={}
+var pending=[]
+var destination
+var offsets={}
+
+var sparkles=[]
+var net=false
+var overlay=Control.new()
+var quick=Button.new()
+var net_button=Button.new()
+var guide=Label.new()
+
+var last=-1
+
+func _ready():
+	shop=get_parent()
+	db=Stock.new(shop)
+	shop.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color=Color("092829bc")
+	shade.hide()
+	shop.put(shade,board,0,0,1010,598)
+	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	board.add_theme_stylebox_override("panel",shop.style("fff9e9","87ab91",20))
+	for j in 4:
+		tabs.append(shop.btn(shop.put(board,Button.new(),19+j*122,14,114,43),["当前主缸","检疫池","育苗区","仓库鱼池"][j],open.bind(-1-j)))
+	shop.caption(shop.put(board,title,512,13,387,44),"",16)
+	shop.btn(shop.put(board,Button.new(),908,14,82,42),"关闭",close)
+	shop.put(board,species,20,69,190,40)
+	species.add_item("全部品种")
+	for item in shop.STOCK: species.add_item(item[0])
+	shop.put(board,limit,220,69,159,40)
+	limit.add_item("全部品质")
+	for text in Stock.QUALITY: limit.add_item(text+"及以下")
+	for m in [species,limit]:
+		shop.paint(m,false)
+		m.item_selected.connect(filter_changed)
+	shop.btn(shop.put(board,Button.new(),390,69,128,40),"全选可用",select_all,true)
+	shop.btn(shop.put(board,Button.new(),528,69,90,40),"取消勾选",clear_all)
+	shop.btn(shop.put(board,expand,630,69,358,40),"",upgrade)
+	shop.put(board,list,19,120,972,345)
+	list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	list.add_child(grid)
+	grid.columns=5
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	shop.caption(shop.put(board,status,20,469,970,48),"",16)
+	shop.put(board,target,20,527,250,48)
+	shop.paint(target,false)
+	shop.btn(shop.put(board,transfer,281,527,205,48),"",request_target,true)
+	shop.btn(shop.put(board,store_button,497,527,210,48),"送入仓库",request.bind(Stock.STORE))
+	shop.btn(shop.put(board,Button.new(),717,527,270,48),"出售所选 / 全部符合项",request.bind(Stock.SALE))
+	shop.put(shade,detail,0,0,488,396)
+	detail.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	detail.add_theme_stylebox_override("panel",shop.style("fffaeb","79b69c",20))
+	detail.hide()
+	add_child(confirm)
+	confirm.confirmed.connect(execute)
+	shop.btn(shop.put(shop,net_button,831,90,73,46),"捞鱼",begin_net,true)
+	shop.btn(shop.put(shop,quick,1013,100,123,42),"批量管理",manage_pool,true)
+	shop.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.draw.connect(draw_net)
+	overlay.gui_input.connect(on_net)
+	overlay.hide()
+	shop.caption(shop.put(overlay,guide,200,85,750,46),"",17,"fff9df")
+	guide.add_theme_stylebox_override("normal",shop.style("153c39ef","91b7a2"))
+	shop.btn(shop.put(overlay,Button.new(),395,560,180,50),"取消  Esc",close)
+	shop.btn(shop.put(overlay,Button.new(),590,560,180,50),"查看网中鱼",finish_net,true)
+
+func manage_pool():
+	open(Stock.FRY if shop.nursery else Stock.CHECK)
+
+func open(group=Stock.MAIN,draw_now=true):
+	if shop.elapsed>=0 or shop.walking: return
+	if shade.visible: offsets[src]=list.scroll_vertical
+	src=group
+	shop.page=2
+	shop.modal.hide()
+	shop.icons.hide()
+	shop.hud.hide()
+	shop.action.hide()
+	shop.slots.hide()
+	shop.note.hide()
+	shop.garden.sync()
+	shop.guide.update()
+	detail.hide()
+	board.show()
+	shade.show()
+	picks.clear()
+	species.select(0)
+	limit.select(0)
+	target.clear()
+	if src==Stock.STORE: add_target("先送检疫池",Stock.CHECK)
+	else:
+		for tier in shop.state.order:
+			if src==Stock.MAIN and tier==shop.state.tier: continue
+			var active=tier==shop.state.tier
+			var tank=shop.state if active else shop.state.racks[str(tier)]
+			var free=shop.gear.LIMIT[tier]-(shop.previews.size() if active else tank.owned.size())
+			add_target("%d 号缸 · %d cm · %s"%[shop.state.order.find(tier)+1,shop.gear.LENGTH[tier],"余 %d"%free if tank.wet else "未注水"],tier)
+			if active: target.select(target.item_count-1)
+	transfer.disabled=target.item_count==0
+	transfer.text="送检疫池" if src==Stock.STORE else ("转缸" if src==Stock.MAIN else "一键入缸")
+	transfer.tooltip_text="未勾选时处理所有符合条件的小鱼"
+	store_button.visible=src!=Stock.STORE
+	if target.item_count==0: target.text="暂无其他缸"
+	for j in 4: shop.paint(tabs[j],src==-1-j)
+	if draw_now: render(offsets.get(src,0))
+
+func add_target(text,id):
+	target.add_item(text)
+	target.set_item_metadata(target.item_count-1,id)
+
+func close():
+	if shade.visible: offsets[src]=list.scroll_vertical
+	net=false
+	overlay.hide()
+	shade.hide()
+	picks.clear()
+	shop.show_page(-1)
+
+func filter_changed(_id):
+	picks.clear()
+	render(0)
+
+func name_for(e):
+	return shop.state.book[e.uid].get("nickname","").strip_edges() if shop.state.book[e.uid].get("nickname","").strip_edges()!="" else "#"+e.uid
+
+func portrait(parent,e,x,y,w,h):
+	var art=preload("res://portrait.gd").new()
+	art.palette=shop.family.palette(e)
+	art.female=e.female
+	shop.put(parent,art,x,y,w,h)
+
+func render(scroll=0):
+	for n in grid.get_children():
+		grid.remove_child(n)
+		n.queue_free()
+	boxes.clear()
+	shown.clear()
+	sparkles.clear()
+	var entries=db.records(src).duplicate()
+	if picks: entries.sort_custom(func(a,b):return picks.has(a.uid) and not picks.has(b.uid))
+	for e in entries:
+		if species.selected>0 and int(e.id)!=species.selected-1: continue
+		var grade=db.grade(e)
+		if limit.selected>0 and grade>=limit.selected: continue
+		shown.append(e)
+		var cell=Panel.new()
+		grid.add_child(cell)
+		cell.custom_minimum_size=Vector2(181,156)
+		var style=shop.style("ffedf9" if grade==5 else "f4f9ee",Stock.EDGE[grade],13)
+		style.set_border_width_all(3)
+		cell.add_theme_stylebox_override("panel",style)
+		var b=shop.put(cell,Button.new(),4,4,173,148)
+		b.flat=true
+		b.pressed.connect(show_detail.bind(e))
+		var name_label=shop.caption(shop.put(cell,Label.new(),9,5,120,28),name_for(e),15)
+		name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		portrait(cell,e,9,31,163,65)
+		var tag=shop.caption(shop.put(cell,Label.new(),6,96,169,24),shop.STOCK[int(e.id)][0]+" · "+Stock.QUALITY[grade],15)
+		if grade==5:
+			var gem=shop.caption(shop.put(cell,Label.new(),10,37,34,26),"✦",21,"f22b98")
+			sparkles.append(gem)
+		var state_label=shop.caption(shop.put(cell,Label.new(),5,120,171,26),"",14,"577159")
+		var tick=shop.put(cell,CheckBox.new(),137,3,40,35)
+		tick.button_pressed=picks.has(e.uid)
+		tick.toggled.connect(mark.bind(e.uid))
+		boxes[e.uid]=[tick,state_label]
+	if shown.is_empty():
+		var empty=Label.new()
+		grid.add_child(empty)
+		empty.custom_minimum_size=Vector2(930,280)
+		shop.caption(empty,"这里还没有小鱼。可从主缸、检疫池或育苗区送入仓库。" if src==Stock.STORE else "没有符合条件的小鱼",18)
+	update_labels()
+	summary()
+	restore.call_deferred(scroll)
+
+func restore(scroll):
+	await get_tree().process_frame
+	if is_instance_valid(list): list.scroll_vertical=scroll
+
+func update_labels():
+	for e in shown:
+		var why=db.locked(e,src)
+		var label=boxes[e.uid][1]
+		label.text=e.fin+" · "+shop.sex(e) if why=="" else why+(" "+shop.clock_text(ceili(e.until-shop.now())) if src in [Stock.FRY,Stock.CHECK] else "")
+
+func summary():
+	var s=shop.state
+	title.text="金币 %d    ·    仓库 %d / %d    ·    检疫 %d / %d"%[s.coins,s.holding.size(),db.capacity(),shop.quarantine_count(),s.bays]
+	expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
+	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
+
+func mark(on,uid):
+	if on: picks[uid]=true
+	else: picks.erase(uid)
+	summary()
+
+func clear_all():
+	for pair in boxes.values(): pair[0].button_pressed=false
+	picks.clear()
+	summary()
+
+func select_all():
+	for e in shown: boxes[e.uid][0].button_pressed=db.locked(e,src)==""
+
+func upgrade():
+	pending=[]
+	confirm.title="扩容仓库鱼池"
+	confirm.dialog_text="花费 %d 金币，容量从 %d 格增加到 %d 格？"%[db.price(),db.capacity(),db.capacity()+25]
+	confirm.popup_centered()
+
+func request_target():
+	if target.selected>=0: request(target.get_selected_metadata())
+
+func request(dest):
+	var ids={}
+	var total=0
+	var shiny=0
+	for e in shown:
+		if picks and not picks.has(e.uid): continue
+		if not picks and db.locked(e,src)!="" and not (src==Stock.CHECK and dest==Stock.SALE): continue
+		ids[e.uid]=true
+		total+=db.value(e,src)
+		if db.grade(e)==5: shiny+=1
+	var why=db.check(src,ids,dest)
+	if why!="":
+		status.text=why
+		return
+	destination=dest
+	pending=ids.keys()
+	var label="出售" if dest==Stock.SALE else ("送入仓库" if dest==Stock.STORE else target.text)
+	confirm.title=label
+	confirm.dialog_text=("勾选" if picks else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
+	if dest==Stock.SALE: confirm.dialog_text+="\n出售后无法找回，共获得 %d 金币。"%total
+	if shiny: confirm.dialog_text+="\n其中有 %d 尾闪光鱼。"%shiny
+	confirm.reset_size()
+	confirm.popup_centered()
+
+func execute():
+	if pending.is_empty():
+		var msg=db.expand()
+		summary()
+		status.text=msg
+		return
+	var scroll=list.scroll_vertical
+	var target_index=target.selected
+	var kind=species.selected
+	var rank=limit.selected
+	var error=db.move(src,pending,destination)
+	if error!="":
+		status.text=error
+		return
+	var count=pending.size()
+	pending=[]
+	offsets[src]=scroll
+	shade.hide()
+	open(src,false)
+	if target_index>=0: target.select(target_index)
+	species.select(kind)
+	limit.select(rank)
+	render(scroll)
+	status.text="已处理 %d 尾"%count
+
+var detail_scroll=0
+func show_detail(e):
+	detail_scroll=list.scroll_vertical
+	for n in detail.get_children():
+		detail.remove_child(n)
+		n.queue_free()
+	var bio=shop.state.book[e.uid]
+	var g=db.grade(e)
+	detail.add_theme_stylebox_override("panel",shop.style("fffaf0",Stock.EDGE[g],18))
+	detail.show()
+	grid.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	board.hide()
+	shop.caption(shop.put(detail,Label.new(),12,10,464,39),name_for(e)+"   ·   "+shop.Models.title(shop.STOCK[int(e.id)][0]),20)
+	portrait(detail,e,72,53,344,147)
+	var place=[shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
+	var why=db.locked(e,src)
+	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
+	shop.caption(shop.put(detail,Label.new(),10,204,468,102),desc,17)
+	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
+	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))
+	shop.btn(shop.put(detail,Button.new(),311,327,155,46),"取消勾选" if picks.has(e.uid) else "勾选本鱼",pick_one.bind(e.uid),true)
+
+func hide_detail():
+	detail.hide()
+	board.show()
+	restore.call_deferred(detail_scroll)
+
+func pick_one(uid):
+	boxes[uid][0].button_pressed=not picks.has(uid)
+	hide_detail()
+
+func read_diary(uid):
+	hide_detail()
+	close()
+	var d=shop.diary
+	d.breed.select(0)
+	d.scope.select(0)
+	d.open()
+	for i in d.selector.item_count:
+		if d.selector.get_item_metadata(i)==uid:
+			d.switch(i)
+			break
+
+func begin_net():
+	net=true
+	shop.page=2
+	shop.hud.hide()
+	shop.icons.hide()
+	shop.action.hide()
+	shop.garden.sync()
+	shop.guide.update()
+	picks.clear()
+	overlay.show()
+	overlay.mouse_default_cursor_shape=Control.CURSOR_CROSS
+
+func finish_net():
+	if not picks: return
+	var selected=picks.duplicate()
+	net=false
+	overlay.hide()
+	open(Stock.MAIN,false)
+	picks=selected
+	render(0)
+
+func nearest(p,stock):
+	var best=INF
+	var found=""
+	var cam=shop.get_viewport().get_camera_3d()
+	for f in stock:
+		if not is_instance_valid(f) or f.is_queued_for_deletion() or not f.is_visible_in_tree(): continue
+		var center=cam.unproject_position(f.global_position)
+		var end=cam.unproject_position(f.global_position+f.basis.x*.49)
+		var gap=p.distance_to(Geometry2D.get_closest_point_to_segment(p,end,center+(center-end)*1.7))
+		if gap<best and gap<(25. if net else 15.):
+			found=stock[f]
+			best=gap
+	return found
+
+func on_net(e):
+	var click=e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed
+	if not click and not (e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT): return
+	var uid=nearest(e.position,net_stock())
+	if uid=="" or shop.family.busy(uid): return
+	if picks.has(uid) and click: picks.erase(uid)
+	else: picks[uid]=true
+	overlay.queue_redraw()
+
+func net_stock():
+	var result={}
+	for i in shop.previews: result[shop.previews[i]]=shop.state.owned[i].uid
+	return result
+
+func draw_net():
+	var cam=shop.get_viewport().get_camera_3d()
+	var stock=net_stock()
+	for fish in stock:
+		if picks.has(stock[fish]):
+			var pos=cam.unproject_position(fish.global_position)
+			overlay.draw_arc(pos,20,0,TAU,36,Color("ffdf76"),2,true)
+	var p=overlay.get_local_mouse_position()
+	overlay.draw_line(p+Vector2(20,20),p+Vector2(105,105),Color("ad7345"),8,true)
+	overlay.draw_circle(p,27,Color("b6ebf942"))
+	for j in range(-20,21,7):
+		var h=sqrt(729.-j*j)
+		overlay.draw_line(p+Vector2(-h,j),p+Vector2(h,j),Color("defaf59b"),1,true)
+		overlay.draw_line(p+Vector2(j,-h),p+Vector2(j,h),Color("defaf59b"),1,true)
+	overlay.draw_arc(p,27,0,TAU,48,Color("e0ffff"),3,true)
+
+func _process(_dt):
+	var free=shop.visible and shop.page<0 and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible and not shop.diary.shade.visible and not shop.feeding.death_layer.visible
+	net_button.visible=free and not shop.viewing and shop.state.wet
+	quick.visible=free and shop.viewing
+	if net:
+		var uid=nearest(overlay.get_local_mouse_position(),net_stock())
+		guide.text="点击或拖网选鱼  ·  再点放回    |    已捞 %d 尾    %s"%[picks.size(),shop.family.label(uid) if uid else ""]
+		overlay.queue_redraw()
+	if not shade.visible: return
+	for gem in sparkles: gem.modulate.a=.62+.38*sin(Time.get_ticks_msec()*.005)
+	if last!=shop.now():
+		last=shop.now()
+		update_labels()
+
+func _unhandled_input(e):
+	if shop.walking or confirm.visible: return
+	if e.is_action_pressed("ui_cancel") and (net or shade.visible):
+		if detail.visible: hide_detail()
+		else: close()
+		get_viewport().set_input_as_handled()
+		return
+	if not quick.visible or shop.choice.visible or not e is InputEventMouseButton or not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT: return
+	var stock={}
+	for f in shop.get_parent().pool.get_children():
+		if f.has_meta("patient_uid"): stock[f]=f.get_meta("patient_uid")
+	var uid=nearest(e.position,stock)
+	if not uid: return
+	var why=db.move(Stock.FRY if shop.nursery else Stock.CHECK,[uid],int(shop.state.tier))
+	shop.note.text=why if why else "已移入主缸  ·  "+shop.family.label(uid)
+	get_viewport().set_input_as_handled()

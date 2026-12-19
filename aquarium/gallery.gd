@@ -36,14 +36,13 @@ func _ready():
 	process_priority=4
 	main.sun.show()
 	sky_time={"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
-	var x=0.
+	var x=4.
 	for tier in shop.state.order:
 		var dims=shop.gear.SIZE[tier].split("×")
 		var width=float(dims[0])*.1
 		var depth=float(dims[1])*.1
 		var height=float(dims[2])*.1
-		if x>0: x+=4.4
-		x+=width*.5
+
 		var tank=load("res://Main.tscn").instantiate()
 		tank.display_data=shop.snapshot(tier)
 		add_child(tank)
@@ -65,26 +64,24 @@ func _ready():
 				for plant in layer.garden.models:
 					if not plant.has_meta("points"):
 						plant.scale*=Vector3(1.,tank.scale.x/tank.scale.y,tank.scale.x/tank.scale.z)
-		var span=width+1.1
-		block(Vector3(x,-.23,0),Vector3(span,.3,depth+.75),"b87747")
-		block(Vector3(x,-2.63,0),Vector3(span-.16,4.55,depth+.48),"244746")
-		for side in [-1,1]:
-			block(Vector3(x+side*span*.24,-2.55,depth*.5+.26),Vector3(span*.46,4.13,.085),"39615a")
-			block(Vector3(x+side*.19,-1.82,depth*.5+.36),Vector3(.065,.61,.12),"eac18b")
-		block(Vector3(x,-4.96,0),Vector3(span-.36,.26,depth+.26),"553831")
+		tank.position.y=.08*(tank.scale.y-1.)
+		var first=get_child_count()
 		var top=height+1.48
 		for side in [-1,1]:
 			block(Vector3(x+side*width*.32,(top+10.8)*.5,0),Vector3(.028,10.8-top,.028),"423f32")
 		block(Vector3(x,top,0),Vector3(width*.86,.22,.65),"224140")
 		block(Vector3(x,top-.11,0),Vector3(width*.82,.065,.56),"ffedbb").material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		for n in range(first,get_child_count()): lamps.append([tier,get_child(n)])
 		var key=OmniLight3D.new()
 		add_child(key)
 		key.position=Vector3(x,top-.3,1.)
 		key.omni_range=height+5.
 		key.light_energy=2.4
 		key.light_color=Color("fff4da")
-		x+=width*.5
-	extent=x
+		x+=10.
+	extent=28. if tanks.size()<=3 else 38.
+	bench(14.,3)
+	if tanks.size()>3: bench(34.,1)
 	build_room()
 	add_child(ui)
 	ui.layer=30
@@ -104,7 +101,52 @@ func _ready():
 	button(row,"管理选中缸",manage,true)
 	button(row,"返回",back)
 	look(focus)
-	if shop.state.order.size()>1: overview()
+	overview()
+
+var lamps=[]
+
+func walnut(p,size,tint):
+	var part=block(p,size,tint)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://wood.gdshader")
+	mat.set_shader_parameter("honey",Color(tint))
+	part.material_override=mat
+
+func bench(mid,seats):
+	var span=seats*10.-.4
+	for j in 5:
+		walnut(Vector3(mid,-.24,(j-2)*1.12),Vector3(span,.32,1.115),["df995d","e2a164","d69257","dc955d","e6a666"][j])
+	walnut(Vector3(mid,-.51,0),Vector3(span-.22,.22,5.38),"a85328")
+	block(Vector3(mid,-.41,2.72),Vector3(span-.19,.045,.07),"f7c374")
+	for i in seats+1:
+		var px=mid+(i-seats*.5)*(span-1.36)/seats
+		for z in [-2.15,2.15]:
+			walnut(Vector3(px,-2.8,z),Vector3(.53,4.48,.53),"bf733e")
+			block(Vector3(px,-4.92,z),Vector3(.56,.33,.56),"775136")
+		walnut(Vector3(px,-4,0),Vector3(.45,.37,4.31),"a85d35")
+	var light=OmniLight3D.new()
+	add_child(light)
+	light.position=Vector3(mid,4,8)
+	light.omni_range=23.
+	light.light_color=Color("ffe3bf")
+	light.light_energy=3.
+	for i in seats:
+		var x=mid+(i-(seats-1)*.5)*10.
+		walnut(Vector3(x,-1,0),Vector3(9.38,1.,4.74),"8f4728")
+		for side in [-1,1]:
+			walnut(Vector3(x+side*2.13,-1.02,2.42),Vector3(4.18,.9,.17),"cc7940")
+			block(Vector3(x+side*2.13,-.99,2.57),Vector3(.92,.091,.18),"ffd287")
+		if i>=tanks.size():
+			block(Vector3(x,-.017,0),Vector3(7.98,.12,4.04),"365655")
+			var tag=Label3D.new()
+			add_child(tag)
+			tag.position=Vector3(x,.74,1.9)
+			tag.font_size=52
+			tag.pixel_size=.011
+			tag.outline_size=10
+			tag.text="预留缸位  %02d\n商店 · 设备"%(i+1)
+			tag.modulate=Color("ffe8bd")
+	walnut(Vector3(mid,-4.,-2.15),Vector3(span-1.3,.44,.36),"a65d34")
 
 func build_room():
 	var mid=extent*.5
@@ -114,23 +156,23 @@ func build_room():
 	block(Vector3(mid,11,1),Vector3(w,.25,33),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
-		block(Vector3(mid,2.96,side*16),Vector3(w,16.5,.2),"e7d8b9")
-		block(Vector3(mid,-4.68,side*15.8),Vector3(w,.66,.21),"73472c")
-	var sky=block(Vector3(mid,4,-15.82),Vector3(w-3,10,.08),"ffffff")
+		block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
+		block(Vector3(mid,-4.68,(15.8 if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
+	var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
 	sky.material_override=shop.get_parent().sky_mat
 	sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for y in [-1,4,9]:
-		block(Vector3(mid,y,-15.59),Vector3(w-2.5,.21,.36),"8b5434")
+		block(Vector3(mid,y,-7.59),Vector3(w-2.5,.21,.36),"8b5434")
 	for i in range(-9,int(extent)+11,4):
-		block(Vector3(i,4,-15.58),Vector3(.17,10,.35),"98613f")
-	block(Vector3(mid,-1.26,-15.23),Vector3(w-2,.28,1.32),"cb9057")
+		block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
+	block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7,1),Vector3(.24,.42,31),"674632")
 		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
 		var plant=shop.get_parent().plants[0].duplicate()
 		add_child(plant)
 		plant.show()
-		plant.position=Vector3(i,-5.08,-9.5)
+		plant.position=Vector3(i,-5.08,-5.9)
 		plant.scale=Vector3.ONE*.92
 	for i in range(-6,int(extent)+8,6):
 		block(Vector3(i,3,15.76),Vector3(4.65,5,.18),"75472d")
@@ -159,7 +201,7 @@ func look(tier):
 func overview():
 	orbit=false
 	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
-	cam.position=Vector3(extent*.5,4.05,minf(14.8,extent*.59+3.3))
+	cam.position=Vector3(extent*.5,5.5,minf(14.8,extent*.59+3.3))
 	cam.look_at(Vector3(extent*.5,1.05,0))
 
 func toggle():
@@ -168,10 +210,12 @@ func toggle():
 
 func frame():
 	cam.position=origin+Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))*radius
+	cam.position.z=maxf(cam.position.z,-6.5)
 	cam.look_at(origin)
 
 func _process(dt):
 	if leaving: return
+	for lamp in lamps: lamp[1].visible=not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	get_parent().illuminate(sky_time)
 	for pair in schools:
@@ -181,7 +225,8 @@ func _process(dt):
 	if v.length_squared()>0:
 		orbit=false
 		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
-		p=p.clamp(Vector3(-9,-1.5,-13),Vector3(extent+9,8.5,15))
+		p=p.clamp(Vector3(-9,-1.5,-6.5),Vector3(extent+9,8.5,15))
+		if p.y<.32 and abs(p.z)<3.1 and p.x>-.99 and p.x<extent+.99: return
 		for k in tanks:
 			var delta=(p-centers[k]).abs()
 			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and p.y<centers[k].y*2.+.7: return

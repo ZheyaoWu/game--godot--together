@@ -112,6 +112,7 @@ func _ready():
 				if not shop.state.sand.has(tile): shop.state.sand[tile]=5
 	setup_grid(shop.state)
 	tank.add_child(root)
+	root.add_child(ground)
 	tank.add_child(overhead)
 	overhead.projection=Camera3D.PROJECTION_ORTHOGONAL
 	overhead.keep_aspect=Camera3D.KEEP_WIDTH
@@ -240,20 +241,61 @@ func part(parent,mesh,pos,sz,color):
 	parent.add_child(obj)
 	return obj
 
+var ground=Node3D.new()
+var ground_dirty=false
+
 func sand(key):
-	var ij=key.split(",")
-	var pos=Vector3((int(ij[0])+.5-cols*.5)*dx,.21,(int(ij[1])+.5-rows_z*.5)*dz)
-	var colors=SANDS[int(shop.state.sand[key])]
-	var tile=tank.box(root,pos,Vector3(dx,.13,dz),colors[2])
-	beds[key]=tile
-	tile.scale=Vector3(dx/.345,1.,dz/.326)
+	beds[key]=true
+	queue_ground()
+
+func queue_ground():
+	if ground_dirty: return
+	ground_dirty=true
+	rebuild_ground.call_deferred()
+
+func ground_batch(mesh,count):
+	var batch=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_colors=true
+	mesh.material=StandardMaterial3D.new()
+	mesh.material.vertex_color_use_as_albedo=true
+	batch.mesh=mesh
+	batch.instance_count=count
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	ground.add_child(node)
+	return batch
+
+func rebuild_ground():
+	ground_dirty=false
+	if not is_instance_valid(root): return
+	for child in ground.get_children(): child.free()
+	if beds.is_empty(): return
+	var tiles=ground_batch(BoxMesh.new(),beds.size())
+	var sphere=SphereMesh.new()
+	sphere.radial_segments=5
+	sphere.rings=2
+	var grains=ground_batch(sphere,beds.size()*10)
 	var rng=RandomNumberGenerator.new()
-	rng.seed=key.hash()
-	for j in (10 if shop.state.sand[key]==5 else 5):
-		var m=SphereMesh.new()
-		m.radial_segments=5
-		m.rings=2
-		part(tile,m,Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12)),Vector3(.055,.049,.055) if shop.state.sand[key]==5 else Vector3(.09,.037,.07),colors[3+j%3])
+	var i=0
+	var g=0
+	for key in beds:
+		var ij=key.split(",")
+		var pos=Vector3((int(ij[0])+.5-cols*.5)*dx,.21,(int(ij[1])+.5-rows_z*.5)*dz)
+		var colors=SANDS[int(shop.state.sand[key])]
+		tiles.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(dx,.13,dz)),pos))
+		tiles.set_instance_color(i,Color(colors[2]))
+		i+=1
+		rng.seed=key.hash()
+		var soil=shop.state.sand[key]==5
+		var unit_scale=Vector3(dx/.345,1.,dz/.326)
+		var size=Vector3(.055,.049,.055) if soil else Vector3(.09,.037,.07)
+		for j in (10 if soil else 5):
+			var offset=Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12))
+			grains.set_instance_transform(g,Transform3D(Basis.from_scale(size*unit_scale),pos+offset*unit_scale))
+			grains.set_instance_color(g,Color(colors[3+j%3]))
+			g+=1
+	grains.visible_instance_count=g
 
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
@@ -314,11 +356,10 @@ func apply(p):
 		if tool==1 and protected_bed(key): return
 		transactions.clear()
 		if tool==0:
-			if beds.has(key): beds[key].queue_free()
 			state.sand[key]=brush
 			sand(key)
 		else:
-			beds[key].queue_free()
+			queue_ground()
 			beds.erase(key)
 			state.sand.erase(key)
 			settle_beds()
@@ -387,7 +428,7 @@ func commit(before,full=true,wood_edit=false):
 	if not shop.save_game():
 		full=true
 		shop.state=before
-		for b in beds.values(): b.queue_free()
+		queue_ground()
 		beds.clear()
 		for id in before.sand: sand(id)
 		tell("保存失败，已撤销操作")
@@ -628,6 +669,8 @@ func update_growth():
 			row[1].text=shop.clock_text(left) if left else "已成熟"
 			row[2].disabled=left>0
 			row[3].disabled=left>0
+			row[4].disabled=left>0
+			if left: row[4].button_pressed=false
 
 func dialog(title,h):
 	rows.clear()
@@ -700,7 +743,7 @@ func clear_sand():
 			shade.hide()
 			return
 	var before=shop.state.duplicate(true)
-	for b in beds.values(): b.queue_free()
+	queue_ground()
 	beds.clear()
 	transactions.clear()
 	shop.state.sand.clear()
@@ -713,9 +756,9 @@ func show_care():
 	tool=6
 	if not editing: toggle()
 	moving=-1
-	var box=dialog("打理水草",430)
+	var box=dialog("打理水草",506)
 	care_header=box.get_child(0)
-	shop.caption(shop.put(box,Label.new(),10,58,690,30),"分株或打头保留母株，幼苗下次种植时优先使用。出售只卖新苗。",16)
+	shop.caption(shop.put(box,Label.new(),10,58,690,30),"仅处理成熟的新苗，保留母株。未勾选时批量处理当前品种全部成熟苗。",16)
 	var list=shop.put(box,ScrollContainer.new(),20,101,670,246)
 	var col=VBoxContainer.new()
 	list.add_child(col)
@@ -727,24 +770,47 @@ func show_care():
 		line.custom_minimum_size=Vector2(644,53)
 		col.add_child(line)
 		var zone=("左" if e.x<-1 else ("右" if e.x>1 else "中"))+("前" if e.z>0 else "后")
-		shop.caption(shop.put(line,Label.new(),0,3,180,45),"%02d   %s · %s"%[i+1,PLANTS[k],zone])
+		var tick=shop.put(line,CheckBox.new(),0,7,34,38)
+		shop.caption(shop.put(line,Label.new(),34,3,149,45),"%02d %s · %s"%[i+1,PLANTS[k],zone],14)
 		var clock=shop.caption(shop.put(line,Label.new(),183,3,112,45),"")
 		var cut=shop.btn(shop.put(line,Button.new(),310,3,148,45),method(k)+"留苗",harvest.bind(i,false),true)
 		var sell=shop.btn(shop.put(line,Button.new(),470,3,166,45),"出售 +%d 金币"%SALE[k],harvest.bind(i,true))
-		rows.append([i,clock,cut,sell])
+		rows.append([i,clock,cut,sell,tick])
 	if rows.is_empty():
 		shop.caption(shop.put(box,Label.new(),10,148,690,100),"还没有水草。先注水，再点击下方品种，选个位置种下吧。")
-	shop.btn(shop.put(box,Button.new(),203,362,304,46),"挑选水草与幼苗",catalog.bind(4),true)
+	var types=shop.put(box,OptionButton.new(),20,360,171,46)
+	shop.paint(types,false)
+	types.add_item("全部水草",0)
+	for k in PLANTS: types.add_item(PLANTS[k],k)
+	types.item_selected.connect(func(idx):
+		var kind_id=types.get_item_id(idx)
+		for row in rows:
+			row[4].button_pressed=false
+			row[4].get_parent().visible=idx==0 or shop.state.decor[row[0]].kind==kind_id)
+	shop.btn(shop.put(box,Button.new(),199,360,153,46),"全选 / 取消",func():
+		var available=rows.filter(func(r):return r[4].get_parent().visible and not r[4].disabled)
+		var all_on=available.all(func(r):return r[4].button_pressed)
+		for row in available: row[4].button_pressed=not all_on)
+	shop.btn(shop.put(box,Button.new(),360,360,155,46),"一键留苗",harvest.bind(-1,false),true)
+	shop.btn(shop.put(box,Button.new(),523,360,167,46),"一键出售",harvest.bind(-1,true))
+	shop.btn(shop.put(box,Button.new(),203,432,304,46),"挑选水草与幼苗",catalog.bind(4),true)
 	update_growth()
 
 func harvest(i,sell):
-	var e=shop.state.decor[i]
-	if e.ready>shop.now(): return
+	var chosen=rows.any(func(r):return r[4].button_pressed)
 	var before=shop.state.duplicate(true)
-	var k=int(e.kind)
-	if sell: shop.state.coins+=SALE[k]
-	else: shop.state.shoots[str(k)]=shop.state.shoots.get(str(k),0)+1
-	e.ready=shop.now()+TIME[k]
+	var count=0
+	for row in rows:
+		if i>=0 and row[0]!=i: continue
+		if i<0 and (not row[4].get_parent().visible or (chosen and not row[4].button_pressed)): continue
+		var e=shop.state.decor[row[0]]
+		if e.ready>shop.now(): continue
+		var k=int(e.kind)
+		if sell: shop.state.coins+=SALE[k]
+		else: shop.state.shoots[str(k)]=shop.state.shoots.get(str(k),0)+1
+		e.ready=shop.now()+TIME[k]
+		count+=1
+	if not count: return
 	commit(before,false)
 	care_header.text="打理水草     ·     %d 金币"%shop.state.coins
 	update_growth()

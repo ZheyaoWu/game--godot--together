@@ -1,0 +1,120 @@
+extends RefCounted
+const MAIN=-1
+const CHECK=-2
+const FRY=-3
+const STORE=-4
+const SALE=-5
+const QUALITY=["普通","特殊","稀有","史诗","传奇","闪光"]
+const EDGE=["b7c0c7","6bc585","4b9dec","aa78ea","f59a38","ff52ae"]
+const GRADES={"小C":1,"大C":2,"粗C":3,"长鳍":3,"缎带":4}
+var shop
+
+func _init(host):
+	shop=host
+	shop.state.merge({"holding":[],"pond_up":0,"blue":0})
+
+func capacity():
+	return 50+25*int(shop.state.pond_up)
+
+func price():
+	return 150*(1+int(shop.state.pond_up))
+
+func expand():
+	var s=shop.state
+	if s.coins<price(): return "金币不足"
+	var old=s.duplicate(true)
+	s.coins-=price()
+	s.pond_up+=1
+	if not shop.family.persist(old): return shop.family.error
+	return "鱼池已扩至 %d 格"%capacity()
+
+func grade(e):
+	var bio=shop.state.book[e.uid]
+	if bio.origin=="变异" or e.get("colors",[]).has("ffe8a4"): return 5
+	return GRADES.get(e.fin,0)
+
+func records(src):
+	var s=shop.state
+	match src:
+		MAIN: return s.owned.filter(func(e):return e.inside)
+		CHECK: return s.owned.filter(func(e):return not e.inside)
+		FRY: return s.fry
+		STORE: return s.holding
+	return []
+
+func locked(e,src):
+	if src==MAIN and (e.due>0 or e.uid in shop.state.suite or shop.family.busy(e.uid)): return "繁殖中"
+	if src==FRY and e.until>shop.now(): return "未成年"
+	if src==CHECK and e.until>shop.now(): return "检疫中"
+	return ""
+
+func value(e,src):
+	if src==FRY: return shop.fry_price(e)
+	return int(shop.STOCK[int(e.id)][2]*.5)
+
+func check(src,ids,dest):
+	var s=shop.state
+	if shop.elapsed>=0 or shop.walking or shop.feeding.death_layer.visible: return "请先结束当前操作"
+	if ids.is_empty(): return "请勾选要处理的小鱼"
+	var matched=0
+	for e in records(src):
+		if not ids.has(e.uid): continue
+		matched+=1
+		var why=locked(e,src)
+		if why!="" and not (src==CHECK and dest==SALE): return "#"+e.uid+" "+why+"，整批未移动"
+	if matched!=ids.size(): return "鱼只位置已改变，请重新选择"
+	if dest==SALE: return ""
+	if src==STORE:
+		if dest!=CHECK: return "仓库鱼只须先检疫"
+		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
+		return ""
+	if dest==STORE:
+		return "仓库空位不足，请扩容" if s.holding.size()+matched>capacity() else ""
+	if dest<0: return "请选择目标鱼缸"
+	if src==MAIN and dest==s.tier: return "请选择另一口鱼缸"
+	var active=dest==s.tier
+	var tank=s if active else s.racks.get(str(dest),{})
+	if not tank.get("wet",false): return "目标缸尚未注水"
+	if tank.get("burden",0)>=100: return "目标缸负担已满"
+	var free=shop.gear.LIMIT[dest]-(shop.previews.size() if active else tank.owned.size())
+	if matched>free: return "目标缸仅剩 %d 个空位，整批未移动"%free
+	return ""
+
+func move(src,ids,dest):
+	var problem=check(src,ids,dest)
+	if problem!="": return problem
+	var s=shop.state
+	var old=s.duplicate(true)
+	var active={}
+	for i in shop.previews: active[s.owned[i].uid]=shop.previews[i]
+	var selected=records(src).filter(func(e):return ids.has(e.uid))
+	var origin=s.fry if src==FRY else (s.holding if src==STORE else s.owned)
+	for e in selected:
+		origin.erase(e)
+		if src==FRY: shop.family.growth(e)
+		if dest==SALE:
+			s.coins+=value(e,src)
+			continue
+		e.erase("bay_id")
+		e.erase("blue_at")
+		e.inside=dest>=0
+		if src==CHECK and not e.get("admitted",false) and dest>=0: s.xp+=15
+		if src in [MAIN,FRY] or dest>=0: e.admitted=true
+		if dest==STORE: s.holding.append(e)
+		elif dest==CHECK:
+			e.until=shop.now()+300
+			s.owned.append(e)
+		elif dest==s.tier: s.owned.append(e)
+		else: s.racks[str(dest)].owned.append(e)
+	if not shop.family.persist(old): return shop.family.error
+	shop.previews={}
+	for i in s.owned.size():
+		var e=s.owned[i]
+		if not e.inside: continue
+		if active.has(e.uid):
+			shop.previews[i]=active[e.uid]
+			active.erase(e.uid)
+		else: shop.spawn(i)
+	for f in active.values(): f.queue_free()
+	shop.refresh()
+	return ""
