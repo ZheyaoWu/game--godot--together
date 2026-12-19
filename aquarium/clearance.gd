@@ -20,10 +20,13 @@ func obstacles():
 		elif k==10 or k==5:
 			var p=obj.position
 			solids.append([p,p+Vector3.UP*obj.scale.y,.19])
-	if shop.state.devices[0]:
-		solids.append([Vector3(-3.75,1,-1.12),Vector3(-3.75,2.46,-1.12),.4])
-	if shop.state.devices[1]:
-		solids.append([Vector3(3.82,.87,-1.18),Vector3(3.82,3,-1.18),.16])
+	for d in shop.gear.devices:
+		if not d.visible: continue
+		for m in d.get_children():
+			if not m is MeshInstance3D or m.position.z<0 or m.position.y>3.6: continue
+			var v=m.mesh.size
+			var h=Vector3.UP*v.y*.5
+			solids.append([m.global_position-h,m.global_position+h,maxf(v.x,v.z)*.54])
 	var tank=shop.get_parent()
 	for pipe in [tank.hose,tank.refill]:
 		if pipe.visible and pipe.position.y<3.5:
@@ -101,7 +104,9 @@ func _process(dt):
 	if timer<=0:
 		timer=.12
 		if not shop.viewing: obstacles()
-		for f in fish: plan(f,fish)
+		for f in fish:
+			if not shop.viewing: habits(f,fish,shop.garden.models)
+			if f.activity=="": plan(f,fish)
 	for pass_id in 3:
 		for i in fish.size():
 			var f=fish[i]
@@ -124,3 +129,51 @@ func _process(dt):
 						f.position+=shift
 						a=body(f)
 			bounds(f)
+
+static func habits(f,fish,models):
+	if not f.free_to_play() or f.activity!="": return
+	f.idle_wait-=.12
+	if f.idle_wait>0: return
+	f.idle_wait=f.rng.randf_range(12.,25.)*[1.2,.73,.8,1.3,1.5,.84][f.nature]
+	var peers=[]
+	for b in fish:
+		if b==f or not b.free_to_play() or b.activity!="" or b.get_script()!=f.get_script(): continue
+		if "kind" in f and b.kind!=f.kind: continue
+		peers.append(b)
+	peers.sort_custom(func(a,b):return a.position.distance_squared_to(f.position)<b.position.distance_squared_to(f.position))
+	if peers and f.nature in [3,4] and f.position.distance_to(peers[0].position)<1.15:
+		f.activity="避让"
+		f.remaining=1.1
+		f.destination=(f.position+(f.position-peers[0].position).normalized()*1.3).clamp(Vector3(-3.,1.,-.8),Vector3(3.,2.7,.8))
+		return
+	var chasing=0
+	for b in fish:
+		if "kind" in f and "kind" in b and b.kind==f.kind and b.activity in ["领跑","追逐"]: chasing+=1
+	if peers and not chasing and f.rng.randf()<[.16,.74,.88,.05,.07,.57][f.nature]:
+		var b=peers[0]
+		f.partner=b
+		b.partner=f
+		f.activity="追逐"
+		b.activity="领跑"
+		f.remaining=f.rng.randf_range(2.6,4.4)
+		b.remaining=f.remaining
+		b.idle_wait=14.
+		b.destination=Vector3(-2.9 if b.position.x>0 else 2.9,f.rng.randf_range(1.,2.6),.92 if b.position.z<0 else -.92)
+		return
+	f.activity="啄食"
+	f.remaining=7.
+	var p=f.position
+	var target=Vector3(p.x,p.y,1.44 if p.z>0 else -1.44)
+	if absf(p.x)>2.8: target=Vector3(signf(p.x)*4.13,p.y,p.z)
+	var best=3.8 if f.nature==5 else 2.7
+	if f.rng.randf()<.74:
+		for obj in models:
+			var q=obj.position+Vector3.UP*.22
+			if obj.has_meta("points"):
+				var pts=obj.get_meta("points")
+				q=obj.transform*pts[f.rng.randi_range(0,pts.size()-1)]
+			else: q.y+=minf(.8,obj.scale.y*.5)
+			if q.distance_to(p)<best:
+				target=q
+				best=q.distance_to(p)
+	f.destination=target

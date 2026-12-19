@@ -1,0 +1,254 @@
+extends CanvasLayer
+var lens
+var shop
+var cam
+var enter=Button.new()
+var panel=Panel.new()
+var note=Label.new()
+var dropdown=OptionButton.new()
+var sliders=[]
+var values=[]
+var grade=ColorRect.new()
+var lamp=OmniLight3D.new()
+var mirror=SubViewport.new()
+var reflected=Camera3D.new()
+var active=false
+var taking=false
+var drag=0
+var orbit=Vector2.ZERO
+var aim=Vector3(0,1.8,0)
+var zoom=1.
+var folder=""
+var message_until=0
+var last_key=Vector4.ZERO
+var dirty=true
+const LABELS=["亮度","对比度","暗部","色温","饱和度","柔光","鱼体荧光","灯位 · 左右","灯位 · 高低","灯位 · 前后","补光强度"]
+const PARAMS=["exposure","contrast","shadow","warmth","saturation","haze"]
+const LO=[-100,50,-100,-100,0,0,0,-55,0,-35,0]
+const HI=[100,160,100,100,180,100,250,55,65,55,200]
+const PRESETS=[[0,100,0,0,100,0,85],[0,111,5,-13,113,8,105],[4,96,12,27,106,32,106],[-13,119,-7,-26,121,46,160]]
+const DEFAULT=[-20,40,29,75]
+
+func _ready():
+	shop=lens.shop
+	cam=lens.camera
+	layer=lens.layer+1
+	folder=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("草缸相册")
+	get_parent().add_child(grade)
+	grade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	grade.material=ShaderMaterial.new()
+	grade.material.shader=preload("res://print.gdshader")
+	get_parent().add_child(lamp)
+	lamp.omni_range=10.
+	lamp.omni_attenuation=1.5
+	lamp.hide()
+	add_child(mirror)
+	mirror.world_3d=get_viewport().world_3d
+	mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	mirror.add_child(reflected)
+	reflected.cull_mask=1
+	get_parent().surface[1].material_override.set_shader_parameter("reflection",mirror.get_texture())
+	add_child(enter)
+	enter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	enter.offset_left=-405
+	enter.offset_right=-276
+	enter.offset_top=-80
+	enter.offset_bottom=-26
+	shop.btn(enter,"水下相机",begin)
+	enter.hide()
+	shop.put(self,panel,0,0,290,572)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+	panel.position.x-=18
+	panel.add_theme_stylebox_override("panel",shop.style("103638ee","96b297",19))
+	shop.caption(shop.put(panel,Label.new(),12,6,266,38),"浮光相馆   /   调色与灯光",19,"ffe6ae")
+	shop.put(panel,dropdown,15,47,260,38)
+	shop.paint(dropdown,false)
+	for title in ["清水原色","薄荷晴昼","杏色晨雾","蓝调夜游","自定义"]: dropdown.add_item(title)
+	dropdown.item_selected.connect(preset)
+	for i in LABELS.size():
+		var y=94+33*i
+		shop.caption(shop.put(panel,Label.new(),8,y,94,30),LABELS[i],15,"f7efd4")
+		var bar=shop.put(panel,HSlider.new(),105,y+6,112,25)
+		bar.min_value=LO[i]
+		bar.max_value=HI[i]
+		bar.step=1
+		bar.value_changed.connect(change.bind(i))
+		sliders.append(bar)
+		values.append(shop.caption(shop.put(panel,Label.new(),220,y,60,30),"",14,"b3f1cd"))
+	shop.btn(shop.put(panel,Button.new(),14,463,124,42),"复位",reset)
+	shop.btn(shop.put(panel,Button.new(),148,463,128,42),"打开相册",album)
+	shop.btn(shop.put(panel,Button.new(),14,514,124,44),"拍摄",snap,true)
+	shop.btn(shop.put(panel,Button.new(),148,514,128,44),"保存并退出",leave)
+	shop.put(self,note,0,0,636,44)
+	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM,Control.PRESET_MODE_KEEP_SIZE)
+	note.position+=Vector2(-142,-18)
+	note.add_theme_stylebox_override("normal",shop.style("143f40ec","80b799"))
+	shop.caption(note,"",15,"fff4d3")
+	note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var saved=shop.state.get("photo",PRESETS[0]+DEFAULT)
+	for i in sliders.size(): sliders[i].set_value_no_signal(saved[i])
+	dropdown.select(int(shop.state.get("look",0)))
+	update_color()
+	panel.hide()
+	note.hide()
+
+func preset(i):
+	dropdown.select(i)
+	if i==4: return
+	for j in 7: sliders[j].set_value_no_signal(PRESETS[i][j])
+	update_color()
+
+func change(_v,i):
+	if i<7: dropdown.select(4)
+	update_color()
+
+func reset():
+	for i in 4: sliders[7+i].set_value_no_signal(DEFAULT[i])
+	dropdown.select(0)
+	preset(0)
+	frame_default()
+
+func update_color():
+	for i in sliders.size():
+		values[i].text=("%.1f"%(sliders[i].value*.1) if i in [7,8,9] else "%d%%"%sliders[i].value)
+		if i<6: grade.material.set_shader_parameter(PARAMS[i],sliders[i].value*.01)
+	lamp.position=Vector3(sliders[7].value,sliders[8].value,sliders[9].value)*.1
+	lamp.light_energy=sliders[10].value*.007
+	dirty=true
+
+func frame_default():
+	orbit=Vector2(.08,-.034)
+	aim=Vector3(0,1.78,0)
+	zoom=1.18
+	frame()
+
+func begin():
+	active=true
+	shop.hide()
+	lens.hide()
+	enter.hide()
+	lamp.show()
+	panel.show()
+	note.show()
+	frame_default()
+	update_color()
+
+func frame():
+	cam.position=aim+Vector3(0,0,11.).rotated(Vector3.RIGHT,-orbit.y).rotated(Vector3.UP,orbit.x)
+	cam.look_at(aim)
+	cam.fov=34./zoom
+
+func leave():
+	if taking: return
+	var old=shop.state.duplicate(true)
+	shop.state.photo=sliders.map(func(b):return b.value)
+	shop.state.look=dropdown.selected
+	if not shop.family.persist(old):
+		message("调色保存失败，请重试或按 Esc 退出")
+		return
+	close()
+
+func close():
+	active=false
+	drag=0
+	lamp.hide()
+	panel.hide()
+	note.hide()
+	shop.show()
+	lens.show()
+	cam.transform=lens.home
+	cam.fov=lens.base_fov
+	dirty=true
+
+func _process(_dt):
+	enter.visible=not active and shop.visible and not lens.observing and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible and shop.state.wet and not shop.feeding.death_layer.visible
+	var surface=get_parent().surface[1]
+	var below=active and cam.position.y<surface.position.y-.03
+	if below:
+		var size=get_viewport().get_visible_rect().size
+		mirror.size=Vector2i(size*.66)
+		var t=cam.global_transform
+		t.origin.y=2.*surface.position.y-t.origin.y
+		t.basis=Basis(Vector3.RIGHT,Vector3.DOWN,Vector3.BACK)*t.basis*Basis(Vector3.RIGHT,Vector3.DOWN,Vector3.BACK)
+		reflected.global_transform=t
+		reflected.fov=cam.fov
+		reflected.environment=cam.environment
+	mirror.render_target_update_mode=SubViewport.UPDATE_ALWAYS if below else SubViewport.UPDATE_DISABLED
+	surface.material_override.set_shader_parameter("mirror_on",below)
+	if active and Time.get_ticks_msec()>message_until:
+		note.text="左拖转动   ·   右拖平移   ·   滚轮缩放   ·   Tab 隐藏面板   ·   空格拍摄"
+	var tank=get_parent()
+	var p=lamp.position if active else tank.sun.basis.z*5.+Vector3(0,1.8,1.)
+	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.46 if shop.state.devices[2] else 0.))
+	var key=Vector4(p.x,p.y,p.z,strength)
+	var changed=dirty or key.distance_to(last_key)>.035
+	dirty=false
+	if changed: last_key=key
+	for f in shop.previews.values():
+		if changed or not f.has_meta("lit"):
+			f.set_meta("lit",true)
+			for skin in f.skins:
+				skin.set_shader_parameter("key_light",key)
+				skin.set_shader_parameter("radiance",sliders[6].value*.01)
+
+func _input(e):
+	if not active: return
+	if taking:
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ESCAPE:
+				var saved=shop.state.get("photo",PRESETS[0]+DEFAULT)
+				for i in sliders.size(): sliders[i].set_value_no_signal(saved[i])
+				dropdown.select(int(shop.state.get("look",0)))
+				update_color()
+				close()
+			KEY_TAB:
+				panel.visible=not panel.visible
+				note.visible=panel.visible
+			KEY_SPACE: snap()
+			_: return
+		get_viewport().set_input_as_handled()
+	if e is InputEventMouseButton and not e.pressed: drag=0
+	if e is InputEventMouseMotion and drag!=0:
+		if drag==1:
+			orbit.x=clampf(orbit.x-e.relative.x*.006,-1.28,1.28)
+			orbit.y=clampf(orbit.y+e.relative.y*.005,-.11,1.37)
+		else:
+			aim+=(-e.relative.x*cam.basis.x+e.relative.y*cam.basis.y)*.01/zoom
+			aim=aim.clamp(Vector3(-4.,.3,-1.4),Vector3(4.,3.48,1.4))
+		frame()
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(e):
+	if not active or not e is InputEventMouseButton or not e.pressed: return
+	if e.button_index in [1,2]: drag=e.button_index
+	elif e.button_index in [4,5]:
+		zoom=clampf(zoom*(1.15 if e.button_index==4 else 1./1.15),.8,9.)
+		frame()
+	get_viewport().set_input_as_handled()
+
+func message(text):
+	note.text=text
+	message_until=Time.get_ticks_msec()+3500
+
+func album():
+	if DirAccess.make_dir_recursive_absolute(folder)==OK: OS.shell_open(folder)
+	else: message("无法打开图片目录")
+
+func snap():
+	if taking: return
+	taking=true
+	var restore=panel.visible
+	panel.hide()
+	note.hide()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var path=folder.path_join("涟漪_"+Time.get_datetime_string_from_system(false).replace(":","-")+"_"+str(Time.get_ticks_usec())+".png")
+	var ok=DirAccess.make_dir_recursive_absolute(folder)==OK and get_viewport().get_texture().get_image().save_png(path)==OK
+	taking=false
+	panel.visible=restore
+	note.visible=restore
+	message("已保存至 图片 / 草缸相册" if ok else "保存失败，请检查图片目录权限")

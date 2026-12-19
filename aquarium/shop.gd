@@ -261,6 +261,8 @@ func spawn(i):
 	fish.palette = family.palette(state.owned[i])
 	fish.female=state.owned[i].female
 	water.add_child(fish)
+	var entry=state.owned[i]
+	fish.temperament(int(entry.nature),entry.stride)
 	fish.scale=fish_scale(fish)
 	var slot=i%25
 	fish.position=Vector3((slot%5-2)*1.21,1.25+(int(slot/5.0)%5)*.37+.15*(slot%3),.32-(slot%3)*.32)

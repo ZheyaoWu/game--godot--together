@@ -1,4 +1,5 @@
 extends Node
+var studio=preload("res://studio.gd").new()
 var shop
 var tank
 var root := Node3D.new()
@@ -46,6 +47,7 @@ func _ready():
 	overhead.environment=tank.get_viewport().get_camera_3d().environment
 	root.add_child(cursor)
 	setup_shape()
+	add_child(studio)
 	tank.box(cursor,Vector3.ZERO,Vector3(.35,.018,.35),"eaff7eaa")
 	cursor.hide()
 	shop.add_child(open)
@@ -98,10 +100,11 @@ func sync():
 	root.visible=not shop.viewing
 	open.visible=not editing and not shop.viewing and shop.page<0 and shop.elapsed<0
 	care.visible=open.visible
-	toolbar.visible=editing
+	toolbar.visible=editing and studio.mount<0
 	info.visible=editing
 	backstep.visible=editing
 	if editing:
+		shop.hud.hide()
 		shop.action.hide()
 		shop.icons.hide()
 
@@ -122,6 +125,7 @@ func toggle():
 		tank.get_child(0).make_current()
 		cursor.hide()
 		shop.show_page(-1)
+	studio.show_tools(editing)
 	sync()
 
 func select(i):
@@ -182,6 +186,8 @@ func rebuild():
 		obj.rotation.y=e.rot
 		var k=int(e.kind)
 		if k in [2,3]:
+			obj.position.y=e.get("height",obj.position.y)
+			obj.rotation=Vector3(e.get("tilt",0.),e.rot,e.get("roll",0.))
 			Hard.new().build(obj,k,int(e.get("model",0)))
 			obj.scale=Vector3.ONE*e.get("factor",1.)
 		elif k==10:
@@ -234,12 +240,14 @@ func apply(p):
 	if tool in [2,3] or bar.visible: return
 	var state=shop.state
 	var key=cell(p)
-	var idx=nearest(p)
+	var idx=picked if picked>=0 else nearest(p)
+	picked=-1
 	if tool==1 and not beds.has(key): return
 	if tool==0 and state.sand.get(key,-1)==brush: return
 	var before=state.duplicate(true)
 	if tool<2:
-
+		if protected_bed(key): return
+		transactions.clear()
 		if tool==0:
 			if beds.has(key): beds[key].queue_free()
 			state.sand[key]=brush
@@ -250,6 +258,9 @@ func apply(p):
 			state.sand.erase(key)
 	elif tool==7:
 		if idx<0: return
+		if studio.holds(idx):
+			tell("请先移开上方的木石")
+			return
 		var k=int(state.decor[idx].kind)
 		state.coins+=int(state.decor[idx].get("paid",COST[k])*.5)
 		state.decor.remove_at(idx)
@@ -304,7 +315,8 @@ func commit(before,full=true,wood_edit=false):
 		transactions.clear()
 	if full: rebuild()
 	else:
-		for n in models: n.position.y=.275 if beds.has(cell(n.position)) else .15
+		for n in models:
+			if not n.has_meta("points"): n.position.y=.275 if beds.has(cell(n.position)) else .15
 	shop.refresh()
 	tank.water.hide()
 	sync()
@@ -318,24 +330,28 @@ func _process(_dt):
 		cursor.hide()
 		return
 	if not editing: return
+	if studio.mount>=0:
+		cursor.hide()
+		backstep.disabled=studio.history.is_empty()
+		return
 	backstep.disabled=drafts.is_empty() if bar.visible else transactions.is_empty()
 	if held>=0 and Time.get_ticks_msec()-held>=460:
-		var idx=nearest(press)
+		var idx=picked
 		held=-1
 		if idx>=0:
 			open_shape(int(shop.state.decor[idx].kind),idx)
 			begin_turn(overhead.get_viewport().get_mouse_position(),true)
 	if bar.visible:
 		cursor.hide()
-		info.text=message if Time.get_ticks_msec()<until else "短按缸底定位   ·   长按左右拖动旋转，上下拖动查看高度   ·   确认后扣款"
+		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 长按拖动旋转 · Shift 拖动侧倾 · 右拖环绕 · 滚轮缩放"
 		return
 
-	var p=overhead.project_ray_origin(overhead.get_viewport().get_mouse_position())
+	var p=studio.ray(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
-	cursor.position=Vector3(p.x,.32,p.z)
+	cursor.position=studio.snap(p)+Vector3.UP*.32
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
-	var tip="长按木石编辑   ·   R 旋转   ·   右键取消移动   ·   移除返还半价"
+	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
 	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
 	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
 	elif moving>=0: tip="点击新位置移栽或摆放   ·   R 旋转   ·   右键取消"
@@ -351,8 +367,9 @@ func _unhandled_input(event):
 		if event.is_action_pressed("ui_cancel"): shade.hide()
 		return
 	if not editing: return
+	if studio.unhandled(event): return
 	if bar.visible:
-		if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed):
+		if event.is_action_pressed("ui_cancel"):
 			select(6)
 		elif event is InputEventKey and event.pressed and event.keycode==KEY_R:
 			remember()
@@ -368,37 +385,58 @@ func _unhandled_input(event):
 	var click=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
 	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if click or drag:
-		var p=overhead.project_ray_origin(event.position)
-		if abs(p.x)<4.14 and abs(p.z)<1.47:
-			var hit=nearest(p)
+		var p=studio.ray(event.position)
+		picked=studio.pick(event.position) if click and tool in [6,7] and moving<0 else -1
+		if picked>=0 or (abs(p.x)<4.14 and abs(p.z)<1.47):
+			var hit=picked if picked>=0 else nearest(p)
 			if click and tool>=2 and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
+				picked=hit
 				held=Time.get_ticks_msec()
 				press=p
-			else: apply(p)
+			else: apply(p if tool in [6,7] and moving<0 else studio.snap(p))
 
 
 
 func _input(event):
 	if not editing: return
+	if held>=0 and event is InputEventMouseMotion and Time.get_ticks_msec()-held<460 and studio.ray(event.position).distance_to(press)>.09:
+		var idx=picked
+		held=-1
+		if tool==6 and idx>=0:
+			open_shape(int(shop.state.decor[idx].kind),idx)
+			if ghost:
+				begin_turn(event.position,false)
+				remember()
+				rotated=true
+				spinning=false
+				locate(event.position)
+		return
+	if studio.input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if bar.visible and turning:
 		if event is InputEventMouseMotion:
 			if not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 				turning=false
 				return
 			var delta=event.position-anchor
-			if Time.get_ticks_msec()>=deadline or delta.length()>5:
-				if not rotated: remember()
+			if delta.length()>3 or rotated:
+				if not rotated:
+					remember()
+					spinning=Time.get_ticks_msec()>=deadline or event.shift_pressed
 				rotated=true
-				angle.value=fposmod(initial_angle+delta.x*.75,360.)
-				set_view(clampf(initial_view+delta.y*.28,15.,89.9))
+				if spinning:
+					angle.set_value_no_signal(fposmod(initial_angle+delta.x*.75,360.))
+					var axis=2 if event.shift_pressed else 0
+					ghost.rotation[axis]=initial_rot[axis]+delta.y*.009
+					adjust(0)
+				else: locate(event.position)
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			turning=false
 			if not rotated and Time.get_ticks_msec()<deadline:
-				var p=Plane(Vector3.UP,.15).intersects_ray(overhead.project_ray_origin(event.position),overhead.project_ray_normal(event.position))
-				if p!=null and abs(p.x)<4.14 and abs(p.z)<1.47:
-					remember()
-					ghost.position=Vector3(p.x,.275 if beds.has(cell(p)) else .15,p.z)
+				remember()
+				locate(event.position)
 			get_viewport().set_input_as_handled()
 		return
 	if held>=0 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
@@ -502,10 +540,25 @@ func choose(i):
 	shop.paint(toolbar.get_node("T1"),false)
 	shop.paint(toolbar.get_node("T0"),true)
 
+func protected_bed(key):
+	for obj in models:
+		if not obj.has_meta("points"): continue
+		for v in obj.get_meta("points"):
+			var p=obj.transform*v
+			if p.y<.28 and cell(p)==key:
+				tell("请先移开这格上方的木石")
+				return true
+	return false
+
 func clear_sand():
+	for key in beds:
+		if protected_bed(key):
+			shade.hide()
+			return
 	var before=shop.state.duplicate(true)
 	for b in beds.values(): b.queue_free()
 	beds.clear()
+	transactions.clear()
 	shop.state.sand.clear()
 	select(1)
 	commit(before,false)
@@ -560,6 +613,7 @@ var quote=Label.new()
 var ghost
 var kind=2
 var target=-1
+var picked=-1
 var held=-1
 var press=Vector3.ZERO
 
@@ -600,7 +654,9 @@ func setup_shape():
 func close_shape():
 	turning=false
 	drafts.clear()
-	set_view(90.)
+	studio.marker.hide()
+	picked=-1
+	studio.diagram.queue_redraw()
 	if tool in [2,3]: tool=6
 	held=-1
 	if target>=0 and target<models.size(): models[target].show()
@@ -611,6 +667,9 @@ func close_shape():
 		ghost=null
 
 func open_shape(k,index=-1):
+	if index>=0 and studio.holds(index):
+		tell("请先移开上方的木石")
+		return
 	close_shape()
 	tool=k if index<0 else 6
 	moving=-1
@@ -625,12 +684,14 @@ func open_shape(k,index=-1):
 	menu.select(int(e.get("model",0)))
 	if index>=0: models[index].hide()
 	bar.show()
-	set_view(34.)
+	studio.survey()
 	replace_shape(menu.selected)
+	ghost.rotation=Vector3(e.get("tilt",0.),deg_to_rad(angle.value),e.get("roll",0.))
+	adjust(0)
 
 func replace_shape(id):
 	current_model=id
-	var pos=models[target].position if target>=0 else Vector3(0,.275 if beds.has(cell(Vector3.ZERO)) else .15,0)
+	var pos=models[target].position if target>=0 else Vector3(.1725,.15,0)
 	if ghost:
 		pos=ghost.position
 		ghost.queue_free()
@@ -649,25 +710,20 @@ func price():
 func adjust(_v):
 	ghost.rotation.y=deg_to_rad(angle.value)
 	ghost.scale=Vector3.ONE*factor.value*.01
+	studio.balance()
 	quote.text="角度 %d°                       大小 %d%%                 %s %d 金币"%[angle.value,factor.value,"补差" if target>=0 else "售价",price()]
 
 func purchase():
+	studio.balance()
+	if not studio.valid: return
 	var state=shop.state
-	for v in ghost.get_meta("points"):
-		var p=ghost.transform*v
-		if abs(p.x)>4.14 or abs(p.z)>1.47 or p.y>3.4:
-			tell("超出缸壁，请缩小、旋转或换个位置")
-			return
-	for i in models.size():
-		if i!=target and models[i].position.distance_to(ghost.position)<.28:
-			tell("这里已经有东西了")
-			return
 	var cost=price()
 	if state.coins<cost:
 		tell("金币不足，可以试试更小的尺寸")
 		return
 	var before=state.duplicate(true)
 	var e=state.decor[target] if target>=0 else {"kind":kind,"ready":0}
+	studio.stack_data(e)
 	e.x=ghost.position.x
 	e.z=ghost.position.z
 	e.rot=deg_to_rad(angle.value)
@@ -694,10 +750,18 @@ var elevation=90.
 
 func set_view(degrees):
 	elevation=degrees
-	overhead.rotation.x=-deg_to_rad(degrees)
-	overhead.position=overhead.basis.z*10.+Vector3.UP*(.82 if degrees<90 else 0.)
+	studio.camera()
+
+var initial_rot=Vector3.ZERO
+var spinning=false
+func locate(point):
+	var p=studio.snap(studio.ray(point))
+	ghost.position=p.clamp(Vector3(-3.9675,0,-1.304),Vector3(3.9675,0,1.304))
+	studio.balance()
 
 func begin_turn(point,from_hold):
+	if not ghost: return
+	initial_rot=ghost.rotation
 	turning=true
 	rotated=false
 	deadline=Time.get_ticks_msec()+(0 if from_hold else 320)
@@ -707,10 +771,15 @@ func begin_turn(point,from_hold):
 
 func remember():
 	if not ghost: return
-	var data=[current_model,ghost.position,angle.value,factor.value,elevation]
+	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation]
 	if drafts.is_empty() or drafts.back()!=data: drafts.append(data)
 
 func undo():
+	if studio.mount>=0:
+		if studio.history:
+			studio.draft=studio.history.pop_back()
+			studio.preview_mount()
+		return
 	turning=false
 	if bar.visible:
 		if drafts.is_empty(): return
@@ -720,7 +789,7 @@ func undo():
 		ghost.position=data[1]
 		angle.value=data[2]
 		factor.value=data[3]
-		set_view(data[4])
+		ghost.rotation=data[5]
 		adjust(0)
 		return
 	if transactions.is_empty(): return

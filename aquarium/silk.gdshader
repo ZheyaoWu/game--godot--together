@@ -3,6 +3,7 @@ render_mode cull_disabled;
 #define FIN
 #include "swim.gdshaderinc"
 
+#include "pearl.gdshaderinc"
 void fragment(){
 	ALBEDO=COLOR.rgb;
 	ALPHA=COLOR.a;
@@ -69,5 +70,9 @@ void fragment(){
 		ALBEDO+=.085*lines;
 		ALPHA*=.82+.18*lines;
 	}
-	ROUGHNESS=.43;
+	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
+	ALBEDO*=.84;
+	float ribs=pow(abs(cos(atan(fan.y,-fan.x+.00001)*75.+length(fan)*2.)),10.);
+	EMISSION=pearl_flash(fan,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,.06+.12*ribs,.16*ribs);
+	ROUGHNESS=.35;
 }

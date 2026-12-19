@@ -228,6 +228,73 @@ var chewing=0.
 var reaction_time := 0.0
 var approach := false
 
+var nature=0
+var stride:=1.
+var idle_wait=8.
+var activity=""
+var partner
+var destination=Vector3.ZERO
+var remaining=0.
+
+func temperament(id,modifier):
+	nature=id
+	stride=modifier*[.91,1.16,1.06,.96,.88,1.1][nature]
+	idle_wait=rng.randf_range(2.,11.)
+
+func free_to_play():
+	return visible and not courting and not servicing and not is_instance_valid(meal_target) and bay<0
+
+func finish_activity():
+	activity=""
+	partner=null
+	choose_goal()
+
+func explore(dt):
+	remaining-=dt
+	if remaining<=0. or (activity in ["追逐","领跑"] and (not is_instance_valid(partner) or not partner.free_to_play())):
+		if activity in ["追逐","领跑"] and "kind" in self:
+			activity="归群"
+			remaining=6.
+		else:
+			finish_activity()
+			return
+	if activity=="归群":
+		var n=0
+		destination=Vector3.ZERO
+		for f in get_parent().get_children():
+			if f!=self and f.get_script()==get_script() and f.kind==get("kind") and f.visible and f.activity=="":
+				destination+=f.position
+				n+=1
+		if n==0 or position.distance_to(destination/n)<.74:
+			finish_activity()
+			return
+		destination/=n
+	if activity=="追逐":
+		destination=partner.position-partner.basis.x*.92+Vector3(0,.13,.08)
+	if activity=="领跑" and position.distance_to(destination)<.38:
+		destination=Vector3(-destination.x*.78,rng.randf_range(1.,2.6),-destination.z)
+	var delta=destination-position
+	var yaw=angle_difference(heading,atan2(-delta.z,delta.x))
+	turn_velocity=lerpf(turn_velocity,clampf(yaw*5.,-4.7,4.7),1.-exp(-dt*8.))
+	heading+=turn_velocity*dt
+	steering=turn_velocity*.21
+	pitch=lerpf(pitch,clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-.71,.62),dt*6.)
+	var aim=destination
+	var peak=1.32*stride
+	if activity=="啄食":
+		peak=.81*stride
+		var tap=pow(maxf(0.,sin(time*11.)),3.)
+		aim-=Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.55+.14*(1.-tap),.035,0)*scale.x
+		if mouth().distance_to(destination)<.28:
+			remaining=minf(remaining,1.65)
+			chewing=.19*tap
+			peak=1.1
+	elif activity=="追逐": peak*=1.3
+	speed=lerpf(speed,minf(peak,position.distance_to(aim)*8.),dt*6.)
+	position=position.move_toward(aim,speed*dt*maxf(.08,cos(yaw)))
+	position=position.clamp(Vector3(-4.05,.38,-1.37),Vector3(4.05,ceiling-.1,1.37))
+	goal=destination
+
 func choose_goal():
 	detour=0.0
 	if bay>=0:
@@ -269,9 +336,11 @@ func react(tip:Vector3, curious:bool):
 func _process(delta):
 	var dt := minf(delta,.05)
 	time += dt
+	if activity!="" and not free_to_play(): finish_activity()
 	chewing=maxf(0.,chewing-dt)
 	if not courting and not servicing and is_instance_valid(meal_target):
 		chase_food(dt)
+	elif activity!="": explore(dt)
 	elif not courting or servicing:
 		swim(dt)
 	effort = minf(1.23,.48+.64*speed+.12*absf(steering))
@@ -341,7 +410,7 @@ func swim(dt):
 	turn=turn_velocity
 	heading += turn*dt
 	steering = lerpf(steering,turn/3.1,1-exp(-7*dt))
-	var target := (.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))
+	var target := stride*(.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))
 	if servicing:
 		var peak=1.08 if approach else 1.54
 		target=peak if not route.is_empty() else minf(peak,offset.length()*3.1)

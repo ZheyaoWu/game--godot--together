@@ -113,7 +113,7 @@ func regroup():
 	var brake=0.
 	var forward=Vector3(cos(heading),0,-sin(heading))
 	for f in get_parent().get_children():
-		if f==self or not f is Node3D or f.get_script()!=get_script() or f.kind!=kind or not f.visible or f.courting: continue
+		if f==self or not f is Node3D or f.get_script()!=get_script() or f.kind!=kind or not f.visible or f.courting or f.activity!="": continue
 		var delta=f.position-position
 		var dist=delta.length()
 		var lane=delta.dot(forward)
@@ -132,7 +132,7 @@ func regroup():
 	if total>0:
 		var cohesion=center/total
 		var pull=align/total+cohesion*.43
-		wish=wish.lerp(pull,spec[6]*.92)+repel*1.22
+		wish=wish.lerp(pull,minf(.97,spec[6]*[.78,.92,1.16,.55,1.12,.88][nature]))+repel*1.22
 	var edge=smoothstep(1.85,2.92,absf(position.x))
 	wish.x=lerpf(wish.x,-sign(position.x),edge)
 	wish.z=wish.z*.52-position.z*.54
@@ -157,7 +157,7 @@ func swim(dt):
 	heading+=yaw_rate*dt
 	steering=yaw_rate*.24
 	pitch=lerpf(pitch,clampf(school_dir.y,-.25,.25),1.-exp(-dt*5.))
-	speed=lerpf(speed,pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
+	speed=lerpf(speed,stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
 	position+=spacing*dt*.68
 	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)

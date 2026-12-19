@@ -1,7 +1,7 @@
 extends RefCounted
 
 const TYPES={
-	2:[["溪涧卵石",18],["青龙峰",45],["玄武片岩",37],["黄蜡石",31],["雪脉山岩",51]],
+	2:[["溪涧卵石",18],["青龙峰",45],["玄武片岩",37],["黄蜡石",31],["雪脉山岩",51],["叠岸台岩",39]],
 	3:[["斜风木",36],["盘根古桩",61],["鹿角枝",48],["月拱木",55],["流木双翼",43]]
 }
 
@@ -69,10 +69,11 @@ func stone(id):
 	var profiles=[
 		[[0,0,.46,.43,.33,.03],[.41,.09,.24,.26,.21,.04],[-.33,.21,.17,.18,.15,0]],
 		[[-.17,0,.4,1.38,.32,.31],[.27,.07,.29,.84,.26,.16],[-.48,.04,.19,.63,.2,.13]],
-		[[-.45,0,.29,1.15,.17,.99],[-.23,.22,.22,.72,.12,.68],[-.56,-.17,.17,.6,.1,.53]],
+		[[-.45,0,.29,1.15,.17,.99],[-.23,.22,.22,.72,.12,.68],[-.56,-.17,.17,.6,.1,.53],[.06,-.02,.32,.29,.21,.13]],
 		[[-.22,0,.39,.88,.36,.21],[.31,0,.35,.58,.31,-.06],[.02,.31,.29,.37,.21,.07]],
-		[[-.26,0,.47,1.07,.35,.31],[.29,-.03,.34,.79,.29,.04],[.24,.27,.24,.51,.18,-.1],[-.48,.24,.18,.35,.14,0]]]
-	var col=Color(["788586","487676","3d434f","aa8052","59616a"][id])
+		[[-.26,0,.47,1.07,.35,.31],[.29,-.03,.34,.79,.29,.04],[.24,.27,.24,.51,.18,-.1],[-.48,.24,.18,.35,.14,0]],
+		[[0,0,.82,.29,.57,.02]]]
+	var col=Color(["788586","487676","3d434f","aa8052","59616a","625a52"][id])
 	for part in profiles[id]:
 		var base=Vector3(part[0],0,part[1])
 		var up=Vector3(part[5],part[3],0)
@@ -84,15 +85,21 @@ func stone(id):
 			var t=i/float(steps)
 			var center=base+up*t
 			var r=sqrt(maxf(0.,1.-pow((t-.38)/.62,2))) if id==0 else pow(1.-t,.59 if id in [1,2] else .31)
+			if id==5: r=1.-.15*t
 			var row=[]
 			for j in sides:
 				var a=TAU*j/sides
-				var noise=.03 if id==0 else .21
+				var noise=.03 if id==0 else (.08 if id==5 else .21)
 				var radial=r*(1.+noise*(sin(j*17.3)+rng.randf_range(-.84,.84)))
 				var p=center+Vector3(part[2]*cos(a),0,part[4]*sin(a))*radial
 				if i and i<steps: p.y+=noise*part[3]*(.25*sin(a+.4*i)+rng.randf_range(-.22,.22))
 				row.append(p)
 				bounds.append(p)
+			if i==0 or i==steps:
+				for j in sides:
+					face(center,row[j-1],row[j],base+up*.5,col,Vector2.ZERO,Vector2.RIGHT,Vector2.UP)
+					for n in range(1,9):
+						bounds.append(center.lerp(row[j],n/9.))
 			if i:
 				var tint=col.darkened(.23*(1-t))
 				if i in [3,6] and id==4: tint=col.lightened(.38)

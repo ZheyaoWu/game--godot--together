@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "swim.gdshaderinc"
+#include "pearl.gdshaderinc"
 void fragment(){
 	vec2 p=pigment;
 	float x=p.x,y=p.y;
@@ -74,5 +75,13 @@ void fragment(){
 		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
 	}
 	ALBEDO=mix(COLOR.rgb,c,intensity);
-	ROUGHNESS=(pattern==5 || pattern==6) ? .24 : .58;
+	float lateral=flank*(1.-smoothstep(.075,.16,abs(y)));
+	float mask=(.53*streak+.14*lateral)*intensity;
+	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
+	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.17);
+	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
+	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.78;
+	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,mask,glints);
+	ROUGHNESS=.32;
+	SPECULAR=.26;
 }

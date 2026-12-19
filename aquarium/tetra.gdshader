@@ -22,12 +22,13 @@ void vertex(){
 		if(part>1) VERTEX.y-=sign(VERTEX.y)*UV.x*.027*fold;
 	}
 }
+#include "pearl.gdshaderinc"
 void fragment(){
 	float x=p.x;
 	float y=p.y/depth;
 	vec3 silver=vec3(.59,.67,.68);
 	vec3 black=vec3(.012,.017,.027);
-	vec3 red=vec3(.91,.038,.017);
+	vec3 red=vec3(.77,.007,.014);
 	vec3 col=silver;
 	float alpha=1.;
 	float spark=0.;
@@ -96,8 +97,17 @@ void fragment(){
 		if(kind==9){col=mix(vec3(.26,.44,.82),vec3(1.,.79,.54),lines);alpha+=.22;}
 		if(kind==10){col+=vec3(.16,.07,.33);}
 	}
-	ALBEDO=mix(silver,col,pale);
-	EMISSION=col*(spark*.69+.13*max(0.,col.r-col.g));
+	if(part==0){
+		float rim=abs(x-.292+.052*cos(y*3.));
+		col+=vec3(.21,.34,.33)*(1.-smoothstep(.002,.012,abs(rim-.019)))*(1.-smoothstep(.46,.7,abs(y)));
+		col=lacquer(col,p,NORMAL,VIEW,y,1.-smoothstep(.24,.31,x));
+	}
+	ALBEDO=mix(silver,col,pale)*.71;
+	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
+	float shine=part==0 ? (kind==10?1.65:.86)*(1.-smoothstep(.19,.37,x)):.07;
+	float band_light=spark+.15*max(0.,col.r-col.g)+.11*shine;
+	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,col,band_light,shine)+.085*spark*col*radiance;
+	SPECULAR=.24;
 	ALPHA=min(1.,alpha);
 	ROUGHNESS=.32;
 }

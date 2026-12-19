@@ -65,7 +65,7 @@ func begin():
 	for id in shop.previews:
 		var e=shop.state.owned[id]
 		if e.uid in shop.state.suite: continue
-		picker.add_item(shop.family.label(e.uid),id+1)
+		picker.add_item(shop.family.label(e.uid)+" · "+shop.family.TRAITS[int(e.nature)],id+1)
 	pick(0)
 	limit=shop.gear.LENGTH[int(shop.state.tier)]/20.0
 	center=Vector2.ZERO
@@ -112,6 +112,16 @@ func _process(dt):
 			return
 		center=center.lerp(offset_of(fish),1-exp(-8*dt))
 		frame()
+		var state=fish.activity
+		if state=="": state="结伴巡游" if "kind" in fish else "自在巡游"
+		if fish.courting: state="求偶中"
+		elif fish.servicing: state="观察水流" if fish.inspect else "躲避水流"
+		elif is_instance_valid(fish.meal_target): state="抢食中"
+		elif fish.activity=="啄食": state="轻啄" if fish.chewing>.01 else "寻找附着物"
+		elif is_instance_valid(fish.partner) and fish.activity in ["追逐","领跑"]:
+			var slot=shop.previews.find_key(fish.partner)
+			if slot!=null: state="与 #"+shop.state.owned[slot].uid+" 嬉游 · "+state
+		ratio_label.text=" %.2f×   /   随游笔记   ·   %s "%[zoom,state]
 
 func _input(event):
 	if not observing: return

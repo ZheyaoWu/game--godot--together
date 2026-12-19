@@ -29,7 +29,7 @@ var beams=ColorRect.new()
 func _ready():
 	var camera := Camera3D.new()
 	add_child(camera)
-	camera.position = Vector3(0,3.5,12)
+	camera.position = Vector3(0,4.48,12)
 	camera.look_at(Vector3(0,1.7,0))
 	camera.fov = 33
 
@@ -104,7 +104,8 @@ uniform float murk = 0.0;
 void fragment(){
 	float p=UV.x*40.0+UV.y*7.0+sin(TIME*.55+UV.x*17.0);
 	float rays=pow(.5+.5*sin(p+sin(p*2.3)),5.0);
-	ALBEDO=mix(vec3(.23,.72,.59),vec3(.012,.16,.17),UV.y)+vec3(.27,.23,.11)*rays*(1.0-UV.y);
+	ALBEDO=mix(vec3(.092,.42,.34),vec3(.006,.062,.08),UV.y)+vec3(.13,.16,.082)*rays*(1.0-UV.y);
+	ALBEDO*=.72+.28*cos((UV.x-.5)*4.8);
 	if(blue){ALBEDO=mix(ALBEDO,vec3(.015,.13,.42),.66);}
 	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
 	ALBEDO=mix(ALBEDO,vec3(.64,.38,.035)+.08*rays,1.-pow(1.-yellow,1.65));
@@ -112,10 +113,19 @@ void fragment(){
 }
 """
 	back.material_override = fx
-	box(water,Vector3(0,3.42,0),Vector3(8.32,.035,2.96),"60d7cbb0")
-	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.024,.02),"e2ffed")
-	for i in 75:
-		box(water,Vector3(randf_range(-3.9,3.9),3.445,randf_range(-1.4,1.4)),Vector3(randf_range(.05,.45),.008,.026),"fffac7ac")
+	var sheet=MeshInstance3D.new()
+	var plane=PlaneMesh.new()
+	plane.size=Vector2(8.32,2.96)
+	plane.subdivide_width=120
+	plane.subdivide_depth=46
+	sheet.mesh=plane
+	sheet.layers=2
+	sheet.material_override=ShaderMaterial.new()
+	sheet.material_override.shader=preload("res://shimmer.gdshader")
+	sheet.position.y=3.42
+	sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.add_child(sheet)
+	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.014,.012),"e2ffedaa")
 	surface = water.get_children()
 	pool = water.duplicate()
 	amber=box(water,Vector3(0,1.78,1.46),Vector3(8.28,3.28,.002),"ffb74400")
@@ -149,6 +159,9 @@ void fragment(){
 	var lens=preload("res://observe.gd").new()
 	lens.shop=shop
 	add_child(lens)
+	var photo=preload("res://camera_roll.gd").new()
+	photo.lens=lens
+	add_child(photo)
 
 func room_size(length):
 	var ratio=20.0/length
@@ -165,7 +178,7 @@ var surface: Array
 
 func water_height(fraction):
 	var depth = 3.28*fraction
-	surface[1].material_override.albedo_color.a=lerpf(.12,.69,smoothstep(.33,1.0,fraction))
+	surface[1].material_override.set_shader_parameter("fill",smoothstep(.13,1.,fraction))
 	amber.scale.y=fraction
 	amber.position.y=.14+depth*.5
 	surface[0].scale.y=fraction
@@ -241,8 +254,9 @@ func illuminate(s):
 	sun.light_energy=.24+1.21*light
 	sun.rotation_degrees=Vector3(-31.-25.*light,-32.*cos(PI*(phase/720. if phase<720. else 1.+(phase-720.)/480.)),0)
 	env.ambient_light_color=Color("9caeed").lerp(Color("fff4e7"),light)
-	env.ambient_light_energy=.39+.25*light
+	env.ambient_light_energy=.28+.18*light
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72 if s.devices[2] else 0.,light))
+	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,1. if s.devices[2] else 0.))
 	beams.visible=morning>0.
 	beams.material.set_shader_parameter("intensity",morning)
 	beams.material.set_shader_parameter("motion",s.playtime)

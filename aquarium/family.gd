@@ -9,6 +9,8 @@ const COST=[80,160,260,400]
 func capacity():
 	return 6+6*int(shop.state.pools)
 
+const TRAITS=["内向","活泼","社交大师","社恐","胆小","勇敢"]
+var personality_rng=RandomNumberGenerator.new()
 func register(e,origin="来源未知",dad="",mom=""):
 	var s=shop.state
 	if not e.has("uid"):
@@ -19,15 +21,22 @@ func register(e,origin="来源未知",dad="",mom=""):
 		s.book[e.uid]={"id":e.id,"female":e.female,"gen":generation,"dad":dad,"mom":mom,"origin":origin,"colors":e.get("colors",shop.STOCK[int(e.id)].slice(4))}
 	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
 	s.book[e.uid].fin=e.fin
+	if not e.has("nature"):
+		e.nature=personality_rng.randi_range(0,5)
+		e.stride=personality_rng.randf_range(.88,1.14)
+	s.book[e.uid].nature=TRAITS[int(e.nature)]
 	e.merge({"due":0,"rest":0,"mate":"","span":0})
 
 func init(host):
+	personality_rng.randomize()
 	shop=host
 	var s=shop.state
 	s.merge({"serial":0,"book":{},"pools":0,"suite":[],"natural":true})
 	var mom=null
 	var dad=null
+	var migrated=false
 	for e in s.owned+s.fry:
+		if not e.has("nature"): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
 		if e.female and mom==null: mom=e
@@ -38,7 +47,7 @@ func init(host):
 		mom.span=s.duration
 	s.due=0
 	shop.feeding.recover(shop.now())
-	if retime(): shop.save_game()
+	if retime() or migrated: shop.save_game()
 
 func label(id):
 	if id=="": return "未知"

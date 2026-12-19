@@ -138,6 +138,7 @@ func spawn():
 	f.female=sex.selected==1
 	f.subadult=stage.selected==1
 	add_child(f)
+	if f.has_method("temperament"): f.temperament(f.rng.randi_range(0,5),f.rng.randf_range(.88,1.14))
 	f.position=Vector3(randf_range(-2.7,2.7),randf_range(.96,2.7),randf_range(-.75,.75))
 	f.scale=Catalog.Models.size_for(f,36.)*[1.,2./3.,.1][stage.selected]
 	f.choose_goal()
@@ -194,7 +195,14 @@ func update_view():
 	cam.size=chosen.scale.x*1.65 if zoomed and chosen else 4.95
 	_process(0)
 
+var social_clock=0.
 func _process(_dt):
+	if not frozen and not gallery and not zoomed:
+		social_clock-=_dt
+		if social_clock<=0.:
+			social_clock=.12
+			var adults=school.filter(func(f): return f.has_method("temperament"))
+			for f in adults: preload("res://clearance.gd").habits(f,adults,[])
 	if gallery:
 		var screen=get_viewport().get_visible_rect().size
 		cam.size=maxf(6.05,10.*screen.y/screen.x)

@@ -138,7 +138,7 @@ func show_tab(i):
 			for e in s.fry:
 				if e.uid==uid: place="育苗区"
 			if uid in s.suite: place="繁殖缸"
-			line("%s     ·     第 %d 代     ·     %s     ·     %s"%[family.label(uid),a.gen,a.origin+" / "+a.get("fin","普通"),place],18,"246452")
+			line("%s     ·     第 %d 代     ·     %s     ·     %s"%[family.label(uid),a.gen,a.origin+" / "+a.get("fin","普通")+" · "+a.get("nature","未记录"),place],18,"246452")
 			line("父  "+family.label(a.dad)+"      母  "+family.label(a.mom),16)
 			if a.dad!="":
 				var d=s.book[a.dad]
@@ -271,7 +271,7 @@ func selection():
 			shop.put(card,art,54,36,257,122)
 			for step in [-1,1]:
 				shop.btn(shop.put(card,Button.new(),10 if step<0 else 311,74,44,46),"‹" if step<0 else "›",change.bind(i,step)).disabled=fish.size()<2
-		shop.caption(shop.put(card,Label.new(),0,38 if active else 159,365,54),"父  "+family.label(a.dad)+"   /   母  "+family.label(a.mom)+"\n"+a.origin+"   ·   "+e.fin,15)
+		shop.caption(shop.put(card,Label.new(),0,38 if active else 159,365,54),"父  "+family.label(a.dad)+"   /   母  "+family.label(a.mom)+"\n"+a.origin+"   ·   "+e.fin+"   ·   "+a.get("nature",""),15)
 	status=shop.put(row,Label.new(),0,326 if active else 277,750,51)
 	shop.caption(status,"",16,"9f3e2e")
 	start=shop.btn(shop.put(row,Button.new(),235,334,280,48),"放入繁殖缸",breed,true)
