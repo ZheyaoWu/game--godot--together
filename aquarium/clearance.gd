@@ -24,7 +24,7 @@ func obstacles():
 		if not d.visible: continue
 		for m in d.get_children():
 			if not m is MeshInstance3D or m.position.z<0 or m.position.y>3.6: continue
-			var v=m.mesh.size
+			var v=m.get_aabb().size
 			var h=Vector3.UP*v.y*.5
 			solids.append([m.global_position-h,m.global_position+h,maxf(v.x,v.z)*.54])
 	var tank=shop.get_parent()

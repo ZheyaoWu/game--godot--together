@@ -4,6 +4,8 @@ var shop
 var shade=ColorRect.new()
 var entry=Button.new()
 var selector=OptionButton.new()
+var breed=OptionButton.new()
+var scope=OptionButton.new()
 var nickname=LineEdit.new()
 var history=RichTextLabel.new()
 var paper=Panel.new()
@@ -45,10 +47,18 @@ func _ready():
 	panel(cover,500,12,484,558,"e2cba4","dec597")
 	shop.put(cover,paper,500,12,484,558)
 	paper.add_theme_stylebox_override("panel",shop.style("fff9e9","dec597"))
-	shop.put(left,selector,25,23,432,44)
+	shop.put(left,breed,25,15,211,38)
+	shop.put(left,scope,246,15,211,38)
+	breed.add_item("全部品种")
+	for fish in shop.STOCK: breed.add_item(fish[0])
+	for text in ["全部小鱼","仅在养（含育苗）","仅主缸"]: scope.add_item(text)
+	for menu in [breed,scope]:
+		shop.paint(menu,false)
+		menu.item_selected.connect(filter_changed)
+	shop.put(left,selector,25,61,432,44)
 	shop.paint(selector,false)
 	selector.item_selected.connect(switch)
-	shop.put(left,nickname,26,83,245,42)
+	shop.put(left,nickname,26,118,245,42)
 	for mode in ["normal","focus"]: nickname.add_theme_stylebox_override(mode,shop.style("fff9ea","d7b989"))
 	for mode in ["font_color","font_placeholder_color","caret_color"]: nickname.add_theme_color_override(mode,Color("436551"))
 	nickname.max_length=8
@@ -130,7 +140,7 @@ func save():
 		shop.caption(status,"保存失败，请重试",16,"b6422b")
 		return false
 	dirty=false
-	if key!="tank": selector.set_item_text(selector.selected,title(key))
+	if key!="tank": directory()
 	shop.caption(status,"已保存",16)
 	return true
 
@@ -140,46 +150,75 @@ func close():
 func title(id):
 	return shop.family.label(id)+("   ·   "+shop.STOCK[int(shop.state.book[id].id)][0] if shop.state.book[id].has("nickname") else "")
 
-func open():
-	shade.show()
+func sort_key(id):
+	var s=shop.state
+	var n=s.book[id].get("nickname","").strip_edges().to_upper()
+	if n!="":
+		var letters=""
+		for c in n:
+			var offset=c.unicode_at(0)-0x4e00
+			letters+=preload("res://initials.gd").LETTERS[offset] if offset>=0 and offset<20992 else c
+		return "0"+letters+" "+n
+	for p in s.journals.get(id,[]):
+		if p.get("text","").strip_edges()!="" or p.get("photo","")!="": return "1"
+	return "2"
+
+func directory():
 	selector.clear()
-	selector.add_item("全缸手账   /   水族日记")
-	selector.set_item_metadata(0,"tank")
 	var current={}
-	for e in shop.state.owned+shop.state.fry: current[e.uid]=true
-	var order=current.keys()
+	for e in shop.state.owned:
+		if scope.selected!=2 or (e.inside and not e.uid in shop.state.suite): current[e.uid]=true
+	if scope.selected!=2:
+		for e in shop.state.fry: current[e.uid]=true
+	var ranks={}
 	for id in shop.state.book:
-		if not current.has(id): order.append(id)
+		if scope.selected>0 and not current.has(id): continue
+		if breed.selected>0 and int(shop.state.book[id].id)!=breed.selected-1: continue
+		ranks[id]=sort_key(id)
+	var order=ranks.keys()
+	order.sort_custom(func(a,b):return int(a)<int(b) if ranks[a]==ranks[b] else ranks[a]<ranks[b])
+	selector.add_item("全缸手账   /   匹配 %d 条鱼"%order.size())
+	selector.set_item_metadata(0,"tank")
 	for id in order:
 		selector.add_item(title(id))
 		selector.set_item_metadata(selector.item_count-1,id)
-	selector.select(0)
+	selector.select(order.find(key)+1)
+
+func open():
+	shade.show()
+	directory()
 	switch(0)
+
+func filter_changed(_i):
+	if not save(): return
+	directory()
+	switch(1 if selector.item_count>1 else 0)
 
 func switch(i):
 	var next=selector.get_item_metadata(i)
+	if not save():
+		directory()
+		return
+	key=next
 	for j in selector.item_count:
 		if selector.get_item_metadata(j)==key: selector.select(j)
-	if not save(): return
-	selector.select(i)
-	key=next
 	index=maxi(0,pages().size()-1)
 	nickname.visible=key!="tank"
 	if portrait: portrait.queue_free()
 	var s=shop.state
 	for e in s.fry: shop.family.growth(e)
 	var lines=[]
-	history.position.y=148 if nickname.visible else 95
+	history.position.y=185 if nickname.visible else 120
 	history.size.y=495-history.position.y
 	if key=="tank":
-		lines=["缸边小记     /     "+stamp(shop.now()).left(10),"","主缸 %d 条    检疫 %d 条    育苗 %d 条"%[shop.previews.size(),shop.quarantine_count(),s.fry.size()],"","翻开上面的目录，找到每条鱼的小传。","这本全缸手账留给你，记下第一次造景、","鱼群的变化，还有那些想留住的瞬间。","","用相机拍照，再点右页的「贴照片」。","换页或合上时会自动保存。"]
+		lines=["缸边小记     /     "+stamp(shop.now()).left(10),"","主缸 %d 条    检疫 %d 条    育苗 %d 条"%[shop.previews.size(),shop.quarantine_count(),s.fry.size()],"","上方可按品种和在养状态筛选。","起名的鱼按首字母排在前面，接着是写过","随笔或贴过照片的小鱼。","这本全缸手账留给你，记下第一次造景、","鱼群的变化，还有那些想留住的瞬间。","","用相机拍照，再点右页的「贴照片」。","换页或合上时会自动保存。"]
 	else:
 		var a=s.book[key]
 		nickname.text=a.get("nickname","")
 		portrait=preload("res://portrait.gd").new()
 		portrait.palette=shop.family.palette(a)
 		portrait.female=a.female
-		shop.put(nickname.get_parent(),portrait,277,69,175,76)
+		shop.put(nickname.get_parent(),portrait,277,105,175,76)
 		lines=["第 %d 代    ·    %s    ·    %s    ·    %s"%[a.gen,a.origin,a.get("fin",""),a.get("nature","")],"","成长足迹"]
 		if a.has("arrived"): lines.append(stamp(a.arrived)+"   来到家里")
 		if not a.has("born_at"): lines.append("出生时间未知")

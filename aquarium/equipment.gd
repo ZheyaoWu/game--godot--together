@@ -10,7 +10,7 @@ var devices=[]
 var clock=0.0
 var interval=0.0
 var lamp=OmniLight3D.new()
-var readout=Label3D.new()
+var instruments=preload("res://instruments.gd").new()
 var soil
 var hovering=false
 const LENGTH=[20,40,60,80]
@@ -64,43 +64,21 @@ func _ready():
 		tank.box(f,Vector3(.43*side,2.99,-.33),Vector3(.025,.05,.1),"80edbb")
 		var x=.19*side
 		var low=1.08 if side<0 else 3.14
-		tank.box(f,Vector3(x,3.99,-.02),Vector3(.108,.115,.63),"85c8bf")
-		tank.box(f,Vector3(x,3.9,-.28),Vector3(.11,.22,.11),"628f8b")
-		tank.box(f,Vector3(x,(4.+low)/2.,.24),Vector3(.11,4.-low,.11),"689796")
-		tank.box(f,Vector3(x,low,.24),Vector3(.19,.24,.19),"234451")
+		instruments.face(f,Vector3(x,3.99,-.02),.06,.63,"86bdb9")
+		instruments.rod(f,Vector3(x,3.9,-.28),.062,.22,"628f8b")
+		for end in [-.28,.24]: instruments.ball(f,Vector3(x,3.99,end),.073,"45696c")
+		instruments.rod(f,Vector3(x,(4.+low)/2.,.24),.06,4.-low,"77aeafbb")
+		instruments.rod(f,Vector3(x,low,.24),.096,.24,"234451")
+		instruments.rod(f,Vector3(x,low+.155,.24),.083,.054,"9bb2b6",.42)
 	tank.box(f,Vector3(.19,3.13,.38),Vector3(.37,.1,.31),"38585a")
-	for i in 5: tank.box(f,Vector3(-.19,1.+.05*i,.24),Vector3(.21,.018,.21),"7b9b95")
-	var h=devices[1]
-	tank.box(h,Vector3(0,1.91,.13),Vector3(.16,2.12,.18),"42555c")
-	tank.box(h,Vector3(0,2.95,.13),Vector3(.24,.4,.24),"263d44")
-	tank.box(h,Vector3(0,1.69,.23),Vector3(.065,1.39,.04),"ff8442")
-	var meter=devices[3]
-	tank.box(meter,Vector3(0,2.35,0),Vector3(.72,.46,.12),"173439")
-	tank.box(meter,Vector3(0,2.35,-.065),Vector3(.65,.34,.024),"08242a")
-	tank.box(meter,Vector3(0,2.35,.065),Vector3(.65,.34,.024),"08242a")
-	meter.add_child(readout)
-	readout.font_size=52
-	readout.pixel_size=.00375
-	readout.modulate=Color("9affd8")
-	readout.outline_size=0
-	readout.position=Vector3(0,2.35,.09)
-	readout.double_sided=false
-	var front=readout.duplicate()
-	front.rotation.y=PI
-	front.position.z=-.09
-	meter.add_child(front)
-	for i in range(4,7):
-		var d=devices[i]
-		tank.box(d,Vector3(0,2.35,.09),Vector3(.16,.97,.14),"264455")
-		tank.box(d,Vector3(0,2.34,.17),Vector3(.085,.8,.04),["ffb362","7cebf1","aeea79","bb99ff"][i-3])
-		for j in 6: tank.box(d,Vector3(.04,2.1+j*.1,.2),Vector3(.06,.02,.02),"fff3cb")
-		if i==6:
-			tank.box(d,Vector3(0,1.53,.11),Vector3(.07,.84,.07),"aacfd0")
-			tank.box(d,Vector3(0,1.13,.18),Vector3(.32,.14,.29),"8caebe")
+	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
+	instruments.setup(tank,devices)
 	for x in [-3.36,3.36]:
 		tank.box(devices[2],Vector3(x,4.05,.05),Vector3(.08,.46,.14),"273f46")
 	tank.box(devices[2],Vector3(0,4.28,.05),Vector3(7.1,.16,.35),"263f44")
 	tank.box(devices[2],Vector3(0,4.2,.18),Vector3(6.94,.058,.1),"fffad3")
+	for j in 24:
+		tank.box(devices[2],Vector3(-3.34+j*.29,4.372,.05),Vector3(.034,.035,.31),"51676b")
 	devices[2].add_child(lamp)
 	lamp.position=Vector3(0,3.76,1.5)
 	lamp.omni_range=6
@@ -125,7 +103,7 @@ func find_space(i):
 		return true
 	for wall in ([0,2] if i==2 else [0,1,3,2]):
 		var span=4.18 if wall%2==0 else 1.5
-		var edge=span-[.54,.19,3.58,.41,.14,.14,.22][i]
+		var edge=span-[.54,.19,3.58,.41,.36,.24,.42][i]
 		for step in range(-floori(edge/.3),floori(edge/.3)+1):
 			var data=[wall,step*.3,0.]
 			place(i,data)
@@ -138,8 +116,7 @@ func find_space(i):
 
 func sync():
 	var s=shop.state
-	readout.text="%.1f°C"%s.temp if s.wet else "— °C"
-	devices[3].get_child(4).text=readout.text
+	instruments.refresh(s)
 	var main=not shop.viewing and not shop.garden.editing
 	soil.visible=not shop.viewing and 4 in s.extras
 	devices[2].scale.x=float(LENGTH[int(s.light_size)])/LENGTH[int(s.tier)]
@@ -182,6 +159,9 @@ func place(i,data):
 	var d=devices[i]
 	if i==2: data[1]=clampf(data[1],-4.18+3.58*d.scale.x,4.18-3.58*d.scale.x)
 	d.rotation.y=wall*PI/2.
+	if i==6:
+		data[2]=0.
+		instruments.gauges.rotation.y=-d.rotation.y
 	d.position=Basis(Vector3.UP,d.rotation.y)*Vector3(data[1],data[2],-1.5 if wall%2==0 else -4.18)
 
 func placement(b,i):
@@ -294,6 +274,7 @@ func exchange(previous,t):
 	sync()
 
 func _process(dt):
+	if devices[6].visible: instruments.bubble_motion(shop.state)
 	var over=shop.guide.hover.is_visible_in_tree() and shop.guide.hover.get_global_rect().has_point(shop.get_viewport().get_mouse_position())
 	if over!=hovering:
 		hovering=over

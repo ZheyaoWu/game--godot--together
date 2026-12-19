@@ -7,7 +7,7 @@ var coins
 
 func voice(file,volume,repeat=false):
 	var path="res://"+file+".ogg"
-	var stream=load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
+	var stream=load(path) if ResourceLoader.exists(path) and not (file=="view2" and FileAccess.file_exists(path)) else AudioStreamOggVorbis.load_from_file(path)
 	if not stream: return null
 	stream.loop=repeat
 	var player=AudioStreamPlayer.new()

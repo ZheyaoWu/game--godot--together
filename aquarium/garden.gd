@@ -12,6 +12,31 @@ var open := Button.new()
 var cursor := Node3D.new()
 var moving := -1
 var yaw := 0.0
+var sprig
+var twisting=false
+var plant_point=Vector3.ZERO
+
+func clear_sprig():
+	twisting=false
+	if sprig:
+		sprig.queue_free()
+		sprig=null
+	if moving>=0 and moving<models.size(): models[moving].show()
+
+func preview_plant(k):
+	clear_sprig()
+	if moving>=0:
+		sprig=models[moving].duplicate()
+		models[moving].hide()
+	else:
+		sprig=Node3D.new()
+		plant(sprig,k)
+		if k in [10,11]: sprig.scale.y=.45
+		else:
+			sprig.scale=Vector3.ONE*.83
+			sprig.get_node("Shoot").hide()
+	root.add_child(sprig)
+
 var beds := {}
 var models := []
 var message := ""
@@ -112,6 +137,8 @@ func sync():
 
 
 func toggle():
+	clear_sprig()
+	moving=-1
 	transactions.clear()
 	shade.hide()
 	editing=not editing
@@ -131,6 +158,8 @@ func toggle():
 	sync()
 
 func select(i,chosen=false):
+	clear_sprig()
+	moving=-1
 	close_shape()
 	if i==9:
 		toggle()
@@ -138,7 +167,6 @@ func select(i,chosen=false):
 	shade.hide()
 	if not chosen and i in [2,3,4]:
 		tool=6
-		moving=-1
 		catalog(i)
 		return
 	if i==0:
@@ -148,8 +176,8 @@ func select(i,chosen=false):
 		show_care()
 		return
 	tool=i
-	moving=-1
 	if i in [2,3]: open_shape(i)
+	if i in PLANTS: preview_plant(i)
 	until=0
 	for j in TOOLS.size(): shop.paint(toolbar.get_node("T"+str(j)),(i==j or (i in PLANTS and j==4)))
 
@@ -256,6 +284,7 @@ func apply(p):
 				return
 			moving=idx
 			yaw=state.decor[idx].rot
+			preview_plant(int(state.decor[idx].kind))
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
@@ -272,6 +301,7 @@ func apply(p):
 			e.x=p.x
 			e.z=p.z
 			e.rot=yaw
+			clear_sprig()
 			moving=-1
 		else:
 			if k>=4 and not state.wet:
@@ -328,19 +358,26 @@ func _process(_dt):
 			begin_turn(overhead.get_viewport().get_mouse_position(),true)
 	if bar.visible:
 		cursor.hide()
-		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 长按拖动旋转 · Shift 拖动侧倾 · 右拖环绕 · 滚轮调大小 · Ctrl 滚轮缩放"
+		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 右拖旋转 · Shift 右拖侧倾 · Alt 右拖环绕 · 滚轮调大小"
 		return
 
 	var p=studio.ray(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
+	if sprig:
+		if not twisting: plant_point=studio.snap(p)
+		sprig.position=plant_point
+		sprig.position.y=.275 if beds.has(cell(plant_point)) else .15
+		sprig.rotation.y=yaw
+		sprig.visible=twisting or cursor.visible
+		cursor.hide()
 	cursor.position=studio.snap(p)+Vector3.UP*.32
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
 	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
 	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
-	elif moving>=0: tip="点击新位置移栽或摆放   ·   R 旋转   ·   右键取消"
-	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   R 旋转"
+	elif moving>=0: tip="点击移栽   ·   右拖旋转   ·   Alt 右拖环绕   ·   Esc 取消"
+	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
 	elif idx>=0 and shop.state.decor[idx].kind>=4:
 		var e=shop.state.decor[idx]
 		var k=int(e.kind)
@@ -358,6 +395,19 @@ func _unhandled_input(event):
 		factor.value+=5 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -5
 		get_viewport().set_input_as_handled()
 		return
+	if bar.visible and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and not event.alt_pressed:
+		rotating=true
+		moved_right=false
+		turning=false
+		get_viewport().set_input_as_handled()
+		return
+	if sprig:
+		if event.is_action_pressed("ui_cancel"):
+			select(6)
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and not event.alt_pressed:
+			twisting=true
+			return
 	if studio.unhandled(event): return
 	if bar.visible:
 		if event.is_action_pressed("ui_cancel"):
@@ -372,7 +422,7 @@ func _unhandled_input(event):
 		toggle()
 		return
 	if event is InputEventKey and event.pressed and event.keycode==KEY_R: yaw+=PI/4
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT: moving=-1
+
 	var click=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
 	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if click or drag:
@@ -380,7 +430,7 @@ func _unhandled_input(event):
 		picked=studio.pick(event.position) if click and tool in [6,7] and moving<0 else -1
 		if picked>=0 or (abs(p.x)<4.14 and abs(p.z)<1.47):
 			var hit=picked if picked>=0 else nearest(p)
-			if click and tool>=2 and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
+			if click and tool in [6,7] and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
 				picked=hit
 				held=Time.get_ticks_msec()
 				press=p
@@ -402,6 +452,35 @@ func _input(event):
 				spinning=false
 				locate(event.position)
 		return
+	if twisting:
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			yaw+=event.relative.x*.013
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed:
+			get_viewport().warp_mouse(overhead.unproject_position(plant_point+Vector3.UP*.15))
+			twisting=false
+			return
+	if rotating and ghost:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed:
+			rotating=false
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseMotion:
+			if not (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
+				rotating=false
+				return
+			if not moved_right: remember()
+			moved_right=true
+			var cam=overhead.global_basis
+			var delta=event.relative*.011
+			if absf(delta.y)<absf(delta.x)*.18: delta.y=0.
+			var spin=Basis(cam.z,-delta.x+delta.y) if event.shift_pressed else Basis(Vector3.UP,delta.x)*Basis(cam.x,delta.y)
+			ghost.basis=(spin*ghost.basis).orthonormalized()*factor.value*.01
+			angle.set_value_no_signal(fposmod(rad_to_deg(ghost.rotation.y),360.))
+			update_preview()
+			get_viewport().set_input_as_handled()
+			return
 	if studio.input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -414,7 +493,7 @@ func _input(event):
 			if delta.length()>3 or rotated:
 				if not rotated:
 					remember()
-					spinning=Time.get_ticks_msec()>=deadline or event.shift_pressed
+					spinning=event.shift_pressed
 				rotated=true
 				if spinning:
 					angle.set_value_no_signal(fposmod(initial_angle+delta.x*.75,360.))
@@ -555,6 +634,8 @@ func clear_sand():
 	commit(before,false)
 
 func show_care():
+	clear_sprig()
+	tool=6
 	if not editing: toggle()
 	moving=-1
 	var box=dialog("打理水草",430)
@@ -629,6 +710,7 @@ func setup_shape():
 		remember()
 		replace_shape(id))
 	shop.put(bar,angle,203,43,178,25)
+	angle.step=.001
 	angle.max_value=360
 	shop.put(bar,factor,409,43,175,25)
 	factor.min_value=50
@@ -643,6 +725,7 @@ func setup_shape():
 	bar.hide()
 
 func close_shape():
+	rotating=false
 	turning=false
 	drafts.clear()
 	studio.marker.hide()
@@ -710,6 +793,9 @@ func price():
 
 func adjust(_v):
 	ghost.rotation.y=deg_to_rad(angle.value)
+	update_preview()
+
+func update_preview():
 	ghost.scale=Vector3.ONE*factor.value*.01
 	studio.balance()
 	quote.text="角度 %d°                       大小 %d%%                 %s %d 金币"%[angle.value,factor.value,"补差" if target>=0 else "售价",price()]
@@ -727,7 +813,7 @@ func purchase():
 	studio.stack_data(e)
 	e.x=ghost.position.x
 	e.z=ghost.position.z
-	e.rot=deg_to_rad(angle.value)
+	e.rot=ghost.rotation.y
 	e.model=menu.selected
 	e.form=form
 	e.factor=factor.value*.01
@@ -756,6 +842,8 @@ func set_view(degrees):
 
 var initial_rot=Vector3.ZERO
 var spinning=false
+var rotating=false
+var moved_right=false
 func locate(point):
 	var p=studio.snap(studio.ray(point))
 	ghost.position=p.clamp(Vector3(-3.9675,0,-1.304),Vector3(3.9675,0,1.304))
@@ -793,7 +881,7 @@ func undo():
 		angle.value=data[2]
 		factor.value=data[3]
 		ghost.rotation=data[5]
-		adjust(0)
+		update_preview()
 		return
 	if transactions.is_empty(): return
 	var action=transactions.back()

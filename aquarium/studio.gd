@@ -147,9 +147,9 @@ func preview_mount():
 	diagram.queue_redraw()
 	var wall=int(draft[0])
 	var span=4.18 if wall%2==0 else 1.5
-	var half=[.54,.19,3.58*shop.gear.devices[2].scale.x,.41,.14,.14,.22][mount]
+	var half=[.54,.19,3.58*shop.gear.devices[2].scale.x,.41,.36,.24,.42][mount]
 	draft[1]=clampf(snappedf(draft[1],.15),half-span,span-half)
-	var limit=[0.,.48,0.,.86,.86,.86,.65][mount]
+	var limit=[0.,.48,0.,.86,.86,.86,0.][mount]
 	draft[2]=clampf(snappedf(draft[2],.1),-limit,limit)
 	shop.gear.place(mount,draft)
 	wall_button.text=["后壁","左壁","前壁","右壁"][wall]+" ↻"
