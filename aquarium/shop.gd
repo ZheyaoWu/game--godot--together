@@ -246,7 +246,7 @@ func _ready():
 	grid.add_theme_constant_override("h_separation",14)
 	grid.add_theme_constant_override("v_separation",13)
 	put(board,notice,15,470,900,45)
-	caption(put(board,shop_footer,14,520,902,32),"新鱼需在检疫池停留 5 分钟，期间预留 1 个主缸位置。现实中检疫需要更长时间。",16,"806c52")
+	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
 	hatch.resume_game()
 	if away>0 or not state.has("saved_at"): save_game()
 	rotate_stock(day_key())
@@ -349,12 +349,18 @@ func update_pool():
 		if not b.has_meta("slot"): continue
 		var entry=state.owned[b.get_meta("slot")]
 		var left=maxi(0,int(entry.until)-now())
-		if previews.size()>=CAP and not left:
+		if main_full() and not left:
 			b.disabled=true
-			b.text="主缸暂无空位"
+			b.text=STOCK[int(entry.id)][0]+sex(entry)+" · 暂养中，主缸满"
 			continue
 		b.disabled=left>0 or not state.wet
 		b.text=STOCK[int(entry.id)][0]+sex(entry)+"  ·  "+("检疫 %02d:%02d"%[int(left/60.0),left%60] if left else ("移入主缸" if state.wet else "请先给主缸注水"))
+
+func quarantine_count():
+	return state.owned.size()-previews.size()
+
+func main_full():
+	return previews.size()>=CAP
 
 func residents():
 	return previews.values().filter(func(f): return f.visible)
@@ -428,7 +434,7 @@ func refresh():
 	get_parent().room_size(20 if viewing else gear.LENGTH[int(state.tier)])
 	water.visible = state.wet and not viewing
 	get_parent().pool.visible=viewing
-	switcher.text="回主缸" if viewing and not nursery else "检疫池  %d"%(state.owned.size()-previews.size())
+	switcher.text="回主缸" if viewing and not nursery else "检疫池  %d"%(quarantine_count())
 	slots.visible=viewing and page<0
 	note.visible=slots.visible
 	upgrade_pool.visible=slots.visible and not nursery
@@ -446,13 +452,13 @@ func refresh():
 		var totals=put(hud,Label.new(),241,0,326,57)
 		totals.name="Totals"
 	hud.get_node("Totals").visible=not viewing
-	caption(hud.get_node("Totals"),"金币 %d    占位 %d/%d    检疫 %d"%[state.coins,previews.size(),CAP,state.owned.size()-previews.size()],17)
+	caption(hud.get_node("Totals"),"金币 %d    主缸 %d/%d    检疫 %d/%d"%[state.coins,previews.size(),CAP,quarantine_count(),state.bays],17)
 	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
 	guide.update()
-	if viewing: hud.text="检疫池     |     暂养 %d/%d     |     金币 %d"%[state.owned.size()-previews.size(),state.bays,state.coins]
+	if viewing: hud.text="检疫池     |     暂养 %d/%d     |     金币 %d"%[quarantine_count(),state.bays,state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     空位 %d/%d      "%[level(),int(state.xp)%50,state.coins,maxi(0,CAP-state.owned.size()),CAP]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入一号缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	selling=-1
@@ -468,8 +474,9 @@ func show_page(p,msg=""):
 	if p<0: return
 	shop_footer.visible=p<5
 	for i in 7: paint(tabs[i],i==p)
-	if msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
-	elif msg=="" and p in [0,1] and state.owned.size()>=CAP: msg="主缸位置已满，检疫中的鱼也会占用位置。"
+	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
+	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入一号缸前请注水。"
+	elif msg=="" and p in [0,1] and main_full(): msg="主缸已满，仍可购鱼。检疫结束后可继续暂养。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
@@ -537,6 +544,10 @@ func update_slot(b):
 		b.disabled=true
 		b.text="繁殖缸   ·   已保留席位"
 		return
+	if not entry.inside and not left and main_full():
+		b.disabled=true
+		b.text="检疫完成 · 主缸已满，暂养中"
+		return
 	b.disabled = not entry.inside and left>0
 	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "一号缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入一号缸")
 
@@ -548,11 +559,8 @@ func buy(id,female=false):
 		return
 	if not ((page==0 and level()>=item[1]) or (page==1 and id in state.daily)): return
 
-	if state.owned.size()>=CAP:
-		notice.text="没有空位了，检疫中的鱼已预留主缸位置。"
-		return
-	if state.owned.size()-previews.size()>=state.bays:
-		notice.text="检疫池已满，请先移入主缸。"
+	if quarantine_count()>=state.bays:
+		notice.text="检疫池已满，请先腾出检疫位或扩容。"
 		return
 	if state.coins<item[2]:
 		notice.text="金币不足"
@@ -603,7 +611,7 @@ func admit(i):
 	if state.burden>=100:
 		notice.text="污染已达极限，请先使用活性炭"
 		return
-	if previews.size()>=CAP:
+	if main_full():
 		notice.text="主缸暂无空位，请先扩缸或腾出位置。"
 		return
 	if now()<entry.until or elapsed>=0: return
@@ -806,9 +814,9 @@ func pick_fry(i):
 	if i>=state.fry.size() or state.fry[i].until>now(): return
 	selected=i
 	var e=state.fry[i]
-	choice.get_ok_button().disabled=state.owned.size()>=CAP
+	choice.get_ok_button().disabled=main_full()
 	choice.dialog_text=STOCK[int(e.id)][0]+sex(e)+"已长成，可出售获得 %d 金币。"%fry_price(e)
-	if state.owned.size()>=CAP: choice.dialog_text+="主缸暂无空位。"
+	if main_full(): choice.dialog_text+="主缸暂无空位。"
 	choice.popup_centered()
 
 func fry_price(e):
@@ -820,7 +828,7 @@ func move_fry(sell):
 		note.text="污染已达极限，请先使用活性炭"
 		return
 	var e=state.fry[selected]
-	if e.until>now() or (not sell and state.owned.size()>=CAP): return
+	if e.until>now() or (not sell and main_full()): return
 	var before=state.duplicate(true)
 	state.fry.remove_at(selected)
 	if sell: state.coins+=fry_price(e)

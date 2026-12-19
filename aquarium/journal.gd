@@ -370,7 +370,7 @@ func draw_reward(milestone):
 func claim_reward(index):
 	var s=shop.state
 	if index<0 or index>=s.letters.size() or s.letters[index].claimed: return
-	if s.owned.size()-shop.previews.size()>=s.bays:
+	if shop.quarantine_count()>=s.bays:
 		summary.text="检疫缸没有空位，奖励仍保留在邮箱"
 		return
 	var old=s.duplicate(true)
@@ -397,7 +397,7 @@ func mailbox():
 	shop.caption(shop.put(row,Label.new(),0,0,494,55),"每 5 级抽一次   /   全部 %d 个品种等概率，公母各半"%shop.STOCK.size(),16)
 	var milestone=5*(s.letters.size()+1)
 	shop.btn(shop.put(row,Button.new(),510,4,215,46),"Lv.%d   ·   "%milestone+("抽取一条" if remaining() else "尚未解锁"),draw_reward.bind(milestone),true).disabled=remaining()==0
-	var n=s.owned.size()-shop.previews.size()
+	var n=shop.quarantine_count()
 	summary.text="检疫缸没有空位，奖励仍保留在邮箱" if n>=s.bays else "检疫缸  %d / %d    ·    邮件长期保留"%[n,s.bays]
 	if s.letters.is_empty() and not gift_count():
 		line("还没有邮件。抽到的小鱼会先送到这里，领取后开始检疫。")
