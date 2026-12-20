@@ -17,7 +17,7 @@ void fragment(){
 		float streak=pow(.5+.5*sin(wave*1.22+2.6*sin(wave*.54)),5.)*hash(floor(wave*.46));
 		streak*=smoothstep(100.,132.,-world.z)*.72+.13;
 		c=mix(vec3(.012,.03,.068),vec3(.036,.151,.235),day);
-		c+=vec3(.94,.52,.23)*glitter*(streak*.63*night+gold*.5);
+		c+=vec3(.98,.68,.25)*glitter*(streak*.63*night+gold*.5);
 		c+=vec3(.026,.063,.085)*glitter;
 	}else{
 		vec2 road=mode==0?world.xz:world.zx;
@@ -33,7 +33,11 @@ void fragment(){
 		float traffic=step(.22,hash(floor(along/7.)+floor(lane)*29.));
 		c+=traffic*tint*(beam*3.4+.27*exp(-abs(car)*.96))*(.12+night)*(1.-quiet*.72);
 		float rail=mode==0?UV.y:UV.x;
-		if(abs(rail-.5)>.467) c=vec3(1.,.51,.15)*(.2+night*.69);
+		if(mode==0){
+			float band=smoothstep(.40,.464,abs(rail-.5));
+			c=mix(c,vec3(1.,.74,.105)*(.27+night*1.06),band);
+			c+=vec3(.53,.32,.04)*night*pow(abs(rail-.5)*2.,6.);
+		}else if(abs(rail-.5)>.467) c=vec3(1.,.61,.23)*(.24+night*.93);
 	}
 	float mist=smoothstep(178.,478.,length(VERTEX));
 	vec3 horizon=mix(vec3(.074,.067,.149),vec3(.72,.865,.89),day);

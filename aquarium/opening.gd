@@ -9,6 +9,7 @@ var dive=-1.
 var start=Vector3.ZERO
 var focus=Vector3.ZERO
 var game
+const MAIN=preload("res://Main.tscn")
 var book
 var bgm=AudioStreamPlayer.new()
 
@@ -120,7 +121,7 @@ func _process(dt):
 	if dive<0:
 		orbit()
 	else:
-		dive+=dt
+		dive+=minf(dt,.05)
 		foam.time=dive
 		foam.fade=maxf(0.,foam.fade-dt*4.)
 		if not game:
@@ -131,15 +132,23 @@ func _process(dt):
 			camera.fov=47.+23.*u*u
 			if dive>=1.21:
 				overlay.get_child(0).hide()
-				world.free()
+				world.hide()
+				world.process_mode=Node.PROCESS_MODE_DISABLED
 				bgm.stop()
-				game=preload("res://Main.tscn").instantiate()
+				game=MAIN.instantiate()
+				game.set_meta("staged",true)
+				game.process_mode=Node.PROCESS_MODE_DISABLED
 				add_child(game)
-				for node in game.get_children():
-					if node is CanvasLayer and "journal" in node:
-						book=node.journal
-						book.shade.hide()
-		if dive>=3.05:
+				game.get_child(0).make_current()
+		elif not book and game.get_meta("assembled",false):
+			for node in game.get_children():
+				if node is CanvasLayer and "journal" in node:
+					book=node.journal
+					book.shade.hide()
+			game.process_mode=Node.PROCESS_MODE_INHERIT
+			world.queue_free()
+		if book: foam.reveal+=minf(dt,.04)
+		if book and foam.reveal>=1.46 and dive>=3.05:
 			book.shade.show()
 			book.paper.pivot_offset=book.paper.size*.5
 			book.paper.scale=Vector2.ONE*.55
@@ -153,7 +162,7 @@ func _process(dt):
 			set_process_input(false)
 			set_process(false)
 			return
-	foam.queue_redraw()
+	foam.animate()
 
 func blip(hz,duration,volume):
 	var cue=AudioStreamPlayer.new()

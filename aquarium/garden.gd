@@ -99,6 +99,7 @@ func setup_grid(s):
 func wood_unit():
 	return shop.state.decor[target].get("unit",1.) if target>=0 else unit
 
+signal planted
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
@@ -169,8 +170,12 @@ func _ready():
 	for key in shop.state.sand:
 		if typeof(shop.state.sand[key])==TYPE_BOOL: shop.state.sand[key]=0
 		sand(key)
-	rebuild()
+	if tank.has_meta("staged"):
+		await get_tree().process_frame
+		await rebuild(true)
+	else: rebuild()
 	sync()
+	planted.emit()
 
 func sync():
 	root.visible=not shop.viewing
@@ -300,10 +305,11 @@ func rebuild_ground():
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
 
-func rebuild():
+func rebuild(staged=false):
 	for n in models: n.queue_free()
 	models.clear()
 	for e in shop.state.decor:
+		if staged and models.size()%3==0: await get_tree().process_frame
 		var obj=Node3D.new()
 		root.add_child(obj)
 		models.append(obj)

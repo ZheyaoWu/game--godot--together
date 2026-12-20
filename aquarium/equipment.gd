@@ -30,6 +30,7 @@ func fish_rate(state):
 		if installed[i]: boost+=FISH_BONUS[i]
 	return (1.+boost*.01)*preload("res://feeding.gd").multiplier(state.get("burden",0))
 
+signal built
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
@@ -75,7 +76,9 @@ func _ready():
 		instruments.rod(f,Vector3(x,low+.155,.24),.083,.054,"9bb2b6",.42)
 	tank.box(f,Vector3(.19,3.13,.38),Vector3(.37,.1,.31),"38585a")
 	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
+	if tank.has_meta("staged"): await get_tree().process_frame
 	instruments.setup(tank,devices)
+	if tank.has_meta("staged"): await get_tree().process_frame
 	for x in [-3.36,3.36]:
 		tank.box(devices[2],Vector3(x,4.05,.05),Vector3(.08,.46,.14),"273f46")
 	tank.box(devices[2],Vector3(0,4.28,.05),Vector3(7.1,.16,.35),"263f44")
@@ -90,6 +93,7 @@ func _ready():
 	lamp.light_color=Color("ffffe6")
 	lamp.light_energy=1.25
 	sync()
+	built.emit()
 
 func owned(i):
 	var s=shop.state

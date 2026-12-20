@@ -60,6 +60,7 @@ func check(src,ids,dest):
 	for e in records(src):
 		if not ids.has(e.uid): continue
 		matched+=1
+		if dest==SALE and e.get("protected_sale",false): return "已锁定，请先解锁"
 		var why=locked(e,src)
 		if why!="" and not (src==CHECK and dest==SALE): return "#"+e.uid+" "+why+"，整批未移动"
 	if matched!=ids.size(): return "鱼只位置已改变，请重新选择"
@@ -93,6 +94,7 @@ func move(src,ids,dest):
 		origin.erase(e)
 		if src==FRY: shop.family.growth(e)
 		if dest==SALE:
+			shop.clear_sold(e)
 			s.coins+=value(e,src)
 			continue
 		e.erase("bay_id")

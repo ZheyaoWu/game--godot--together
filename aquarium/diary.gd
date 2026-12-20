@@ -123,6 +123,9 @@ func changed():
 
 func save():
 	if not dirty: return true
+	if key!="tank" and shop.state.book[key].get("sold",false):
+		dirty=false
+		return true
 	var s=shop.state
 	var old=s.duplicate(true)
 	if key!="tank":
@@ -174,6 +177,7 @@ func directory():
 			for e in tank.owned+tank.get("fry",[]): current[e.uid]=true
 	var ranks={}
 	for id in shop.state.book:
+		if shop.state.book[id].get("sold",false): continue
 		if scope.selected>0 and not current.has(id): continue
 		if breed.selected>0 and int(shop.state.book[id].id)!=breed.selected-1: continue
 		ranks[id]=sort_key(id)

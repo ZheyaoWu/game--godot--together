@@ -170,12 +170,15 @@ void fragment(){
 		piece.material_override=mat
 		piece.position.y=part[2]
 		hose.add_child(piece)
+	if has_meta("staged"): await get_tree().process_frame
 	equipment()
+	if has_meta("staged"): await get_tree().process_frame
 	var shop=preload("res://shop.gd").new()
 	if not display_data.is_empty():
 		shop.preview=true
 		shop.state=display_data
 	add_child(shop)
+	if has_meta("staged"): await shop.assembled
 	if shop.preview:
 		process_mode=Node.PROCESS_MODE_DISABLED
 		for ui in find_children("*","CanvasLayer",true,false): ui.hide()
@@ -186,9 +189,12 @@ void fragment(){
 	var lens=preload("res://observe.gd").new()
 	lens.shop=shop
 	add_child(lens)
+	if has_meta("staged"): await get_tree().process_frame
 	var photo=preload("res://camera_roll.gd").new()
 	photo.lens=lens
 	add_child(photo)
+	if has_meta("staged"): await get_tree().process_frame
+	set_meta("assembled",true)
 
 func room_size(length):
 	var ratio=20.0/length
@@ -300,7 +306,20 @@ func illuminate(s,in_gallery=false):
 	env.ambient_light_energy=.28+.18*light
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72 if s.devices[2] else 0.,light))
 	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,1. if s.devices[2] else 0.))
-	beams.visible=morning>0.
+	var roam=in_gallery and int(s.vista)==3
+	beams.material.set_shader_parameter("roaming",roam)
+	if roam:
+		var eye=get_viewport().get_camera_3d()
+		var direction=Vector3(sky_mat.get_shader_parameter("sun_x")*.8,4.+light*2.,-13.).normalized()
+		var facing=-eye.global_basis.z.dot(direction)
+		var source=Vector2(.5,-.25)
+		if facing>.015:
+			source=eye.unproject_position(eye.global_position+direction*40.)/get_viewport().get_visible_rect().size
+		beams.material.set_shader_parameter("source",source)
+		beams.material.set_shader_parameter("facing",facing)
+		morning=light*(1.-rain*.88)
+	elif in_gallery: morning=0.
+	beams.visible=morning>0. and display_data.is_empty()
 	beams.material.set_shader_parameter("intensity",morning)
 	beams.material.set_shader_parameter("motion",s.playtime)
 func pane(mesh):

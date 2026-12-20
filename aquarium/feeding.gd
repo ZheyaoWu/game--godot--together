@@ -90,7 +90,19 @@ func _ready():
 func today():
 	return int(shop.state.fed_count) if shop.state.fed_day==shop.game_day() else 0
 
+var flush_in=0.
+func flush_feed():
+	if flush_in<=0.: return
+	if shop.save_game(): flush_in=0.
+	else:
+		flush_in=1.
+		issue="余量未能保存，正在重试"
+		held=false
+
 func _process(_dt):
+	if flush_in>0:
+		if flush_in<=_dt: flush_feed()
+		else: flush_in-=_dt
 	var s=shop.state
 	open.visible=shop.page<0 and not shop.viewing and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible
 	open.text="喂食 %d 次   ·   负担 %d%%"%[today(),s.burden]
@@ -110,7 +122,7 @@ func _process(_dt):
 		var count=int(s.sprinkles[selected])
 		bar.max_value=COUNTS[selected]
 		bar.value=COUNTS[selected]-count if count or finished else 0
-		var detail="点按水面撒食，按住拖动连续撒。第一粒扣一份，余量可续喂。"
+		var detail="点按水面撒食，按住拖动连续撒。首次撒食扣一份，余量可续喂。"
 		if count>0: detail="本份还可撒 %d 次，松开暂停，关闭后保留余量。"%count
 		elif finished: detail="这一份已撒完。再次点击水面可确认下一份。" if s.food[selected]>0 else "本瓶已用完。"
 		hint.text="%s    ·    %d / %d    ·    库存 %d 份    ·    今日 %d 次    ·    负担 %d%%\n%s"%[FOOD[selected][0],bar.value,bar.max_value,s.food[selected],today(),s.burden,issue if issue else detail]
@@ -191,6 +203,7 @@ func feed(i):
 	camera.make_current()
 
 func leave():
+	flush_feed()
 	held=false
 	selected=-1
 	overlay.hide()
@@ -238,12 +251,9 @@ func drop(p,confirmed=false):
 	issue=""
 	if i<0 or not can_drop(p): return
 	if s.sprinkles[i]>0:
-		var prior=s.duplicate(true)
 		s.sprinkles[i]-=1
-		if shop.family.persist(prior): scatter(i,p)
-		else:
-			issue=shop.family.error
-			held=false
+		scatter(i,p)
+		flush_in=.4
 		return
 	if s.food[i]<1 or s.burden>=100:
 		issue="没有可用鱼食或负担已满，请先结束投喂。"
@@ -306,10 +316,21 @@ func drop(p,confirmed=false):
 func scatter(i,p):
 	finished=shop.state.sprinkles[i]==0
 	if finished: held=false
+	var n=[6,3,5,7][i]
+	var start=randf()*TAU
+	for j in n:
+		var a=start+j*2.4
+		var offset=Vector3(cos(a),0.,sin(a))*.42*sqrt(float(j)/n)
+		make_piece(i,(p+offset).clamp(Vector3(-4.04,3.42,-1.36),Vector3(4.04,3.42,1.36)),j)
+	assign()
+
+var shapes={}
+func make_piece(i,p,j):
 	var water=shop.get_parent().water
 	var obj=MeshInstance3D.new()
 	var shape
-	if i==1:
+	if shapes.has(i): shape=shapes[i]
+	elif i==1:
 		shape=CylinderMesh.new()
 		shape.top_radius=.094
 		shape.bottom_radius=.104
@@ -325,6 +346,7 @@ func scatter(i,p):
 		shape.rings=4
 		shape.radius=.035 if i==0 else .023
 		shape.height=.058 if i==0 else .048
+	shapes[i]=shape
 	obj.mesh=shape
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(["b56527","80a544","f59846","de4121"][i]).lightened(randf_range(0.,.2))
@@ -338,21 +360,25 @@ func scatter(i,p):
 	water.add_child(obj)
 	obj.rotation.y=randf()*TAU
 	obj.position=p+Vector3.UP*.32
-	morsels.append({"node":obj,"age":0.,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
-	assign()
+	morsels.append({"node":obj,"age":-j*.012,"ring":j==0,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
 
 var morsels=[]
 var timer=0.
 func assign():
-	for f in shop.residents():
+	var crowd={}
+	var residents=shop.residents()
+	for f in residents:
+		if is_instance_valid(f.meal_target): crowd[f.meal_target]=crowd.get(f.meal_target,0)+1
+	for f in residents:
 		if f.courting or f.servicing or f.chewing>0 or is_instance_valid(f.meal_target): continue
 		var best=INF
 		for food in morsels:
 			if food.rest>0 or food.node.position.y<.82: continue
-			var dist=f.position.distance_squared_to(food.node.position)
+			var dist=f.position.distance_squared_to(food.node.position)+crowd.get(food.node,0)*.86
 			if dist<best:
 				best=dist
 				f.meal_target=food.node
+		if is_instance_valid(f.meal_target): crowd[f.meal_target]=crowd.get(f.meal_target,0)+1
 
 func landing(p):
 	var g=shop.garden
@@ -407,8 +433,8 @@ func drift(dt):
 		else:
 			obj.rotation.z=wave*(.54 if food.i==2 else .11)
 			obj.position.x=clampf(obj.position.x+dt*wave*.065,-4.08,4.08)
-			if u>=.22 and u-dt<.22: ripple(obj)
-			if u<.22: obj.position.y=3.74-.321*pow(u/.22,2)
+			if food.ring and u>=.22 and u-dt<.22: ripple(obj)
+			if u<.22: obj.position.y=3.74-.321*pow(maxf(0.,u)/.22,2)
 			elif u<food.float: obj.position.y=3.419+.012*wave
 			else:
 				obj.position.y-=dt*food.sink*(1.+.22*wave)

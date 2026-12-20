@@ -66,7 +66,9 @@ func _ready():
 	grid.columns=5
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
-	shop.caption(shop.put(board,status,20,469,970,48),"",16)
+	shop.caption(shop.put(board,status,20,469,746,48),"",16)
+	shop.btn(shop.put(board,Button.new(),771,471,103,42),"锁定所选",protect.bind(true))
+	shop.btn(shop.put(board,Button.new(),884,471,103,42),"解锁所选",protect.bind(false))
 	shop.put(board,target,20,527,250,48)
 	shop.paint(target,false)
 	shop.btn(shop.put(board,transfer,281,527,205,48),"",request_target,true)
@@ -76,6 +78,8 @@ func _ready():
 	detail.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	detail.add_theme_stylebox_override("panel",shop.style("fffaeb","79b69c",20))
 	detail.hide()
+	add_child(admit)
+	admit.confirmed.connect(admit_one)
 	add_child(confirm)
 	confirm.confirmed.connect(execute)
 	shop.btn(shop.put(shop,net_button,831,90,73,46),"捞鱼",begin_net,true)
@@ -208,7 +212,12 @@ func update_labels():
 	for e in shown:
 		var why=db.locked(e,src)
 		var label=boxes[e.uid][1]
+		label.add_theme_color_override("font_color",Color("577159"))
 		label.text=e.fin+" · "+shop.sex(e) if why=="" else why+(" "+shop.clock_text(ceili(e.until-shop.now())) if src in [Stock.FRY,Stock.CHECK] else "")
+
+		if e.get("protected_sale",false):
+			label.text="已锁定 · "+label.text
+			label.add_theme_color_override("font_color",Color("a85522"))
 
 func summary():
 	var s=shop.state
@@ -221,13 +230,29 @@ func mark(on,uid):
 	else: picks.erase(uid)
 	summary()
 
+func protect(on):
+	if picks.is_empty():
+		status.text="请勾选需要锁定或解锁的鱼"
+		return
+	var old=shop.state.duplicate(true)
+	for e in db.records(src):
+		if picks.has(e.uid): e.protected_sale=on
+	if not shop.family.persist(old):
+		picks.clear()
+		render(list.scroll_vertical)
+		status.text=shop.family.error
+		return
+	clear_all()
+	update_labels()
+	status.text="已锁定，出售时将跳过" if on else "已解锁"
+
 func clear_all():
 	for pair in boxes.values(): pair[0].button_pressed=false
 	picks.clear()
 	summary()
 
 func select_all():
-	for e in shown: boxes[e.uid][0].button_pressed=db.locked(e,src)==""
+	for e in shown: boxes[e.uid][0].button_pressed=db.locked(e,src)=="" and not e.get("protected_sale",false)
 
 func upgrade():
 	pending=[]
@@ -239,25 +264,35 @@ func request_target():
 	if target.selected>=0: request(target.get_selected_metadata())
 
 func request(dest):
+	var explicit=not picks.is_empty()
 	var ids={}
 	var total=0
 	var shiny=0
+	var skipped=0
 	for e in shown:
 		if picks and not picks.has(e.uid): continue
 		if not picks and db.locked(e,src)!="" and not (src==Stock.CHECK and dest==Stock.SALE): continue
+		if dest==Stock.SALE and e.get("protected_sale",false):
+			skipped+=1
+			continue
 		ids[e.uid]=true
 		total+=db.value(e,src)
 		if db.grade(e)==5: shiny+=1
+	if skipped and ids.is_empty():
+		status.text="所选小鱼已锁定，未出售"
+		return
 	var why=db.check(src,ids,dest)
 	if why!="":
 		status.text=why
 		return
 	destination=dest
+	if dest==Stock.SALE:
+		for e in shown: boxes[e.uid][0].button_pressed=ids.has(e.uid)
 	pending=ids.keys()
 	var label="出售" if dest==Stock.SALE else ("送入仓库" if dest==Stock.STORE else target.text)
 	confirm.title=label
-	confirm.dialog_text=("勾选" if picks else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
-	if dest==Stock.SALE: confirm.dialog_text+="\n出售后无法找回，共获得 %d 金币。"%total
+	confirm.dialog_text=("勾选" if explicit else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
+	if dest==Stock.SALE: confirm.dialog_text+="\n出售将永久删除这 %d 条鱼的日记，共获得 %d 金币。\n想保留日记请取消并放入仓库。已跳过 %d 条锁定鱼。"%[pending.size(),total,skipped]
 	if shiny: confirm.dialog_text+="\n其中有 %d 尾闪光鱼。"%shiny
 	confirm.reset_size()
 	confirm.popup_centered()
@@ -303,6 +338,7 @@ func show_detail(e):
 	portrait(detail,e,72,53,344,147)
 	var place=[shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
 	var why=db.locked(e,src)
+	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
 	shop.caption(shop.put(detail,Label.new(),10,204,468,102),desc,17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
@@ -410,7 +446,7 @@ func _process(_dt):
 		update_labels()
 
 func _unhandled_input(e):
-	if shop.walking or confirm.visible: return
+	if shop.walking or confirm.visible or admit.visible: return
 	if e.is_action_pressed("ui_cancel") and (net or shade.visible):
 		if detail.visible: hide_detail()
 		else: close()
@@ -422,6 +458,26 @@ func _unhandled_input(e):
 		if f.has_meta("patient_uid"): stock[f]=f.get_meta("patient_uid")
 	var uid=nearest(e.position,stock)
 	if not uid: return
-	var why=db.move(Stock.FRY if shop.nursery else Stock.CHECK,[uid],int(shop.state.tier))
+	if shop.nursery:
+		get_viewport().set_input_as_handled()
+		var problem=db.check(Stock.FRY,[uid],int(shop.state.tier))
+		if problem:
+			shop.note.text=problem
+			return
+		juvenile=uid
+		admit.title="育苗区 · 确认入缸"
+		admit.dialog_text="将 %s 放入%s吗？"%[shop.family.label(uid),shop.tank_name()]
+		admit.ok_button_text="确认入缸"
+		admit.cancel_button_text="取消"
+		admit.popup_centered()
+		return
+	var why=db.move(Stock.CHECK,[uid],int(shop.state.tier))
 	shop.note.text=why if why else "已移入主缸  ·  "+shop.family.label(uid)
 	get_viewport().set_input_as_handled()
+
+var juvenile=""
+var admit=ConfirmationDialog.new()
+
+func admit_one():
+	var why=db.move(Stock.FRY,[juvenile],int(shop.state.tier))
+	shop.note.text=why if why else "已移入主缸  ·  "+shop.family.label(juvenile)

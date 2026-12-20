@@ -84,6 +84,15 @@ func heading(txt):
 	var l=line(txt,19,"fff9dd",42)
 	l.add_theme_stylebox_override("normal",shop.style("397566","346255",10))
 
+var previous_notes=PackedStringArray()
+
+func more_notes():
+	for j in mini(15,previous_notes.size()):
+		var text=previous_notes[j]
+		if text.begins_with("## "): heading(text.substr(3))
+		elif not text.begins_with("#"): line(text)
+	previous_notes=previous_notes.slice(mini(15,previous_notes.size()))
+
 func show_tab(i):
 	if i!=3 or not shade.visible: confirming=false
 	mode=i
@@ -107,9 +116,8 @@ func show_tab(i):
 		if s.amazon: heading("成就  ·  亚马逊的第一场雨")
 		if shop.hatch.returned: line("离线新增 %d 条鱼苗，已进入育苗区"%shop.hatch.returned)
 		if s.report: line(s.report)
-		for text in FileAccess.get_file_as_string("res://CHANGELOG.md").split("\n",false):
-			if text.begins_with("## "): heading(text.substr(3))
-			elif not text.begins_with("#"): line(text)
+		previous_notes=FileAccess.get_file_as_string("res://CHANGELOG.md").split("\n",false)
+		more_notes()
 		summary.text="向下滚动查看往期更新   ·   可直接选择定向选育"
 	elif i==1:
 		heading("母鱼近况     ·     每窝预留 2 个位置，产后休养 2 分 30 秒")
@@ -179,6 +187,7 @@ func update_stats():
 			row[1].text=family.label(e.uid)+"      ·      "+status
 
 func _process(_dt):
+	if shade.visible and mode==0 and not previous_notes.is_empty() and scroll.scroll_vertical+scroll.size.y+160.>=list.size.y: more_notes()
 	heart.visible=not shade.visible and shop.page<0 and not shop.garden.editing and shop.elapsed<0 and (not shop.viewing or shop.nursery)
 	inbox.visible=heart.visible and not shop.viewing
 	if inbox.visible:

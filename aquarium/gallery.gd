@@ -1,4 +1,6 @@
 extends Node3D
+var editor=preload("res://interior.gd").new()
+var row=HBoxContainer.new()
 var shop
 var focus
 var cam=Camera3D.new()
@@ -80,6 +82,14 @@ func _ready():
 		key.omni_range=height+5.
 		key.light_energy=2.4
 		key.light_color=Color("fff4da")
+		var pivot=Node3D.new()
+		add_child(pivot)
+		pivot.position.x=x
+		editor.fixtures[tier]=pivot
+		tank.reparent(pivot)
+		for lamp in lamps:
+			if lamp[0]==tier: lamp[1].reparent(pivot)
+		key.reparent(pivot)
 		x+=10.
 	extent=28. if tanks.size()<=3 else 38.
 	bench(14.,3)
@@ -89,7 +99,6 @@ func _ready():
 	ui.layer=30
 	shop.caption(shop.put(ui,label,20,15,1112,44),"",17,"fff2ce")
 	label.add_theme_stylebox_override("normal",shop.style("143837eb","699a87"))
-	var row=HBoxContainer.new()
 	ui.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	row.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -98,6 +107,8 @@ func _ready():
 	row.add_theme_constant_override("separation",9)
 	for tier in shop.state.order:
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
+	editor.setup(self)
+	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
 	button(row,"环绕 / 行走",toggle)
 	button(row,"管理选中缸",manage,true)
@@ -116,6 +127,7 @@ func walnut(p,size,tint):
 	receivers.append(part)
 
 func bench(mid,seats):
+	var first_part=get_child_count()
 	var span=seats*10.-.4
 	for j in 5:
 		walnut(Vector3(mid,-.24,(j-2)*1.12),Vector3(span,.32,1.115),["df995d","e2a164","d69257","dc955d","e6a666"][j])
@@ -139,18 +151,14 @@ func bench(mid,seats):
 		for side in [-1,1]:
 			walnut(Vector3(x+side*2.13,-1.02,2.42),Vector3(4.18,.9,.17),"cc7940")
 			block(Vector3(x+side*2.13,-.99,2.57),Vector3(.92,.091,.18),"ffd287")
-		if i>=tanks.size():
-			block(Vector3(x,-.017,0),Vector3(7.98,.12,4.04),"365655")
-			var tag=Label3D.new()
-			add_child(tag)
-			tag.position=Vector3(x,.74,1.9)
-			tag.visibility_range_begin=6.
-			tag.font_size=52
-			tag.pixel_size=.011
-			tag.outline_size=10
-			tag.text="预留缸位  %02d\n商店 · 设备"%(i+1)
-			tag.modulate=Color("ffe8bd")
 	walnut(Vector3(mid,-4.,-2.15),Vector3(span-1.3,.44,.36),"a65d34")
+
+	var desk=Node3D.new()
+	var pieces=get_children().slice(first_part)
+	add_child(desk)
+	desk.position.x=mid
+	for piece in pieces: piece.reparent(desk)
+	editor.nodes["B" if seats==3 else "X"]=desk
 
 func build_room():
 	var mid=extent*.5
@@ -207,7 +215,7 @@ func look(tier):
 	for k in buttons: shop.paint(buttons[k],k==focus)
 	origin=centers[tier]
 	radius=shop.gear.LENGTH[tier]*.067+1.6
-	yaw=0.
+	yaw=editor.fixtures[tier].rotation.y
 	tilt=.19
 	orbit=true
 	frame()
@@ -224,7 +232,7 @@ func toggle():
 
 func frame():
 	cam.position=origin+Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))*radius
-	cam.position.z=maxf(cam.position.z,-6.5)
+	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-6.5),Vector3(extent+9.6,9.9,15.3))
 	cam.look_at(origin)
 
 func _process(dt):
@@ -238,21 +246,28 @@ func _process(dt):
 	for pair in schools:
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
+	if editor.visible:
+		get_parent().beams.hide()
+		for lamp in lamps: lamp[1].hide()
+		return
 	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_E))-int(Input.is_key_pressed(KEY_Q)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if v.length_squared()>0:
 		orbit=false
 		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
 		p=p.clamp(Vector3(-9,-1.5,-6.5),Vector3(extent+9,8.5,15))
 		if coast and p.y<.13 and p.x>extent+3.4 and absf(p.z-.7)<4.3: return
-		if p.y<.32 and abs(p.z)<3.1 and p.x>-.99 and p.x<extent+.99: return
+		if editor.obstructs(p): return
 		for k in tanks:
-			var delta=(p-centers[k]).abs()
+			var delta=(editor.fixtures[k].basis.inverse()*(p-centers[k])).abs()
 			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and p.y<centers[k].y*2.+.7: return
 		cam.position=p
 	label.text=error if error else "%d 号缸   ·   %s cm     |     %s     ·     WASD 行走   Q/E 升降   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
 
 func _unhandled_input(e):
 	if leaving: return
+	if editor.visible:
+		if e.is_action_pressed("ui_cancel"): editor.finish(false)
+		return
 	if e.is_action_pressed("ui_cancel"):
 		back()
 		return
@@ -273,7 +288,8 @@ func _unhandled_input(e):
 		var ray=cam.project_ray_normal(e.position)
 		for k in tanks:
 			var half=tanks[k].scale*Vector3(4.2,1.95,1.5)
-			var pt=AABB(centers[k]-half,2.*half).intersects_ray(cam.position,ray)
+			var pt=AABB(centers[k]-half,2.*half).intersects_ray(centers[k]+editor.fixtures[k].basis.inverse()*(cam.position-centers[k]),editor.fixtures[k].basis.inverse()*ray)
+			if pt!=null: pt=centers[k]+editor.fixtures[k].basis*(pt-centers[k])
 			if pt!=null and pt.distance_to(cam.position)<near:
 				hit=k
 				near=pt.distance_to(cam.position)
