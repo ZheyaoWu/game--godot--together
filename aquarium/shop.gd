@@ -70,7 +70,8 @@ var room_button=Button.new()
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
-const COMMON=["movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const Climate=preload("res://climate.gd")
+const COMMON=["climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -227,7 +228,9 @@ func _ready():
 	state.merge({"bays":3,"furnishings":[],"layouts":{}})
 	for i in state.furnishings.size(): state.furnishings[i]=int(state.furnishings[i])
 	var away=maxi(0,now()-int(state.get("saved_at",now())))
+	state.merge({"climates":{},"thermal_time":state.playtime})
 	state.playtime+=away
+	if not preview: Climate.advance(state,state.playtime)
 	hatch.init(self)
 	add_child(family)
 	feeding.init(self)
@@ -746,6 +749,7 @@ func admit(i):
 func _process(_dt):
 	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
 	state.playtime+=_dt
+	if not preview: Climate.advance(state,state.playtime)
 	if page==4:
 		for panel in grid.get_children():
 			panel.get_node("View").material.set_shader_parameter("motion",state.playtime)

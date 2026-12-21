@@ -180,7 +180,7 @@ func _process(_dt):
 		note.text="左拖转动   ·   右拖平移   ·   滚轮缩放   ·   Tab 隐藏面板   ·   空格拍摄"
 	var tank=get_parent()
 	var p=lamp.position if active else tank.sun.basis.z*5.+Vector3(0,1.8,1.)
-	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.46 if shop.state.devices[2] else 0.))
+	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.46*shop.Climate.intensity(shop.state) if shop.state.devices[2] else 0.))
 	var key=Vector4(p.x,p.y,p.z,strength)
 	var changed=dirty or key.distance_to(last_key)>.035
 	dirty=false

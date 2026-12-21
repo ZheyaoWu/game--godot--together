@@ -2,13 +2,14 @@ extends Node
 const NAMES=["挂壁循环过滤器","恒温加热棒","水草灯"]
 const FISH_BONUS=[20,15]
 const COST=[50,30,30]
-const DESC=["持续减少水中污物","逐渐加热至 25°C","补充光照，分株加快 50%"]
+const DESC=["持续减少水中污物","逐渐加热至 25°C","满亮度时分株加快 50%"]
 var shop
 var tank
 var display=Label.new()
 var devices=[]
 var clock=0.0
 var interval=0.0
+var strip
 var lamp=OmniLight3D.new()
 var instruments=preload("res://instruments.gd").new()
 
@@ -81,7 +82,7 @@ func _ready():
 	if tank.has_meta("staged"): await get_tree().process_frame
 	for x in [-3.36,3.36]:
 		tank.box(devices[2],Vector3(x,4.05,.05),Vector3(.08,.46,.14),"273f46")
-	tank.box(devices[2],Vector3(0,4.28,.05),Vector3(7.1,.16,.35),"263f44")
+	strip=tank.box(devices[2],Vector3(0,4.28,.05),Vector3(7.1,.16,.35),"263f44")
 	tank.box(devices[2],Vector3(0,4.2,.18),Vector3(6.94,.058,.1),"fffad3")
 	for j in 24:
 		tank.box(devices[2],Vector3(-3.34+j*.29,4.372,.05),Vector3(.034,.035,.31),"51676b")
@@ -129,14 +130,16 @@ func sync():
 
 	devices[2].scale.x=float(LENGTH[int(s.light_size)])/LENGTH[int(s.tier)]
 	display.visible=main and shop.page<0 and hovering
-	var lines=[shop.tank_name()+"   ·   "+SIZE[int(s.tier)]+" cm"]
+	var lines=[shop.tank_name()+"  "+SIZE[int(s.tier)]+" cm  ·  室温 %.1f °C"%shop.Climate.room(s).air]
 	var score=clampf(100-s.waste-s.chlorine,0,100)
 	for row in [["水温",0,"%.1f °C"%s.temp],["水质",1,"%.1f / 100"%score],["污物",1,"%.1f"%s.waste],["余氯",1,"%.1f"%s.chlorine],["CO₂ 浓度",2,"%.1f mg/L"%s.co2]]:
 		lines.append(row[0]+"    "+((row[2] if s.wet else "未注水") if row[1] in s.extras else "？（未解锁相关设备）"))
 	display.text="\n".join(lines)
 	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras and not s.get("back_removed",false))
 	tank.surface[0].visible=3 in s.extras and not s.get("back_removed",false)
-	lamp.light_energy=1.25*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
+	lamp.light_color=shop.Climate.color(shop.Climate.tank_lamp(s).kelvin)
+	strip.material_override.albedo_color=Color("454b48").lerp(lamp.light_color,shop.Climate.intensity(s))
+	lamp.light_energy=1.25*shop.Climate.intensity(s)*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
 	for i in devices.size():
 		devices[i].visible=not shop.viewing and owned(i)
 		if shop.garden.studio.mount!=i: place(i,s.mounts[i])
@@ -319,9 +322,8 @@ func _process(dt):
 		settle(shop.now())
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
-		s.temp=move_toward(s.temp,25.0 if s.devices[1] else 22.0,step*(.075 if s.devices[1] else .012))
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
-		var growth=(.5*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+.25*clampf((s.co2-3)/17,0,1)
+		var growth=(.5*shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+.25*clampf((s.co2-3)/17,0,1)
 		for e in s.decor:
 			if e.kind<4 or e.ready<=shop.now(): continue
 			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and s.sand.get(shop.garden.cell(Vector3(e.x,0,e.z)),-1)==5 else 0.

@@ -1,5 +1,7 @@
 extends Node3D
 
+var rpm=7.
+var heads=[]
 var rotor
 var metal=false
 var flecks
@@ -38,6 +40,7 @@ func beam(parent,p,q,t,c):
 	return m
 
 func glow(m):
+	m.set_meta('bulb',true)
 	m.material_override.emission_enabled=true
 	m.material_override.emission=Color("ffdf95")
 	m.material_override.emission_energy_multiplier=1.45
@@ -170,11 +173,22 @@ func detail(i,w,h,d,a,b):
 			for j in [-1,0,1]:
 				var mount=Node3D.new()
 				add_child(mount)
-				mount.position=Vector3(j*1.56,.67,0)
+				round_part(self,j*1.56,1.16,0,.12,.65,brass)
+				mount.position=Vector3(j*1.56,.86,0)
+				heads.append(mount)
 				mount.rotation.z=.31*j
+				var spot=SpotLight3D.new()
+				mount.add_child(spot)
+				spot.position.y=-.57
+				spot.rotation.x=-PI*.5
+				spot.spot_range=23.
+				spot.spot_angle=25.
+				spot.spot_angle_attenuation=1.5
+				spot.light_energy=8.
 				round_part(mount,0,0,0,.42,1.,a)
 				round_part(mount,0,-.41,0,.43,.07,brass)
 				glow(round_part(mount,0,-.52,0,.37,.05,"ffdfad"))
+			return
 		var lamp=OmniLight3D.new()
 		add_child(lamp)
 		lamp.position.y=-.5
@@ -235,4 +249,4 @@ func panel(parent,p,w,h,design):
 	fabric.material_override=art
 
 func _process(dt):
-	if rotor: rotor.rotate_y(.73*dt)
+	if rotor: rotor.rotate_y(rpm*TAU/60.*dt)

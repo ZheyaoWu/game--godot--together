@@ -328,6 +328,8 @@ func place_on(index):
 	choose(active)
 
 func begin():
+	room.climate.hide()
+	room.climate.tab.hide()
 	original=data.duplicate(true)
 	room.orbit=false
 	room.row.hide()
@@ -366,6 +368,7 @@ func finish(save):
 	hide()
 	for node in room.shell: node.show()
 	update_wall()
+	room.climate.refresh()
 	room.row.show()
 	room.label.show()
 	room.cam.projection=Camera3D.PROJECTION_PERSPECTIVE

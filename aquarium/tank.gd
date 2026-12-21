@@ -278,7 +278,7 @@ func illuminate(s,in_gallery=false):
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
 	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
-	var rain=1. if Time.get_unix_time_from_system()<s.get("rain_end",0) else 0.
+	var rain=preload("res://climate.gd").rain(s)
 	if not in_gallery and display_data.is_empty():
 		if vista_id!=int(s.vista):
 			vista_id=int(s.vista)
@@ -304,8 +304,9 @@ func illuminate(s,in_gallery=false):
 	sun.rotation_degrees=Vector3(-31.-25.*light,-32.*cos(PI*(phase/720. if phase<720. else 1.+(phase-720.)/480.)),0)
 	env.ambient_light_color=Color("9caeed").lerp(Color("fff4e7"),light)
 	env.ambient_light_energy=.28+.18*light
-	surface[0].material_override.set_shader_parameter("daylight",maxf(.72 if s.devices[2] else 0.,light))
-	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,1. if s.devices[2] else 0.))
+	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
+	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
+	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,brightness))
 	var roam=in_gallery and int(s.vista)==3
 	beams.material.set_shader_parameter("roaming",roam)
 	if roam:

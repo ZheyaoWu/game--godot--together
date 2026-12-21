@@ -61,7 +61,7 @@ void fragment(){
 		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.86,.99,crest)*ripple;
 		sky=mix(sky,sea,smoothstep(.009,.016,-d.y));
 	}
-	if(rain>.0){
+	if(rain>.5){
 		vec2 drops=d.xy*vec2(180.,9.);
 		drops.x-=drops.y*.96;
 		drops.y+=TIME*3.8;

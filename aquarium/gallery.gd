@@ -1,4 +1,6 @@
 extends Node3D
+var climate=preload("res://console.gd").new()
+var bars={}
 var editor=preload("res://interior.gd").new()
 var row=HBoxContainer.new()
 var shop
@@ -39,7 +41,7 @@ func _ready():
 	cam.make_current()
 	process_priority=4
 	main.sun.show()
-	sky_time={"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
+	sky_time={"climates":shop.state.climates,"tier":shop.state.tier,"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
 	var x=4.
 	for tier in shop.state.order:
 		var dims=shop.gear.SIZE[tier].split("×")
@@ -80,6 +82,7 @@ func _ready():
 		add_child(key)
 		key.position=Vector3(x,top-.3,1.)
 		key.omni_range=height+5.
+		bars[tier]=[key,get_child(first+3)]
 		key.light_energy=2.4
 		key.light_color=Color("fff4da")
 		var pivot=Node3D.new()
@@ -108,6 +111,7 @@ func _ready():
 	for tier in shop.state.order:
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
 	editor.setup(self)
+	climate.setup(self)
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
 	button(row,"环绕 / 行走",toggle)
@@ -238,6 +242,7 @@ func _process(dt):
 	if leaving: return
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
+	climate.tick()
 	get_parent().illuminate(sky_time,true)
 	if coast:
 		var sky=get_parent().sky_mat
@@ -267,6 +272,9 @@ func _unhandled_input(e):
 		if e.is_action_pressed("ui_cancel"): editor.finish(false)
 		return
 	if e.is_action_pressed("ui_cancel"):
+		if climate.visible:
+			climate.hide()
+			return
 		back()
 		return
 	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
@@ -296,13 +304,17 @@ func _unhandled_input(e):
 			if e.double_click: manage()
 		elif e.double_click and orbit: manage()
 
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop:
+		shop.write_state(shop.state)
+
 func back():
 	focus=int(shop.state.tier)
 	manage()
 
 func manage():
 	if leaving: return
-	if not shop.switch_to(focus):
+	if not shop.write_state(shop.state) or not shop.switch_to(focus):
 		error="保存失败，原缸已保留"
 		return
 	leaving=true

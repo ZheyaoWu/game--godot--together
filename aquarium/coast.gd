@@ -173,7 +173,7 @@ func furnish(half):
 	shape(self,wax,wick-Vector3.UP*.38,Vector3.ONE,paint("ffe1ab"))
 	var fire=paint("ffd669")
 	fire.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	shape(self,orb,wick+Vector3.UP*.1,Vector3(.14,.34,.14),fire)
+	shape(self,orb,wick+Vector3.UP*.1,Vector3(.14,.34,.14),fire).set_meta("flame",true)
 	var candle=OmniLight3D.new()
 	add_child(candle)
 	candle.position=wick+Vector3.UP*.21
@@ -191,7 +191,7 @@ func furnish(half):
 	var fabric=paint("ffc887")
 	fabric.emission_enabled=true
 	fabric.emission=Color("ffbe74")
-	shape(self,shade,Vector3(lx,.89,1),Vector3.ONE,fabric)
+	shape(self,shade,Vector3(lx,.89,1),Vector3.ONE,fabric).set_meta("bulb",true)
 	lamp=OmniLight3D.new()
 	lamp.position=Vector3(lx,-.24,1)
 	lamp.light_color=Color("ffb661")
@@ -208,7 +208,7 @@ func tide(phase,day,gold,rain):
 		mat.set_shader_parameter("day",day)
 		mat.set_shader_parameter("gold",gold)
 		mat.set_shader_parameter("rain",rain)
-	if lamp: lamp.light_energy=3.8-3.1*day
+	if lamp and not lamp.has_meta("manual"): lamp.light_energy=3.8-3.1*day
 	for bank in banks:
 		bank[0].position.x=wrapf(bank[1]+phase/600.,-2.,2.)*bank[2]
 	for boat in boats:
