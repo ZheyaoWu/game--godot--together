@@ -2,13 +2,16 @@ extends Node
 const NAMES=["挂壁循环过滤器","恒温加热棒","水草灯"]
 const FISH_BONUS=[20,15]
 const COST=[50,30,30]
-const DESC=["持续减少水中污物","逐渐加热至 25°C","满亮度时分株加快 50%"]
+const DESC=["持续减少水中污物","可调恒温 · 18～30°C","满亮度时分株加快 50%"]
 var shop
 var tank
 var display=Label.new()
 var devices=[]
 var clock=0.0
 var interval=0.0
+var cooling=preload("res://cooling.gd").new()
+const HVAC={1:["恒温加热棒","heat_on",30],7:["夹式降温风扇","cool_fan",55],8:["挂壁冷水机","chiller",240]}
+var thermal_labels={}
 var change_start=1.
 var pump=Node3D.new()
 var lamp_dot
@@ -60,7 +63,9 @@ func _ready():
 	display.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	display.add_theme_constant_override("line_spacing",9)
 	s.merge({"mounts":[[3,.15,0],[0,3.6,0],[0,0,0],[2,-3.37,0],[0,2.9,0],[0,-2.6,0],[1,0,0]]})
-	for i in 7:
+	if s.mounts.size()==7: s.mounts.append([0,-1.8,0.])
+	if s.mounts.size()==8: s.mounts.append([3,0.,0.])
+	for i in 9:
 		var d=Node3D.new()
 		tank.add_child(d)
 		devices.append(d)
@@ -86,6 +91,7 @@ func _ready():
 	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
 	if tank.has_meta("staged"): await get_tree().process_frame
 	instruments.setup(tank,devices)
+	cooling.build(tank,instruments,devices[7],devices[8])
 	if tank.has_meta("staged"): await get_tree().process_frame
 	for x in [-3.36,3.36]:
 		tank.box(devices[2],Vector3(x,4.05,.05),Vector3(.08,.46,.14),"273f46")
@@ -137,7 +143,7 @@ func temperature_report():
 		var delta=shop.Climate.comfort(id,s.temp)
 		var info="舒适" if not delta else ("偏冷" if delta<0 else "偏热")
 		lines.append("%s × %d    ·    %d–%d°C    ·    %s"%([fish,groups[id]]+shop.Climate.band(id)+[info]))
-	lines.append("\n偏离适温只会稍微放慢游速。\n低温时可用加热棒，或在房间调节空调。")
+	lines.append("\n偏离适温只会稍微放慢游速。\n低温可用加热棒，偏热可用风扇或冷水机。")
 	report.dialog_text="\n".join(lines)
 	report.popup_centered()
 
@@ -182,7 +188,11 @@ func toggle_ato():
 
 func owned(i):
 	var s=shop.state
+	if i>=7: return s.has(HVAC[i][1])
 	return s.devices[i] if i<3 else [0,1,2,5][i-3] in s.extras
+
+func half_width(i):
+	return [.54,.19,3.58*devices[2].scale.x,.41,.36,.24,.42,.64,.73][i]
 
 func find_space(i):
 	var s=shop.state
@@ -195,7 +205,7 @@ func find_space(i):
 		return true
 	for wall in ([0,2] if i==2 else [0,1,3,2]):
 		var span=4.18 if wall%2==0 else 1.5
-		var edge=span-[.54,.19,3.58,.41,.36,.24,.42][i]
+		var edge=span-half_width(i)
 		for step in range(-floori(edge/.3),floori(edge/.3)+1):
 			var data=[wall,step*.3,0.]
 			place(i,data)
@@ -209,6 +219,8 @@ func find_space(i):
 func sync():
 	var s=shop.state
 	instruments.refresh(s)
+	cooling.sync(s,instruments)
+	update_thermal()
 	water_status()
 	pump.visible=s.has("ato") and not shop.viewing and not shop.garden.editing
 	lamp_dot.material_override.albedo_color=Color("73ffca" if s.get("ato",false) else "63747b")
@@ -270,6 +282,78 @@ func placement(b,i):
 	b.size.x=133
 	shop.btn(shop.put(b.get_parent(),Button.new(),155,100,110,43),"放置",shop.garden.studio.install.bind(i),true)
 
+func update_thermal():
+	if shop.page!=3: return
+	var s=shop.state
+	for i in thermal_labels:
+		var label=thermal_labels[i]
+		if not is_instance_valid(label): continue
+		var key=HVAC[i][1]
+		var phase="待机"
+		if not s.get(key,true): phase="暂停"
+		elif not s.wet: phase="未注水"
+		elif i==7 and s.get("chiller",false): phase="冷水机优先"
+		elif s.get("thermal_mode","idle")==("heat" if i==1 else ("fan" if i==7 else "chiller")):
+			phase="加热中" if i==1 else ("风冷中" if i==7 else "制冷中")
+		label.text="%.1f°C · %s"%[shop.Climate.goal(s),phase]
+
+func set_goal(delta):
+	var s=shop.state
+	var before=shop.Climate.goal(s)
+	s.water_goal=clampf(snappedf(before+delta,.1),18.,30.)
+	if not shop.save_game():
+		s.water_goal=before
+		shop.notice.text="保存失败，温度未修改"
+	else:
+		s.thermal_mode="idle"
+		shop.notice.text="本缸共用目标 %.1f°C   ·   加热与制冷自动切换"%s.water_goal
+	sync()
+
+func thermal_switch(i):
+	var s=shop.state
+	var old=s.duplicate(true)
+	var item=HVAC[i]
+	var key=item[1]
+	if not owned(i):
+		if i==1:
+			purchase(1)
+			return
+		if s.coins<item[2]:
+			shop.notice.text="金币不足"
+			return
+		if not find_space(i): return
+		s.coins-=item[2]
+		s[key]=true
+	else:
+		s[key]=not s.get(key,true)
+	s.thermal_mode="idle"
+	if not shop.family.persist(old):
+		sync()
+		shop.notice.text=shop.family.error
+		return
+	shop.show_page(3,item[0]+("已启用" if s[key] else "已暂停")+"   ·   本缸温控设备共用目标温度")
+
+func thermal_cards():
+	var s=shop.state
+	thermal_labels.clear()
+	for i in [1,7,8]:
+		var item=HVAC[i]
+		var desc={1:"低于目标时加热 · 成长繁育 +15%",7:"蒸发降温 · 潮湿时效果减弱",8:"精准制冷 · 优先于风扇运行"}[i]
+		var b=offer(item[0],desc+"\n"+("加快水分蒸发" if i==7 else "目标可调 18–30°C"),item[2],"",thermal_switch.bind(i))
+		if not owned(i): continue
+		placement(b,i)
+		b.text="暂停" if s.get(item[1],true) else "开启"
+		var panel=b.get_parent()
+		var detail=panel.get_child(1)
+		detail.text=desc
+		detail.position.y=33
+		detail.size.y=24
+		thermal_labels[i]=shop.caption(shop.put(panel,Label.new(),52,57,174,38),"",15)
+		for sign_value in [-1,1]:
+			var step=shop.btn(shop.put(panel,Button.new(),14 if sign_value<0 else 224,57,40,38),"−" if sign_value<0 else "+",set_goal.bind(sign_value*.1))
+			step.tooltip_text="调整本缸共用目标温度，每次 0.1°C"
+	update_thermal()
+
 func cards():
 	var s=shop.state
 	var t=int(s.tier)
@@ -281,12 +365,13 @@ func cards():
 	water_status()
 	var automatic=offer("自动补水器","水位降至 99% 时自动补满\n仅当前缸 · 离线有效",ATO_PRICE,"",toggle_ato)
 	if s.has("ato"): automatic.text="暂停自动补水" if s.ato else "开启自动补水"
-	for i in 3:
+	thermal_cards()
+	for i in [0,2]:
 		var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 		var installed=s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t)
 		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["迷你","小","中","大"][t],LENGTH[t]],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[LENGTH[t],WATT[t]]][i]
-		if i<2:
-			desc=("%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]] if i==0 else DESC[i])+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
+		if i==0:
+			desc="%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]]+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		var btn=offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
 		if s.devices[i]: placement(btn,i)
 	for i in 2:
@@ -406,6 +491,7 @@ func exchange(previous,t):
 	sync()
 
 func _process(dt):
+	cooling.spin(shop.state,dt)
 	if devices[6].visible: instruments.bubble_motion(shop.state)
 	var over=shop.guide.hover.is_visible_in_tree() and shop.guide.hover.get_global_rect().has_point(shop.get_viewport().get_mouse_position())
 	if over!=hovering:

@@ -167,6 +167,8 @@ func tick():
 	var s=shop.state
 	var t=gallery.sky_time.playtime
 	Climate.advance(s,t)
+	for preview in displays.values():
+		preview.gear.cooling.spin(preview.state,gallery.get_process_delta_time())
 	if dirty and Time.get_ticks_msec()>=flush_at:
 		dirty=not shop.write_state(s)
 		flush_at=Time.get_ticks_msec()+4000
@@ -177,6 +179,8 @@ func tick():
 		var data=s if tier==int(s.tier) else s.racks[str(tier)]
 		var preview=displays[tier]
 		preview.state.temp=data.get("temp",22.)
+		preview.state.thermal_mode=data.get("thermal_mode","idle")
+		preview.gear.cooling.sync(preview.state,preview.gear.instruments)
 		preview.state.level=data.get("level",1.)
 		preview.gear.level_step(0.)
 		preview.gear.water_status()

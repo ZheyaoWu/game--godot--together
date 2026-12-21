@@ -62,6 +62,7 @@ func text(d,p,words,size,c,side=1):
 	d.add_child(l)
 	return l
 
+var heat_led
 func setup(t,devices):
 	tank=t
 	var h=devices[1]
@@ -74,7 +75,7 @@ func setup(t,devices):
 		rod(h,Vector3(0,y,.14),.11,.094,INK)
 	rod(h,Vector3(0,2.94,.14),.123,.36,INK)
 	rod(h,Vector3(0,3.16,.14),.086,.085,"d75537")
-	ball(h,Vector3(0,2.96,.256),.031,"f99839")
+	heat_led=ball(h,Vector3(0,2.96,.256),.04,"f99839")
 	var therm=devices[3]
 	tank.box(therm,Vector3(0,2.35,0),Vector3(.77,.45,.119),"bccdc8")
 	for side in [-1,1]:

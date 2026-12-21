@@ -127,7 +127,7 @@ func draw_support():
 	var cam=g.overhead
 	if mount>=0:
 		var d=shop.gear.devices[mount]
-		var p=cam.unproject_position(d.position+Vector3.UP*[3.45,2.4,4.2,2.35,2.6,2.6,2.6][mount]+d.basis.z*.18)
+		var p=cam.unproject_position(d.position+Vector3.UP*[3.45,2.4,4.2,2.35,2.6,2.6,2.6,4.56,3.2][mount]+d.basis.z*.18)
 		var tint=Color("ffdf88" if valid else "ff8268")
 		diagram.draw_arc(p,21,0,TAU,40,Color("153a44"),5,true)
 		diagram.draw_arc(p,21,0,TAU,40,tint,2.5,true)
@@ -147,9 +147,9 @@ func preview_mount():
 	diagram.queue_redraw()
 	var wall=int(draft[0])
 	var span=4.18 if wall%2==0 else 1.5
-	var half=[.54,.19,3.58*shop.gear.devices[2].scale.x,.41,.36,.24,.42][mount]
+	var half=shop.gear.half_width(mount)
 	draft[1]=clampf(snappedf(draft[1],.15),half-span,span-half)
-	var limit=[0.,.48,0.,.86,.86,.86,0.][mount]
+	var limit=[0.,.48,0.,.86,.86,.86,0.,0.,0.][mount]
 	draft[2]=clampf(snappedf(draft[2],.1),-limit,limit)
 	shop.gear.place(mount,draft)
 	wall_button.text=["后壁","左壁","前壁","右壁"][wall]+" ↻"
@@ -162,16 +162,23 @@ func preview_mount():
 	g.info.text=("沿壁拖动   ·   点壁名换边   ·   " if valid else "设备与造景或其他设备重叠，请移开   ·   ")+"右拖环绕   ·   滚轮缩放"
 
 func clear_mount(d):
-	for other in shop.gear.devices:
-		if other==d or not shop.gear.owned(shop.gear.devices.find(other)): continue
-		for a in d.get_children():
-			if not a is MeshInstance3D: continue
-			var bounds=a.global_transform*a.get_aabb()
-			for b in other.get_children():
-				if b is MeshInstance3D and bounds.intersects(b.global_transform*b.get_aabb()): return false
+	var fixtures=shop.gear.devices.duplicate()
+	# Reserve the inlet for the fixed top-up unit, even before purchase.
+	fixtures.append(shop.gear.pump)
 	var boxes=[]
-	for m in d.get_children():
-		if m is MeshInstance3D: boxes.append((m.global_transform*m.get_aabb()).grow(.025))
+	var envelope=AABB()
+	for m in d.find_children("*","MeshInstance3D",true,false):
+		var bounds=m.global_transform*m.get_aabb()
+		envelope=bounds if boxes.is_empty() else envelope.merge(bounds)
+		boxes.append(bounds)
+	for other in fixtures:
+		if other==d or (other!=shop.gear.pump and not shop.gear.owned(shop.gear.devices.find(other))): continue
+		for m in other.find_children("*","MeshInstance3D",true,false):
+			var obstacle=m.global_transform*m.get_aabb()
+			if not envelope.intersects(obstacle): continue
+			for b in boxes:
+				if b.intersects(obstacle): return false
+	for i in boxes.size(): boxes[i]=boxes[i].grow(.025)
 	for obj in g.models:
 		if obj.position.distance_to(d.position)>5.: continue
 		for point in obj.get_meta("points",[]):

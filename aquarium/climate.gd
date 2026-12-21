@@ -73,6 +73,26 @@ static func intensity(s):
 	var cfg=tank_lamp(s)
 	return cfg.power*.01 if cfg.on else 0.
 
+static func goal(tank):
+	return clampf(tank.get("water_goal",25.),18.,30.)
+
+# Cooling and heating share one thermostat. The fan's cooling capacity
+# decreases as the room approaches saturation.
+static func regulate(tank,water,passive,humidity,dt,tau):
+	var target=goal(tank)
+	tank.thermal_mode="idle"
+	if passive<target and tank.get("devices",[false,false])[1] and tank.get("heat_on",true):
+		tank.thermal_mode="heat"
+		return maxf(passive,move_toward(minf(target,water),target,.075*dt))
+	if passive>target:
+		if tank.get("chiller",false):
+			tank.thermal_mode="chiller"
+			return minf(passive,move_toward(maxf(target,water),target,.095*dt))
+		if tank.get("cool_fan",false) and (water>target+.25 or passive>target+.25):
+			tank.thermal_mode="fan"
+			return maxf(target,passive-(1.-humidity*.01)*7.*(1.-exp(-dt/tau)))
+	return passive
+
 static func advance(s,t):
 	var r=room(s)
 	# The room preview advances the same cursor without changing the save's
@@ -112,15 +132,15 @@ static func advance(s,t):
 		for tank in tanks:
 			if not tank.get("wet",false): continue
 			var water=tank.get("temp",22.)
-			var heater=tank.get("devices",[false,false])[1]
 			var tau=110.+60.*int(tank.tier)
 			var next=lerpf(water,r.air,1.-exp(-dt*(1.+.42*breeze)/tau))
-			if heater and next<25.: next=maxf(next,move_toward(minf(25.,water),25.,.075*dt))
+			next=regulate(tank,water,next,r.rh,dt,tau)
 			tank.temp=next
 			var k=int(tank.tier)
 			# Game-scaled vapour pressure deficit, expressed as mm per game day.
 			var deficit=maxf(.04,exp(.06*(next-25.))-r.rh*.01*exp(.06*(r.air-25.)))
 			var mm=4.8*deficit*(1.+.65*breeze)*dt/DAY
+			if tank.thermal_mode=="fan": mm*=2.6
 			var before=tank.get("level",1.)
 			tank.level=maxf(MIN_LEVEL,before-mm/DEPTH_MM[k])
 			vapour+=(before-tank.level)*DEPTH_MM[k]*AREA_M2[k]
