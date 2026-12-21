@@ -71,7 +71,7 @@ var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
-const COMMON=["climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -230,7 +230,9 @@ func _ready():
 	var away=maxi(0,now()-int(state.get("saved_at",now())))
 	state.merge({"climates":{},"thermal_time":state.playtime})
 	state.playtime+=away
-	if not preview: Climate.advance(state,state.playtime)
+	if not preview:
+		state.meter_live={}
+		Climate.advance(state,state.playtime,false)
 	hatch.init(self)
 	add_child(family)
 	feeding.init(self)

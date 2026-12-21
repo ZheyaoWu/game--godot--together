@@ -93,7 +93,9 @@ static func regulate(tank,water,passive,humidity,dt,tau):
 			return maxf(target,passive-(1.-humidity*.01)*7.*(1.-exp(-dt/tau)))
 	return passive
 
-static func advance(s,t):
+const Power=preload("res://electricity.gd")
+
+static func advance(s,t,online=true):
 	var r=room(s)
 	# The room preview advances the same cursor without changing the save's
 	# offline anchor. Reopening a tank only integrates the time still missing.
@@ -117,7 +119,14 @@ static func advance(s,t):
 	var tanks=s.racks.values()
 	tanks.append(s)
 	while left>0.:
+		var start=t-left
+		var day=floori(start/DAY)
+		var daytime=start-day*DAY<720.
+		var boundary=day*DAY+(720. if daytime else DAY)
 		var dt=minf(left,10.)
+		if online: dt=minf(dt,boundary-start)
+		var hours=dt/(60. if daytime else 40.)
+		var loads={}
 		var forecast=weather(s,t-left+dt*.5,now-left+dt*.5)
 		var outside=forecast[2]
 		var equilibrium=target/maxi(1,count) if count else lerpf(22.,outside,.55)
@@ -128,12 +137,17 @@ static func advance(s,t):
 		ambient+=[0.,-3.,7.,9.][int(s.vista)]
 		if count: ambient-=clampf((outside-r.air)*1.6,0.,14.)
 		r.rh=lerpf(r.get("rh",55.),ambient,1.-exp(-dt/180.))
+		if online: loads[Power.ROOM]=Power.appliances(s,r,layout)
 		var vapour=0.
 		for tank in tanks:
-			if not tank.get("wet",false): continue
+			var group=str(int(tank.tier))
+			if not tank.get("wet",false):
+				if online: loads[group]=Power.aquarium(tank,r.controls,0.,0.,hours)
+				continue
 			var water=tank.get("temp",22.)
 			var tau=110.+60.*int(tank.tier)
 			var next=lerpf(water,r.air,1.-exp(-dt*(1.+.42*breeze)/tau))
+			var passive=next
 			next=regulate(tank,water,next,r.rh,dt,tau)
 			tank.temp=next
 			var k=int(tank.tier)
@@ -144,7 +158,16 @@ static func advance(s,t):
 			var before=tank.get("level",1.)
 			tank.level=maxf(MIN_LEVEL,before-mm/DEPTH_MM[k])
 			vapour+=(before-tank.level)*DEPTH_MM[k]*AREA_M2[k]
-			if tank.get("ato",false) and tank.level<=.99: tank.level=1.
+			var added=0.
+			if tank.get("ato",false) and tank.level<=.99:
+				added=missing_litres(tank)
+				tank.level=1.
+			if online:
+				# Partial duty at the setpoint pays only for the heat actually moved.
+				var capacity=.075 if tank.thermal_mode=="heat" else .095
+				var duty=clampf(absf(next-passive)/(capacity*dt),0.,1.)
+				loads[group]=Power.aquarium(tank,r.controls,duty,added,hours)
+		if online: Power.record(s,day+1,loads,hours)
 		r.rh=clampf(r.rh+vapour*24.,25.,95.)
 		left-=dt
 	s.thermal_time=t

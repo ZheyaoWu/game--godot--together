@@ -1,4 +1,5 @@
 extends Node3D
+var meter=preload("res://power_panel.gd").new()
 var climate=preload("res://console.gd").new()
 var bars={}
 var editor=preload("res://interior.gd").new()
@@ -112,6 +113,7 @@ func _ready():
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
 	editor.setup(self)
 	climate.setup(self)
+	meter.setup(self)
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
 	button(row,"环绕 / 行走",toggle)
@@ -243,6 +245,7 @@ func _process(dt):
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	climate.tick()
+	meter.tick()
 	get_parent().illuminate(sky_time,true)
 	if coast:
 		var sky=get_parent().sky_mat
@@ -272,6 +275,9 @@ func _unhandled_input(e):
 		if e.is_action_pressed("ui_cancel"): editor.finish(false)
 		return
 	if e.is_action_pressed("ui_cancel"):
+		if meter.visible:
+			meter.hide()
+			return
 		if climate.visible:
 			climate.hide()
 			return

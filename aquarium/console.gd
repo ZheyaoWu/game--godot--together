@@ -63,8 +63,8 @@ func refresh():
 	tick()
 
 func register(id,title,kind,node,angle=0):
-	if not settings.has(id):
-		settings[id]={"on":kind!="air","power":100,"kelvin":4400 if kind=="tank" else (2400 if id=="Coffee" else 3200),"setpoint":24,"speed":1,"side":angle,"pitch":0}
+	if not settings.has(id): settings[id]={}
+	settings[id].merge({"on":kind!="air","power":100,"kelvin":4400 if kind=="tank" else (2400 if id=="Coffee" else 3200),"setpoint":24,"speed":1,"side":angle,"pitch":0})
 	menu.add_item(title)
 	var u={"kind":kind,"node":node,"cfg":settings[id]}
 	units.append(u)
