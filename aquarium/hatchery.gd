@@ -7,7 +7,8 @@ const RULES=[
 	[1,24,28,6.,7.5,10,480,0,720],[2,25,28,6.,7.,6,540,0,240],
 	[1,23,28,6.,7.5,12,530,0,720],[3,25,28,6.,7.,6,900,0,300],
 	[3,25,27,5.5,6.5,5,640,0,260],[2,24,28,6.,7.,8,500,0,360],
-	[3,24,27,5.5,7.,6,540,0,300],[2,24,27,5.5,7.,7,510,0,360]]
+	[3,24,27,5.5,7.,6,540,0,300],[2,24,27,5.5,7.,7,510,0,360],
+	[3,19,24,6.5,7.5,10,720,0,360],[3,20,25,6.5,8.,12,810,0,480],[4,19,24,6.5,7.5,10,840,0,480]]
 const GOODS=[
 	["隔卵网",60,"隔开亲鱼，提高存活率"],["人工产卵丝",40,"可替代缸中细叶水草"],
 	["遮光罩",100,"自动遮光，保护感光卵"],["榄仁叶",20,"一份降低 0.5 pH"],
@@ -48,7 +49,7 @@ func cards():
 		var g=GOODS[i]
 		var consumable=i in [3,7]
 		shop.gear.offer(g[0],g[2]+("\n持有 %d 份"%s.tools[i] if consumable else "\n永久设备"),g[1],"已安装" if s.tools[i] and not consumable else "",buy.bind(i))
-	shop.notice.text="在「定向选育」选择同种灯鱼，进入繁殖缸调水。设备自动生效。"
+	shop.notice.text="在「定向选育」选择同种卵生鱼，进入繁殖缸调水。设备自动生效。"
 
 func buy(i):
 	var s=shop.state
@@ -227,7 +228,7 @@ func display(j):
 	var row=Control.new()
 	j.list.add_child(row)
 	row.custom_minimum_size.y=389
-	shop.caption(shop.put(row,Label.new(),0,2,470,38),shop.STOCK[selected][0]+"   ·   "+"★".repeat(r[0])+"   /   灯鱼繁殖缸",19)
+	shop.caption(shop.put(row,Label.new(),0,2,470,38),shop.STOCK[selected][0]+"   ·   "+"★".repeat(r[0])+"   /   卵生鱼繁殖缸",19)
 	shop.btn(shop.put(row,Button.new(),488,2,236,39),"自动入缸  "+("开" if s.auto_spawn else "关"),adjust.bind(4),s.auto_spawn).disabled=not c.is_empty()
 	j.pool_view(row)
 	action=null

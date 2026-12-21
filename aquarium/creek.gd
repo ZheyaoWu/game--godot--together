@@ -2,6 +2,10 @@ extends Node3D
 const Logbook=preload("res://creek_log.gd")
 const Land=preload("res://brook_land.gd")
 var shop
+var local=false
+var samples=[]
+var marker
+var nearest=null
 var world=Land.new()
 var cam=Camera3D.new()
 var ui=CanvasLayer.new()
@@ -42,7 +46,8 @@ func _ready():
 	main.hide()
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	for sound in main.find_children("*","AudioStreamPlayer",true,false): sound.stream_paused=true
-	data=Logbook.population(shop.state)
+	world.local=local
+	data=Logbook.population(shop.state,local)
 	free_space=shop.state.bays-shop.quarantine_count()
 	add_child(cam)
 	cam.near=.035
@@ -52,26 +57,30 @@ func _ready():
 	add_child(world)
 	world.build(cam)
 	var z=16.
-	var x=Land.bend(z)-Land.width(z)*1.13
-	cam.position=Vector3(x,Land.ground(x,z)+1.55,z)
-	cam.look_at(Vector3(Land.bend(10.),.44,9.))
+	var x=world.bend(z)-world.width(z)*1.13
+	cam.position=Vector3(x,world.ground(x,z)+1.55,z)
+	cam.look_at(Vector3(world.bend(10.),.44,9.))
 	build_net()
 	build_ui()
 	sounds()
 	for j in 30:
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.][group]
-		var e=Logbook.specimen(data,j,Logbook.SCHOOLS[group])
+		var e=Logbook.specimen(data,j,(Logbook.EAST if local else Logbook.SCHOOLS)[group])
 		var model=shop.Models.make(shop.STOCK[e.id][0])
 		model.palette=shop.family.palette(e)
 		model.female=e.female
 		model.courting=true
 		add_child(model)
-		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218}[e.id]*e.stride
-		var bank_offset={16:0.,28:-.96,29:1.16}[e.id]
-		var home=Vector3(Land.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23}[e.id],stream_z)
+		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157}[e.id]*e.stride
+		var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42}[e.id]
+		var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.}[e.id],stream_z)
 		model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
 		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.})
+	if local:
+		prepare_samples()
+		say("小港 · 竹影石涧   靠近标记按 G 采集，回家打开水草造景 → 野采篮",6.)
+		return
 	say("亚马逊流域 · 林间黑水溪   |   走进水里，按 Q 下潜。",6.)
 
 func build_ui():
@@ -194,7 +203,7 @@ func walk(dt):
 			d=d.normalized()*(tree[1]+.26)
 			p.x=tree[0].x+d.x
 			p.z=tree[0].z+d.y
-	var h=Land.ground(p.x,p.z)
+	var h=world.ground(p.x,p.z)
 	for rock in world.rocks:
 		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
@@ -221,11 +230,24 @@ func animate_fish(dt):
 		f.alarm=maxf(0.,f.alarm-dt)
 		if away.length()<(2.7 if fast else .55)+(.25 if f.e.nature==4 else 0.): f.alarm=.72
 		if f.alarm>0.: goal=m.position+away.normalized()*1.8
+		if local and f.e.id>=31 and f.alarm<=0.:
+			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
+			var hop=smoothstep(.63,.98,sin(time*1.84+i))
+			goal=rest+Vector3(.55*hop,0.,-.24*hop)
+			goal.y=world.ground(goal.x,goal.z)+.125+.15*hop
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else .74)*f.e.stride)
 		f.speed=f.speed.lerp(desired,1.-exp(-dt*4.))
 		var p=m.position+f.speed*dt
-		p.x=clampf(p.x,Land.bend(p.z)-2.85,Land.bend(p.z)+2.85)
-		p.y=clampf(p.y,Land.ground(p.x,p.z)+.24,-.19)
+		p.x=clampf(p.x,world.bend(p.z)-2.85,world.bend(p.z)+2.85)
+		var bed=world.ground(p.x,p.z)
+		if local and f.e.id>=31:
+			for rock in world.rocks:
+				var r=rock[1]
+				var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
+				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
+			bed=minf(-.48,bed)
+			p.y=clampf(p.y,bed+.127,minf(-.16,bed+(.62 if f.alarm>0 else .29)))
+		else: p.y=clampf(p.y,bed+.24,-.19)
 		m.position=p
 		m.heading=lerp_angle(m.heading,atan2(-f.speed.z,f.speed.x),1.-exp(-dt*7.))
 		m.speed=f.speed.length()
@@ -243,7 +265,7 @@ func aim(ray):
 		var blocked=false
 		for i in range(1,10):
 			var point=cam.position+v*i*.1
-			if Land.ground(point.x,point.z)>point.y:
+			if world.ground(point.x,point.z)>point.y:
 				blocked=true
 				break
 		if not blocked:
@@ -282,11 +304,14 @@ func _process(delta):
 	net.position=Vector3(.58,-.49,-1.12).lerp(cam.basis.inverse()*direction*1.56,u)
 	net.rotation=Vector3(.22,-.35,.24-u*.63)
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
-	title.text="秘鲁 · 阿尔戈东河下游  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.spot(cam.position),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
+	if local:
+		locate_sample()
+		if not tip.text.ends_with("采集"): tip.text+="   G 采集"
+	title.text="%s  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.CHINA if local else Logbook.REGION,Logbook.spot(cam.position,local),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
 	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
 	if target and time>=until:
 		var dist=cam.position.distance_to(target.model.position)
-		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.STOCK[target.e.id][0],shop.family.TRAITS[target.e.nature],dist,"可下网" if dist<=2.1 else "再靠近些"]
+		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if dist<=2.1 else "再靠近些"]
 
 func _input(e):
 	if e is InputEventKey and e.keycode==KEY_SPACE:
@@ -299,6 +324,7 @@ func _unhandled_input(e):
 		cam.rotation.y-=e.relative.x*.004
 		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.004,-1.44,1.44)
 	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_G and local: collect_sample()
 		if e.keycode==KEY_F and swing<=0.: photograph(target,false)
 		if e.keycode==KEY_C: switch_tool()
 	elif e is InputEventMouseButton and e.pressed:
@@ -371,7 +397,7 @@ func photograph(f,automatic):
 		taking=false
 		say("照片保存失败，请检查可用空间。")
 		return
-	var page={"date":Logbook.stamp(),"text":Logbook.REGION+" · "+Logbook.spot(cam.position),"photo":path}
+	var page={"date":Logbook.stamp(),"text":(Logbook.CHINA if local else Logbook.REGION)+" · "+Logbook.spot(cam.position,local),"photo":path}
 	if f:
 		visited[f.e.tag]=true
 		var known=data.seen.has(f.e.tag)
@@ -412,3 +438,59 @@ func reopen():
 	for node in game.get_children():
 		if node is CanvasLayer and "journal" in node: node.journal.shade.hide()
 	queue_free()
+
+func prepare_samples():
+	marker=Label.new()
+	shop.caption(shop.put(ui,marker,0,0,224,34),"",15,"ffefbf")
+	marker.add_theme_stylebox_override("normal",shop.style("173f39e8","e0bf71"))
+	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	marker.hide()
+	for j in 18:
+		var k=[2,3,17][j%3]
+		var z=15.-j*2.36
+		var side=-1 if (j/3)%2==0 else 1
+		var x=world.bend(z)+side*world.width(z)*[.82,.74,.87][j%3]
+		var obj=Node3D.new()
+		add_child(obj)
+		var form=(j/3)%3
+		if k==17: preload("res://leaves.gd").new().grow(obj,k)
+		else: preload("res://hardscape.gd").new().build(obj,k,0,form)
+		obj.scale=Vector3.ONE*(.65 if k==17 else .44)
+		obj.position=Vector3(x,world.ground(x,z)+.06,z)
+		obj.rotation.y=.34*side
+		samples.append({"obj":obj,"key":str(k)+"-"+str(form if k!=17 else 0),"title":{2:"溪涧卵石",3:"斜风木",17:"溪岸莎草"}[k]})
+
+func locate_sample():
+	marker.hide()
+	nearest=null
+	var best=7.
+	for entry in samples:
+		var p=entry.obj.position+Vector3.UP*.32
+		var distance=cam.position.distance_to(p)
+		if distance>=best or not cam.is_position_in_frustum(p): continue
+		var point=cam.unproject_position(p)
+		if point.y<105 or point.y>587: continue
+		nearest=entry
+		best=distance
+		marker.position=Vector2(clampf(point.x-112,8,920),minf(460.,point.y-34))
+		marker.text=("G 采集 " if best<=2.55 else "靠近 ")+entry.title+" · %.1f m"%distance
+		marker.show()
+
+func collect_sample():
+	locate_sample()
+	if not nearest or cam.position.distance_to(nearest.obj.position+Vector3.UP*.32)>2.55:
+		say("沿浅滩寻找标记，靠近到 2.5 米内按 G。")
+		return
+	var bag=shop.state.gathered
+	var key=nearest.key
+	var count=int(bag.get(key,0))
+	bag[key]=count+1
+	if not shop.write_state(shop.state):
+		bag[key]=count
+		say("保存失败，素材留在原地。")
+		return
+	say(nearest.title+" 已收入野采篮 · 回家后在水草造景里取用")
+	samples.erase(nearest)
+	nearest.obj.queue_free()
+	nearest=null
+	marker.hide()

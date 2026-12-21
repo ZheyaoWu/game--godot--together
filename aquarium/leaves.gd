@@ -5,8 +5,8 @@ func grow(parent,k):
 	for shoot in (1 if k==11 else 2):
 		st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		if k>=15: floating(k)
-		for j in ([8,15,12,17][k-11] if k<15 else 0):
+		if k in [15,16]: floating(k)
+		for j in ([8,15,12,17][k-11] if k<15 else (24 if k==17 else 0)):
 			var v=Vector3(cos(j*2.4),0,sin(j*2.4))
 			var h=.72+.22*sin(3.7*j)
 			var base=v*(.05+.1*absf(sin(j)))
@@ -17,6 +17,8 @@ func grow(parent,k):
 					var dir=v.rotated(Vector3.UP,i*2.39)
 					var c=Color("78283e").lerp(Color("f77b63"),i*.18)
 					leaf(base.lerp(tip,.21+i*.15),dir,.19,.056,.13,.06,c)
+			elif k==17:
+				leaf(base,v,.18+.22*sin(j*3.2),.015,.72*h,.14,Color("53882a").lightened(.092*(j%4)))
 			elif k==14:
 				leaf(base,v,.19,.042,1.47*h,.06,Color("60aa39").lightened(.11*(j%3)),true)
 			else:
@@ -36,7 +38,7 @@ func grow(parent,k):
 		model.material_override=mat
 		if shoot:
 			model.name="Shoot"
-			model.position=Vector3(.28,0,.08) if k>=15 else Vector3(.19,0,.04)
+			model.position=Vector3(.28,0,.08) if k in [15,16] else Vector3(.19,0,.04)
 			model.rotation.y=1.4
 		parent.add_child(model)
 

@@ -176,7 +176,7 @@ func update_stats():
 		for e in s.owned:
 			if e.uid!=row[0]: continue
 			var status="等待择偶" if space>=2 else "育苗区空间不足"
-			if e.id>=16: status="定向选育 › 设置灯鱼繁殖缸"
+			if e.id>=16: status="定向选育 › 设置卵生鱼繁殖缸"
 			if e.uid in s.suite and s.clutch: status="等待撒卵"
 			row[2].value=0
 			if e.due>0:
@@ -301,7 +301,7 @@ func readiness():
 		status.text="主缸需要至少一公一母"
 		return
 	if not family.compatible(chosen[0],chosen[1]):
-		status.text="灯鱼只能选择同种亲鱼"
+		status.text="卵生鱼只能选择同种亲鱼"
 		return
 	var warning=relatives(chosen[0],chosen[1])
 	var reason=""
@@ -313,7 +313,7 @@ func readiness():
 	if s.suite.is_empty():
 		if s.fry.size()+family.reserved()+2>family.capacity(): reason="请先腾出 2 格育苗位置"
 		start.disabled=reason!=""
-		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else ("设置灯鱼繁殖缸" if s.book[chosen[1]].id>=16 else "放入繁殖缸")
+		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else ("设置卵生鱼繁殖缸" if s.book[chosen[1]].id>=16 else "放入繁殖缸")
 	status.add_theme_color_override("font_color",Color("9f3e2e" if warning else "296558"))
 	status.text=(warning+"    "+reason) if warning or reason else "已知两代祖先中未发现重合，未知亲本不参与判断"
 	if family.error: status.text=family.error

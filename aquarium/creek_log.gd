@@ -4,17 +4,37 @@ extends RefCounted
 # composite of the survey area, not a reconstruction of a single station.
 # https://museohn.unmsm.edu.pe/docs/pub_ictio/RI28FishesHidalgoMaldonado-Ocampo2016.pdf
 const REGION="秘鲁 · 阿尔戈东河下游"
-const TAXA={16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
+const CHINA="浙江松阳 · 瓯江水系 / 松阴溪支流小港"
+const EAST=[30,31,32,30,31,32]
+const TAXA={30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
 const SCHOOLS=[16,28,29,28,29,16]
 
-static func spot(p):
+static func atlas(shop):
+	shop.grid.get_parent().scroll_vertical=0
+	shop.notice.text="地形与溪段名为创作。鱼种按流域调查选取，数量和具体落点为游戏设计。"
+	for east in [true,false]:
+		var card=Panel.new()
+		card.custom_minimum_size=Vector2(426,344)
+		shop.grid.add_child(card)
+		card.add_theme_stylebox_override("panel",shop.style("e3f3ea" if east else "fff0d3","96b6a1" if east else "dabb8d",18))
+		shop.caption(shop.put(card,Label.new(),8,12,410,36),"01   ·   竹影石涧" if east else "02   ·   茶色林溪",23)
+		shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   "+(CHINA if east else REGION),16)
+		var detail="砾石河床与清浅急滩。宽鳍鱲在中层巡游，\n贴近石底可以寻找两种吻虾虎鱼。\n\n松阳小港流域鱼类名录 · 表 3.1-14\n宽鳍鱲  /  子陵吻虾虎鱼  /  戴氏吻虾虎鱼\n\nG 采集卵石、沉木和溪岸莎草（科级示意）" if east else "亚马逊流域的黑水支溪，落叶沉入浅滩。\n留意沉木间反光的鱼群。\n\n菲尔德博物馆调查 IR28 · 附录 5\n红绿灯  /  洛雷托灯  /  红扯旗\n\nC 切换抄网与相机，F 直接拍照"
+		shop.caption(shop.put(card,Label.new(),6,84,414,188),detail,16)
+		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
+
+static func spot(p,east=false):
+	if east: return "石门潭" if p.z< -14. else "竹影湾" if p.z< -3. else "白石滩" if p.z<6. else "叠水口" if p.z<16. else "青苔渡"
 	if p.z< -14.: return "青石潭"
 	if p.z< -3.: return "蕨影湾"
 	if p.z<6.: return "倒木滩"
 	if p.z<16.: return "萤草渡"
 	return "南岸浅湾"
 
-static func population(s):
+static func population(s,east=false):
+	if east:
+		s.merge({"xiaogang":{"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)},"gathered":{}})
+		return s.xiaogang
 	s.merge({"creek":{"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)}})
 	# Preserve previous observations without reassigning photos to a new species.
 	if not s.creek.has("survey"):
@@ -34,24 +54,28 @@ static func specimen(data,slot,breed):
 	var gen=int(data.generation.get(str(slot),0))
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(data.seed)+slot*701+gen*491
-	return {"id":breed,"tag":("溪%02d-%d" if breed==16 else "棉%02d-%d")%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
+	return {"id":breed,"tag":("港%02d-%d" if breed>=30 else "溪%02d-%d" if breed==16 else "棉%02d-%d")%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
 
 static func stamp():
 	return Time.get_datetime_string_from_system(false,true).left(16)
 
 static func encounter(shop,e,p,path):
-	var book=shop.state.creek.seen
+	var east=e.id>=30
+	var book=population(shop.state,east).seen
 	if book.has(e.tag): return
-	book[e.tag]={"region":REGION,"date":stamp(),"spot":spot(p),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
+	book[e.tag]={"region":CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
 
 static func receive(shop):
+	return unload(shop,"creek")+unload(shop,"xiaogang")
+
+static func unload(shop,key):
 	var s=shop.state
-	if not s.has("creek") or not s.creek.basket: return 0
+	if not s.has(key) or not s[key].basket: return 0
 	s.merge({"journals":{}})
 	var count=0
-	while s.creek.basket and s.owned.filter(func(f):return not f.inside).size()<s.bays:
-		var e=s.creek.basket.pop_front()
-		var met=s.creek.seen[e.tag]
+	while s[key].basket and s.owned.filter(func(f):return not f.inside).size()<s.bays:
+		var e=s[key].basket.pop_front()
+		var met=s[key].seen[e.tag]
 		var region=met.get("region","林间浅溪")
 		var page={"date":met.date,"photo":met.photo,"text":"初遇 · %s / %s\n%s   水深 %.1f 米\n%s"%[region,met.spot,e.tag,met.depth,TAXA.get(int(e.id),"林间浅溪")]}
 		e.inside=false
@@ -61,6 +85,6 @@ static func receive(shop):
 		s.book[e.uid].first_seen=met.date+"  "+region+" / "+met.spot+"  "+e.tag
 		s.journals[e.uid]=[page]
 		s.journals[e.uid].append_array(met.shots)
-		s.creek.seen.erase(e.tag)
+		s[key].seen.erase(e.tag)
 		count+=1
 	return count

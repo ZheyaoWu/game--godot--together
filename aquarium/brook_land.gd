@@ -10,15 +10,23 @@ var stream=ShaderMaterial.new()
 var bed=ShaderMaterial.new()
 var submerged=false
 
-static func bend(z):
+var local=false
+
+func bend(z):
+	if local: return 2.8*sin(z*.216)-.95*cos(z*.32)
 	return 2.45*sin(z*.18)+.78*sin(z*.33)
 
-static func width(z):
+func width(z):
+	if local: return 4.95+.52*cos(z*.5)+.5*sin(z*.23)
 	return 5.55+.86*cos(z*.47)+.51*sin(z*.17)
 
-static func ground(x,z):
+func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
 	var floor_y=-2.65-.57*sin(z*.32)+.11*sin(x*2.+z*.71)+.13*cos(z*1.7-x)
+	if local:
+		var pool=pow(.5+.5*cos(z*.41),2.)
+		floor_y=-1.44-1.16*pool+.09*sin(x*3.+z)
+		return lerpf(floor_y,.69,smoothstep(.46,1.18,r))+maxf(0.,r-1.14)*(2.6+.77*cos(z*.43))+.056*sin(x*4.-z*2.)
 	return lerpf(floor_y,.83,smoothstep(.39,1.29,r))+maxf(0.,r-1.2)*1.8+.07*sin(x*3.+z*2.)
 
 func rand(a,b): return rng.randf_range(a,b)
@@ -139,18 +147,20 @@ func terrain():
 	plane.mesh.subdivide_width=80
 	plane.mesh.subdivide_depth=240
 	stream.shader=preload("res://brook.gdshader")
+	stream.set_shader_parameter("mountain",local)
 	plane.material_override=stream
 	plane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plane)
 
 func build(cam):
-	rng.seed=74138
+	rng.seed=90013 if local else 74138
 	terrain()
-	for j in 460:
+	if local: gorge()
+	for j in (188 if local else 460):
 		var z=rand(-44.,44.)
-		var x=bend(z)+(-1 if j%2 else 1)*rand(width(z)*1.3,34.)
+		var x=bend(z)+(-1 if j%2 else 1)*rand(width(z)*(1.9 if local else 1.3),34.)
 		tree_at(x,z)
-	for j in 3600:
+	for j in (4750 if local else 3600):
 		var z=rand(-33.,33.)
 		var x=bend(z)+rand(-6.5,6.5)
 		var r=rand(.035,.23)
@@ -182,12 +192,12 @@ func build(cam):
 				var t=(n+1)*.16
 				var center=p+axis*t*h+Vector3.UP*h*sin(t*2.4)*.72
 				piece("petal",center,Vector3(.19*(1.-t*.68),.035,.11)*h,"92b932" if n>3 else "569332",Vector3(.6-t,angle,0))
-	for j in 1960:
+	for j in (490 if local else 1960):
 		var z=rand(-33.,33.)
 		var x=bend(z)+(-1 if j%2 else 1)*width(z)*rand(.52,1.94)
 		var h=ground(x,z)
 		if h<-.5 or h>.1: plants(x,z,h<0)
-	for z in [-20.,-9.,2.,14.,23.]:
+	for z in ([-20.,2.] if local else [-20.,-9.,2.,14.,23.]):
 		var side=1 if z<0 or z==14 else -1
 		var a=Vector3(bend(z)+side*width(z),.24,z)
 		var b=Vector3(bend(z+2.)+side*2.2,-1.7,z+2.)
@@ -197,7 +207,7 @@ func build(cam):
 			var end=root+Vector3(-side*rand(.28,1.),rand(-.54,.46),rand(-1.3,1.3))
 			limb(root,end,.084,"805137")
 			limb(end,end+Vector3(-side*.44,.17,-.27),.034,"99623b")
-	for j in 840:
+	for j in (45 if local else 840):
 		var z=rand(-30.,30.)
 		var x=bend(z)+rand(-.84,.84)*width(z)
 		var slope=Vector3(ground(x-.05,z)-ground(x+.05,z),.1,ground(x,z-.05)-ground(x,z+.05)).normalized()
@@ -227,8 +237,39 @@ func build(cam):
 
 func light(wet):
 	submerged=wet
-	env.ambient_light_color=Color("ffe2ac" if wet else "d5eafa")
+	env.ambient_light_color=Color(("c5f5eb" if local else "ffe2ac") if wet else "d5eafa")
 	env.ambient_light_energy=.68 if wet else .43
-	env.fog_light_color=Color("715331" if wet else "89b9ad")
-	env.fog_density=.124 if wet else .013
+	env.fog_light_color=Color(("247977" if local else "715331") if wet else "89b9ad")
+	env.fog_density=(.095 if local else .124) if wet else .013
 	env.fog_sky_affect=.74 if wet else .08
+
+func gorge():
+	# A high ridge beyond the bends, split granite and bamboo above the waterline.
+	for side in [-1,1]:
+		for j in 19:
+			var z=rand(-46.,46.)
+			piece("boulder",Vector3(side*rand(19.,29.),6,z),Vector3(9,rand(11.,24.),8),"507e72",Vector3(.07,z,.18))
+		for j in 56:
+			var z=rand(-34.,34.)
+			var x=bend(z)+side*width(z)*rand(1.26,1.93)
+			if side<0 and absf(z-16.)<4.: continue
+			var base=Vector3(x,ground(x,z)-.48,z)
+			var w=rand(.54,2.45)
+			piece("boulder",base,Vector3(w,rand(.9,3.45),w*.8),["667478","807f72","738281"][j%3],Vector3(.15,j,.18*side))
+			if j%2: continue
+			for k in 4:
+				var foot=base+Vector3(rand(-.75,.75),0,rand(-.72,.72))
+				var top=foot+Vector3(rand(-1.,1.),rand(5.,10.),rand(-1.,1.))
+				limb(foot,top,.067,"5b8544")
+				for level in range(2,10):
+					var p=foot.lerp(top,level*.1)
+					limb(p,p+Vector3.UP*.055,.083,"a2af56")
+					if level<5: continue
+					var q=p+Vector3.FORWARD.rotated(Vector3.UP,level*2.4+k)*.91+Vector3.UP*.39
+					limb(p,q,.023,"688242")
+					for l in 7:
+						piece("bamboo",q.lerp(p,l*.084),Vector3(.069,.034,.51),["97bd43","539044","366f48"][l%3],Vector3(.38,l*2.4+level,.03))
+	for j in 76:
+		var z=rand(-31.,31.)
+		var x=bend(z)+width(z)*(1 if j%2 else -1)*rand(.84,1.08)
+		if absf(z-16.)>2.: stone(x,z,rand(.44,1.26))

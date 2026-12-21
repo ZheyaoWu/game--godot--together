@@ -13,3 +13,19 @@
 | [红扯旗](https://www.seriouslyfish.com/species/megalamphodus-eques/) | Hyphessobrycon eques | 6 |
 
 营地包括多个水体。地图是区域合成，未证实三种鱼在同一采样点共现。调查数量不代表野外密度。游戏采用六群各五尾，位置、体型显示倍率、繁育参数和游动节奏均为玩法设定。水色、能见度和落叶按环境特征艺术化处理。
+
+## 竹影石涧 · 浙江省丽水市松阳县小港
+
+[小港流域调查，表 3.1-14、3.1-15 及 3.1.8 节](https://zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn/jcms_files/jcms1/web3659/site/attach/0/f77f95c8d6014095a6641baafaf08685.pdf#page=44) 记录了瓯江水系松阴溪支流小港的砾石底质、维管植物和鱼类。采用调查所列学名，以下数量为调查记录。
+
+| 游戏名称 | 调查学名 | 尾数 | 辨识特征 |
+| --- | --- | ---: | --- |
+| [宽鳍鱲](https://dfz.jl.gov.cn/jltc/201711/t20171124_5217547.html) | Zacco platypus | 4 | 体侧横斑，雄鱼参考繁殖期色彩与延长的臀鳍 |
+| [子陵吻虾虎鱼](https://bwg.shou.edu.cn/2020/0709/c15622a272653/page.htm) | Rhinogobius giurinus | 92 | 头部虫纹及侧面斑块 |
+| [戴氏吻虾虎鱼](https://www.sfi-cybium.fr/sites/default/files/pdfs-cybium/02-Chen%255B223%255D211-221.pdf) | Rhinogobius davidi | 4 | 依据模式标本重描述表现颊部暗带，活体色彩为艺术处理 |
+
+同流域记录不保证在同一浅潭相遇。地图溪段、竹林、造景木形状、个体分布、鱼体显示倍率、适温和繁殖数值均为游戏设计。溪岸莎草为报告所列莎草科的示意模型，未鉴定到种，游戏内可扎根于底砂。每次出行刷新采集点，采集和移栽仅为游戏机制。
+
+## 洛雷托灯商品名
+
+[红尾金线灯鱼](https://www.yuleiwang.com/archives/360) 是洛雷托灯的商品名之一。市场上[另有鱼种使用相似名字](https://www.lazydiving.com/species/Rasbora%20borapetensis)，辨识时请核对学名。模型表现[下半身宽黑带与金线](https://www.fishdenaquatics.co.uk/product/loreto-tetra/)，腹缘保留银色。

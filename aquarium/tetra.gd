@@ -8,10 +8,13 @@ var school_dir=Vector3.RIGHT
 var yaw_rate=0.
 var spacing=Vector3.ZERO
 var pace=1.
+var goby=false
 var body=SurfaceTool.new()
 
 func _ready():
 	rng.randomize()
+	goby=kind in [15,16]
+	var breadth=1.01 if goby else .64
 	depth=spec[1]*(1.07 if female else 1.)*(.86 if subadult else 1.)
 	scale=Vector3.ONE*.75
 	kick=rng.randf()
@@ -24,13 +27,13 @@ func _ready():
 				var a=(j+corner%2)*TAU/24.
 				var h=profile(x)
 				var slope=(profile(x+.001)-profile(x-.001))*500.
-				body.set_normal(Vector3(-slope,cos(a),sin(a)/.64).normalized())
+				body.set_normal(Vector3(-slope,cos(a),sin(a)/breadth).normalized())
 				body.add_vertex(Vector3(x,h*cos(a),h*.64*sin(a)))
 	attach(body,0,self)
 	for side in [-1,1]:
 		oval(self,Vector3(.52,-.008,side*.021),Vector3(.078,.009,.038),"4d4441")
-		var iris="e34023" if kind in [4,7,8,10,13] else "ddc98c"
-		var pos=Vector3(.398,.022,side*profile(.398)*.62)
+		var iris="ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
+		var pos=Vector3(.391,.013,side*profile(.391)*.63) if kind==12 else Vector3(.354,.081,side*profile(.354)*.82) if goby else Vector3(.398,.022,side*profile(.398)*.62)
 		for part in [[.135,iris,0.],[.097,"091424",.014],[.031,"ffffff",.032]]:
 			var p=pos+Vector3(0,0,side*part[2])
 			if part[0]<.05: p+=Vector3(.018,.021,0)
@@ -39,13 +42,17 @@ func _ready():
 		add_child(fin)
 		fin.position=Vector3(.25,-depth*.23,side*depth*.55)
 		fins.append(fin)
-		fan(fin,4,0.,-.23,.068)
+		fan(fin,4,0.,-.34 if goby else -.23,.112 if goby else .068)
 	add_child(tail)
 	tail.position=Vector3(-.59,0,0)
 	fan(tail,1,0.,-.46,spec[3])
-	fan(self,2,spec[2],-.36,spec[4])
-	fan(self,3,.003 if kind!=6 else .11,-.51,-spec[5])
-	fan(self,5,-.392,-.096,.056)
+	if goby:
+		fan(self,2,.176,-.297,spec[4])
+		fan(self,2,-.076,-.51,spec[4]*.72)
+	else:
+		fan(self,2,spec[2],-.36,spec[4])
+	fan(self,3,.003 if kind!=6 else .11,-.51,-spec[5]*(1.32 if kind==14 and not female else 1.))
+	if kind<14: fan(self,5,-.392,-.096,.056)
 	fan(self,6,.18,-.158,-.082)
 	choose_goal()
 
@@ -62,6 +69,7 @@ func attach(st,part,parent):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://tetra.gdshader")
 	mat.set_shader_parameter("kind",kind)
+	mat.set_shader_parameter("display_male",not female and not subadult)
 	mat.set_shader_parameter("part",part)
 	mat.set_shader_parameter("depth",depth)
 	mat.set_shader_parameter("pale",.74 if subadult else 1.)
@@ -82,6 +90,7 @@ func fan(parent,part,root,span,h):
 				var p=Vector3.ZERO
 				if part==1:
 					var fork=.52+.57*pow(absf(t),1.28)-.12*pow(t*t,8.)
+					if goby: fork=.86-.34*t*t
 					if kind==3: fork+=.095*exp(-t*t*62.)
 					if kind in [5,6,10]: fork+=.13*(1.-absf(t))
 					if veil: fork+=.59*exp(-t*t*21.)+.044*sin(17.*t)
@@ -139,6 +148,7 @@ func regroup():
 	wish.z=wish.z*.52-position.z*.54
 	if edge>.42 and absf(wish.z)<.22: wish.z=.32 if position.z<0 else -.32
 	wish.y+=.23*(1.85-position.y)
+	if goby: wish.y=clampf((.86-position.y)*1.4,-1.,.12)
 	school_dir=wish.normalized()
 
 func swim(dt):
@@ -158,7 +168,7 @@ func swim(dt):
 	heading+=yaw_rate*dt
 	steering=yaw_rate*.24
 	pitch=lerpf(pitch,clampf(school_dir.y,-.25,.25),1.-exp(-dt*5.))
-	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
+	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93,1.32,.56,.51][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
 	position+=spacing*dt*.68
 	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)

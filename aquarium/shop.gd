@@ -30,7 +30,10 @@ const STOCK = [
 	["钻石灯",3,80,2,"938bae","dfd8c6","363d42"],
 	["玻璃血鳍",3,69,2,"b4c6c9","dfd8c6","363d42"],
 	["洛雷托灯",2,36,1,"ebc761","ef552d","302728"],
-	["红扯旗",2,42,1,"de4329","fff0cf","251d26"]]
+	["红扯旗",2,42,1,"de4329","fff0cf","251d26"],
+	["宽鳍鱲",3,80,2,"339dad","fa7661","173d5e"],
+	["子陵吻虾虎鱼",2,46,1,"bd995e","ebca86","463526"],
+	["戴氏吻虾虎鱼",3,72,2,"927457","e09c57","423431"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -74,7 +77,7 @@ var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
-const COMMON=["creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -105,7 +108,11 @@ func switch_to(tier):
 	next.racks[str(int(state.tier))]=local
 	return write_state(next)
 
-func enter_creek():
+func depart(local):
+	show_page(-1)
+	enter_creek(local)
+
+func enter_creek(local=false):
 	if walking or preview or elapsed>=0 or viewing or garden.editing or feeding.selected>=0 or page>=0: return
 	if not save_game():
 		show_page(3,"存档失败，请稍后重试")
@@ -113,6 +120,7 @@ func enter_creek():
 	walking=true
 	var trip=preload("res://creek.gd").new()
 	trip.shop=self
+	trip.local=local
 	get_parent().get_parent().add_child(trip)
 
 func enter_room(focus=-1):
@@ -356,7 +364,7 @@ func _ready():
 	if staged: await get_tree().process_frame
 	btn(put(self,room_button,708,90,115,46),"鱼缸房间",enter_room,true)
 	move_child(room_button,journal.inbox.get_index())
-	btn(put(self,creek_button,978,176,149,42),"寻鱼之旅",enter_creek,true)
+	btn(put(self,creek_button,978,176,149,42),"寻鱼之旅",show_page.bind(8),true)
 	move_child(creek_button,journal.inbox.get_index())
 	if catches:
 		gear.message="野采归来 · %d 尾检疫中"%catches
@@ -590,7 +598,7 @@ func refresh():
 	if viewing: hud.text="检疫池     |     暂养 %d/%d     |     金币 %d"%[quarantine_count(),state.bays,state.coins]
 	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
-	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","灯鱼繁殖缸专用","在鱼缸房间布置家具"][maxi(page,0)],16)
+	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","卵生鱼繁殖缸专用","在鱼缸房间布置家具","寻鱼之旅 · 选择流域"][maxi(page,0)],16)
 
 func show_page(p,msg=""):
 	if p==2 and storage!=null:
@@ -616,6 +624,9 @@ func show_page(p,msg=""):
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
+	if p==8:
+		preload("res://creek_log.gd").atlas(self)
+		return
 	if p==7:
 		preload("res://interior.gd").catalog(self)
 		return
@@ -860,8 +871,8 @@ func tick_breeding():
 var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
-const GROWTH={"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const GROWTH={"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
+const FAMILY_BY_NAME={"宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):

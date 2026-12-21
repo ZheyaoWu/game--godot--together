@@ -185,7 +185,7 @@ func tick():
 		preview.gear.level_step(0.)
 		preview.gear.water_status()
 		for i in preview.garden.models.size():
-			if preview.state.decor[i].kind>=15:
+			if preview.state.decor[i].kind in [15,16]:
 				preview.garden.models[i].position.y=preview.garden.waterline()
 		preview.gear.instruments.refresh(preview.state)
 	var w=Climate.weather(s,t,shop.now())

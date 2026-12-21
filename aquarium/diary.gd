@@ -229,6 +229,7 @@ func switch(i):
 		portrait.female=a.female
 		shop.put(nickname.get_parent(),portrait,277,105,175,76)
 		lines=["第 %d 代    ·    %s    ·    %s    ·    %s"%[a.gen,a.origin,a.get("fin",""),a.get("nature","")],"","成长足迹"]
+		if int(a.id)==28: lines.append("商品名 · 红尾金线灯")
 		if a.has("first_seen"): lines.append("初遇  "+a.first_seen)
 		if a.has("arrived"): lines.append(stamp(a.arrived)+"   来到家里")
 		if not a.has("born_at"): lines.append("出生时间未知")

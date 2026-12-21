@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,depth_prepass_alpha;
 uniform int kind;
+uniform bool display_male;
 uniform int part;
 uniform float depth;
 uniform float pale;
@@ -73,11 +74,33 @@ void fragment(){
 			col=mix(vec3(.17,.53,.72),vec3(.99,.45,.084),1.-smoothstep(.07,.31,abs(band)));
 		}else if(kind==10){
 			col*=vec3(.84,.81,1.13);
+		}else if(kind==14){
+			float bars=smoothstep(.19,.75,cos(79.*x+1.1*y+.57*sin(x*27.)))*side*(1.-smoothstep(.37,.81,abs(y)));
+			vec3 blush=mix(vec3(.96,.32,.16),vec3(.87,.061,.034),.5+.42*sin(x*29.));
+			col=mix(silver,blush,display_male?.97:.24);
+			col=mix(col,vec3(.018,.36,.43),smoothstep(.0,.68,y)*.82);
+			col=mix(col,vec3(.005,.097,.176),bars*(display_male?.99:.72));
+			col=mix(col,silver,smoothstep(.41,.82,-y));
+			spark=.11*bars+.09*stripe;
+			if(display_male) col=mix(col,vec3(.004,.26,.31),smoothstep(.22,.37,x)*smoothstep(-.5,.29,y));
+		}else if(kind>=15){
+			float mottled=sin(x*45.+3.*sin(9.*y))+cos(y*24.+2.*sin(x*27.));
+			col=mix(vec3(.77,.62,.36),vec3(.18,.115,.053),smoothstep(-.82,.87,y+.15*mottled));
+			float blotch=smoothstep(.1,.65,cos(x*43.+.7*sin(5.*y)))*(1.-smoothstep(.12,.43,abs(y+.12+.08*mottled)));
+			float cheek=kind==15?1.-smoothstep(.18,.48,abs(mottled)):1.-smoothstep(.02,.052,abs(x-.351+.044*y));
+			col=mix(col,black,.84*mix(blotch,cheek,smoothstep(.18,.25,x)));
+			col=mix(col,vec3(.86,.71,.42),smoothstep(.55,.89,-y)*.67);
+			spark=.13*smoothstep(1.4,1.93,mottled);
 		}else if(kind==12){
-			float dark=(1.-smoothstep(.1,.22,abs(band+.29)))*side;
-			col=mix(col*vec3(1.08,.92,.69),black,dark);
-			col=mix(col,vec3(.98,.72,.21),stripe);
-			spark=.36*stripe;
+			float spine=y-.27+.52*x*x;
+			float gold=(1.-smoothstep(.028,.102+footprint*.23,abs(spine)))*side;
+			float belly=smoothstep(-.94,-.61,y-.26*x)*side*(1.-smoothstep(-.16,-.045,spine));
+			float tile=cos(105.*x+1.35*cos(17.*y))+cos(24.*y);
+			col=mix(vec3(.64,.65,.46),vec3(.14,.14,.045),smoothstep(.28,.88,y));
+			col*=1.+.19*tile*smoothstep(.27,.6,y);
+			col=mix(col,vec3(.005,.009,.021)+vec3(.009,.024,.05)*max(0.,tile),belly);
+			col=mix(col,vec3(.96,.54,.064)+.07*tile,gold);
+			spark=.32*gold+.07*belly*max(0.,tile);
 		}else if(kind==13){
 			col=mix(vec3(1.,.32,.095),vec3(.54,.029,.012),smoothstep(-.94,.62,y));
 			float mark=length(vec2((x-.205+y*.053)*17.,(y-.18)*2.2));
@@ -116,7 +139,20 @@ void fragment(){
 		if(kind==6 && part<=3){col=black+vec3(.09*lines);alpha+=.37;}
 		if(kind==7 && part<=3){col=mix(vec3(1.,.77,.12),black,smoothstep(.8,.9,r));alpha+=.33;}
 		if(kind==9){col=mix(vec3(.26,.44,.82),vec3(1.,.79,.54),lines);alpha+=.22;}
-		if(kind==12 && part==1){col=vec3(.97,.105,.024);alpha+=.38;}
+		if(kind==14){
+			col=mix(vec3(.18,.45,.5),vec3(.96,.18,.085),part==3 || part==6?.92:.26);
+			col=mix(col,vec3(.95,.83,.53),smoothstep(.82,.98,r));
+			alpha+=display_male?.37:.17;
+		}
+		if(kind>=15){
+			float dots=smoothstep(.42,.85,sin(r*28.)*cos(v*44.));
+			col=mix(vec3(.63,.41,.14),black,dots);
+			if(kind==16 && part==2) col=mix(vec3(.17,.104,.068),vec3(.96,.59,.21),smoothstep(.71,.97,r));
+			alpha+=.32;
+		}
+		if(kind==12 && part==1){col=mix(vec3(.032,.018,.017),vec3(.96,.093,.009),smoothstep(.0,.25,r));
+			col+=vec3(.18,.14,.035)*rib;
+			alpha+=.46*smoothstep(.0,.21,abs(v-.5));}
 		if(kind==13){
 			col=red+vec3(.12,.047,.015);
 			if(part==2 || part==3){
@@ -130,7 +166,7 @@ void fragment(){
 	if(part==0){
 		float rim=abs(x-.292+.052*cos(y*3.));
 		col+=vec3(.12,.20,.19)*(1.-smoothstep(.002,.012,abs(rim-.019)))*(1.-smoothstep(.46,.7,abs(y)));
-		col=lacquer(col,p,NORMAL,VIEW,y,1.-smoothstep(.24,.31,x));
+		col=lacquer(col,kind==12?p*1.62:p,NORMAL,VIEW,y,1.-smoothstep(.24,.31,x));
 	}
 	ALBEDO=mix(silver,col,pale)*.84;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);

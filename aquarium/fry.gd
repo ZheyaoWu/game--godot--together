@@ -9,7 +9,7 @@ func _ready():
 	var back="494c58" if dark else "efc6af"
 	var belly="858892" if dark else "fff3e5"
 	var fin="636771" if dark else "ffdfc7"
-	var depth=float({"孔雀鱼":.133,"灯鱼":.167,"雷龙鱼":.099}[family])
+	var depth=float({"溪鱼":.146,"孔雀鱼":.133,"灯鱼":.167,"雷龙鱼":.099}[family])
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings=[[-.48,.035],[-.21,depth*.63],[.14,depth],[.39,depth*.91],[.54,.033]]
