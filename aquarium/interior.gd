@@ -25,7 +25,10 @@ const ITEMS=[
 	["窗边 · 软垫沙发",0,6.2,7.7,4.9,0],
 	["烛光 · 小茶几",0,3.45,2.2,4.,0],
 	["暖杏 · 落地灯",0,3.1,3.1,7.,0],
-	["暮橙 · 圆毯",0,10.,10.,.07,0]
+	["暮橙 · 圆毯",0,10.,10.,.07,0],
+	["月白 · 龟背竹",86,5.6,5.6,7.3,0,"f0e4cd","a68464"],
+	["青釉 · 斑叶竹芋",68,4.6,4.6,4.9,0,"53958c","e5c489"],
+	["陶土 · 四季柠檬",126,6.,6.,9.3,0,"ca7551","f8d4a0"]
 ]
 const MASS=[8,30,80,160]
 var room
@@ -62,7 +65,7 @@ var start_y=0.
 
 static func catalog(host):
 	host.notice.text="在模型上按住右键拖动，旋转查看  ·  购买后在鱼缸房间点「布置」"
-	for i in range(8,19)+range(6):
+	for i in range(8,19)+range(6)+range(23,26):
 		var v=ITEMS[i]
 		var caption="承重 %d kg"%v[5] if v[5] else "落地"
 		if i in RACK: caption="每层 %d kg · 总计 %d kg"%[LIMITS[i-10],v[5]]
@@ -89,7 +92,7 @@ static func purchase(host,i):
 	if not host.family.persist(old):
 		host.notice.text=host.family.error
 		return
-	var idx=(range(8,19)+range(6)).find(i)
+	var idx=(range(8,19)+range(6)+range(23,26)).find(i)
 	if host.page==7 and idx>=0:
 		var desc=host.grid.get_child(idx).get_child(2)
 		desc.text=desc.text.replace("已购 %d"%(s.furnishings.count(i)-1),"已购 %d"%s.furnishings.count(i))
@@ -328,6 +331,7 @@ func place_on(index):
 	choose(active)
 
 func begin():
+	room.walker.hide()
 	room.climate.hide()
 	room.climate.tab.hide()
 	room.meter.hide()
@@ -591,10 +595,11 @@ func outline():
 		draw_circle(text_pos,15,Color("ffaf48" if active=="T"+str(k) else "143e3b"))
 		draw_string(ThemeDB.fallback_font,text_pos+Vector2(-5,6),str(shop.state.order.find(k)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17)
 
-func obstructs(p):
+func obstructs(p,walking=false):
 	for id in kinds:
 		if id not in data or id=="Rug": continue
 		var v=ITEMS[kinds[id]]
 		var delta=(Vector2(p.x,p.z)-point(id)).rotated(angle(id)).abs()
-		if delta.x<v[2]*.5+.35 and delta.y<v[3]*.5+.35 and p.y<top(id)+.48 and p.y>bottom(id)-.38: return true
+		var margin=1.17 if walking else .35
+		if delta.x<v[2]*.5+margin and delta.y<v[3]*.5+margin and (walking or p.y<top(id)+.48) and p.y>bottom(id)-.38: return true
 	return false

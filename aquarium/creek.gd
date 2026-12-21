@@ -1,0 +1,414 @@
+extends Node3D
+const Logbook=preload("res://creek_log.gd")
+const Land=preload("res://brook_land.gd")
+const BREEDS=[16,0,21,17,18]
+var shop
+var world=Land.new()
+var cam=Camera3D.new()
+var ui=CanvasLayer.new()
+var fish=[]
+var data
+var time=0.
+var water_depth=0.
+var fast=false
+var taking=false
+var exiting=false
+var target
+var watched=0.
+var note=""
+var until=0.
+var title=Label.new()
+var prompt=Label.new()
+var tip=Label.new()
+var reticle=Label.new()
+var net=Node3D.new()
+var swing=0.
+var intended
+var direction=Vector3.FORWARD
+var audio=AudioStreamPlayer.new()
+var ambient=AudioStreamPlayer.new()
+var bubbles=GPUParticles3D.new()
+var dirty=false
+var visited={}
+var camera_mode=false
+var tool=Button.new()
+var main
+var free_space=0
+
+var walker=preload("res://walker.gd").new()
+func _ready():
+	add_child(walker)
+	main=shop.get_parent()
+	main.process_mode=Node.PROCESS_MODE_DISABLED
+	main.hide()
+	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
+	for sound in main.find_children("*","AudioStreamPlayer",true,false): sound.stream_paused=true
+	data=Logbook.population(shop.state)
+	free_space=shop.state.bays-shop.quarantine_count()
+	add_child(cam)
+	cam.near=.035
+	cam.far=115.
+	cam.fov=70
+	cam.make_current()
+	add_child(world)
+	world.build(cam)
+	var z=16.
+	var x=Land.bend(z)-Land.width(z)*1.13
+	cam.position=Vector3(x,Land.ground(x,z)+1.55,z)
+	cam.look_at(Vector3(Land.bend(10.),.44,9.))
+	build_net()
+	build_ui()
+	sounds()
+	for j in 30:
+		var group=floori(j/5.)
+		var stream_z=[7.,1.,-7.,-18.,13.,-25.][group]
+		var e=Logbook.specimen(data,j,BREEDS[group%5])
+		var model=shop.Models.make(shop.STOCK[e.id][0])
+		model.palette=shop.family.palette(e)
+		model.female=e.female
+		model.courting=true
+		add_child(model)
+		model.scale=Vector3.ONE*(.18 if e.id<16 else .145)*e.stride
+		var home=Vector3(Land.bend(stream_z),-.58-(group%3)*.42,stream_z)
+		model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
+		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.})
+	say("从浅滩走进溪水，按住 Q 下潜。鱼群就在前方。",6.)
+
+func build_ui():
+	add_child(ui)
+	ui.layer=80
+	for item in [[title,22,18,430,48],[prompt,295,505,562,42],[tip,20,565,1112,56]]:
+		var l=shop.caption(shop.put(ui,item[0],item[1],item[2],item[3],item[4]),"",16,"fff5d9")
+		l.add_theme_stylebox_override("normal",shop.style("103a38e6","85b798"))
+		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	shop.btn(shop.put(ui,tool,781,18,165,48),"抄网  ·  切相机",switch_tool)
+	shop.btn(shop.put(ui,Button.new(),956,18,176,48),"回家送检  Esc",leave,true)
+	shop.caption(shop.put(ui,reticle,0,0,36,36),"◎",21,"fffce5")
+	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	reticle.add_theme_color_override("font_outline_color",Color("164643"))
+	reticle.add_theme_constant_override("outline_size",4)
+	tip.text="WASD 移动    右拖转向    Q 下潜 / E 上浮    Shift 加速   空格跳跃   滚轮变焦    左键捞鱼    F 拍照    C 切换工具"
+
+func switch_tool():
+	if taking or swing>0: return
+	camera_mode=not camera_mode
+	tool.text="相机  ·  切抄网" if camera_mode else "抄网  ·  切相机"
+	net.visible=not camera_mode
+	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    右拖转向    Q 下潜 / E 上浮" if camera_mode else "WASD 移动    右拖转向    Q 下潜 / E 上浮    Shift 加速   空格跳跃   滚轮变焦    左键捞鱼    F 拍照    C 切换工具"
+
+func say(msg,duration=2.6):
+	note=msg
+	until=time+duration
+
+func rod(a,b,r,tint):
+	var node=MeshInstance3D.new()
+	var cylinder=CylinderMesh.new()
+	cylinder.height=a.distance_to(b)
+	cylinder.top_radius=r
+	cylinder.bottom_radius=r
+	cylinder.radial_segments=7
+	cylinder.rings=1
+	node.mesh=cylinder
+	node.position=(a+b)*.5
+	node.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(tint)
+	node.material_override=mat
+	net.add_child(node)
+
+func build_net():
+	cam.add_child(net)
+	rod(Vector3(0,-.29,0),Vector3(.16,-1.,.93),.023,"895232")
+	rod(Vector3(0,-.31,.02),Vector3(.035,-.46,.22),.028,"c3a051")
+	for j in 18:
+		var a=Vector3.RIGHT.rotated(Vector3.BACK,j*TAU/18.)
+		var b=Vector3.RIGHT.rotated(Vector3.BACK,(j+1)*TAU/18.)
+		rod(a*.295,b*.295,.013,"eac17a")
+		rod(a*.29,Vector3(0,-.12,.39),.0025,"c2eddc")
+		for k in range(1,5):
+			var f=k*.2
+			var offset=Vector3(0,-.12,.39)*f
+			rod(a*.29*(1.-f)+offset,b*.29*(1.-f)+offset,.002,"94cfbf")
+	cam.add_child(bubbles)
+	bubbles.amount=44
+	bubbles.lifetime=2.2
+	bubbles.position=Vector3(0,-.85,-1.2)
+	var pm=ParticleProcessMaterial.new()
+	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents=Vector3(1.55,.5,.75)
+	pm.gravity=Vector3(0,.58,0)
+	pm.scale_min=.22
+	pm.scale_max=1.5
+	bubbles.process_material=pm
+	var bubble=SphereMesh.new()
+	bubble.radius=.012
+	bubble.height=.024
+	bubble.radial_segments=8
+	bubble.rings=4
+	bubble.material=StandardMaterial3D.new()
+	bubble.material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	bubble.material.albedo_color=Color("bcfffa88")
+	bubble.material.roughness=.05
+	bubbles.draw_pass_1=bubble
+
+func sounds():
+	add_child(audio)
+	add_child(ambient)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=843
+	for player in [audio,ambient]:
+		var wave=AudioStreamWAV.new()
+		wave.format=AudioStreamWAV.FORMAT_16_BITS
+		wave.mix_rate=22050
+		wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		wave.loop_end=wave.mix_rate*5
+		var bytes=PackedByteArray()
+		bytes.resize(wave.loop_end*2)
+		var smooth=0.
+		var slow=0.
+		for i in wave.loop_end:
+			var t=i/22050.
+			var n=rng.randf_range(-1.,1.)
+			smooth=lerpf(smooth,n,.018 if player==audio else .32)
+			slow=lerpf(slow,n,.004)
+			var b=fmod(t,.625)
+			var pop=sin(TAU*(280.*b+390.*b*b))*b*exp(-b*28.)
+			var value=(smooth-slow)*(.58+.11*sin(t*TAU*.8))+pop
+			bytes.encode_s16(i*2,int(value*22000))
+		wave.data=bytes
+		player.stream=wave
+		player.volume_db=-22. if player==ambient else -65.
+		player.play()
+
+func walk(dt):
+	var input=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+	fast=Input.is_key_pressed(KEY_SHIFT) and input.length_squared()>0.
+	var v=input.normalized().rotated(Vector3.UP,cam.rotation.y)
+	var base=cam.position-Vector3.UP*walker.offset
+	var p=base+v*dt*(4.8 if fast else 2.15)
+	p.x=clampf(p.x,-19.,19.)
+	p.z=clampf(p.z,-29.,29.)
+	for tree in world.trunks:
+		var d=Vector2(p.x-tree[0].x,p.z-tree[0].z)
+		if d.length()<tree[1]+.26:
+			d=d.normalized()*(tree[1]+.26)
+			p.x=tree[0].x+d.x
+			p.z=tree[0].z+d.y
+	var h=Land.ground(p.x,p.z)
+	for rock in world.rocks:
+		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
+		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
+	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
+	water_depth=clampf(water_depth-vertical*dt*1.65,0.,maxf(0.,-h-.1))
+	var y=maxf(h+.29,maxf(h+1.55,.23)-water_depth)
+	if h>-.7: y=h+1.55
+	p.y=lerpf(p.y,y,1.-exp(-dt*12.))
+	p.y=maxf(p.y,h+.25)
+	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
+	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
+	bubbles.emitting=world.submerged
+	audio.volume_db=move_toward(audio.volume_db,-9. if world.submerged else -65.,dt*90.)
+	ambient.volume_db=move_toward(ambient.volume_db,-65. if world.submerged else -22.,dt*90.)
+
+func animate_fish(dt):
+	for f in fish:
+		var m=f.model
+		var i=f.e.slot
+		var a=time*.44+i*.94
+		var center=f.home+Vector3(sin(time*.32+i/5)*1.28,0,cos(time*.29+i/5)*1.45)
+		var goal=center+Vector3(cos(a)*.91,sin(a*1.35)*.24,sin(a)*.72)
+		var away=m.position-cam.position
+		f.alarm=maxf(0.,f.alarm-dt)
+		if away.length()<(2.7 if fast else .55)+(.25 if f.e.nature==4 else 0.): f.alarm=.72
+		if f.alarm>0.: goal=m.position+away.normalized()*1.8
+		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else .74)*f.e.stride)
+		f.speed=f.speed.lerp(desired,1.-exp(-dt*4.))
+		var p=m.position+f.speed*dt
+		p.x=clampf(p.x,Land.bend(p.z)-2.85,Land.bend(p.z)+2.85)
+		p.y=clampf(p.y,Land.ground(p.x,p.z)+.24,-.19)
+		m.position=p
+		m.heading=lerp_angle(m.heading,atan2(-f.speed.z,f.speed.x),1.-exp(-dt*7.))
+		m.speed=f.speed.length()
+		m.pitch=clampf(f.speed.y,-.36,.36)
+
+func aim(ray):
+	var best=.16
+	var result=null
+	for f in fish:
+		var v=f.model.position-cam.position
+		var distance=v.length()
+		if distance>4.8 or v.dot(ray)<0.: continue
+		var error=v.cross(ray).length()/maxf(distance,.98)
+		if error>best or v.cross(ray).length()>.31: continue
+		var blocked=false
+		for i in range(1,10):
+			var point=cam.position+v*i*.1
+			if Land.ground(point.x,point.z)>point.y:
+				blocked=true
+				break
+		if not blocked:
+			for rock in world.rocks:
+				if Geometry3D.get_closest_point_to_segment(rock[0],cam.position,f.model.position).distance_to(rock[0])<rock[1]*.8:
+					blocked=true
+					break
+		if not blocked:
+			best=error
+			result=f
+	return result
+
+func _process(delta):
+	if exiting: return
+	var dt=minf(.06,delta)
+	time+=dt
+	if not taking:
+		walk(dt)
+		animate_fish(dt)
+	var ray=-cam.basis.z
+	var next=aim(ray)
+	if next!=target:
+		target=next
+		watched=0.
+	if target and not taking and swing<=0.:
+		watched+=dt
+		if watched>.48 and not visited.has(target.e.tag):
+			visited[target.e.tag]=true
+			if not data.seen.has(target.e.tag): photograph(target,true)
+			else: say("又见面啦！%s   初遇于%s"%[target.e.tag,data.seen[target.e.tag].spot])
+	if swing>0:
+		var previous=swing
+		swing=maxf(0.,swing-dt)
+		if previous>.28 and swing<=.28: scoop()
+	var u=sin(PI*swing/.62)
+	net.position=Vector3(.58,-.49,-1.12).lerp(cam.basis.inverse()*direction*1.56,u)
+	net.rotation=Vector3(.22,-.35,.24-u*.63)
+	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
+	title.text="林间浅溪  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.spot(cam.position),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
+	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
+	if target and time>=until:
+		var dist=cam.position.distance_to(target.model.position)
+		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.STOCK[target.e.id][0],shop.family.TRAITS[target.e.nature],dist,"可下网" if dist<=2.1 else "再靠近些"]
+
+func _input(e):
+	if e is InputEventKey and e.keycode==KEY_SPACE:
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(e):
+	if exiting or taking: return
+	if e.is_action_pressed("ui_cancel"): leave()
+	elif e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+		cam.rotation.y-=e.relative.x*.004
+		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.004,-1.44,1.44)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F and swing<=0.: photograph(target,false)
+		if e.keycode==KEY_C: switch_tool()
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			cam.fov=clampf(cam.fov+(-5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 5),26.,84.)
+		if e.button_index==MOUSE_BUTTON_LEFT:
+			var ray=cam.project_ray_normal(e.position)
+			if camera_mode: photograph(aim(ray),false)
+			else: cast(ray)
+
+func cast(ray):
+	if swing>0 or taking: return
+	if data.basket.size()>=free_space:
+		say("检疫位已满，可以继续拍照，回家腾出空位再来。")
+		return
+	direction=ray
+	intended=aim(ray)
+	swing=.62
+
+func scoop():
+	var f=intended
+	intended=null
+	if not f or not cam.is_position_in_frustum(f.model.position) or f.model.position.distance_to(cam.position)>2.1 or (f.model.position-cam.position).cross(direction).length()>.31:
+		for other in fish:
+			if other.model.position.distance_to(cam.position)<2.6: other.alarm=.86
+		say("扑空啦，靠近到 2.1 米以内，预判它的方向。")
+		return
+	if not data.seen.has(f.e.tag): await photograph(f,true)
+	if not data.seen.has(f.e.tag) or exiting: return
+	var slot=str(f.e.slot)
+	data.basket.append(f.e)
+	data.generation[slot]=int(data.generation.get(slot,0))+1
+	if not shop.write_state(shop.state):
+		data.basket.pop_back()
+		data.generation[slot]-=1
+		say("鱼篓保存失败，小鱼仍在溪里。")
+		return
+	fish.erase(f)
+	target=null
+	f.model.queue_free()
+	say("捞到了！%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],f.e.tag])
+
+func photograph(f,automatic):
+	if taking or exiting: return
+	taking=true
+	net.hide()
+	walker.hide()
+	ui.hide()
+	await RenderingServer.frame_post_draw
+	var image=get_viewport().get_texture().get_image()
+	net.visible=not camera_mode
+	walker.show()
+	ui.show()
+	var stamp=str(Time.get_unix_time_from_system()).replace(".","_")+"_"+str(Time.get_ticks_usec())
+	var folder=ProjectSettings.globalize_path(shop.diary.scraps)
+	var path=shop.diary.scraps.path_join("brook_"+stamp+".jpg")
+	var album=shop.diary.album
+	var saved=false
+	if not automatic:
+		saved=DirAccess.make_dir_recursive_absolute(album)==OK and image.save_jpg(album.path_join("浅溪_"+stamp+".jpg"),.94)==OK
+	if automatic and f:
+		var point=cam.unproject_position(f.model.position)
+		var size=image.get_size()
+		var dim=Vector2i(size*clampf(.42/cam.position.distance_to(f.model.position),.18,.54))
+		var uv=point/get_viewport().get_visible_rect().size
+		var start=(Vector2i(uv*Vector2(size))-dim/2).clamp(Vector2i.ZERO,size-dim)
+		image=image.get_region(Rect2i(start,dim))
+	if image.get_width()>960: image.resize(960,roundi(960.*image.get_height()/image.get_width()))
+	if DirAccess.make_dir_recursive_absolute(folder)!=OK or image.save_jpg(path,.89)!=OK:
+		taking=false
+		say("照片保存失败，请检查可用空间。")
+		return
+	var page={"date":Logbook.stamp(),"text":"林间浅溪 · "+Logbook.spot(cam.position),"photo":path}
+	if f:
+		visited[f.e.tag]=true
+		var known=data.seen.has(f.e.tag)
+		Logbook.encounter(shop,f.e,f.model.position,path)
+		if known and not automatic:
+			page.text+="   "+f.e.tag
+			data.seen[f.e.tag].shots.append(page)
+	if not automatic:
+		shop.state.journals.merge({"tank":[]})
+		shop.state.journals.tank.append(page)
+	dirty=not shop.write_state(shop.state)
+	taking=false
+	if dirty: say("日记存档失败，回家时将重试。")
+	elif automatic: say("初遇  ·  "+f.e.tag+"   已留影",1.4)
+	else: say("已存到草缸相册与全缸手账" if saved else "已贴进手账，原图未写入相册")
+
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and shop and dirty: shop.write_state(shop.state)
+
+func leave():
+	if taking or exiting or swing>0.: return
+	if not shop.write_state(shop.state):
+		say("存档失败，请重试。")
+		return
+	exiting=true
+	reopen.call_deferred()
+
+func reopen():
+	var host=get_parent()
+	var scene=get_tree()
+	var replace=scene.current_scene==main
+	host.remove_child(main)
+	main.queue_free()
+	host.remove_child(self)
+	var game=load("res://Main.tscn").instantiate()
+	host.add_child(game)
+	if replace: scene.current_scene=game
+	for node in game.get_children():
+		if node is CanvasLayer and "journal" in node: node.journal.shade.hide()
+	queue_free()

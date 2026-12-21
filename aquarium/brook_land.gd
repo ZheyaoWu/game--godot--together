@@ -1,0 +1,228 @@
+extends Node3D
+
+var rng=RandomNumberGenerator.new()
+var batches={}
+var rocks=[]
+var trunks=[]
+var sun=DirectionalLight3D.new()
+var env=Environment.new()
+var stream=ShaderMaterial.new()
+var bed=ShaderMaterial.new()
+var submerged=false
+
+static func bend(z):
+	return 2.45*sin(z*.18)+.78*sin(z*.33)
+
+static func width(z):
+	return 5.55+.86*cos(z*.47)+.51*sin(z*.17)
+
+static func ground(x,z):
+	var r=absf(x-bend(z))/width(z)
+	var floor_y=-2.65-.57*sin(z*.32)+.11*sin(x*2.+z*.71)+.13*cos(z*1.7-x)
+	return lerpf(floor_y,.83,smoothstep(.39,1.29,r))+maxf(0.,r-1.2)*1.8+.07*sin(x*3.+z*2.)
+
+func rand(a,b): return rng.randf_range(a,b)
+
+func piece(kind,p,scale_v,tint,rot=Vector3.ZERO):
+	if not batches.has(kind): batches[kind]=[]
+	batches[kind].append([Transform3D(Basis.from_euler(rot).scaled_local(scale_v),p),Color(tint)])
+
+func limb(a,b,r,tint):
+	var y=(b-a).normalized()
+	var x=y.cross(Vector3.FORWARD if absf(y.z)<.96 else Vector3.RIGHT).normalized()
+	piece("stem",(a+b)*.5,Vector3(r,a.distance_to(b),r),tint,Basis(x,y,x.cross(y)).get_euler())
+
+func flush():
+	for key in batches:
+		var mesh
+		if key=="stem" or key=="fir":
+			mesh=CylinderMesh.new()
+			mesh.top_radius=.72 if key=="stem" else 0.
+			mesh.bottom_radius=1.
+			mesh.height=1.
+			mesh.radial_segments=8
+			mesh.rings=1
+		else:
+			mesh=SphereMesh.new()
+			mesh.radius=1.
+			mesh.height=2.
+			mesh.radial_segments=7 if key=="boulder" else 5
+			mesh.rings=4 if key=="boulder" else 2
+		var mat=StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo=true
+		mat.roughness=.94
+		mesh.material=mat
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=true
+		mm.mesh=mesh
+		mm.instance_count=batches[key].size()
+		for j in mm.instance_count:
+			var pair=batches[key][j]
+			mm.set_instance_transform(j,pair[0])
+			mm.set_instance_color(j,pair[1])
+		var patch=MultiMeshInstance3D.new()
+		patch.multimesh=mm
+		if key=="petal": patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(patch)
+	batches.clear()
+
+func tree_at(x,z):
+	var base=Vector3(x,ground(x,z)-.32,z)
+	var h=rand(5.,15.)
+	var r=h*rand(.018,.04)
+	var wood=["795037","513d39","674332","956844"][rng.randi()%4]
+	var top=base+Vector3(rand(-.85,.85),h,rand(-.75,.75))
+	limb(base,top,r,wood)
+	if absf(x)<22: trunks.append([base,r])
+	for j in 4:
+		var root=base+Vector3.FORWARD.rotated(Vector3.UP,j*1.57+rand(0.,.6))*r*3.
+		limb(base+Vector3.UP*r*3.,root,r*.52,wood)
+	if rng.randf()<.34:
+		for j in 4:
+			var size=h*(.197-.032*j)
+			piece("fir",base.lerp(top,.48+j*.145),Vector3(size,h*.43,size),["235949","2f7354","46855a","79a957"][j])
+	else:
+		for j in 6:
+			var axis=Vector3.FORWARD.rotated(Vector3.UP,j*2.4+x)
+			var tip=base.lerp(top,rand(.66,.99))+axis*rand(.55,2.6)
+			limb(base.lerp(top,.44+.07*j),tip,r*.45,wood)
+			var s=rand(1.9,3.6)
+			piece("boulder",tip,Vector3(s,s*.63,s*.93),["508346","357250","95b640","638f3d","78aa4a"][rng.randi()%5],Vector3(.1,j,.14))
+
+func stone(x,z,size):
+	var p=Vector3(x,ground(x,z),z)
+	var c=["756e62","b5a788","768788","665d54","a19580"][rng.randi()%5]
+	piece("boulder",p,Vector3(size,size*.71,size*.91),c,Vector3(.18,x,.2))
+	if size>.32:
+		if p.y>-.65: piece("boulder",p+Vector3.UP*size*.29,Vector3(size*.94,size*.5,size*.83),"7a9b42",Vector3(.15,x,.2))
+		rocks.append([p,size])
+
+func plants(x,z,deep):
+	var p=Vector3(x,ground(x,z)-.035,z)
+	var h=rand(.19,.66) if not deep else rand(.35,1.1)
+	for j in 7:
+		var angle=j*2.4
+		var axis=Vector3.FORWARD.rotated(Vector3.UP,angle)
+		var col=["578931","a4bf49","629c40","8fb14b"][rng.randi()%4] if not deep else ["2d916c","6cbd58","49a964","9ec94f"][rng.randi()%4]
+		piece("petal",p+axis*h*.21+Vector3.UP*h*.33,Vector3(h*.074,h*rand(.32,.68),h*.042),col,Vector3(-rand(.2,1.),angle,0.))
+	if not deep and rng.randf()<.22:
+		var bud=p+Vector3.UP*h
+		limb(p,bud,.013,"708e3c")
+		var tint=["fff9cb","ffad54","ffa5aa"][rng.randi()%3]
+		for j in 5: piece("petal",bud+Vector3.FORWARD.rotated(Vector3.UP,j*1.257)*.067,Vector3(.049,.032,.066),tint,Vector3(0,j*1.257,0))
+		piece("petal",bud+Vector3.UP*.035,Vector3.ONE*.044,"ffb635")
+
+func terrain():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const W=161
+	for iz in 201:
+		for ix in W:
+			var x=ix*.5-40.
+			var z=iz*.5-50.
+			var y=ground(x,z)
+			var v=Vector3(x,y,z)
+			st.set_normal(Vector3(ground(x-.1,z)-ground(x+.1,z),.2,ground(x,z-.1)-ground(x,z+.1)).normalized())
+			st.add_vertex(v)
+			if ix and iz:
+				var i=iz*W+ix
+				for index in [i-W-1,i-W,i,i-W-1,i,i-1]: st.add_index(index)
+	var land=MeshInstance3D.new()
+	land.mesh=st.commit()
+	bed.shader=preload("res://gravel.gdshader")
+	land.material_override=bed
+	add_child(land)
+	var plane=MeshInstance3D.new()
+	plane.mesh=PlaneMesh.new()
+	plane.mesh.size=Vector2(24,100)
+	plane.mesh.subdivide_width=80
+	plane.mesh.subdivide_depth=240
+	stream.shader=preload("res://brook.gdshader")
+	plane.material_override=stream
+	plane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(plane)
+
+func build(cam):
+	rng.seed=74138
+	terrain()
+	for j in 460:
+		var z=rand(-44.,44.)
+		var x=bend(z)+(-1 if j%2 else 1)*rand(width(z)*1.3,34.)
+		tree_at(x,z)
+	for j in 3600:
+		var z=rand(-33.,33.)
+		var x=bend(z)+rand(-6.5,6.5)
+		var r=rand(.035,.23)
+		if j%9==0:
+			x=bend(z)+(-1 if j%2 else 1)*width(z)*rand(.73,1.22)
+			r=rand(.25,1.12)
+		stone(x,z,r)
+	# Broken silhouettes of saplings and fern fronds along the fringe.
+	for j in 520:
+		var z=rand(-32.,32.)
+		var x=bend(z)+(-1 if j%2 else 1)*width(z)*rand(1.13,2.26)
+		var p=Vector3(x,ground(x,z)-.06,z)
+		var h=rand(.38,1.56)
+		for k in 3:
+			var tip=p+Vector3(rand(-.55,.55),h*rand(.46,1.),rand(-.46,.46))
+			var col=["448340","6ca339","b9c547","236346"][rng.randi()%4]
+			limb(p,tip,.028,"524832")
+			for n in 3:
+				piece("leaf",tip+Vector3(rand(-.25,.25),rand(-.19,.2),rand(-.26,.26)),Vector3(.35,.21,.42),col,Vector3(.4,x+n,.34))
+	for j in 86:
+		var z=rand(-29.,29.)
+		var x=bend(z)+(-1 if j%2 else 1)*width(z)*rand(.91,1.27)
+		var p=Vector3(x,ground(x,z),z)
+		for k in 6:
+			var angle=k*1.047+j
+			var axis=Vector3.FORWARD.rotated(Vector3.UP,angle)
+			var h=rand(.41,.94)
+			for n in 6:
+				var t=(n+1)*.16
+				var center=p+axis*t*h+Vector3.UP*h*sin(t*2.4)*.72
+				piece("petal",center,Vector3(.19*(1.-t*.68),.035,.11)*h,"92b932" if n>3 else "569332",Vector3(.6-t,angle,0))
+	for j in 1960:
+		var z=rand(-33.,33.)
+		var x=bend(z)+(-1 if j%2 else 1)*width(z)*rand(.52,1.94)
+		var h=ground(x,z)
+		if h<-.5 or h>.1: plants(x,z,h<0)
+	for z in [-20.,-9.,2.,14.,23.]:
+		var side=1 if z<0 or z==14 else -1
+		var a=Vector3(bend(z)+side*width(z),.24,z)
+		var b=Vector3(bend(z+2.)+side*2.2,-1.7,z+2.)
+		limb(a,b,.27,"63402d")
+		for j in 7:
+			var root=a.lerp(b,j*.13)
+			var end=root+Vector3(-side*rand(.28,1.),rand(-.54,.46),rand(-1.3,1.3))
+			limb(root,end,.084,"805137")
+			limb(end,end+Vector3(-side*.44,.17,-.27),.034,"99623b")
+	flush()
+	add_child(sun)
+	sun.rotation_degrees=Vector3(-49,-38,0)
+	sun.light_color=Color("fff0c1")
+	sun.light_energy=1.10
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=35.
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky=ProceduralSkyMaterial.new()
+	sky.sky_top_color=Color("4aabd5")
+	sky.sky_horizon_color=Color("ffebc2")
+	env.sky.sky_material=sky
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure=.86
+	env.fog_light_energy=.62
+	env.fog_enabled=true
+	env.fog_sky_affect=.08
+	cam.environment=env
+	light(false)
+
+func light(wet):
+	submerged=wet
+	env.ambient_light_color=Color("9bebe2" if wet else "d5eafa")
+	env.ambient_light_energy=.68 if wet else .43
+	env.fog_light_color=Color("127e89" if wet else "89b9ad")
+	env.fog_density=.089 if wet else .013
+	env.fog_sky_affect=.74 if wet else .08

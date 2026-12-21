@@ -53,6 +53,9 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=23:
+		preload("res://pots.gd").new().plant(self,i,a,b)
+		return
 	if i>=8:
 		detail(i,w,h,d,a,b)
 		return

@@ -66,12 +66,13 @@ func level():
 	return 1+int(state.xp/50.0)
 
 var preview=false
+var creek_button=Button.new()
 var room_button=Button.new()
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
-const COMMON=["meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -101,6 +102,16 @@ func switch_to(tier):
 	next.racks.erase(str(tier))
 	next.racks[str(int(state.tier))]=local
 	return write_state(next)
+
+func enter_creek():
+	if walking or preview or elapsed>=0 or viewing or garden.editing or feeding.selected>=0 or page>=0: return
+	if not save_game():
+		show_page(3,"存档失败，请稍后重试")
+		return
+	walking=true
+	var trip=preload("res://creek.gd").new()
+	trip.shop=self
+	get_parent().get_parent().add_child(trip)
 
 func enter_room(focus=-1):
 	if walking or preview or elapsed>=0 or garden.editing or feeding.selected>=0: return
@@ -237,6 +248,7 @@ func _ready():
 	add_child(family)
 	feeding.init(self)
 	family.init(self)
+	var catches=0 if preview else preload("res://creek_log.gd").receive(self)
 	hatch.away_seconds=maxi(away,now()-int(state.get("resting_since",now())))
 	state.erase("resting_since")
 	for i in state.owned.size():
@@ -333,7 +345,7 @@ func _ready():
 	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
 	if staged: await get_tree().process_frame
 	hatch.resume_game()
-	if away>0 or not state.has("saved_at"): save_game()
+	if catches>0 or away>0 or not state.has("saved_at"): save_game()
 	rotate_stock(day_key())
 	show_page(-1)
 	add_child(journal)
@@ -342,6 +354,11 @@ func _ready():
 	if staged: await get_tree().process_frame
 	btn(put(self,room_button,708,90,115,46),"鱼缸房间",enter_room,true)
 	move_child(room_button,journal.inbox.get_index())
+	btn(put(self,creek_button,978,176,149,42),"寻鱼之旅",enter_creek,true)
+	move_child(creek_button,journal.inbox.get_index())
+	if catches:
+		gear.message="野采归来 · %d 尾检疫中"%catches
+		gear.message_end=now()+8
 	if not preview:
 		storage=preload("res://stockroom.gd").new()
 		add_child(storage)
@@ -757,6 +774,7 @@ func admit(i):
 
 func _process(_dt):
 	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
+	creek_button.visible=room_button.visible and feeding.selected<0
 	state.playtime+=_dt
 	if not preview:
 		Climate.advance(state,state.playtime)

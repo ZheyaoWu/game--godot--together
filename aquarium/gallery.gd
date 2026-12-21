@@ -1,4 +1,6 @@
 extends Node3D
+var walker=preload("res://walker.gd").new()
+var feet=Vector3.ZERO
 var meter=preload("res://power_panel.gd").new()
 var climate=preload("res://console.gd").new()
 var bars={}
@@ -37,6 +39,8 @@ func _ready():
 		if part is Node3D or part is CanvasLayer or part is Control: part.hide()
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	add_child(cam)
+	add_child(walker)
+	walker.scale=Vector3.ONE*6.8
 	cam.environment=main.env
 	cam.fov=55
 	cam.make_current()
@@ -222,17 +226,33 @@ func look(tier):
 	radius=shop.gear.LENGTH[tier]*.067+1.6
 	yaw=editor.fixtures[tier].rotation.y
 	tilt=.19
+	walker.reset()
 	orbit=true
 	frame()
 
 func overview():
+	walker.reset()
 	orbit=false
 	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
 	cam.position=Vector3(extent*.5,5.5,minf(14.8,extent*.59+3.3))
+	feet=cam.position
+	feet.y=-5.08+1.55*walker.scale.x
+	if editor.obstructs(feet,true):
+		for z in range(15,-7,-1):
+			for x in range(-9,int(extent)+10):
+				var spot=Vector3(x,feet.y,z)
+				if not editor.obstructs(spot,true):
+					feet=spot
+					break
+			if not editor.obstructs(feet,true): break
+	cam.position=feet
 	cam.look_at(Vector3(extent*.5,2.54 if coast else 1.05,0))
 
 func toggle():
-	if orbit: orbit=false
+	if orbit:
+		orbit=false
+		cam.position=feet
+		cam.rotation.x=-.18
 	else: look(focus)
 
 func frame():
@@ -257,17 +277,24 @@ func _process(dt):
 		get_parent().beams.hide()
 		for lamp in lamps: lamp[1].hide()
 		return
-	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_E))-int(Input.is_key_pressed(KEY_Q)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	if v.length_squared()>0:
-		orbit=false
-		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
-		p=p.clamp(Vector3(-9,-1.5,-6.5),Vector3(extent+9,8.5,15))
-		if editor.obstructs(p): return
-		for k in tanks:
-			var delta=(editor.fixtures[k].basis.inverse()*(p-centers[k])).abs()
-			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and delta.y<tanks[k].scale.y*1.95+.65: return
-		cam.position=p
-	label.text=error if error else "%d 号缸   ·   %s cm     |     %s     ·     WASD 行走   Q/E 升降   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
+	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if v.length_squared()>0 and orbit: toggle()
+	if not orbit:
+		var fast=Input.is_key_pressed(KEY_SHIFT)
+		var start=feet
+		dt=minf(.06,dt)
+		var motion=Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*(15. if fast else 7.8)
+		for axis in [0,2]:
+			var p=feet
+			p[axis]+=motion[axis]
+			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15))
+			if not editor.obstructs(p,true): feet=p
+		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
+	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD 行走  Shift 加速  空格跳跃   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
+
+func _input(e):
+	if not editor.visible and e is InputEventKey and e.keycode==KEY_SPACE:
+		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
 	if leaving: return

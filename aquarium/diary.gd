@@ -107,7 +107,7 @@ func _process(dt):
 func _input(event):
 	if shade.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if picker.visible: picker.hide()
+		if picker.visible: clear_picker()
 		else: close()
 
 func stamp(t):
@@ -148,7 +148,10 @@ func save():
 	return true
 
 func close():
-	if save(): shade.hide()
+	if not save(): return
+	shade.hide()
+	photo.texture=null
+	clear_picker()
 
 func title(id):
 	return shop.family.label(id)+("   ·   "+shop.STOCK[int(shop.state.book[id].id)][0] if shop.state.book[id].has("nickname") else "")
@@ -226,6 +229,7 @@ func switch(i):
 		portrait.female=a.female
 		shop.put(nickname.get_parent(),portrait,277,105,175,76)
 		lines=["第 %d 代    ·    %s    ·    %s    ·    %s"%[a.gen,a.origin,a.get("fin",""),a.get("nature","")],"","成长足迹"]
+		if a.has("first_seen"): lines.append("初遇  "+a.first_seen)
 		if a.has("arrived"): lines.append(stamp(a.arrived)+"   来到家里")
 		if not a.has("born_at"): lines.append("出生时间未知")
 		if not a.has("adult_at") and s.owned.any(func(e):return e.uid==key): lines.append("已成年   ·   成年日期未知")
@@ -279,8 +283,12 @@ func texture(path,width):
 	if img.get_width()>width: img.resize(width,maxi(1,roundi(float(width)*img.get_height()/img.get_width())))
 	return ImageTexture.create_from_image(img)
 
-func gallery(offset=0):
+func clear_picker():
+	picker.hide()
 	for n in picker.get_children(): n.queue_free()
+
+func gallery(offset=0):
+	clear_picker()
 	picker.show()
 	var files=[]
 	if DirAccess.dir_exists_absolute(album):
@@ -298,10 +306,10 @@ func gallery(offset=0):
 		b.tooltip_text=files[offset+j]
 	if offset>0: button(picker,30,447,145,"上一组",gallery.bind(offset-6))
 	if files.size()>offset+6: button(picker,640,447,145,"下一组",gallery.bind(offset+6))
-	button(picker,335,447,145,"返回",picker.hide)
+	button(picker,335,447,145,"返回",clear_picker)
 
 func attach(path):
-	picker.hide()
+	clear_picker()
 	if path!="":
 		var dest=ProjectSettings.globalize_path(scraps)
 		var copy=dest.path_join(FileAccess.get_sha256(path)+"."+path.get_extension())
