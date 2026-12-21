@@ -70,7 +70,7 @@ var room_button=Button.new()
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
-const COMMON=["furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"

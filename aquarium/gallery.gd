@@ -160,6 +160,8 @@ func bench(mid,seats):
 	for piece in pieces: piece.reparent(desk)
 	editor.nodes["B" if seats==3 else "X"]=desk
 
+var shell=[]
+var rear_wall=[]
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
@@ -167,13 +169,15 @@ func build_room():
 	var city=int(sky_time.vista)==1
 	for j in range(7 if panorama else 0,33):
 		receivers.append(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4]))
-	block(Vector3(mid,11,1),Vector3(w,.25,33),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var start_shell=get_child_count()
+	block(Vector3(mid,11,4),Vector3(w,.25,24.2),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		if city and side==1:
 			block(Vector3(mid+w*.5,3,11),Vector3(.24,16.5,11),"aebbc9")
 		else: block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
 		if side<0 and panorama: continue
-		block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
+		var wall=block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
+		if side>0: rear_wall.append(wall)
 		block(Vector3(mid,-4.68,(15.8 if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
 	if panorama:
 		coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
@@ -188,7 +192,7 @@ func build_room():
 			block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
 		block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
 	for i in range(-6,int(extent)+8,5):
-		block(Vector3(i,10.7,1),Vector3(.24,.42,31),"674632")
+		block(Vector3(i,10.7,4),Vector3(.24,.42,24.),"674632")
 		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
 		if panorama and absf(i-mid)<w*.29: continue
 		var plant=shop.get_parent().plants[0].duplicate()
@@ -196,12 +200,7 @@ func build_room():
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)
 		plant.scale=Vector3.ONE*.92
-	for i in range(-6,int(extent)+8,6):
-		block(Vector3(i,3,15.76),Vector3(4.65,5,.18),"75472d")
-		block(Vector3(i,3,15.64),Vector3(4.3,4.65,.12),"51867e")
-		for j in 6:
-			var leaf=block(Vector3(i+sin(j*2.)*.96,2.1+j*.38,15.52),Vector3(1.26,.44,.065),["d3db94","e5b47d"][j%2])
-			leaf.rotation.z=sin(j*2.)*.59
+	shell=get_children().slice(start_shell)
 
 func button(row,title,cb,on=false):
 	var b=shop.btn(Button.new(),title,cb,on)
@@ -237,7 +236,7 @@ func frame():
 
 func _process(dt):
 	if leaving: return
-	for lamp in lamps: lamp[1].visible=not (orbit and focus==lamp[0] and tilt>.63)
+	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	get_parent().illuminate(sky_time,true)
 	if coast:
@@ -255,11 +254,10 @@ func _process(dt):
 		orbit=false
 		var p=cam.position+Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*5.
 		p=p.clamp(Vector3(-9,-1.5,-6.5),Vector3(extent+9,8.5,15))
-		if coast and p.y<.13 and p.x>extent+3.4 and absf(p.z-.7)<4.3: return
 		if editor.obstructs(p): return
 		for k in tanks:
 			var delta=(editor.fixtures[k].basis.inverse()*(p-centers[k])).abs()
-			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and p.y<centers[k].y*2.+.7: return
+			if delta.x<shop.gear.LENGTH[k]*.05+.77 and delta.z<tanks[k].scale.z*1.5+.58 and delta.y<tanks[k].scale.y*1.95+.65: return
 		cam.position=p
 	label.text=error if error else "%d 号缸   ·   %s cm     |     %s     ·     WASD 行走   Q/E 升降   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
 

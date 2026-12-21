@@ -170,6 +170,20 @@ func woods():
 			var rot=Basis(Vector3.BACK,tilt)
 			var hue=rng.randf()
 			piece(trunks,base+rot.y*h*.5,Vector3(r,h,r),Color(hue,0,0,0),rot)
+			# Crown clusters follow the leaning trunk, with a separate deterministic pattern.
+			var crown=base+rot.y*h
+			piece(canopy,crown,Vector3(6.7,5.4,6.1),Color(hue,1,0,0))
+			for branch in 5:
+				var a=h+branch*2.4
+				var axis=Basis(Vector3.UP,a)*Basis(Vector3.BACK,.74)
+				var start=crown-rot.y*(3.2+branch*.45)
+				piece(trunks,start+axis.y*2.5,Vector3(r*.42,5.1,r*.42),Color(hue,0,0,0),axis)
+				var end=start+axis.y*5.
+				piece(canopy,end,Vector3(5.3,4.,5.),Color(.47+.42*cos(a),1,0,0))
+				if row<4:
+					for j in 8:
+						var u=a+j*2.4
+						piece(foliage,end+Vector3(2.5*cos(u),1.28*sin(3.*u),2.42*sin(u)),Vector3(1.44,.48,.85),Color(.5+.45*sin(u),1,0,0),Basis(Vector3.BACK,u))
 			for j in 4:
 				var fork=base+rot.y*h*(.28+j*.13)
 				var dir=Basis(Vector3.UP,j*2.+h)*Basis(Vector3.BACK,.85)

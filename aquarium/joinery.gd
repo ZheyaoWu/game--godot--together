@@ -1,0 +1,238 @@
+extends Node3D
+
+var rotor
+var metal=false
+var flecks
+func part(parent,x,y,z,w,h,d,c):
+	var m=MeshInstance3D.new()
+	m.mesh=BoxMesh.new()
+	m.mesh.size=Vector3(w,h,d)
+	parent.add_child(m)
+	m.position=Vector3(x,y,z)
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(c)
+	mat.roughness=.43 if metal else .72
+	mat.metallic=.47 if metal else .03
+	m.material_override=mat
+	if c in ["8c5034","966044","ba7644","814431","c5874f","d4975e","a5683c","593727"]:
+		var grain=ShaderMaterial.new()
+		grain.shader=preload("res://wood.gdshader")
+		grain.set_shader_parameter("honey",Color(c))
+		m.material_override=grain
+	if flecks: m.material_override.next_pass=flecks
+	return m
+
+func round_part(parent,x,y,z,r,h,c,top=-1.):
+	var m=part(parent,x,y,z,1,1,1,c)
+	m.mesh=CylinderMesh.new()
+	m.mesh.radial_segments=24
+	m.mesh.top_radius=top if top>=0 else r
+	m.mesh.bottom_radius=r
+	m.mesh.height=h
+	return m
+
+func beam(parent,p,q,t,c):
+	var m=part(parent,0,0,0,t,t,p.distance_to(q),c)
+	m.position=(p+q)*.5
+	m.basis=Basis.looking_at(q-p,Vector3.BACK if absf((p-q).normalized().z)<.9 else Vector3.UP)
+	return m
+
+func glow(m):
+	m.material_override.emission_enabled=true
+	m.material_override.emission=Color("ffdf95")
+	m.material_override.emission_energy_multiplier=1.45
+
+func build(i,v,shadows=null):
+	flecks=shadows
+	var n=self
+	var w=v[2]
+	var d=v[3]
+	var h=v[4]
+	var a=v[6]
+	var b=v[7]
+	if i>=8:
+		detail(i,w,h,d,a,b)
+		return
+	for x in [-1,1]:
+		for z in [-1,1]:
+			part(n,x*(w*.5-.33),h*.5,z*(d*.5-.33),.35,h,.35,b)
+	part(n,0,h-.16,0,w,.32,d,a)
+	if i in [0,3]:
+		part(n,0,h-.53,0,w-.55,.45,d-.45,b)
+		part(n,0,.82,-d*.5+.33,w-.5,.23,.23,b)
+	elif i in [1,2]:
+		part(n,0,h*.5,0,w-.2,h-.76,d-.31,a)
+		for side in [-1,1]:
+			part(n,side*w*.245,h*.5,d*.5-.13,w*.48,h-.92,.16,b)
+			part(n,side*w*.245,h*.5,d*.5-.05,w*.48-.13,h-1.1,.06,a)
+			for j in 9:
+				part(n,side*(.52+j*(w*.5-.9)/9.),h*.5,d*.5-.01,.042,h-1.45,.02,b if i==1 else "396664")
+			part(n,side*.31,h*.52,d*.5,.1,.84,.11,b)
+	elif i==4:
+		part(n,0,2.74,-1.58,w,2.62,.75,a)
+		for side in [-1,1]:
+			part(n,side*3.6,2.,0,.8,1.9,d,a)
+			part(n,side*1.61,2.2,.35,3.16,.46,3.17,"8aac8a")
+			part(n,side*2.4,3.,-.68,1.26,1.26,.55,b).rotation.z=-side*.21
+	else:
+		part(n,0,h*.5,-.91,w,h,.17,a)
+		for side in [-1,1]: part(n,side*2.41,h*.5,0,.18,h,d,a)
+		for row in 4:
+			var y=.44+row*1.87
+			part(n,0,y,0,w,.15,d,b)
+			for j in 11:
+				var bh=1.+.13*((row+j*3)%5)
+				part(n,-2.+j*.39,y+.08+bh*.5,.13,.345,bh,1.18,["517981","c77448","e5c781","865b49","93a66c"][(j+row)%5])
+				part(n,-2.+j*.39,y+.41,.73,.31,.044,.022,b)
+
+func detail(i,w,h,d,a,b):
+	var brass="dda755"
+	if i==8:
+		part(self,0,h*.5,-d*.5+.09,w,h,.18,"593727")
+		for side in [-1,1]:
+			part(self,side*(w*.5-.19),h*.5,0,.27,h,d,a)
+			part(self,side*(w*.5-.19),h*.5,d*.5,.06,h-.3,.04,b)
+		for y in [.18,h-.19]:
+			part(self,0,y,0,w,.36,d+.08,a)
+			part(self,0,y+.11,0,w,.05,d+.11,brass)
+		for j in 7:
+			var y=.52+j*2.
+			part(self,0,y,0,w-.42,.16,d,a)
+			for k in 14:
+				var size_y=1.02+.145*((k*7+j*3)%6)
+				var x=(k-6.5)*.395
+				var c=["486764","e6ab69","934c3e","e8d6b7","637385","bc7442","446d80","86975b"][(k*5+j*j)%8]
+				part(self,x,y+.08+size_y*.5,.18,.36,size_y,1.49,c)
+				for f in [.22,.86]:
+					part(self,x,y+.08+size_y*f,.94,.34,.051,.035,brass)
+	elif i==9:
+		part(self,0,h*.5,0,w-.14,h-.3,d-.19,a)
+		for y in [.21,h-.17]:
+			part(self,0,y,0,w,.34,d,b)
+		for j in 3:
+			var x=(j-1)*(w-.24)/3.
+			part(self,x,h*.5,d*.5-.06,2.99,h-.86,.12,"784e35")
+			part(self,x,h*.5,d*.5+.02,2.88,h-.98,.06,a)
+			for l in 12:
+				part(self,x+(l-5.5)*.21,h*.5,d*.5+.06,.078,h-1.53,.06,b)
+			part(self,x,h-.95,d*.5+.14,.84,.105,.19,brass)
+		for side in [-1,1]:
+			for l in 8: part(self,side*(w*.5-.05),h-1.-l*.17,0,.043,.083,2.6,"492e2b")
+	elif i in [10,11]:
+		metal=i==10
+		for side in [-1,1]:
+			var x=side*(w*.5-.2)
+			for z in [-1,1]:
+				var p=z*(d*.5-.2)
+				part(self,x,h*.5,p,.38,h,.38,a)
+				if metal:
+					part(self,x,h*.5,p+z*.193,.067,h,.02,b)
+					part(self,x+side*.193,h*.5,p,.02,h,.067,b)
+				round_part(self,x,.1,p,.24,.2,"29373b")
+			beam(self,Vector3(x,.8,side*2.),Vector3(x,5.6,-side*2.),.12,b)
+			beam(self,Vector3(x,5.6,-side*2.),Vector3(x,10.4,side*2.),.12,b)
+			beam(self,Vector3(-side*4.4,1.,-d*.5+.11),Vector3(side*4.4,10.55,-d*.5+.11),.12,b)
+
+		for y in [1.,5.9,10.8]:
+			part(self,0,y-.25,0,w-.43,.38,d-.13,a)
+			part(self,0,y-.04,0,w-.8,.08,d-.58,"345055" if metal else "593727")
+			part(self,0,y-.26,d*.5-.05,w-.8,.054,.03,b)
+			for s in [-1,1]:
+				var x=s*(w*.5-.2)
+				part(self,x,y-.23,d*.5,.55,.59,.035,b)
+				for dz in [-.14,.14]:
+					round_part(self,x,y-.23+dz,d*.5+.04,.068,.05,"ebdabc").rotation.x=PI*.5
+	elif i in [12,13,14]:
+		round_part(self,0,h-.09,0,.55,.18,b)
+		if i==12:
+			for s in [-1,1]: beam(self,Vector3(0,h-.12,0),Vector3(s*2.,.99,0),.065,b)
+			part(self,0,.91,0,w,.37,.55,a)
+			for x in [-2.,0.,2.]:
+				round_part(self,x,.61,0,.18,.34,brass)
+				round_part(self,x,.38,0,.72,.43,b,.27)
+				glow(round_part(self,x,.15,0,.66,.08,"ffe4a1"))
+		elif i==13:
+			round_part(self,0,h*.66,0,.09,h*.66,b)
+			round_part(self,0,.57,0,.69,.68,a)
+			round_part(self,0,.49,0,.71,.09,brass)
+			rotor=Node3D.new()
+			add_child(rotor)
+			for j in 5:
+				var blade=Node3D.new()
+				rotor.add_child(blade)
+				blade.rotation.y=j*TAU/5.
+				part(blade,1.,.66,0,1.4,.14,.28,brass)
+				part(blade,2.94,.69,0,3.62,.12,.81,a).rotation.x=.17
+				part(blade,4.56,.69,0,.13,.14,.81,b).rotation.x=.17
+			glow(round_part(self,0,.19,0,.51,.22,"fff5da",.66))
+		else:
+			part(self,0,h-.13,0,w,.22,.36,b)
+			for j in [-1,0,1]:
+				var mount=Node3D.new()
+				add_child(mount)
+				mount.position=Vector3(j*1.56,.67,0)
+				mount.rotation.z=.31*j
+				round_part(mount,0,0,0,.42,1.,a)
+				round_part(mount,0,-.41,0,.43,.07,brass)
+				glow(round_part(mount,0,-.52,0,.37,.05,"ffdfad"))
+		var lamp=OmniLight3D.new()
+		add_child(lamp)
+		lamp.position.y=-.5
+		lamp.light_color=Color("ffd999")
+		lamp.omni_range=13.
+		lamp.light_energy=2.7
+	elif i==15:
+		for side in [-1,0,1]:
+			var wing=Node3D.new()
+			add_child(wing)
+			wing.position=Vector3(side*3.08,0,abs(side)*.54-.32)
+			wing.rotation.y=-side*.35
+			for sign_x in [-1,1]:
+				part(wing,sign_x*1.52,h*.5,0,.17,h,.25,a)
+				for y in [1.6,h-1.6]: part(wing,sign_x*1.52,y,0,.19,.33,.28,brass)
+			for y in [.7,1.38,h-1.,h-.18]:
+				part(wing,0,y,0,3.1,.16,.23,a)
+			for k in 9:
+				part(wing,(k-4)*.32,h-.58,0,.07,.8,.14,b)
+			panel(wing,Vector3(0,h*.5+.19,0),2.9,h-2.43,side+1)
+	elif i==16:
+		part(self,0,h*.5,0,w,h,.23,a)
+		part(self,0,h*.5,.12,w-.18,h-.18,.07,b)
+		part(self,0,h*.5,.17,w-.35,h-.35,.04,"f3e1bb")
+		panel(self,Vector3(0,h*.5,.21),w-.69,h-.69,3)
+	elif i==17:
+		part(self,0,h*.5,0,w,h,d-.13,a)
+		part(self,0,h*.62,d*.5-.06,w-.09,h*.72,.12,"f2f0df")
+		part(self,0,.41,d*.5-.04,w-.5,.56,.08,"273d49")
+		for y in [.3,.52]: part(self,0,y,d*.5,w-.61,.07,.19,b).rotation.x=.38
+		for k in 8: part(self,-2.1+k*.6,h-.25,d*.5+.02,.33,.046,.03,b)
+		display(Vector3(w*.35,h*.56,d*.5+.04))
+	elif i==18:
+		round_part(self,0,.2,0,1.39,.4,b)
+		round_part(self,0,h*.5,0,1.23,h-.32,a,1.13)
+		round_part(self,0,h-.19,0,1.17,.25,b)
+		part(self,0,h*.68,1.06,1.39,4.83,.31,"234555")
+		for j in 22: part(self,0,h*.68-2.18+j*.2,1.24,1.26,.072,.16,b).rotation.x=.31
+		display(Vector3(0,h*.34,1.24))
+
+func display(p):
+	part(self,p.x,p.y,p.z,.96,.54,.08,"203842")
+	var label=Label3D.new()
+	add_child(label)
+	label.position=p+Vector3(0,0,.051)
+	label.text="24°"
+	label.font_size=48
+	label.pixel_size=.007
+	label.modulate=Color("91fff7")
+	label.outline_size=0
+
+func panel(parent,p,w,h,design):
+	var fabric=part(parent,p.x,p.y,p.z,w,h,.041,"ffefbd")
+	var art=ShaderMaterial.new()
+	art.shader=preload("res://brocade.gdshader")
+	art.set_shader_parameter("panel_index",float(design))
+	art.set_shader_parameter("canvas_size",Vector2(w,h))
+	fabric.material_override=art
+
+func _process(dt):
+	if rotor: rotor.rotate_y(.73*dt)

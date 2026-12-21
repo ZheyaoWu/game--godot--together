@@ -131,7 +131,17 @@ func window(span):
 			bar(pivot,Vector3(-side*2.,y,0),Vector3(4.,.14,.19),"e9be8a")
 	furnish(half)
 
+var movable={}
+func furniture_group(id,first,center):
+	var group=Node3D.new()
+	var pieces=get_children().slice(first)
+	add_child(group)
+	group.position=center
+	for piece in pieces: piece.reparent(group)
+	movable[id]=group
+
 func furnish(half):
+	var first=get_child_count()
 	# Window seat at the quiet end of the table.
 	var x=half-4.1
 	bar(self,Vector3(x,-4.13,.7),Vector3(6.,1.86,7.5),"a56943")
@@ -140,9 +150,13 @@ func furnish(half):
 	for j in 3:
 		var pillow=shape(self,orb,Vector3(x+1.43,-1.59,j*2.1-1.43),Vector3(1.36,2.8,2.46),paint(["86b9af","ffda99","e6a37a"][j]))
 		pillow.rotation.z=-.34
+	furniture_group("Seat",first,Vector3(x,-5.08,.7))
 	var lx=-half+4.
+	first=get_child_count()
 	var rug=paint("ba795b")
 	shape(self,orb,Vector3(x-1.5,-5.08,3.6),Vector3(10.,.11,10.),rug)
+	furniture_group("Rug",first,Vector3(x-1.5,-5.08,3.6))
+	first=get_child_count()
 	var tray=Vector3(x-1.8,-2.18,6.3)
 	bar(self,tray,Vector3(3.4,.21,2.15),"ce8a4c")
 	for sign_x in [-1,1]:
@@ -166,6 +180,8 @@ func furnish(half):
 	candle.light_color=Color("ffad57")
 	candle.omni_range=6.
 	candle.light_energy=2.6
+	furniture_group("Coffee",first,Vector3(tray.x,-5.08,tray.z))
+	first=get_child_count()
 	bar(self,Vector3(lx,-2.31,1),Vector3(.15,5.52,.15),"936139")
 	bar(self,Vector3(lx,-4.96,1),Vector3(2.,.21,2.),"845234")
 	var shade=CylinderMesh.new()
@@ -181,6 +197,7 @@ func furnish(half):
 	lamp.light_color=Color("ffb661")
 	lamp.omni_range=10.
 	add_child(lamp)
+	furniture_group("Light",first,Vector3(lx,-5.08,1))
 
 func tide(phase,day,gold,rain):
 	var u=phase/720. if phase<720. else (phase-720.)/480.
