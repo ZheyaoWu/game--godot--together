@@ -10,7 +10,7 @@ const DAY=1200.
 # and Tropical Fish and Aquariums (black skirt, red eye and diamond).
 # Indexed like shop.STOCK, starting with its sixteen fancy guppy strains.
 const TETRAS=[[21,25],[24,28],[23,28],[24,27],[22,26],[24,28],
-	[22,27],[22,26],[22,26],[23,26],[24,27],[22,28]]
+	[22,27],[22,26],[22,26],[23,26],[24,27],[22,28],[22,28],[20,28]]
 const DEPTH_MM=[135.,210.,252.,336.]
 const AREA_M2=[.028,.092,.18,.32]
 const MIN_LEVEL=.90

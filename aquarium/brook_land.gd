@@ -197,6 +197,12 @@ func build(cam):
 			var end=root+Vector3(-side*rand(.28,1.),rand(-.54,.46),rand(-1.3,1.3))
 			limb(root,end,.084,"805137")
 			limb(end,end+Vector3(-side*.44,.17,-.27),.034,"99623b")
+	for j in 840:
+		var z=rand(-30.,30.)
+		var x=bend(z)+rand(-.84,.84)*width(z)
+		var slope=Vector3(ground(x-.05,z)-ground(x+.05,z),.1,ground(x,z-.05)-ground(x,z+.05)).normalized()
+		var turn=Basis(Quaternion(Vector3.UP,slope))*Basis(Vector3.UP,rand(0.,TAU))
+		piece("litter",Vector3(x,ground(x,z)+.018,z),Vector3(.061,.012,rand(.104,.185)),["7c4121","a8682a","613e27","b88441"][j%4],turn.get_euler())
 	flush()
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-49,-38,0)
@@ -221,8 +227,8 @@ func build(cam):
 
 func light(wet):
 	submerged=wet
-	env.ambient_light_color=Color("9bebe2" if wet else "d5eafa")
+	env.ambient_light_color=Color("ffe2ac" if wet else "d5eafa")
 	env.ambient_light_energy=.68 if wet else .43
-	env.fog_light_color=Color("127e89" if wet else "89b9ad")
-	env.fog_density=.089 if wet else .013
+	env.fog_light_color=Color("715331" if wet else "89b9ad")
+	env.fog_density=.124 if wet else .013
 	env.fog_sky_affect=.74 if wet else .08

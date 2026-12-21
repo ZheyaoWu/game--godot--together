@@ -1,7 +1,6 @@
 extends Node3D
 const Logbook=preload("res://creek_log.gd")
 const Land=preload("res://brook_land.gd")
-const BREEDS=[16,0,21,17,18]
 var shop
 var world=Land.new()
 var cam=Camera3D.new()
@@ -62,22 +61,23 @@ func _ready():
 	for j in 30:
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.][group]
-		var e=Logbook.specimen(data,j,BREEDS[group%5])
+		var e=Logbook.specimen(data,j,Logbook.SCHOOLS[group])
 		var model=shop.Models.make(shop.STOCK[e.id][0])
 		model.palette=shop.family.palette(e)
 		model.female=e.female
 		model.courting=true
 		add_child(model)
-		model.scale=Vector3.ONE*(.18 if e.id<16 else .145)*e.stride
-		var home=Vector3(Land.bend(stream_z),-.58-(group%3)*.42,stream_z)
+		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218}[e.id]*e.stride
+		var bank_offset={16:0.,28:-.96,29:1.16}[e.id]
+		var home=Vector3(Land.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23}[e.id],stream_z)
 		model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
 		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.})
-	say("从浅滩走进溪水，按住 Q 下潜。鱼群就在前方。",6.)
+	say("亚马逊流域 · 林间黑水溪   |   走进水里，按 Q 下潜。",6.)
 
 func build_ui():
 	add_child(ui)
 	ui.layer=80
-	for item in [[title,22,18,430,48],[prompt,295,505,562,42],[tip,20,565,1112,56]]:
+	for item in [[title,22,18,592,48],[prompt,295,505,562,42],[tip,20,565,1112,56]]:
 		var l=shop.caption(shop.put(ui,item[0],item[1],item[2],item[3],item[4]),"",16,"fff5d9")
 		l.add_theme_stylebox_override("normal",shop.style("103a38e6","85b798"))
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -282,7 +282,7 @@ func _process(delta):
 	net.position=Vector3(.58,-.49,-1.12).lerp(cam.basis.inverse()*direction*1.56,u)
 	net.rotation=Vector3(.22,-.35,.24-u*.63)
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
-	title.text="林间浅溪  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.spot(cam.position),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
+	title.text="秘鲁 · 阿尔戈东河下游  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.spot(cam.position),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
 	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
 	if target and time>=until:
 		var dist=cam.position.distance_to(target.model.position)
@@ -371,7 +371,7 @@ func photograph(f,automatic):
 		taking=false
 		say("照片保存失败，请检查可用空间。")
 		return
-	var page={"date":Logbook.stamp(),"text":"林间浅溪 · "+Logbook.spot(cam.position),"photo":path}
+	var page={"date":Logbook.stamp(),"text":Logbook.REGION+" · "+Logbook.spot(cam.position),"photo":path}
 	if f:
 		visited[f.e.tag]=true
 		var known=data.seen.has(f.e.tag)

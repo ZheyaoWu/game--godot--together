@@ -73,6 +73,15 @@ void fragment(){
 			col=mix(vec3(.17,.53,.72),vec3(.99,.45,.084),1.-smoothstep(.07,.31,abs(band)));
 		}else if(kind==10){
 			col*=vec3(.84,.81,1.13);
+		}else if(kind==12){
+			float dark=(1.-smoothstep(.1,.22,abs(band+.29)))*side;
+			col=mix(col*vec3(1.08,.92,.69),black,dark);
+			col=mix(col,vec3(.98,.72,.21),stripe);
+			spark=.36*stripe;
+		}else if(kind==13){
+			col=mix(vec3(1.,.32,.095),vec3(.54,.029,.012),smoothstep(-.94,.62,y));
+			float mark=length(vec2((x-.205+y*.053)*17.,(y-.18)*2.2));
+			col=mix(col,black,1.-smoothstep(.72,1.13,mark));
 		}else{
 			alpha=.5+.37*smoothstep(.22,.83,abs(y));
 			col=mix(col,vec3(.57,.17,.165),.53*(1.-smoothstep(.03,.16,length(vec2(x-.22,p.y+.05)))));
@@ -107,6 +116,15 @@ void fragment(){
 		if(kind==6 && part<=3){col=black+vec3(.09*lines);alpha+=.37;}
 		if(kind==7 && part<=3){col=mix(vec3(1.,.77,.12),black,smoothstep(.8,.9,r));alpha+=.33;}
 		if(kind==9){col=mix(vec3(.26,.44,.82),vec3(1.,.79,.54),lines);alpha+=.22;}
+		if(kind==12 && part==1){col=vec3(.97,.105,.024);alpha+=.38;}
+		if(kind==13){
+			col=red+vec3(.12,.047,.015);
+			if(part==2 || part==3){
+				col=mix(col,black,smoothstep(part==2?.16:.62,.79,r));
+				col=mix(col,vec3(.99,.92,.78),smoothstep(.88,.97,r));
+			}
+			alpha+=.39;
+		}
 		if(kind==10){col+=vec3(.16,.07,.33);}
 	}
 	if(part==0){

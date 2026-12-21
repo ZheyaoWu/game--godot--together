@@ -12,11 +12,11 @@ void fragment(){
 	float glint=smoothstep(2.53,3.18,rip+broken*.72);
 	float edge=pow(1.-abs(VIEW.y),3.);
 	float leaves=.5+.21*sin(p.x*2.+p.z*.55+rip*.3)+.24*cos(p.x*.91+p.z*.6+1.2*rip);
-	vec3 color=mix(vec3(.016,.19,.164),vec3(.074,.315,.288),leaves);
+	vec3 color=mix(vec3(.042,.065,.026),vec3(.22,.149,.047),leaves);
 	ALBEDO=mix(color,vec3(.3,.59,.69),edge)+glint*vec3(.86,.87,.6);
 	ALPHA=clamp(.48+edge*.4+glint*.53,0.,.96);
 	if(CAMERA_POSITION_WORLD.y<0.){
-		ALBEDO=mix(vec3(.01,.24,.23),vec3(.16,.61,.55),leaves)+glint*.62;
+		ALBEDO=mix(vec3(.115,.075,.016),vec3(.59,.397,.134),leaves)+glint*.62;
 		ALPHA=.56+smoothstep(.61,.82,1.-abs(VIEW.y))*.64;
 	}
 }

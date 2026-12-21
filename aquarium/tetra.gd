@@ -29,7 +29,7 @@ func _ready():
 	attach(body,0,self)
 	for side in [-1,1]:
 		oval(self,Vector3(.52,-.008,side*.021),Vector3(.078,.009,.038),"4d4441")
-		var iris="e34023" if kind in [4,7,8,10] else "ddc98c"
+		var iris="e34023" if kind in [4,7,8,10,13] else "ddc98c"
 		var pos=Vector3(.398,.022,side*profile(.398)*.62)
 		for part in [[.135,iris,0.],[.097,"091424",.014],[.031,"ffffff",.032]]:
 			var p=pos+Vector3(0,0,side*part[2])
@@ -158,7 +158,7 @@ func swim(dt):
 	heading+=yaw_rate*dt
 	steering=yaw_rate*.24
 	pitch=lerpf(pitch,clampf(school_dir.y,-.25,.25),1.-exp(-dt*5.))
-	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
+	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
 	position+=spacing*dt*.68
 	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)
