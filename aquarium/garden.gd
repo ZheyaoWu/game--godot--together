@@ -1155,7 +1155,7 @@ func habitat(k):
 	return "扎根于底砂或水草泥"
 
 func waterline():
-	return 3.42 if editing else tank.surface[1].position.y
+	return tank.surface[1].position.y
 
 func pick_item(screen):
 	var best=.22*unit

@@ -2,6 +2,50 @@ extends RefCounted
 
 # Thermal time is measured on the same timeline as the daylight cycle.
 const DAY=1200.
+# Everyday comfort bands, separate from the hatchery's spawning conditions.
+# 火焰灯 uses the 2.3 cm orange ember tetra (H. amandae).
+# Guppy, cardinal, black neon and ember bands follow Fluval Species Spotlight.
+# Other references: Seriously Fish (neon, rummy nose), Aquarium Co-Op (green neon),
+# AquaInfo (lemon), Good Fishkeeping (Congo), Abyss Aquatics (glass bloodfin)
+# and Tropical Fish and Aquariums (black skirt, red eye and diamond).
+# Indexed like shop.STOCK, starting with its sixteen fancy guppy strains.
+const TETRAS=[[21,25],[24,28],[23,28],[24,27],[22,26],[24,28],
+	[22,27],[22,26],[22,26],[23,26],[24,27],[22,28]]
+const DEPTH_MM=[135.,210.,252.,336.]
+const AREA_M2=[.028,.092,.18,.32]
+const MIN_LEVEL=.90
+static func band(id):
+	return [23,27] if id<16 else TETRAS[int(id)-16]
+
+static func comfort(id,temp):
+	var span=band(id)
+	return temp-clampf(temp,span[0],span[1])
+
+static func community(tank):
+	var lo=0
+	var hi=100
+	var chilly=0
+	var hot=0
+	for e in tank.owned:
+		if not e.inside or e.get("uid","") in tank.get("suite",{}): continue
+		var limits=band(e.id)
+		lo=maxi(lo,limits[0])
+		hi=mini(hi,limits[1])
+		var diff=comfort(e.id,tank.get("temp",22.))
+		if diff<0: chilly+=1
+		if diff>0: hot+=1
+	if lo==0: return "暂无主缸鱼只"
+	if hi<lo: return "适温无交集 · 建议分缸"
+	var note="舒适" if not (chilly or hot) else ("偏冷 %d 尾"%chilly if chilly else "偏热 %d 尾"%hot)
+	return "共同适温 %d–%d°C  ·  "%[lo,hi]+note
+
+static func missing_litres(tank):
+	var k=int(tank.tier)
+	return (1.-tank.get("level",1.))*DEPTH_MM[k]*AREA_M2[k]
+
+static func moisture(s):
+	return room(s).get("rh",55.)
+
 static func room(s):
 	var key=str(int(s.vista))
 	if not s.climates.has(key): s.climates[key]={"air":22.,"controls":{}}
@@ -54,9 +98,17 @@ static func advance(s,t):
 	tanks.append(s)
 	while left>0.:
 		var dt=minf(left,10.)
-		var outside=weather(s,t-left+dt*.5,now-left+dt*.5)[2]
+		var forecast=weather(s,t-left+dt*.5,now-left+dt*.5)
+		var outside=forecast[2]
 		var equilibrium=target/maxi(1,count) if count else lerpf(22.,outside,.55)
 		r.air=lerpf(r.air,equilibrium,1.-exp(-dt*(1.+.3*breeze)/(52. if count else 165.)))
+		# Relative humidity relaxes towards outdoor conditions. Cooling coils
+		# remove moisture. Each open surface contributes vapour to this room.
+		var ambient=[48.,63.,43.,36.][forecast[0]]+[0.,11.,30.][forecast[1]]
+		ambient+=[0.,-3.,7.,9.][int(s.vista)]
+		if count: ambient-=clampf((outside-r.air)*1.6,0.,14.)
+		r.rh=lerpf(r.get("rh",55.),ambient,1.-exp(-dt/180.))
+		var vapour=0.
 		for tank in tanks:
 			if not tank.get("wet",false): continue
 			var water=tank.get("temp",22.)
@@ -65,5 +117,14 @@ static func advance(s,t):
 			var next=lerpf(water,r.air,1.-exp(-dt*(1.+.42*breeze)/tau))
 			if heater and next<25.: next=maxf(next,move_toward(minf(25.,water),25.,.075*dt))
 			tank.temp=next
+			var k=int(tank.tier)
+			# Game-scaled vapour pressure deficit, expressed as mm per game day.
+			var deficit=maxf(.04,exp(.06*(next-25.))-r.rh*.01*exp(.06*(r.air-25.)))
+			var mm=4.8*deficit*(1.+.65*breeze)*dt/DAY
+			var before=tank.get("level",1.)
+			tank.level=maxf(MIN_LEVEL,before-mm/DEPTH_MM[k])
+			vapour+=(before-tank.level)*DEPTH_MM[k]*AREA_M2[k]
+			if tank.get("ato",false) and tank.level<=.99: tank.level=1.
+		r.rh=clampf(r.rh+vapour*24.,25.,95.)
 		left-=dt
 	s.thermal_time=t

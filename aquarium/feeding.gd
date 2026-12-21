@@ -225,8 +225,11 @@ func _input(event):
 		get_viewport().set_input_as_handled()
 		leave()
 
+func surface_y():
+	return shop.get_parent().surface[1].position.y
+
 func aim(screen):
-	return Plane(Vector3.UP,3.42).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+	return Plane(Vector3.UP,surface_y()).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
 
 func can_drop(p):
 	return absf(p.x)<4.07 and absf(p.z)<1.39
@@ -321,7 +324,7 @@ func scatter(i,p):
 	for j in n:
 		var a=start+j*2.4
 		var offset=Vector3(cos(a),0.,sin(a))*.42*sqrt(float(j)/n)
-		make_piece(i,(p+offset).clamp(Vector3(-4.04,3.42,-1.36),Vector3(4.04,3.42,1.36)),j)
+		make_piece(i,(p+offset).clamp(Vector3(-4.04,surface_y(),-1.36),Vector3(4.04,surface_y(),1.36)),j)
 	assign()
 
 var shapes={}
@@ -388,9 +391,9 @@ func landing(p):
 		for m in obj.find_children("*","MeshInstance3D",true,false):
 			if not m.is_visible_in_tree() or not m.mesh: continue
 			var local=m.global_transform.affine_inverse()
-			var hit=m.get_aabb().intersects_segment(local*Vector3(p.x,3.41,p.z),local*Vector3(p.x,0,p.z))
+			var hit=m.get_aabb().intersects_segment(local*Vector3(p.x,surface_y()-.01,p.z),local*Vector3(p.x,0,p.z))
 			if hit!=null: height=maxf(height,(m.global_transform*hit).y)
-	return minf(3.32,height+.022)
+	return minf(surface_y()-.1,height+.022)
 
 func ripple(obj):
 	var ring=MeshInstance3D.new()
@@ -407,7 +410,7 @@ func ripple(obj):
 	tint.render_priority=5
 	ring.material_override=tint
 	obj.get_parent().add_child(ring)
-	ring.position=Vector3(obj.position.x,3.446,obj.position.z)
+	ring.position=Vector3(obj.position.x,surface_y()+.026,obj.position.z)
 	var tween=ring.create_tween()
 	tween.tween_property(ring,"scale",Vector3(4.,1.,4.),.48)
 	tween.parallel().tween_property(tint,"albedo_color:a",0.,.48)
@@ -434,8 +437,8 @@ func drift(dt):
 			obj.rotation.z=wave*(.54 if food.i==2 else .11)
 			obj.position.x=clampf(obj.position.x+dt*wave*.065,-4.08,4.08)
 			if food.ring and u>=.22 and u-dt<.22: ripple(obj)
-			if u<.22: obj.position.y=3.74-.321*pow(maxf(0.,u)/.22,2)
-			elif u<food.float: obj.position.y=3.419+.012*wave
+			if u<.22: obj.position.y=3.74-(3.741-surface_y())*pow(maxf(0.,u)/.22,2)
+			elif u<food.float: obj.position.y=surface_y()-.001+.012*wave
 			else:
 				obj.position.y-=dt*food.sink*(1.+.22*wave)
 				if not food.has("floor") or food.check<=u:
@@ -472,7 +475,7 @@ func surface(lost):
 		var start=f.quaternion
 		var roll=Quaternion(Vector3.RIGHT,randf_range(1.46,1.65)*(1 if randf()>.5 else -1))
 		tween.tween_property(f,"quaternion",start*roll,randf_range(1.2,1.55)).set_trans(Tween.TRANS_SINE)
-		tween.tween_property(f,"position:y",3.39-.115*f.scale.x,4.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tween.tween_property(f,"position:y",surface_y()-.03-.115*f.scale.x,4.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tween.parallel().tween_property(f,"position:x",clampf(f.position.x+.14*f.basis.x.normalized().x,-3.1,3.1),4.35)
 		tween.tween_interval(1.1)
 		tween.tween_callback(f.queue_free)

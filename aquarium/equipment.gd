@@ -9,6 +9,13 @@ var display=Label.new()
 var devices=[]
 var clock=0.0
 var interval=0.0
+var change_start=1.
+var pump=Node3D.new()
+var lamp_dot
+var gauge
+var report=AcceptDialog.new()
+var refill_button
+const ATO_PRICE=120
 var strip
 var lamp=OmniLight3D.new()
 var instruments=preload("res://instruments.gd").new()
@@ -44,7 +51,7 @@ func _ready():
 		s.next_yellow=s.playtime+PERIOD if s.wet else 0
 		shop.save_game()
 	settle(shop.now())
-	shop.put(shop,display,22,82,330,214)
+	shop.put(shop,display,22,82,350,262)
 	display.z_index=5
 	display.hide()
 	display.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -93,8 +100,85 @@ func _ready():
 	lamp.shadow_bias=.04
 	lamp.light_color=Color("ffffe6")
 	lamp.light_energy=1.25
+	shop.add_child(report)
+	report.title="主缸适温手册"
+	report.ok_button_text="知道了"
+	tank.add_child(pump)
+	pump.position=Vector3(-3.85,3.86,-1.46)
+	tank.box(pump,Vector3(0,-.22,-.21),Vector3(.42,.64,.34),"30454c")
+	tank.box(pump,Vector3.ZERO,Vector3(.45,.13,.66),"e2e8de")
+	tank.box(pump,Vector3(0,-.31,.21),Vector3(.11,.57,.11),"80a5ab")
+	tank.box(pump,Vector3(0,-.52,.21),Vector3(.23,.15,.21),"ebfaf5")
+	lamp_dot=tank.box(pump,Vector3(0,0,.34),Vector3(.22,.045,.025),"73ffca")
+	lamp_dot.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	level_step(0.)
 	sync()
 	built.emit()
+
+func level_step(dt):
+	var s=shop.state
+	if not s.wet or shop.elapsed>=0: return
+	var desired=s.get("level",1.)
+	var current=(tank.surface[1].position.y-.14)/3.28
+	var v=move_toward(current,desired,.05*dt) if dt>0. else desired
+	if absf(v-current)>.0000001: tank.water_height(v)
+	for f in shop.previews.values(): f.ceiling=tank.surface[1].position.y
+
+func temperature_report():
+	var s=shop.state
+	var lines=["水温 %.1f°C    ·    "%s.temp+shop.Climate.community(s),""] if s.wet else ["请先注水。"]
+	var groups={}
+	for e in s.owned:
+		if not e.inside or e.uid in s.suite: continue
+		var id=0 if e.id<16 else int(e.id)
+		groups[id]=groups.get(id,0)+1
+	for id in groups:
+		var fish="孔雀鱼" if id==0 else shop.STOCK[id][0]
+		var delta=shop.Climate.comfort(id,s.temp)
+		var info="舒适" if not delta else ("偏冷" if delta<0 else "偏热")
+		lines.append("%s × %d    ·    %d–%d°C    ·    %s"%([fish,groups[id]]+shop.Climate.band(id)+[info]))
+	lines.append("\n偏离适温只会稍微放慢游速。\n低温时可用加热棒，或在房间调节空调。")
+	report.dialog_text="\n".join(lines)
+	report.popup_centered()
+
+func water_status():
+	if not shop: return
+	var s=shop.state
+	for i in shop.previews:
+		var diff=shop.Climate.comfort(s.owned[i].id,s.get("temp",22.))
+		shop.previews[i].comfort_speed=1.-minf(.22,absf(diff)*.04)
+	if shop.page==3 and is_instance_valid(gauge):
+		var litres=shop.Climate.missing_litres(s)
+		gauge.text=("%.1f°C  ·  水位 %.1f%%  ·  缺 %.2f L\n"%[s.temp,s.get("level",1.)*100.,litres]+shop.Climate.community(s)) if s.wet else "请先为主缸注水"
+		refill_button.disabled=not s.wet or litres<.005
+
+func refill():
+	var s=shop.state
+	if not s.wet or shop.elapsed>=0 or shop.Climate.missing_litres(s)<.005: return
+	var before=s.level
+	s.level=1.
+	if not shop.save_game():
+		s.level=before
+		shop.notice.text="保存失败，已取消补水"
+		return
+	water_status()
+	shop.notice.text="已补入等温清水 · 水质与换水奖励不变"
+
+func toggle_ato():
+	var s=shop.state
+	var cost=0 if s.has("ato") else ATO_PRICE
+	if s.coins<cost:
+		shop.notice.text="金币不足"
+		return
+	var old=s.duplicate(true)
+	s.coins-=cost
+	s.ato=not s.get("ato",false)
+	if s.ato and s.get("level",1.)<=.99: s.level=1.
+	if not shop.save_game():
+		shop.state=old
+		shop.notice.text="保存失败，已取消操作"
+		return
+	shop.show_page(3,"本缸自动补水已开启" if s.ato else "本缸自动补水已暂停")
 
 func owned(i):
 	var s=shop.state
@@ -125,6 +209,9 @@ func find_space(i):
 func sync():
 	var s=shop.state
 	instruments.refresh(s)
+	water_status()
+	pump.visible=s.has("ato") and not shop.viewing and not shop.garden.editing
+	lamp_dot.material_override.albedo_color=Color("73ffca" if s.get("ato",false) else "63747b")
 	var main=not shop.viewing and not shop.garden.editing
 
 
@@ -134,6 +221,9 @@ func sync():
 	var score=clampf(100-s.waste-s.chlorine,0,100)
 	for row in [["水温",0,"%.1f °C"%s.temp],["水质",1,"%.1f / 100"%score],["污物",1,"%.1f"%s.waste],["余氯",1,"%.1f"%s.chlorine],["CO₂ 浓度",2,"%.1f mg/L"%s.co2]]:
 		lines.append(row[0]+"    "+((row[2] if s.wet else "未注水") if row[1] in s.extras else "？（未解锁相关设备）"))
+	if s.wet:
+		lines.append("湿度 %.0f%%    水位 %.1f%%"%[shop.Climate.moisture(s),s.get("level",1.)*100.])
+		lines.append(shop.Climate.community(s))
 	display.text="\n".join(lines)
 	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras and not s.get("back_removed",false))
 	tank.surface[0].visible=3 in s.extras and not s.get("back_removed",false)
@@ -183,6 +273,14 @@ func placement(b,i):
 func cards():
 	var s=shop.state
 	var t=int(s.tier)
+	refill_button=offer("水位与适温","",0,"",refill)
+	refill_button.size.x=132
+	refill_button.text="免费补水"
+	shop.btn(shop.put(refill_button.get_parent(),Button.new(),152,100,112,43),"适温明细",temperature_report)
+	gauge=refill_button.get_parent().get_child(1)
+	water_status()
+	var automatic=offer("自动补水器","水位降至 99% 时自动补满\n仅当前缸 · 离线有效",ATO_PRICE,"",toggle_ato)
+	if s.has("ato"): automatic.text="暂停自动补水" if s.ato else "开启自动补水"
 	for i in 3:
 		var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 		var installed=s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t)

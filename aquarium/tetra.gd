@@ -158,7 +158,7 @@ func swim(dt):
 	heading+=yaw_rate*dt
 	steering=yaw_rate*.24
 	pitch=lerpf(pitch,clampf(school_dir.y,-.25,.25),1.-exp(-dt*5.))
-	speed=lerpf(speed,stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
+	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
 	position+=spacing*dt*.68
 	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)

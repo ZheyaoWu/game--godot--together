@@ -20,10 +20,10 @@ func setup(host):
 	gallery=host
 	shop=host.shop
 	settings=Climate.room(shop.state).controls
-	shop.btn(shop.put(host.ui,tab,20,68,276,40),"",func(): visible=not visible,true)
+	shop.btn(shop.put(host.ui,tab,20,68,356,40),"",func(): visible=not visible,true)
 	shop.put(host.ui,self,20,114,300,424)
 	add_theme_stylebox_override("panel",shop.style("153a36f5","91b6a1"))
-	shop.caption(shop.put(self,status,10,9,280,58),"",16,"fff1d0")
+	shop.caption(shop.put(self,status,10,9,280,66),"",16,"fff1d0")
 	shop.put(self,menu,16,79,268,39)
 	menu.add_theme_font_size_override("font_size",16)
 	menu.item_selected.connect(choose)
@@ -177,8 +177,14 @@ func tick():
 		var data=s if tier==int(s.tier) else s.racks[str(tier)]
 		var preview=displays[tier]
 		preview.state.temp=data.get("temp",22.)
+		preview.state.level=data.get("level",1.)
+		preview.gear.level_step(0.)
+		preview.gear.water_status()
+		for i in preview.garden.models.size():
+			if preview.state.decor[i].kind>=15:
+				preview.garden.models[i].position.y=preview.garden.waterline()
 		preview.gear.instruments.refresh(preview.state)
 	var w=Climate.weather(s,t,shop.now())
-	tab.text="温控与灯光   ·   %s  %s   %.1f°C"%[["春","夏","秋","冬"][w[0]],["晴","多云","雨"][w[1]],Climate.room(s).air]
+	tab.text="温控与灯光   ·   %s  %s   %.1f°C   湿度 %.0f%%"%[["春","夏","秋","冬"][w[0]],["晴","多云","雨"][w[1]],Climate.room(s).air,Climate.moisture(s)]
 	var tank=s if gallery.focus==int(s.tier) else s.racks[str(gallery.focus)]
-	status.text="室外 %.1f°C    ·    室内 %.1f°C\n%d 号缸    %s"%[w[2],Climate.room(s).air,s.order.find(gallery.focus)+1,"水温 %.1f°C"%tank.get("temp",22.) if tank.get("wet",false) else "未注水"]
+	status.text="室外 %.1f°C    ·    室内 %.1f°C\n%d 号缸    %s"%[w[2],Climate.room(s).air,s.order.find(gallery.focus)+1,"%.1f°C  ·  水位 %.1f%%\n%s"%[tank.get("temp",22.),tank.get("level",1.)*100.,Climate.community(tank)] if tank.get("wet",false) else "未注水"]

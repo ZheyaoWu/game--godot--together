@@ -481,6 +481,7 @@ func fill():
 			state.next_yellow=0
 		refresh()
 		return
+	gear.change_start=state.get("level",1.)
 	elapsed=0
 	garden.sync()
 	gear.sync()
@@ -507,7 +508,9 @@ func service(dt):
 	elapsed+=dt
 	gear.exchange(previous,elapsed)
 	var tank=get_parent()
-	var ratio=1.0-(smoothstep(1.0,6.0,elapsed)-smoothstep(13.2,18.4,elapsed))/3.0
+	var initial=gear.change_start
+	var ratio=initial*(1.-smoothstep(1.,6.,elapsed)/3.)
+	ratio=lerpf(ratio,1.,smoothstep(13.2,18.4,elapsed))
 	tank.water_height(ratio)
 	tank.exchange(elapsed)
 	if previous<11.8 and elapsed>=11.8:
@@ -530,6 +533,7 @@ func service(dt):
 			f.servicing=false
 			f.approach=false
 			f.choose_goal()
+		state.level=1.
 		gear.complete_change(now(),game_day())
 		tank.hose.hide()
 		action.disabled=false
@@ -548,6 +552,7 @@ func refresh():
 	slots.offset_top=-122
 	if slots.visible: rebuild_pool()
 	action.text = "换水" if state.wet else "注入清水"
+	if elapsed<0: gear.water_status()
 	action.visible = not viewing and page<0
 	garden.sync()
 	gear.sync()
@@ -582,6 +587,7 @@ func show_page(p,msg=""):
 		child.queue_free()
 	if p<0: return
 	shop_footer.visible=p<5
+	shop_footer.text="补水只补蒸发量，不替代换水。水位最低 90%，偏离适温不会导致死亡。" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
 	for i in 8: paint(tabs[i],i==p)
 	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
 	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
@@ -633,6 +639,7 @@ func card(id,index):
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else Models.title(item[0])+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else item[7])),16)
 	if not locked:
+		caption(put(panel,Label.new(),189,78,83,26),"%d–%d°C"%Climate.band(id),13,"236759")
 		caption(put(panel,Label.new(),5,78,58,26),RANK[item[3]],13,"6b7a58")
 	var b = put(panel,Button.new(),18,112,242,42)
 	if page==2:
@@ -749,7 +756,9 @@ func admit(i):
 func _process(_dt):
 	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
 	state.playtime+=_dt
-	if not preview: Climate.advance(state,state.playtime)
+	if not preview:
+		Climate.advance(state,state.playtime)
+		gear.level_step(_dt)
 	if page==4:
 		for panel in grid.get_children():
 			panel.get_node("View").material.set_shader_parameter("motion",state.playtime)

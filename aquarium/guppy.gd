@@ -251,6 +251,7 @@ var reaction_time := 0.0
 var approach := false
 
 var nature=0
+var comfort_speed:=1.
 var stride:=1.
 var idle_wait=8.
 var activity=""
@@ -432,7 +433,7 @@ func swim(dt):
 	turn=turn_velocity
 	heading += turn*dt
 	steering = lerpf(steering,turn/3.1,1-exp(-7*dt))
-	var target := stride*(.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))
+	var target := comfort_speed*stride*(.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))
 	if servicing:
 		var peak=1.08 if approach else 1.54
 		target=peak if not route.is_empty() else minf(peak,offset.length()*3.1)
