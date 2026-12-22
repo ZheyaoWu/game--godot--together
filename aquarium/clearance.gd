@@ -79,6 +79,10 @@ func bounds(f):
 		rim.y=(f.depth+.22)*f.scale.x
 	elif f.female: rim*=.73
 	var a=low-(tail-rim).min(head-Vector3.ONE*.14*f.scale.x)
+	if bay<0 and not shop.viewing and not shop.state.get("strata",{}).is_empty():
+		var g=shop.garden
+		var floor_y=maxf(g.height_at(f.position),maxf(g.height_at(f.position+tail),g.height_at(f.position+head)))
+		a.y=maxf(a.y,floor_y+rim.y-minf(0.,minf(tail.y,head.y)))
 	var b=high-(tail+rim).max(head+Vector3.ONE*.14*f.scale.x)
 	f.position=f.position.clamp(a,b)
 

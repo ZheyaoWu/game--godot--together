@@ -88,6 +88,16 @@ func ray(point,y=.15):
 	var cam=g.overhead
 	return Plane(Vector3.UP,y).intersects_ray(cam.project_ray_origin(point),cam.project_ray_normal(point))
 
+func floor_hit(screen):
+	var p=ray(screen)
+	if shop.state.strata.is_empty(): return p
+	# Find the first surface facing the editor camera, including steep banks.
+	var step=ray(screen,.79)-p
+	for i in range(32,-1,-1):
+		var q=p+step*(i/32.)
+		if absf(q.x)<=4.14 and absf(q.z)<=1.467 and q.y<=g.height_at(q)+.001: return q
+	return p
+
 func snap(p):
 	return Vector3(snappedf(p.x-g.dx*.5,g.dx)+g.dx*.5,0,snappedf(p.z,g.dz))
 
@@ -305,7 +315,8 @@ func balance():
 		var p=obj.basis*v+Vector3(obj.position.x,0,obj.position.z)
 		if absf(p.x)>4.14 or absf(p.z)>1.47: issue="超出缸壁"
 		var k=key(p)
-		var bed=.275-.00125*g.depth.value if g.beds.has(g.cell(p)) else .15
+		var top=g.height_at(p)
+		var bed=lerpf(top,.15,g.depth.value*.01)
 		var base=floor_map.get(k,[bed,-1])
 		if base[0]<bed: base=[bed,-1]
 		var gap=base[0]-p.y
@@ -313,6 +324,8 @@ func balance():
 		ceiling=maxf(ceiling,p.y)
 		var q=Vector2(p.x,p.z)
 		if gap>=lift-.10: contacts.append([q,gap,base[1]])
+		# Sand surrounding a buried point supports it as well as the tip.
+		if top>bed: contacts.append([q,top-p.y,-1])
 		center+=q
 		count+=1
 	obj.position.y=lift
@@ -331,10 +344,13 @@ func balance():
 	if ceiling+lift>3.4: issue="高出水面"
 	touched.clear()
 	var patch=PackedVector2Array()
+	var seen={}
 	var margin=.048*obj.scale.x
 	for hit in contacts:
 		if hit[1]<lift-margin: continue
-		patch.append(hit[0])
+		if not seen.has(hit[0]):
+			seen[hit[0]]=true
+			patch.append(hit[0])
 		if hit[2]>=0 and not touched.has(hit[2]): touched.append(hit[2])
 	var hull=Geometry2D.convex_hull(patch)
 	contact_path.clear()
@@ -354,7 +370,7 @@ func balance():
 					break
 			if issue!="": break
 	valid=issue==""
-	reason=issue if not valid else ("叠放稳定" if touched else "落底稳定")
+	reason=issue if not valid else ("叠放稳定" if touched else "落底稳定")+" · %d 个接触点"%patch.size()
 	marker.show()
 	marker.position=Vector3(center.x,lift+.028,center.y)
 	marker.material_override.albedo_color=Color("9df07e" if valid else "ff765c")

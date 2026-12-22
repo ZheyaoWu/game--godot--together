@@ -254,8 +254,8 @@ func sync():
 		if shop.garden.studio.mount!=i: place(i,s.mounts[i])
 	var outlet=devices[0].transform*Vector3(.19,3.13,.38)
 	tank.surface[1].material_override.set_shader_parameter("flow_source",Vector2(outlet.x,outlet.z) if s.devices[0] else Vector2(20,20))
+	shop.garden.terrain.material.set_shader_parameter("wet",float(s.wet and not shop.garden.editing))
 	if not s.wet:
-
 		lamp.visible=false
 		return
 	lamp.visible=true
@@ -263,6 +263,7 @@ func sync():
 	var yellow=yellow_at(shop.now())*.01
 	tank.surface[0].material_override.set_shader_parameter("yellow",yellow)
 	tank.amber.material_override.albedo_color.a=.28*yellow
+	shop.garden.terrain.material.set_shader_parameter("turbidity",maxf(s.waste*.01,yellow))
 
 func offer(title,desc,price,locked,callback):
 	var p=Panel.new()

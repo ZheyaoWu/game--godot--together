@@ -30,6 +30,58 @@ const HI=[100,160,100,100,180,100,250,55,65,55,200]
 const PRESETS=[[0,100,0,0,100,0,85],[0,111,5,-13,113,8,105],[4,96,12,27,106,32,106],[-13,119,-7,-26,121,46,160]]
 const DEFAULT=[-20,40,29,75]
 
+var side_views=[]
+
+func install_sides():
+	for side in [-1.,1.]:
+		var view=SubViewport.new()
+		view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		add_child(view)
+		view.world_3d=get_viewport().world_3d
+		var eye=Camera3D.new()
+		eye.cull_mask=1
+		view.add_child(eye)
+		var wall=MeshInstance3D.new()
+		wall.mesh=QuadMesh.new()
+		wall.mesh.size=Vector2(2.94,1.)
+		wall.rotation.y=-side*PI*.5
+		wall.position.x=side*4.15
+		wall.layers=2
+		wall.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wall.material_override=ShaderMaterial.new()
+		wall.material_override.shader=preload("res://side_mirror.gdshader")
+		wall.material_override.set_shader_parameter("image",view.get_texture())
+		wall.material_override.render_priority=1
+		get_parent().water.add_child(wall)
+		side_views.append([view,eye,wall])
+
+func side_reflections(height,enabled):
+	var flip=Basis(Vector3.LEFT,Vector3.UP,Vector3.BACK)
+	for item in side_views:
+		var view=item[0]
+		var eye=item[1]
+		var wall=item[2]
+		var x=wall.position.x
+		wall.position.y=(height+.15)*.5
+		wall.scale.y=maxf(.001,height-.15)
+		var visible_side=enabled and height>.18 and (cam.position.x-x)*x<0.
+		if visible_side and not cam.is_position_behind(wall.position):
+			var center=cam.unproject_position(wall.position)
+			var size=get_viewport().get_visible_rect().size
+			visible_side=center.x>-.19*size.x and center.x<1.19*size.x
+		else: visible_side=false
+		wall.visible=visible_side
+		view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if visible_side else SubViewport.UPDATE_DISABLED
+		if not visible_side: continue
+		var size=get_viewport().get_visible_rect().size
+		view.size=Vector2i(size*minf(.48,720./size.x))
+		var t=cam.global_transform
+		t.origin.x=2.*x-t.origin.x
+		t.basis=flip*t.basis*flip
+		eye.global_transform=t
+		eye.fov=cam.fov
+		eye.environment=cam.environment
+
 func _ready():
 	shop=lens.shop
 	cam=lens.camera
@@ -49,6 +101,7 @@ func _ready():
 	mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	mirror.add_child(reflected)
 	reflected.cull_mask=1
+	install_sides()
 	get_parent().surface[1].material_override.set_shader_parameter("reflection",mirror.get_texture())
 	add_child(enter)
 	enter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -165,7 +218,9 @@ func close():
 func _process(_dt):
 	enter.visible=not active and shop.visible and not lens.observing and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible and shop.state.wet and not shop.feeding.death_layer.visible
 	var surface=get_parent().surface[1]
-	var below=active and cam.position.y<surface.position.y-.03
+	var enabled=surface.is_visible_in_tree() and cam.current and not shop.walking and not shop.garden.editing
+	side_reflections(surface.position.y,enabled)
+	var below=enabled and cam.position.y<surface.position.y-.03
 	if below:
 		var size=get_viewport().get_visible_rect().size
 		mirror.size=Vector2i(size*.66)
@@ -175,7 +230,7 @@ func _process(_dt):
 		reflected.global_transform=t
 		reflected.fov=cam.fov
 		reflected.environment=cam.environment
-	mirror.render_target_update_mode=SubViewport.UPDATE_ALWAYS if below else SubViewport.UPDATE_DISABLED
+	mirror.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if below else SubViewport.UPDATE_DISABLED
 	surface.material_override.set_shader_parameter("mirror_on",below)
 	if active and Time.get_ticks_msec()>message_until:
 		note.text="左拖转动   ·   右拖平移   ·   滚轮缩放   ·   Tab 隐藏面板   ·   空格拍摄"

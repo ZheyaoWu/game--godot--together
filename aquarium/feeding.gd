@@ -386,7 +386,7 @@ func assign():
 
 func landing(p):
 	var g=shop.garden
-	var height=.28 if g.beds.has(g.cell(p)) else .18
+	var height=maxf(.18,g.height_at(p)+.01)
 	for obj in g.models:
 		if not obj.visible: continue
 		for m in obj.find_children("*","MeshInstance3D",true,false):

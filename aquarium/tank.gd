@@ -31,6 +31,7 @@ var env=Environment.new()
 var beams=ColorRect.new()
 
 var display_data={}
+var sediment
 func _ready():
 	var camera := Camera3D.new()
 	add_child(camera)
@@ -178,6 +179,7 @@ void fragment(){
 		shop.preview=true
 		shop.state=display_data
 	add_child(shop)
+	sediment=shop.garden.terrain.material
 	if has_meta("staged"): await shop.assembled
 	if shop.preview:
 		process_mode=Node.PROCESS_MODE_DISABLED
@@ -307,6 +309,7 @@ func illuminate(s,in_gallery=false):
 	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
 	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,brightness))
+	if sediment: sediment.set_shader_parameter("sun",maxf(light*.8,brightness))
 	var roam=in_gallery and int(s.vista)==3
 	beams.material.set_shader_parameter("roaming",roam)
 	if roam:

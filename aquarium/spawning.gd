@@ -29,7 +29,7 @@ static func site(host,id,dad):
 		if male.rock_no<0: return []
 		p=male.bed
 		var stone=nav.habitat.rocks[male.rock_no]
-		return [p.x,.69+.2*male.scale.x,p.z,stone.x,stone.z]
+		return [p.x,.69+.2*male.scale.x+maxf(0.,host.garden.height_at(p)-.275),p.z,stone.x,stone.z]
 	var best=INF
 	var garden=host.garden
 	var candidates=[]
@@ -40,6 +40,7 @@ static func site(host,id,dad):
 	else:
 		for plant in nav.plants: candidates.append(plant[0])
 	for q in candidates:
+		if id==30: q.y=garden.height_at(q)+.023
 		var score=male.position.distance_squared_to(q)
 		if score>=best: continue
 		var check=q+Vector3.UP*(.3 if id==30 else .13)

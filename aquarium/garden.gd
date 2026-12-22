@@ -104,7 +104,7 @@ signal planted
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
-	shop.state.merge({"sand":{},"decor":[],"sands":[0],"shoots":{}})
+	shop.state.merge({"strata":{},"sand":{},"decor":[],"sands":[0],"shoots":{}})
 	for i in shop.state.sands.size(): shop.state.sands[i]=int(shop.state.sands[i])
 	if 4 in shop.state.get("extras",[]) and 5 not in shop.state.sands:
 		shop.state.sands.append(5)
@@ -252,6 +252,11 @@ func part(parent,mesh,pos,sz,color):
 
 var ground=Node3D.new()
 var ground_dirty=false
+var terrain=preload("res://bed.gd").new()
+var stroke={}
+
+func height_at(p):
+	return terrain.height(p)
 
 func sand(key):
 	beds[key]=true
@@ -280,31 +285,8 @@ func rebuild_ground():
 	if not is_instance_valid(root): return
 	for child in ground.get_children(): child.free()
 	if beds.is_empty(): return
-	var tiles=ground_batch(BoxMesh.new(),beds.size())
-	var sphere=SphereMesh.new()
-	sphere.radial_segments=5
-	sphere.rings=2
-	var grains=ground_batch(sphere,beds.size()*10)
-	var rng=RandomNumberGenerator.new()
-	var i=0
-	var g=0
-	for key in beds:
-		var ij=key.split(",")
-		var pos=Vector3((int(ij[0])+.5-cols*.5)*dx,.21,(int(ij[1])+.5-rows_z*.5)*dz)
-		var colors=SANDS[int(shop.state.sand[key])]
-		tiles.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(dx,.13,dz)),pos))
-		tiles.set_instance_color(i,Color(colors[2]))
-		i+=1
-		rng.seed=key.hash()
-		var soil=shop.state.sand[key]==5
-		var unit_scale=Vector3(dx/.345,1.,dz/.326)
-		var size=Vector3(.055,.049,.055) if soil else Vector3(.09,.037,.07)
-		for j in (10 if soil else 5):
-			var offset=Vector3(rng.randf_range(-.13,.13),.06,rng.randf_range(-.12,.12))
-			grains.set_instance_transform(g,Transform3D(Basis.from_scale(size*unit_scale),pos+offset*unit_scale))
-			grains.set_instance_color(g,Color(colors[3+j%3]))
-			g+=1
-	grains.visible_instance_count=g
+	if not terrain.width: terrain.sync(self)
+	terrain.draw(self)
 
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
@@ -312,13 +294,14 @@ func cell(p):
 func rebuild(staged=false):
 	for n in models: n.queue_free()
 	models.clear()
+	terrain.sync(self)
 	for e in shop.state.decor:
 		if staged and models.size()%3==0: await get_tree().process_frame
 		var obj=Node3D.new()
 		root.add_child(obj)
 		models.append(obj)
 		obj.position=Vector3(e.x,.15,e.z)
-		if beds.has(cell(obj.position)): obj.position.y=.275
+		obj.position.y=height_at(obj.position)
 		obj.rotation.y=e.rot
 		var k=int(e.kind)
 		if k in [2,3]:
@@ -360,19 +343,32 @@ func apply(p):
 	var idx=picked if picked>=0 else nearest(p)
 	picked=-1
 	if tool==1 and not beds.has(key): return
-	if tool==0 and state.sand.get(key,-1)==brush: return
+	if tool<2:
+		if stroke.has(key): return
+		stroke[key]=true
+		if tool==0 and state.strata.get(key,[]).size()>=5:
+			tell("这里已堆满六层")
+			return
 	var before=state.duplicate(true)
 	if tool<2:
-		if tool==1 and protected_bed(key): return
+		if tool==1 and not state.strata.has(key) and protected_bed(key): return
 		transactions.clear()
 		if tool==0:
+			if state.sand.has(key):
+				if not state.strata.has(key): state.strata[key]=[]
+				state.strata[key].append(state.sand[key])
 			state.sand[key]=brush
 			sand(key)
 		else:
 			queue_ground()
-			beds.erase(key)
-			state.sand.erase(key)
-			settle_beds()
+			if state.strata.has(key):
+				state.sand[key]=state.strata[key].pop_back()
+				if not state.strata[key]: state.strata.erase(key)
+			else:
+				beds.erase(key)
+				state.sand.erase(key)
+		terrain.sync(self)
+		if tool==1: settle_beds()
 	elif tool==7:
 		if idx<0: return
 		if studio.holds(idx):
@@ -450,6 +446,7 @@ func commit(before,full=true,wood_edit=false):
 		queue_ground()
 		beds.clear()
 		for id in before.sand: sand(id)
+		terrain.sync(self)
 		tell("保存失败，已撤销操作")
 	elif wood_edit:
 		transactions.append([before.decor.duplicate(true),before.coins-shop.state.coins,before.get("gathered",{}).duplicate(true)])
@@ -458,7 +455,7 @@ func commit(before,full=true,wood_edit=false):
 	if full: rebuild()
 	else:
 		for n in models:
-			if not n.has_meta("points") and not shop.state.decor[models.find(n)].has("attached_y") and shop.state.decor[models.find(n)].kind not in [15,16]: n.position.y=.275 if beds.has(cell(n.position)) else .15
+			if not n.has_meta("points") and not shop.state.decor[models.find(n)].has("attached_y") and shop.state.decor[models.find(n)].kind not in [15,16]: n.position.y=height_at(n.position)
 	shop.refresh()
 	tank.water.hide()
 	sync()
@@ -495,7 +492,7 @@ func _process(_dt):
 		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 右拖旋转 · Shift 右拖侧倾 · Alt 右拖环绕 · 滚轮调大小"
 		return
 
-	var p=studio.ray(overhead.get_viewport().get_mouse_position())
+	var p=studio.floor_hit(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
 	if sprig:
 		if not twisting: plant_point=plant_at(overhead.get_viewport().get_mouse_position())
@@ -504,12 +501,13 @@ func _process(_dt):
 		sprig.rotation.y=yaw
 		sprig.visible=twisting or cursor.visible
 		cursor.hide()
-	cursor.position=studio.snap(p)+Vector3.UP*.32
+	cursor.position=studio.snap(p)
+	cursor.position.y=height_at(cursor.position)+.036
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
-	if tool==0: tip=SANDS[brush][0]+"   ·   按住左键铺砂   ·   选择「擦除砂」局部移除"
-	elif tool==1: tip="按住左键擦除底砂   ·   打开「底砂」可整缸清砂"
+	if tool==0: tip=SANDS[brush][0]+"   ·   左拖叠砂，每笔一层   ·   当前 %d / 6 层"%[shop.state.strata.get(cell(p),[]).size()+int(beds.has(cell(p)))]
+	elif tool==1: tip="左拖逐层擦除底砂   ·   打开「底砂」可整缸清砂"
 	elif sprig: tip=PLANTS[species]+"   ·   "+habitat(species)+"   ·   右拖旋转   ·   Esc 取消"
 	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
 	elif idx>=0 and shop.state.decor[idx].kind>=4:
@@ -560,7 +558,8 @@ func _unhandled_input(event):
 	var click=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
 	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if click or drag:
-		var p=studio.ray(event.position)
+		if click: stroke.clear()
+		var p=studio.floor_hit(event.position)
 		if sprig and click:
 			apply(plant_at(event.position))
 			return
@@ -706,7 +705,7 @@ func dialog(title,h):
 
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",318)
-	shop.caption(shop.put(box,Label.new(),12,53,686,32),"拖动铺设，可覆盖木石底部。水草泥让当格扎根草生长加快 15%。",16)
+	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每次拖动叠一层，最多六层。擦除逐层退回，水草泥加速扎根草生长 15%。",16)
 	for i in SANDS.size():
 		var data=SANDS[i]
 		var x=18+i*113
@@ -766,6 +765,8 @@ func clear_sand():
 	beds.clear()
 	transactions.clear()
 	shop.state.sand.clear()
+	shop.state.strata.clear()
+	terrain.sync(self)
 	settle_beds()
 	select(1)
 	commit(before,false)
@@ -1226,8 +1227,8 @@ func plant_at(screen):
 		var water=studio.snap(studio.ray(screen,waterline()))
 		water.y=waterline()
 		return water
-	var point=studio.snap(studio.ray(screen))
-	point.y=.275 if beds.has(cell(point)) else .15
+	var point=studio.snap(studio.floor_hit(screen))
+	point.y=height_at(point)
 	if species in ATTACHED:
 		var from=overhead.project_ray_origin(screen)
 		var dir=overhead.project_ray_normal(screen)
@@ -1254,11 +1255,11 @@ func settle_beds():
 	for i in models.size():
 		var e=shop.state.decor[i]
 		if e.kind>=4 or e.get("supports",[]): continue
-		var drop=.125
+		var drop=.85
 		var obj=models[i]
 		for v in obj.get_meta("points"):
 			var p=obj.transform*v
-			drop=minf(drop,p.y-(.275 if beds.has(cell(p)) else .15))
+			drop=minf(drop,p.y-height_at(p))
 			if drop<.0001: break
 		drops[i]=maxf(0.,drop)
 	for pass_id in models.size():
