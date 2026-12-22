@@ -73,10 +73,13 @@ void fragment(){
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	ALBEDO*=.91;
 	float ribs=pow(abs(cos(atan(fan.y,-fan.x+.00001)*75.+length(fan)*2.)),10.);
-	EMISSION=pearl_flash(fan,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,.06+.12*ribs,.16*ribs);
+	float mirror=pattern==6?.27:(pattern==3 || pattern==5 || pattern==11 || pattern==15?.42:0.);
+	float blue=smoothstep(.024,.17,ALBEDO.b-ALBEDO.r);
+	float shimmer=mirror*intensity*(pattern==6?1.:blue)*ribs*smoothstep(.06,.26,length(fan));
+	vec3 tint=pattern==6?vec3(1.,.89,.71):vec3(.025,.59,1.);
+	EMISSION=pearl_flash(fan,NORMAL,VIEW,VERTEX,VIEW_MATRIX,tint,vec3(.31,.23,1.),shimmer,.09*ribs);
 	float membrane=flex>0. ? UV.x : smoothstep(.08,.65,length(fan));
 	float folds=.5+.5*sin(fan.y*34.+fan.x*8.+phase*.44);
-	EMISSION+=vec3(.041,.087,.113)*folds*membrane;
 	ALPHA*=1.-.15*membrane*(1.-folds);
 	ROUGHNESS=.35;
 }

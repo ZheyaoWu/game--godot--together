@@ -81,12 +81,43 @@ void fragment(){
 	ALBEDO=mix(ALBEDO,vec3(.66,.22,.135),blush);
 	ALBEDO+=vec3(.065,.12,.15)*(1.-smoothstep(.003,.016,abs(gill-.078)))*smoothstep(-.07,.038,y);
 	float lateral=flank*(1.-smoothstep(.075,.16,abs(y)));
-	float mask=(.53*streak+.14*lateral)*intensity;
+	// Structural colour follows the strain's pattern, never the warm patches.
+	float mask=0.;
+	vec3 face_tint=vec3(.035,.67,.92);
+	vec3 edge_tint=vec3(.09,.11,.96);
+	float cool=smoothstep(.0,.16,c.b-c.r);
+	float bright=smoothstep(.04,.3,max(c.b,max(c.r,c.g)));
+	float saddle=smoothstep(-.08,.055,y)*(1.-smoothstep(.107,.17,y))*flank;
+	float patch=1.-smoothstep(.039,.094,length((p-vec2(.103,.04))*vec2(1.,1.5)));
+	if(pattern==0){
+		mask=(.36*patch+.48*streak*flank+.16*saddle)*cool;
+		face_tint=vec3(.02,.93,.59);
+	}else if(pattern==1 || pattern==14){
+		mask=.31*(streak+patch)*smoothstep(-.1,.01,x);
+	}else if(pattern==2 || pattern==11){
+		mask=.64*streak*flank+.24*patch+.19*saddle*cool;
+	}else if(pattern==3 || pattern==5){
+		face_tint=pattern==3?vec3(.41,.1,.91):vec3(.006,.53,.94);
+		edge_tint=pattern==3?vec3(.028,.33,.97):vec3(.039,.04,.93);
+		mask=bright*(.5*lateral+.32*saddle+.32*streak);
+	}else if(pattern==6 || pattern==9 || pattern==13){
+		face_tint=pattern==13?vec3(1.,.55,.64):vec3(.99,.91,.72);
+		edge_tint=vec3(.42,.75,1.);
+		mask=(.34*lateral+.26*saddle+.3*streak)*(pattern==9?.43:1.);
+	}else if(pattern==7 || pattern==12){
+		face_tint=vec3(.99,.61,.06);
+		edge_tint=vec3(.41,.91,.27);
+		mask=smoothstep(.1,.56,c.r)*(.43*lateral+.23*saddle);
+	}else if(pattern==15){
+		mask=flank*bright*(.24*cool+.65*dots(p*36.,.16));
+	}else if(pattern==8 || pattern==4){
+		mask=.38*cool*(saddle+streak*flank);
+	}
 	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
 	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.075);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.89;
-	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,ALBEDO,mask,glints);
+	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity,glints*bright*(pattern==10?.1:.37));
 	ROUGHNESS=.32;
 	SPECULAR=.26;
 }

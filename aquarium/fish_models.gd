@@ -44,3 +44,14 @@ static func size_for(f,width_cm):
 static func title(kind):
 	if kind=="洛雷托灯": return "洛雷托灯（红尾金线灯）"
 	return kind if kind in SHAPE else kind+"孔雀鱼"
+
+static func light_skin(fish,key,strength,tint=Color.WHITE,distant=false):
+	for skin in fish.skins:
+		skin.set_shader_parameter("key_light",key)
+		skin.set_shader_parameter("key_rgb",Vector3(tint.r,tint.g,tint.b))
+		skin.set_shader_parameter("distant_key",distant)
+		skin.set_shader_parameter("radiance",strength)
+
+static func saved_glow(state):
+	var photo=state.get("photo",[])
+	return clampf(photo[6]*.01,0.,2.5) if photo.size()>6 else .85

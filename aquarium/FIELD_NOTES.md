@@ -29,3 +29,11 @@
 ## 洛雷托灯商品名
 
 [红尾金线灯鱼](https://www.yuleiwang.com/archives/360) 是洛雷托灯的商品名之一。市场上[另有鱼种使用相似名字](https://www.lazydiving.com/species/Rasbora%20borapetensis)，辨识时请核对学名。模型表现[下半身宽黑带与金线](https://www.fishdenaquatics.co.uk/product/loreto-tetra/)，腹缘保留银色。
+
+## v0.37 · 观察鱼身的光
+
+- [红绿灯实拍](https://commons.wikimedia.org/wiki/File:Paracheirodon_innesi_(aka).jpg)与[纵带虹彩细胞研究](https://pubmed.ncbi.nlm.nih.gov/17043404/)用来区分蓝绿亮带和后半身红色区。游戏用视线、光向和鳞面夹角近似转色，未模拟细胞的昼夜变化。
+- [洛雷托灯图集](https://akvarko.ofrii.com/index.php?i=26&id=ryba_detail)对应黑带上方的细亮线。红尾和黑带保留底色。钻石灯用分散的亮鳞，刚果灯分开表现侧身暖色和背肩冷色。
+- [雄孔雀鱼的色素细胞](https://pmc.ncbi.nlm.nih.gov/articles/PMC3899072/)说明多种细胞共同构成斑纹。游戏结合各品系现有花纹划分鳞区与鳍条。具体色值是美术近似，未逐品系测量反射光谱。
+- [埼玉水族馆宽鳍鱲](https://www.parks.or.jp/suizokukan/guide/002/002078.html)供婚姻色参考。虾虎鱼保留底栖斑纹，[贸易名存在混用](https://www.aquariumglaser.de/en/25-perchlike-fishes/rhinogobius-sp-davidi-2/)，未据此给戴氏吻虾虎鱼追加高亮橙斑。
+- 相机里的「鱼体荧光」调节局部虹彩表现。可见光照片只能帮助判断颜色和分布，不能证明这些区域具有生物荧光。

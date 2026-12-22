@@ -21,6 +21,7 @@ var zoom=1.
 var folder=""
 var message_until=0
 var last_key=Vector4.ZERO
+var last_tint=Color.WHITE
 var dirty=true
 const LABELS=["亮度","对比度","暗部","色温","饱和度","柔光","鱼体荧光","灯位 · 左右","灯位 · 高低","灯位 · 前后","补光强度"]
 const PARAMS=["exposure","contrast","shadow","warmth","saturation","haze"]
@@ -179,18 +180,20 @@ func _process(_dt):
 	if active and Time.get_ticks_msec()>message_until:
 		note.text="左拖转动   ·   右拖平移   ·   滚轮缩放   ·   Tab 隐藏面板   ·   空格拍摄"
 	var tank=get_parent()
-	var p=lamp.position if active else tank.sun.basis.z*5.+Vector3(0,1.8,1.)
-	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.46*shop.Climate.intensity(shop.state) if shop.state.devices[2] else 0.))
+	var fixture=shop.gear.lamp
+	var mounted=not active and fixture.is_visible_in_tree() and fixture.light_energy>.001
+	var p=lamp.global_position if active else (fixture.global_position if mounted else tank.sun.global_basis.z)
+	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.58*fixture.light_energy if mounted else 0.))
 	var key=Vector4(p.x,p.y,p.z,strength)
-	var changed=dirty or key.distance_to(last_key)>.035
+	var tint=fixture.light_color if mounted else Color.WHITE
+	var changed=dirty or key.distance_to(last_key)>.035 or tint!=last_tint
+	last_tint=tint
 	dirty=false
 	if changed: last_key=key
 	for f in shop.previews.values():
 		if changed or not f.has_meta("lit"):
 			f.set_meta("lit",true)
-			for skin in f.skins:
-				skin.set_shader_parameter("key_light",key)
-				skin.set_shader_parameter("radiance",sliders[6].value*.01)
+			shop.Models.light_skin(f,key,sliders[6].value*.01,tint,not active and not mounted)
 
 func _input(e):
 	if not active: return

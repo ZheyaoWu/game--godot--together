@@ -1,36 +1,41 @@
-// View-space half vector and staggered scale facets. Pigment only emits along marked bands.
+// key_light.xyz is either a world point or the direction toward the sun.
+// The two colours describe the ends of a species-specific structural reflection.
 uniform vec4 key_light=vec4(-2.,5.,3.,1.);
+uniform bool distant_key=false;
+uniform vec3 key_rgb=vec3(1.);
 uniform float radiance=1.;
-vec3 pearl_flash(vec2 uv,vec3 n,vec3 eye,vec3 view_pos,mat4 camera,vec3 tint,float mask,float sparkle){
-	n=faceforward(n,-eye,n);
-	vec3 l=(camera*vec4(key_light.xyz,1.)).xyz-view_pos;
-	float gain=key_light.w/(1.+.027*dot(l,l));
-	vec3 h=normalize(eye+normalize(l));
-	vec2 tile=uv*vec2(24.,32.);
-	tile.x+=.5*mod(floor(tile.y),2.);
-	float hash=fract(sin(dot(floor(tile),vec2(77.3,49.7)))*5531.);
-	vec2 cell=fract(tile)-.5;
-	float edge=1.-smoothstep(.018,.16,abs(cell.x+.33-cell.y*cell.y));
-	float aa=1.-smoothstep(.52,1.5,length(fwidth(uv)*vec2(24.,32.)));
-	edge=mix(.12,edge,aa);
-	cell*=aa;
-	hash=mix(.48,hash,aa);
-	float facing=max(0.,dot(normalize(n+vec3(cell*.21,0.)+vec3(.18,.14,0.)*(hash-.5)),h));
-	float incidence=max(0.,dot(n,normalize(l)));
-	vec3 hue=mix(vec3(.28,.72,1.),vec3(1.,.86,.57),smoothstep(.54,1.,facing+.1*hash));
-	float scale=pow(facing,31.)*(.045+edge*.45+hash*hash*.42);
-	float band=pow(max(0.,dot(n,h)),12.);
-	vec3 shine=hue*(scale+.09*band)*sparkle;
-	float angular=.5+.5*cos(9.*dot(h,n)-4.*uv.x+3.*h.x);
-	float excitation=.09+incidence*(.54+angular*1.15)+.53*band;
-	// Preserve the integrated brightness of fine scales as they fall below one pixel.
-	float flank=1.-smoothstep(.08,.41,uv.x);
-	float grazing=pow(1.-clamp(dot(n,eye),0.,1.),2.);
-	vec3 foil=mix(vec3(.22,.54,.74),vec3(.79,.91,.82),angular);
-	float small=(1.-aa)*sparkle;
-	vec3 bounce=tint*(.10+.14*small)+foil*(.033+.064*grazing)*sparkle;
-	shine+=foil*small*flank*(.05+.16*band);
-	return bounce+gain*(shine+max(0.,radiance)*mask*excitation*(tint+.025*hue));
+vec3 pearl_flash(vec2 uv,vec3 n,vec3 eye,vec3 view_pos,mat4 camera,
+		vec3 frontal,vec3 oblique,float mask,float sparkle){
+	vec3 l=(camera*vec4(key_light.xyz,distant_key?0.:1.)).xyz;
+	if(!distant_key) l-=view_pos;
+	float gain=key_light.w/(1.+(distant_key?0.:.021*dot(l,l)));
+	l*=inversesqrt(max(.00001,dot(l,l)));
+	vec3 h=eye+l;
+	h*=inversesqrt(max(.00001,dot(h,h)));
+	float nl=dot(n,l);
+	float nv=clamp(dot(n,eye),0.,1.);
+	float nh=clamp(dot(n,h),0.,1.);
+	// Keep the scale pattern fixed to the skin, blending to its area average at distance.
+	vec2 grid=uv*vec2(25.,34.);
+	float detail=1.-smoothstep(.34,1.14,length(fwidth(grid)));
+	grid.x+=.5*mod(floor(grid.y),2.);
+	vec2 cell=fract(grid)-.5;
+	vec2 id=floor(grid);
+	float seed=fract(sin(dot(id,vec2(19.37,53.61)))*3714.63);
+	float arc=1.-smoothstep(.012,.145,abs(cell.x+.3-.79*cell.y*cell.y));
+	float grain=(seed-.5)*detail;
+	float facet=clamp(nh+(.16*grain+.055*cell.y*detail)*sqrt(max(0.,1.-nh*nh)),0.,1.);
+	float lit=smoothstep(-.08,.71,nl);
+	float falloff=smoothstep(-.26,.15,nl)*smoothstep(.0,.29,nv);
+	float slope=.82*(1.-nv)+.32*(1.-max(0.,nl))+.2*(1.-dot(h,eye));
+	float shift=smoothstep(.02,.44,slope+.16*grain+.068*sin(8.*uv.x+17.*uv.y));
+	vec3 spectral=mix(frontal,oblique,shift);
+	float crest=mix(.125,arc,detail);
+	float scales=pow(facet,46.)*(.13+.67*crest+.39*grain);
+	float sheet=(.19+.53*lit+.81*pow(facet,9.))*(1.+.36*grain+.28*crest);
+	vec3 shine=mix(vec3(.78,.9,1.),spectral,.36)*max(0.,scales)*sparkle;
+	vec3 band=spectral*mask*radiance*(sheet+max(0.,scales)*.56);
+	return gain*falloff*key_rgb*(shine+band);
 }
 
 vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){

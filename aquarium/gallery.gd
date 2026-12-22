@@ -20,6 +20,7 @@ var orbit=false
 var leaving=false
 var error=""
 var schools=[]
+var skin_keys={}
 var sky_time={}
 var coast
 var receivers=[]
@@ -270,6 +271,15 @@ func _process(dt):
 	if coast:
 		var sky=get_parent().sky_mat
 		coast.tide(fmod(sky_time.playtime,1200.),sky.get_shader_parameter("lightness"),sky.get_shader_parameter("dusk"),sky.get_shader_parameter("rainfall"))
+	for tier in bars:
+		var lamp=bars[tier][0]
+		var light_pos=lamp.global_position
+		var key=Vector4(light_pos.x,light_pos.y,light_pos.z,lamp.light_energy*.49 if lamp.is_visible_in_tree() else 0.)
+		var tint=lamp.light_color
+		if skin_keys.get(tier)==[key,tint]: continue
+		skin_keys[tier]=[key,tint]
+		for fish in tanks[tier].water.get_children():
+			if "skins" in fish: shop.Models.light_skin(fish,key,shop.Models.saved_glow(shop.state),tint)
 	for pair in schools:
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f

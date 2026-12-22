@@ -63,6 +63,9 @@ func _ready():
 	build_net()
 	build_ui()
 	sounds()
+	var light_dir=world.sun.global_basis.z
+	var source=Vector4(light_dir.x,light_dir.y,light_dir.z,world.sun.light_energy)
+	var glow=shop.Models.saved_glow(shop.state)
 	for j in 30:
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.][group]
@@ -72,6 +75,7 @@ func _ready():
 		model.female=e.female
 		model.courting=true
 		add_child(model)
+		shop.Models.light_skin(model,source,glow,world.sun.light_color,true)
 		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157}[e.id]*e.stride
 		var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42}[e.id]
 		var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.}[e.id],stream_z)
