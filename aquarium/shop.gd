@@ -386,6 +386,7 @@ func spawn(i):
 	fish.female=state.owned[i].female
 	water.add_child(fish)
 	var entry=state.owned[i]
+	fish.tag_number=int(entry.uid)
 	fish.temperament(int(entry.nature),entry.stride)
 	fish.scale=fish_scale(fish)
 	var slot=i%25

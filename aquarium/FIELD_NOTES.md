@@ -43,3 +43,9 @@
 [红鼻剪刀集体折返研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC5936730/)记录了转向在鱼群内传播的过程。[红绿灯习性资料](https://www.aquaticcommunity.com/tetrafish/neontetra.php)用于参考群居和中下层活动。游戏将前后排的反应延迟用于多种群游鱼，三尾启动、队形、速度和延迟都是动画调参，不代表野外实测或饲养建议。
 
 [子陵吻虾虎鱼浅水石岸记录](https://lkcnhm.nus.edu.sg/app/uploads/2017/04/sbr2014-094-095.pdf)和[宽鳍鱲栖息地调查](https://www.jeri.or.kr/articles/xml/aqrG/)分别用于参考底层停驻和溪流巡游。[孔雀鱼群聚行为研究](https://www.sciencedirect.com/science/article/abs/pii/S0003347215000895)说明群聚随环境而变化，游戏表现为个体活动间穿插短暂靠拢。
+
+## v0.40 · 夜间静息与石边领地
+
+- [鱼类睡眠综述](https://eprints.gla.ac.uk/326623/1/326623.pdf)记录红绿灯和宝莲灯夜间静息，宝莲灯在缸底休息的描述来自观察记录。[红绿灯结构色研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC3024824/)描述日蓝夜紫的纵带，[宝莲灯资料](https://animaldiversity.org/accounts/Paracheirodon_axelrodi/)描述黑暗中偏透明褐色的外观。游戏按昼夜钟调节反光和体色，未模拟具体光谱或判定睡眠深度。
+- [孔雀鱼昼夜活动研究](https://www.cambridge.org/core/journals/parasitology/article/restless-nights-when-sick-ectoparasite-infections-alter-restactivity-cycles-of-diurnal-fish-hosts/5D15693AB594BC6B42445F7048E3B773)支持入夜减少活动。每尾鱼偏爱的落脚点、分批醒来的时间及其他鱼种的夜间作息均为游戏化设定。
+- [吻虾虎鱼饲养观察](https://www.practicalfishkeeping.co.uk/features/how-to-keep-rhinogobius-gobies/)与[同属鱼类的繁殖期守石行为](https://www.seriouslyfish.com/species/rhinogobius-similis)作为行为参考。把守石扩展到两种吻虾虎鱼的日常活动、雄鱼更积极、每块石头一个占位和不造成伤害的短驱赶都属于玩法设计，不能据此推断两种鱼全年都有相同领地行为。

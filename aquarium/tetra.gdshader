@@ -5,6 +5,7 @@ uniform bool display_male;
 uniform int part;
 uniform float depth;
 uniform float pale;
+uniform float night_rest=0.;
 uniform float phase;
 uniform float power;
 uniform float steering;
@@ -35,6 +36,7 @@ void fragment(){
 	vec3 silver=vec3(.59,.67,.68);
 	vec3 black=vec3(.012,.017,.027);
 	vec3 red=vec3(.77,.007,.014);
+	if(kind<=1) red=mix(red,vec3(.32,.20,.16),night_rest*(kind==1?.92:.73));
 	vec3 col=silver;
 	float alpha=1.;
 	float spark=0.;
@@ -57,6 +59,11 @@ void fragment(){
 			float core=1.-smoothstep(.018,.136+footprint,abs(band));
 			direct=kind==2?vec3(.005,.96,.47):(kind==1?vec3(.012,.59,1.):vec3(.004,.84,.89));
 			glancing=kind==2?vec3(.003,.49,1.):vec3(.04,.105,1.);
+			if(kind<=1){
+				vec3 dim=kind==0?vec3(.17,.065,.46):vec3(.24,.21,.19);
+				direct=mix(direct,dim,night_rest);
+				glancing=mix(glancing,dim*.64,night_rest);
+			}
 			float line=stripe*fade;
 			col=mix(col,mix(glancing,direct,.5)*(.36+.18*core),line);
 			// Narrow directional lobe on the iridescent stripe as the flank rolls.
@@ -220,6 +227,11 @@ void fragment(){
 		float rim=abs(x-.292+.052*cos(y*3.));
 		col+=vec3(.12,.20,.19)*(1.-smoothstep(.002,.012,abs(rim-.019)))*(1.-smoothstep(.46,.7,abs(y)));
 		col=lacquer(col,kind==12?p*1.62:p,NORMAL,VIEW,y,1.-smoothstep(.24,.31,x));
+	}
+	if(kind<=1){
+		spark*=1.-.82*night_rest;
+		shine*=1.-.77*night_rest;
+		if(kind==1) col=mix(col,vec3(.32,.26,.21),.34*night_rest);
 	}
 	ALBEDO=mix(silver,col,pale)*.84;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);

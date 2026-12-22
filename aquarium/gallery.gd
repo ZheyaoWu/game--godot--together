@@ -265,6 +265,7 @@ func _process(dt):
 	if leaving: return
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
+	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
 	climate.tick()
 	meter.tick()
 	get_parent().illuminate(sky_time,true)

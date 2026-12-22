@@ -7,6 +7,7 @@ var slices={}
 var timber=[]
 var plants=[]
 var timer=0.0
+var habitat=preload("res://habitat.gd").new()
 
 func _ready():
 	shop=get_parent()
@@ -153,7 +154,7 @@ func corridors(fish):
 func plan(f):
 	f.bypass=Vector3.ZERO
 	f.lane_memory=maxf(0.,f.lane_memory-.12)
-	if f.bay>=0 or f.courting or is_instance_valid(f.meal_target): return
+	if f.bay>=0 or f.courting or is_instance_valid(f.meal_target) or f.activity in ["守石","夜间休息"]: return
 	var p=f.position
 	var cruise="kind" in f and not f.servicing and f.activity==""
 	var travel=f.school_dir if cruise else (f.destination if f.activity!="" else f.goal)-p
@@ -251,6 +252,7 @@ func _process(dt):
 			slices.clear()
 		else:
 			obstacles()
+			habitat.tend(self,fish,shop.state.playtime)
 			corridors(fish)
 		for f in fish:
 			if shop.viewing: continue
@@ -260,7 +262,7 @@ func _process(dt):
 					f.cover=true
 					f.route.clear()
 					f.goal=shelter
-			if not shop.preview and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
+			if not shop.preview and f.rock_no<0 and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
 			plan(f)
 	for pass_id in 3:
 		for i in fish.size():
@@ -295,7 +297,7 @@ static func habits(f,fish,models):
 	f.idle_wait=f.rng.randf_range(12.,25.)*[1.2,.73,.8,1.3,1.5,.84][f.nature]
 	var peers=[]
 	for b in fish:
-		if b==f or not b.free_to_play() or b.activity!="" or b.get_script()!=f.get_script(): continue
+		if b==f or b.rock_no>=0 or not b.free_to_play() or b.activity!="" or b.get_script()!=f.get_script(): continue
 		if "kind" in f and b.kind!=f.kind: continue
 		peers.append(b)
 	peers.sort_custom(func(a,b):return a.position.distance_squared_to(f.position)<b.position.distance_squared_to(f.position))

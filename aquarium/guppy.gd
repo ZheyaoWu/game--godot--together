@@ -259,6 +259,13 @@ var nature=0
 var comfort_speed:=1.
 var stride:=1.
 var idle_wait=8.
+var tag_number=0
+var rock_no=-1
+var bed=Vector3.ZERO
+var rhythm_offset=0.
+var next_patrol=0.
+var truce=0.
+var night_tint=-1.
 var activity=""
 var partner
 var destination=Vector3.ZERO
@@ -276,6 +283,9 @@ func finish_activity():
 	activity=""
 	partner=null
 	choose_goal()
+
+func berth_radius():
+	return .094+.43*scale.x
 
 func explore(dt):
 	remaining-=dt
@@ -301,6 +311,12 @@ func explore(dt):
 		destination=partner.position-partner.basis.x*.92+Vector3(0,.13,.08)
 	if activity=="领跑" and position.distance_to(destination)<.38:
 		destination=Vector3(-destination.x*.78,rng.randf_range(1.,2.6),-destination.z)
+	if activity in ["夜间休息","守石"] and position.distance_to(destination)<berth_radius()+.1:
+		speed=move_toward(speed,0.,dt*3.)
+		pitch=lerpf(pitch,0.,dt*4.)
+		steering=move_toward(steering,0.,dt*4.)
+		turn_velocity=0.
+		return
 	var waypoint=destination if bypass.is_zero_approx() else position+bypass
 	var delta=waypoint-position
 	var yaw=angle_difference(heading,atan2(-delta.z,delta.x)) if delta.length()>.045 else 0.
@@ -310,7 +326,9 @@ func explore(dt):
 	pitch=lerpf(pitch,clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-.71,.62),dt*6.)
 	var aim=waypoint
 	var peak=1.32*stride
-	if activity=="躲藏":
+	if activity in ["驱赶同类","退让"]: peak=1.78*stride
+	elif activity in ["寻找歇脚处","夜间休息","巡领地"]: peak=.63*stride
+	elif activity=="躲藏":
 		peak=1.94*stride
 	elif activity=="啄食":
 		peak=.81*stride
@@ -395,7 +413,9 @@ func _process(delta):
 	elif not courting or servicing:
 		swim(dt)
 	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
-	phase += dt*(5.3+8*speed+3.4*absf(steering))
+	var resting=activity in ["夜间休息","守石"] and speed<.12
+	if resting: effort=.09
+	phase += dt*(1.42 if resting else 5.3+8*speed+3.4*absf(steering))
 	rotation.y = heading+.026*effort*sin(phase)+lean*.26
 	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
 	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))

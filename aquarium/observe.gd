@@ -113,10 +113,11 @@ func _process(dt):
 		center=center.lerp(offset_of(fish),1-exp(-8*dt))
 		frame()
 		var state=fish.activity
-		if state=="": state="结伴巡游" if "kind" in fish else "自在巡游"
+		if state=="": state="贴底巡游" if fish.get("goby")==true else ("结伴巡游" if "kind" in fish else "自在巡游")
 		if fish.courting: state="求偶中"
 		elif fish.cover: state="水草间躲藏"
-		elif not fish.bypass.is_zero_approx(): state="绕行中"
+		elif fish.rock_no>=0 and state in ["回到岩边","守石","巡领地","驱赶同类","夜间休息"]: state+=" · "+str(fish.rock_no+1)+" 号石"
+		elif not fish.bypass.is_zero_approx() and state!="夜间休息": state="绕行中"
 		elif fish.servicing: state="观察水流" if fish.inspect else "躲避水流"
 		elif is_instance_valid(fish.meal_target): state="抢食中"
 		elif fish.activity=="啄食": state="轻啄" if fish.chewing>.01 else "寻找附着物"
