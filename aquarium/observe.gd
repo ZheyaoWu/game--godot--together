@@ -115,6 +115,8 @@ func _process(dt):
 		var state=fish.activity
 		if state=="": state="结伴巡游" if "kind" in fish else "自在巡游"
 		if fish.courting: state="求偶中"
+		elif fish.cover: state="水草间躲藏"
+		elif not fish.bypass.is_zero_approx(): state="绕行中"
 		elif fish.servicing: state="观察水流" if fish.inspect else "躲避水流"
 		elif is_instance_valid(fish.meal_target): state="抢食中"
 		elif fish.activity=="啄食": state="轻啄" if fish.chewing>.01 else "寻找附着物"

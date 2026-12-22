@@ -227,7 +227,12 @@ func _ready():
 	choose_goal()
 
 var rng := RandomNumberGenerator.new()
-var detour=0.0
+var corridor=Vector3.ZERO
+var bypass=Vector3.ZERO
+var retreat_floor=.8
+var lane_bias=0.
+var lane_memory=0.
+var cover=false
 var goal := Vector3.ZERO
 var heading := 0.0
 var speed := 0.0
@@ -296,15 +301,18 @@ func explore(dt):
 		destination=partner.position-partner.basis.x*.92+Vector3(0,.13,.08)
 	if activity=="领跑" and position.distance_to(destination)<.38:
 		destination=Vector3(-destination.x*.78,rng.randf_range(1.,2.6),-destination.z)
-	var delta=destination-position
-	var yaw=angle_difference(heading,atan2(-delta.z,delta.x))
+	var waypoint=destination if bypass.is_zero_approx() else position+bypass
+	var delta=waypoint-position
+	var yaw=angle_difference(heading,atan2(-delta.z,delta.x)) if delta.length()>.045 else 0.
 	turn_velocity=lerpf(turn_velocity,clampf(yaw*5.,-4.7,4.7),1.-exp(-dt*8.))
 	heading+=turn_velocity*dt
 	steering=turn_velocity*.21
 	pitch=lerpf(pitch,clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-.71,.62),dt*6.)
-	var aim=destination
+	var aim=waypoint
 	var peak=1.32*stride
-	if activity=="啄食":
+	if activity=="躲藏":
+		peak=1.94*stride
+	elif activity=="啄食":
 		peak=.81*stride
 		var tap=pow(maxf(0.,sin(time*11.)),3.)
 		aim-=Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.55+.14*(1.-tap),.035,0)*scale.x
@@ -319,7 +327,8 @@ func explore(dt):
 	goal=destination
 
 func choose_goal():
-	detour=0.0
+	bypass=Vector3.ZERO
+	cover=false
 	if bay>=0:
 		var center = (bay-1)*2.78
 		goal = Vector3(center+(.52 if position.x<center else -.52),rng.randf_range(1.15,2.55),rng.randf_range(-.38,.38))
@@ -351,6 +360,8 @@ var route: Array[Vector3] = []
 var escape_side := 1.0
 
 func react(tip:Vector3, curious:bool):
+	bypass=Vector3.ZERO
+	cover=false
 	servicing=true
 	inspect=curious
 	approach=false
@@ -374,6 +385,8 @@ func react(tip:Vector3, curious:bool):
 func _process(delta):
 	var dt := minf(delta,.05)
 	time += dt
+	if cover or activity!="": retreat_floor=.38
+	else: retreat_floor=move_toward(retreat_floor,.8,dt*.38)
 	if activity!="" and not free_to_play(): finish_activity()
 	chewing=maxf(0.,chewing-dt)
 	if not courting and not servicing and is_instance_valid(meal_target):
@@ -440,8 +453,10 @@ func swim(dt):
 	if not servicing and (Vector2(offset.x,offset.z).length()<.29 or age>9):
 		choose_goal()
 		offset = goal-position
+	if not bypass.is_zero_approx(): offset=bypass
 	var angle := angle_difference(heading,atan2(-offset.z,offset.x))
 	if servicing and offset.length()<.12: angle=0
+	if cover and servicing and offset.length()<.12: offset=Vector3.ZERO
 	if approach: angle=angle_difference(heading,atan2(position.z-intake.z,intake.x-position.x))
 	var turn := clampf(angle*7,-6.8,6.8) if servicing else clampf(angle*2.85,-2.65,2.65)
 	turn_velocity=lerpf(turn_velocity,turn,1.-exp(-dt*(12. if servicing else 5.6)))
@@ -453,16 +468,14 @@ func swim(dt):
 		var peak=1.08 if approach else 1.54
 		target=peak if not route.is_empty() else minf(peak,offset.length()*3.1)
 		speed=lerpf(speed,target,1-exp(-dt*5.4))
-		position=position.move_toward(goal,speed*dt)
+		position=position.move_toward(position+offset,speed*dt)
 	else:
-		if detour>position.y+.04:
-			target*=.48
-			position.y=move_toward(position.y,detour,.48*dt)
-		else: detour=0.0
+		if not bypass.is_zero_approx(): target*=.88
 		speed = lerpf(speed,target,1-exp(-3*dt))
-		position += Vector3(cos(heading),clampf(offset.y*.85,-.32,.32),-sin(heading))*speed*dt
-	position = position.clamp(Vector3(-3.1,.8,-.6),Vector3(3.1,2.9,.6))
+		position += Vector3(cos(heading),clampf(offset.y*.85,-.68,.68),-sin(heading))*speed*dt
+	position = position.clamp(Vector3(-3.1,retreat_floor,-1.24),Vector3(3.1,2.9,1.24))
 	if bay>=0:
+		position.z=clampf(position.z,-.6,.6)
 		position.x=clampf(position.x,(bay-1)*2.78-.62,(bay-1)*2.78+.62)
 	position.y = minf(position.y,ceiling-.46)
 	pitch = lerpf(pitch,clampf(offset.y*.35,-.13,.13),1-exp(-4*dt))

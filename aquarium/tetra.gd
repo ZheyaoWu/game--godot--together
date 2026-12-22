@@ -186,7 +186,8 @@ func swim(dt):
 		interval=rng.randf_range(1.6,4.) if goby else rng.randf_range(.37,.61)*(1.25 if kind in [6,9,10] else 1.)
 	preload("res://schooling.gd").tick(self,dt)
 	var pulse=pow(maxf(0.,sin(PI*minf(1.,kick/(.53 if goby else interval*.46)))),2.)
-	var angle=angle_difference(heading,atan2(-school_dir.z,school_dir.x))
+	var course=school_dir if bypass.is_zero_approx() else bypass.normalized()
+	var angle=angle_difference(heading,atan2(-course.z,course.x))
 	var quick=kind in [0,1,2,3,5,11,12,14]
 	var limit=8.2 if quick else 5.2
 	var rate=clampf(angle*(9. if quick else 6.),-limit,limit)
@@ -194,17 +195,14 @@ func swim(dt):
 	yaw_rate=lerpf(yaw_rate,rate,1.-exp(-dt*16.))
 	heading+=yaw_rate*dt
 	steering=clampf(yaw_rate/limit,-1.,1.)
-	pitch=lerpf(pitch,clampf(school_dir.y,-.28,.28),1.-exp(-dt*5.))
+	pitch=lerpf(pitch,clampf(course.y,-.68,.68),1.-exp(-dt*5.))
 	var thrust=(.35+.78*pulse+.48*surge+.08*sin(time*1.7+rhythm)) if not goby else 2.25*pulse
 	var target=comfort_speed*stride*CRUISE[kind]*pace*thrust*maxf(.26,cos(angle))
 	speed=lerpf(speed,target,1.-exp(-dt*(13. if goby or target>speed else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
-	position+=spacing*dt*.38
-	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)
-	else:
-		detour=0.
-		if goby: position.y=move_toward(position.y,.84+.095*pulse,dt*.55)
-	position=position.clamp(Vector3(-3.1,.8,-.72),Vector3(3.1,ceiling-.49,.72))
+	position+=spacing*dt*(.38 if bypass.is_zero_approx() else .13)
+	if goby and bypass.is_zero_approx(): position.y=move_toward(position.y,.84+.095*pulse,dt*.55)
+	position=position.clamp(Vector3(-3.1,retreat_floor,-1.24),Vector3(3.1,ceiling-.49,1.24))
 
 func _process(delta):
 	super._process(delta)

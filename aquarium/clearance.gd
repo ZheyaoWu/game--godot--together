@@ -3,34 +3,59 @@ extends Node
 # Fish and hardscape use short capsules in tank coordinates.
 var shop
 var solids=[]
+var slices={}
+var timber=[]
+var plants=[]
 var timer=0.0
 
 func _ready():
 	shop=get_parent()
 	process_priority=2
+	if shop.preview: process_mode=Node.PROCESS_MODE_ALWAYS
 
 func obstacles():
 	solids.clear()
+	plants.clear()
+	timber.clear()
+	var tank=shop.get_parent()
+	var local=tank.global_transform.affine_inverse()
 	for i in shop.garden.models.size():
 		var obj=shop.garden.models[i]
 		var k=int(shop.state.decor[i].kind)
-		if k==2 or k==3:
-			for c in obj.get_meta("caps",[]):
-				solids.append([obj.global_transform*c[0],obj.global_transform*c[1],c[2]*obj.scale.x])
-		elif k==10 or k==5:
-			var p=obj.position
-			solids.append([p,p+Vector3.UP*obj.scale.y,.19*obj.scale.x])
+		if k in [2,3]:
+			for c in obj.get_meta("swim_caps",[]):
+				solids.append([obj.transform*c[0],obj.transform*c[1],c[2]*obj.scale.x])
+		elif k>=4 and k not in [15,16]:
+			if not obj.has_meta("canopy"):
+				var box=AABB()
+				for child in obj.get_children():
+					if child is MeshInstance3D: box=box.merge(child.transform*child.get_aabb())
+				obj.set_meta("canopy",box)
+			var foliage=obj.transform*obj.get_meta("canopy")
+			if foliage.size.y>.28:
+				var point=foliage.get_center()
+				point.y=maxf(.42,point.y+foliage.size.y*.11)
+				plants.append([point,minf(.42,foliage.size.x*.48),0])
+	timber=solids.duplicate()
 	for d in shop.gear.devices:
 		if not d.visible: continue
 		for m in d.get_children():
 			if not m is MeshInstance3D or m.position.z<0 or m.position.y>3.6: continue
 			var v=m.get_aabb().size
 			var h=Vector3.UP*v.y*.5
-			solids.append([m.global_position-h,m.global_position+h,maxf(v.x,v.z)*.54])
-	var tank=shop.get_parent()
+			solids.append([local*m.global_position-h,local*m.global_position+h,maxf(v.x,v.z)*.54])
 	for pipe in [tank.hose,tank.refill]:
 		if pipe.visible and pipe.position.y<3.5:
 			solids.append([pipe.position,pipe.position+Vector3.UP*4,.116])
+
+	# Bin by tank length so fine twigs across the tank are skipped each frame.
+	slices.clear()
+	for c in solids:
+		var box=AABB(c[0],Vector3.ZERO).expand(c[1]).grow(c[2])
+		c.append(box)
+		for x in range(floori(box.position.x-.5),floori(box.end.x+.5)+1):
+			if not slices.has(x): slices[x]=[]
+			slices[x].append(c)
 
 func body(f):
 	var axis=f.basis.x
@@ -64,33 +89,151 @@ func push(a,b):
 	if d.length_squared()<.000001: return Vector3.UP*gap
 	return d.normalized()*(gap-d.length())
 
-func plan(f,fish):
-	if f.courting or f.servicing or f.bay>=0: return
-	var forward=(f.goal-f.position).normalized()
-	var end=f.position+forward*minf(1.25,f.position.distance_to(f.goal))
-	# Yield vertically before head-on encounters, keeping the same side until clear.
-	for other in fish:
-		if other==f: continue
-		var delta=other.position-f.position
-		var reach=.72*(f.scale.x+other.scale.x)+.65
-		if delta.length_squared()>reach*reach or forward.dot(delta)<.1: continue
-		var gap=.28*(f.scale.x+other.scale.x)
-		if absf(delta.y)>gap or absf(delta.z)>gap: continue
-		if forward.dot(other.basis.x.normalized())>0: continue
-		var up=delta.y<0 if absf(delta.y)>.02 else f.get_instance_id()<other.get_instance_id()
-		f.goal.y=clampf(other.position.y+(gap+.14 if up else -gap-.14),.9,2.72)
-		break
-	var path=[f.position,end,.26*f.scale.x+.08]
-	for obstacle in solids:
-		if push(path,obstacle).is_zero_approx(): continue
-		var top=maxf(obstacle[0].y,obstacle[1].y)+obstacle[2]+path[2]+.14
-		if top<2.85:
-			f.goal.y=maxf(top,f.goal.y)
-			f.detour=top
-		else:
-			f.goal.z=.55 if obstacle[0].z<0 else -.55
-			f.goal.x=clampf(f.position.x-forward.x*.7,-3,3)
-		break
+# A lane is a preference, never permission to pass through a second obstacle.
+func blocked(a,b,r,near):
+	var box=AABB(a,Vector3.ZERO).expand(b).grow(r)
+	for c in near:
+		if not box.intersects(c[3]): continue
+		var pts=Geometry3D.get_closest_points_between_segments(a,b,c[0],c[1])
+		if pts[0].distance_squared_to(pts[1])<(r+c[2])*(r+c[2]): return true
+	return false
+
+# Choose both corridors from the same cross-section, before the leading
+# fish start steering. Keep each fish's decision until its tail is past.
+func split_school(members,g):
+	var p=g.center
+	var lo=INF
+	var hi=-INF
+	var front=-INF
+	var back=INF
+	for c in timber:
+		var box=c[3]
+		if box.end.y<p.y-.24 or box.position.y>p.y+.24: continue
+		if box.position.x>p.x+1.94 or box.end.x<p.x-1.94: continue
+		if box.position.z>p.z+.46 or box.end.z<p.z-.46: continue
+		lo=minf(lo,box.position.z)
+		hi=maxf(hi,box.end.z)
+		front=maxf(front,box.end.x)
+		back=minf(back,box.position.x)
+	if lo==INF: return
+	var guard=.14+.48*members[0].scale.x
+	if lo-guard< -1.14 or hi+guard>1.14: return
+	var entry=back if g.dir>0. else front
+	var exit=front if g.dir>0. else back
+	var sorted=members.duplicate()
+	sorted.sort_custom(func(a,b): return a.position.z<b.position.z)
+	for i in sorted.size():
+		var f=sorted[i]
+		var distance=(entry-f.position.x)*g.dir
+		var left=(exit-f.position.x)*g.dir
+		if distance>1.48 or left< -f.scale.x: continue
+		if f.lane_memory<=0.:
+			f.lane_bias=-1. if i*2<sorted.size() else 1.
+		f.lane_memory=.65
+		var z=lo-guard if f.lane_bias<0. else hi+guard
+		z+=f.lane_bias*.14*sin(PI*i/float(sorted.size()))
+		var steer=clampf((z-f.position.z)/maxf(.32,distance-.18),-2.4,2.4)
+		f.corridor=Vector3(g.dir,f.school_dir.y*.46,steer).normalized()
+		g.crossing=true
+
+func corridors(fish):
+	var ready={}
+	for f in fish:
+		f.corridor=Vector3.ZERO
+		if not "kind" in f or not f.free_to_play() or f.activity!="" or f.goby: continue
+		if not ready.has(f.kind): ready[f.kind]=[]
+		ready[f.kind].append(f)
+	for k in ready:
+		var members=ready[k]
+		var g=members[0].get_parent().get_meta("shoals",{}).get("groups",{}).get(k)
+		if g==null: continue
+		g.crossing=false
+		if members.size()>=4 and g.age>.78: split_school(members,g)
+
+func plan(f):
+	f.bypass=Vector3.ZERO
+	f.lane_memory=maxf(0.,f.lane_memory-.12)
+	if f.bay>=0 or f.courting or is_instance_valid(f.meal_target): return
+	var p=f.position
+	var cruise="kind" in f and not f.servicing and f.activity==""
+	var travel=f.school_dir if cruise else (f.destination if f.activity!="" else f.goal)-p
+	if cruise and not f.corridor.is_zero_approx():
+		travel=f.corridor
+		f.bypass=travel
+	if travel.length_squared()<.006: return
+	var reach=1.1+.58*f.scale.x+.21*f.speed
+	if not cruise: reach=minf(reach,travel.length())
+	var ahead=travel.normalized()*reach
+	var pad=.055+.33*f.scale.x
+	var near=[]
+	var area=AABB(p,Vector3.ZERO).grow(reach+pad+.18)
+	for c in solids:
+		if area.intersects(c[3]): near.append(c)
+	if not blocked(p,p+ahead,pad,near): return
+	var side=f.lane_bias
+	if f.lane_memory<=0.:
+		side=signf(p.z) if absf(p.z)>.05 else (1. if f.rng.randf()>.5 else -1.)
+	var axis=Vector3(ahead.x,0,ahead.z).normalized()
+	var across=Vector3(-axis.z,0,axis.x)
+	if across.z<0.: across=-across
+	if across.is_zero_approx(): across=Vector3.BACK
+	var low=Vector3(-3.13,.8,-1.2)
+	var high=Vector3(3.13,f.ceiling-.47,1.2)
+	if f.activity!="" or f.servicing: low.y=.39
+	# Test shallow bends first, then a climb or a turn in place.
+	for turn in [.28,.57,.91,1.32,1.74]:
+		for way in [across*side,-across*side,Vector3.UP,Vector3.DOWN]:
+			var lateral=way.y==0.
+			if not lateral and turn<.57: continue
+			var v=(ahead.normalized()*cos(turn)+way*sin(turn)).normalized()
+			var step=(p+v*reach).clamp(low,high)-p
+			if step.length()<.24: continue
+			if blocked(p,p+step,pad,near): continue
+			f.bypass=step
+			if lateral:
+				f.lane_bias=signf(way.dot(across))
+				f.lane_memory=.84
+			return
+	# Already within the padded margin: move away from the closest surface.
+	var clearance=INF
+	for c in near:
+		var d=p-Geometry3D.get_closest_point_to_segment(p,c[0],c[1])
+		var gap=d.length()-c[2]
+		if gap<clearance:
+			clearance=gap
+			f.bypass=d.normalized()*.42
+
+func refuge(f,source):
+	var best=INF
+	var result=null
+	for clump in plants:
+		var q=clump[0]
+		var r=clump[1]
+		if r<f.scale.x*.29 or q.y>f.ceiling-.25: continue
+		var distance=f.position.distance_to(q)
+		if distance>3.65 or q.distance_to(source)<.56: continue
+		var score=distance-.38*minf(2.,q.distance_to(source))-.44*r+clump[2]*.38
+		if score>=best: continue
+		var target=q+Vector3(f.rng.randf_range(-.45,.45),.18,f.rng.randf_range(-.45,.45))*r
+		if blocked(target,target+Vector3.UP*.01,f.scale.x*.4,solids): continue
+		best=score
+		result=[target,clump]
+	if result==null: return null
+	result[1][2]+=1
+	return result[0]
+
+func startle(source,caught,selected=[]):
+	obstacles()
+	for f in shop.residents():
+		if f==caught or f in selected or not f.free_to_play() or f.position.distance_to(source)>1.58: continue
+		var target=refuge(f,source)
+		f.finish_activity()
+		f.corridor=Vector3.ZERO
+		f.cover=target!=null
+		f.activity="躲藏" if f.cover else "避让"
+		f.remaining=f.rng.randf_range(3.7,5.6) if f.cover else 1.3
+		f.destination=target if f.cover else (f.position+(f.position-source).normalized()*1.4).clamp(Vector3(-3.,.82,-1.),Vector3(3.,f.ceiling-.45,1.))
+		plan(f)
 
 func _process(dt):
 	if shop.garden.editing: return
@@ -103,10 +246,22 @@ func _process(dt):
 	timer-=dt
 	if timer<=0:
 		timer=.12
-		if not shop.viewing: obstacles()
+		if shop.viewing:
+			solids.clear()
+			slices.clear()
+		else:
+			obstacles()
+			corridors(fish)
 		for f in fish:
-			if not shop.viewing and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
-			if f.activity=="": plan(f,fish)
+			if shop.viewing: continue
+			if f.servicing and not f.inspect and not f.cover and f.reaction_time<.25:
+				var shelter=refuge(f,f.intake)
+				if shelter!=null:
+					f.cover=true
+					f.route.clear()
+					f.goal=shelter
+			if not shop.preview and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
+			plan(f)
 	for pass_id in 3:
 		for i in fish.size():
 			var f=fish[i]
@@ -122,12 +277,15 @@ func _process(dt):
 				bounds(other)
 				a=body(f)
 			if not shop.viewing:
-				for obstacle in solids:
-					if absf(f.position.x-obstacle[0].x)>1.2*f.scale.x+obstacle[2]+absf(obstacle[1].x-obstacle[0].x): continue
+				var box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
+				var nearby=slices.get(floori(f.position.x),[]) if f.scale.x<.42 else solids
+				for obstacle in nearby:
+					if not box.intersects(obstacle[3]): continue
 					var shift=push(a,obstacle)
 					if not shift.is_zero_approx():
 						f.position+=shift
 						a=body(f)
+						box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
 			bounds(f)
 
 static func habits(f,fish,models):

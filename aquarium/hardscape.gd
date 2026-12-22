@@ -10,6 +10,7 @@ static func price(k,id,factor):
 
 var st=SurfaceTool.new()
 var capsules=[]
+var swim_caps=[]
 var rng=RandomNumberGenerator.new()
 var bounds=[]
 var timber=false
@@ -32,7 +33,16 @@ func build(obj,k,id,variant=0):
 	node.material_override=mat
 	obj.add_child(node)
 	obj.set_meta("caps",capsules)
+	obj.set_meta("swim_caps",swim_caps)
 	obj.set_meta("points",bounds)
+
+# Cover both rings including ridges and the bends between branch samples.
+func segment(a,b,row,last):
+	var reach=0.
+	for ring in [row,last]:
+		for v in ring:
+			reach=maxf(reach,v.distance_squared_to(Geometry3D.get_closest_point_to_segment(v,a,b)))
+	swim_caps.append([a,b,sqrt(reach)])
 
 func face(a,b,c,center,col,uv_a,uv_b,uv_c):
 	var normal=(c-a).cross(b-a)
@@ -113,6 +123,7 @@ func stone(id):
 					for n in range(1,9):
 						bounds.append(center.lerp(row[j],n/9.))
 			if i:
+				segment(prev,center,row,last)
 				var tint=col.darkened(.23*(1-t))
 				if i in [3,6] and id==4: tint=col.lightened(.38)
 				strip(last,row,(center+prev)*.5,tint,i)
@@ -143,7 +154,9 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 			p.y=maxf(.001,p.y)
 			row.append(p)
 			bounds.append(p)
-		if i: strip(last,row,(prev+center)*.5,col,i)
+		if i:
+			segment(prev,center,row,last)
+			strip(last,row,(prev+center)*.5,col,i)
 		if i and i%4==0:
 			capsules.append([start,center,r*pow(1.25-t,.7)])
 			start=center

@@ -404,10 +404,14 @@ func nearest(p,stock):
 func on_net(e):
 	var click=e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed
 	if not click and not (e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT): return
-	var uid=nearest(e.position,net_stock())
+	var stock=net_stock()
+	var uid=nearest(e.position,stock)
 	if uid=="" or shop.family.busy(uid): return
 	if picks.has(uid) and click: picks.erase(uid)
-	else: picks[uid]=true
+	elif not picks.has(uid):
+		picks[uid]=true
+		var caught=stock.find_key(uid)
+		if caught: shop.clearance.startle(caught.position,caught,stock.keys().filter(func(f): return picks.has(stock[f])))
 	overlay.queue_redraw()
 
 func net_stock():

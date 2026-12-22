@@ -47,6 +47,7 @@ var CAP = 3
 var guide=preload("res://guide.gd").new()
 var file := "user://shop_v1.json"
 var state = {"coins":300,"wet":false,"owned":[],"xp":0,"day":"","daily":[]}
+var clearance=preload("res://clearance.gd").new()
 var garden=preload("res://garden.gd").new()
 var gear=preload("res://equipment.gd").new()
 var page := -1
@@ -329,7 +330,7 @@ func _ready():
 	if preview: soundscape.free()
 	elif not staged: add_child(soundscape)
 	add_child(preload("res://dayclock.gd").new())
-	add_child(preload("res://clearance.gd").new())
+	add_child(clearance)
 	add_child(modal)
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.color = Color("09282999")

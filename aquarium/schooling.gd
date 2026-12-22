@@ -38,6 +38,7 @@ static func guide(members,g,dt):
 	g.age+=dt
 	var rng=members[0].rng
 	# Sparse spontaneous reversals, or a turn ahead of the glass.
+	if g.get("crossing",false) and center.x*g.dir<2.14 and g.age<g.run+4.: return
 	if g.age<1.65 or (center.x*g.dir<1.82 and g.age<g.run): return
 	g.dir=-g.dir
 	g.side=-1. if center.z>0. else 1.
