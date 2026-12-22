@@ -115,6 +115,7 @@ func _process(dt):
 		var state=fish.activity
 		if state=="": state="贴底巡游" if fish.get("goby")==true else ("结伴巡游" if "kind" in fish else "自在巡游")
 		if fish.courting: state="求偶中"
+		elif fish.spawning: state=fish.activity
 		elif fish.cover: state="水草间躲藏"
 		elif fish.rock_no>=0 and state in ["回到岩边","守石","巡领地","驱赶同类","夜间休息"]: state+=" · "+str(fish.rock_no+1)+" 号石"
 		elif not fish.bypass.is_zero_approx() and state!="夜间休息": state="绕行中"

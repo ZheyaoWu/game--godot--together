@@ -49,3 +49,9 @@
 - [鱼类睡眠综述](https://eprints.gla.ac.uk/326623/1/326623.pdf)记录红绿灯和宝莲灯夜间静息，宝莲灯在缸底休息的描述来自观察记录。[红绿灯结构色研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC3024824/)描述日蓝夜紫的纵带，[宝莲灯资料](https://animaldiversity.org/accounts/Paracheirodon_axelrodi/)描述黑暗中偏透明褐色的外观。游戏按昼夜钟调节反光和体色，未模拟具体光谱或判定睡眠深度。
 - [孔雀鱼昼夜活动研究](https://www.cambridge.org/core/journals/parasitology/article/restless-nights-when-sick-ectoparasite-infections-alter-restactivity-cycles-of-diurnal-fish-hosts/5D15693AB594BC6B42445F7048E3B773)支持入夜减少活动。每尾鱼偏爱的落脚点、分批醒来的时间及其他鱼种的夜间作息均为游戏化设定。
 - [吻虾虎鱼饲养观察](https://www.practicalfishkeeping.co.uk/features/how-to-keep-rhinogobius-gobies/)与[同属鱼类的繁殖期守石行为](https://www.seriouslyfish.com/species/rhinogobius-similis)作为行为参考。把守石扩展到两种吻虾虎鱼的日常活动、雄鱼更积极、每块石头一个占位和不造成伤害的短驱赶都属于玩法设计，不能据此推断两种鱼全年都有相同领地行为。
+
+## 主缸繁殖 · 行为依据
+
+- [吻虾虎属的石下筑巢与公鱼护卵](https://www.practicalfishkeeping.co.uk/features/how-to-keep-rhinogobius-gobies/)和[波氏吻虾虎扇鳍观察](https://www.dili360.com/index.php/nh/article/p6124dd744aa1692.htm)用于子陵、戴氏吻虾虎的同属行为示意，尚未逐种核实动作细节。
+- [刚果灯追逐并游](https://www.seriouslyfish.com/species/phenacogrammus-interruptus)和[红绿灯散卵、无亲代照护](https://warehouse-aquatics.co.uk/products/neon-tetra-paracheirodon-innesi)作为灯鱼共用动作的参考。水草是游戏中选定的观察点，不代表所有种都必须有水草。
+- [宽鳍鱲的并排挤靠和扰动底床](https://pmc.ncbi.nlm.nih.gov/articles/PMC7396920/)用于砂砾产卵姿态。时长、成功率、展示卵数和入育苗区数量均为玩法参数。

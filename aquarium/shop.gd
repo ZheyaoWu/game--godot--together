@@ -331,6 +331,10 @@ func _ready():
 	elif not staged: add_child(soundscape)
 	add_child(preload("res://dayclock.gd").new())
 	add_child(clearance)
+	var spawning=preload("res://spawning.gd").new()
+	spawning.name="SpawnSite"
+	spawning.shop=self
+	water.add_child(spawning)
 	add_child(modal)
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.color = Color("09282999")
@@ -506,10 +510,10 @@ func fill():
 	if elapsed>=0 or viewing: return
 	if not state.wet:
 		state.wet=true
-		state.next_yellow=state.playtime+gear.PERIOD
+		state.tint_elapsed=0.
 		if not save_game():
 			state.wet=false
-			state.next_yellow=0
+			state.tint_elapsed=0
 		refresh()
 		return
 	gear.change_start=state.get("level",1.)

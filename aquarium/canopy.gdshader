@@ -16,7 +16,7 @@ void vertex(){
 	normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	float t=TIME+data.x*35.;
 	if(data.z>.5){
-		pt.y+=13.-mod(t*.94,19.);
+		pt.y+=13.-mod(t*(.58+.29*data.x),19.);
 		pt.x+=sin(t*1.5)+sin(t*.8);
 		pt.z+=.49*cos(t);
 	}else if(data.z>.2){
@@ -29,6 +29,24 @@ void vertex(){
 			pt.y+=.08*sin(t+pt.x)+.19*sin(4.*pt.x+pt.z*2.)*sin(pt.y*3.);
 			pt.x+=.09*sin(t*.93+pt.z);
 		}
+	}
+	if(data.z>.2){
+		vec3 center=pt-(mat3(MODEL_MATRIX)*VERTEX);
+		float size=1.;
+		if(data.z<.5) size*=1.-.84*day;
+		else size*=smoothstep(-5.7,-4.6,center.y)*(1.-smoothstep(11.,13.,center.y));
+		if(quiet>.5){
+			// Fade along sight lines through the display tank, before the rim.
+			vec3 eye=CAMERA_POSITION_WORLD;
+			vec3 ray=center-eye;
+			vec3 inv=sign(ray)/max(abs(ray),vec3(.0001));
+			vec3 a=(vec3(-4.24,0.,-1.56)-eye)*inv;
+			vec3 b=(vec3(4.24,3.97,1.56)-eye)*inv;
+			vec3 lo=min(a,b), hi=max(a,b);
+			float gap=max(max(lo.x,lo.y),lo.z)-min(min(hi.x,hi.y),hi.z);
+			size*=smoothstep(0.,.026,gap);
+		}
+		pt=center+(pt-center)*size;
 	}
 	VERTEX=(inverse(MODEL_MATRIX)*vec4(pt,1.)).xyz;
 }
@@ -45,7 +63,7 @@ void fragment(){
 		float tuft=sin(pt.x*13.7+sin(pt.z*9.))+sin(13.*pt.y+pt.z*11.);
 		c*=.82+.25*smoothstep(.1,1.,tuft);
 	}
-	if(data.z>.5) c=vec3(.94,.56,.049);
+	if(data.z>.5) c=mix(vec3(.51,.61,.085),vec3(.96,.44,.045),data.x);
 	if(pt.y< -5.76){
 		float path=abs(local.x-3.*sin(pt.z*.18))+.21*sin(pt.x*7.+pt.z*2.);
 		c=mix(vec3(.44,.26,.116),vec3(.07,.15,.025),smoothstep(.6,2.3,path));
@@ -60,7 +78,7 @@ void fragment(){
 	}
 	float f=smoothstep(12.,75.,length(VERTEX));
 	vec3 mist=mix(vec3(.041,.094,.19),vec3(.45,.66,.48),day);
-	c=mix(c,mist,f*.83+rain*.12);
+	c=mix(c,mist,f*(data.z>.2 ? .39 : .83)+rain*.12);
 	float gap=pt.x+pt.y*.56+.18*sin(.77*TIME+pt.z);
 	float shafts=pow(max(0.,sin(.97*gap+sin(gap*.47))),6.);
 	shafts*=.59+.41*cos(gap*5.32);

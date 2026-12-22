@@ -59,6 +59,7 @@ func batch(mesh,mat,entries):
 	node.material_override=mat
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	return node
 
 func piece(group,p,size,data,rot=Basis.IDENTITY):
 	group.append([Transform3D(rot*Basis.from_scale(size),p),data])
@@ -206,19 +207,24 @@ func woods():
 		if absf(p.x-3.*sin(p.z*.18))<2.: continue
 		var rot=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.BACK,rng.randf_range(.1,1.))
 		piece(blades,p,Vector3(.42,rng.randf_range(.8,2.6),.13),Color(rng.randf(),1,0,0),rot)
-	for m in 390:
-		var p=Vector3(rng.randf_range(-30.,30.),-5.02,rng.randf_range(-40.,-10.))
-		if absf(p.x-3.*sin(p.z*.18))>2.8:
-			piece(leaves,p,Vector3(.17,.17,.17),Color(rng.randf(),0,.36,0))
-	for j in 130:
-		var p=Vector3(rng.randf_range(-34.,34.),0,rng.randf_range(-27.,-10.))
-		piece(leaves,p,Vector3(.25,.12,.09),Color(rng.randf(),0,1,0))
+	# Distances, half-width, fireflies, leaves, perspective compensation.
+	for layer in [[15.,24.,26.,64,33,1.],[24.,39.,36.,112,57,1.32],[39.,62.,46.,116,69,1.78]]:
+		for i in layer[3]+layer[4]:
+			var bug=i<layer[3]
+			var z=-rng.randf_range(layer[0],layer[1])
+			var x=rng.randf_range(-layer[2],layer[2])
+			if i%5==0: x=3.*sin(z*.18)+rng.randf_range(-3.,3.)
+			var y=-4.8+7.7*pow(rng.randf(),1.6) if bug else 0.
+			var size=Vector3.ONE*.101 if bug else Vector3(.186,.088,.048)
+			var rot=Basis(Vector3.BACK,rng.randf_range(-.85,.85))
+			piece(leaves,Vector3(x,y,z),size*layer[5],Color(rng.randf(),0,.36 if bug else 1,0),rot)
 	var mat=material(preload("res://canopy.gdshader"))
 	batch(bark,mat,trunks)
 	batch(puff,mat,canopy)
 	batch(puff,mat,foliage)
 	batch(puff,mat,blades)
-	batch(puff,mat,leaves)
+	var drift=batch(puff,mat,leaves)
+	drift.custom_aabb=AABB(Vector3(-50,-7,-64),Vector3(100,22,51))
 	var floor_mesh=PlaneMesh.new()
 	floor_mesh.size=Vector2(170,78)
 	floor_mesh.subdivide_width=96

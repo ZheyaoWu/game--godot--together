@@ -294,6 +294,7 @@ func drop(p,confirmed=false):
 	var lost=[]
 	var keep={}
 	if fatal:
+		if s.clutch.get("main",false): s.clutch={}
 		var kept=[]
 		for index in s.owned.size():
 			var e=s.owned[index]
@@ -373,7 +374,7 @@ func assign():
 	for f in residents:
 		if is_instance_valid(f.meal_target): crowd[f.meal_target]=crowd.get(f.meal_target,0)+1
 	for f in residents:
-		if f.courting or f.servicing or f.chewing>0 or is_instance_valid(f.meal_target): continue
+		if f.spawning or f.courting or f.servicing or f.chewing>0 or is_instance_valid(f.meal_target): continue
 		var best=INF
 		for food in morsels:
 			if food.rest>0 or food.node.position.y<.82: continue

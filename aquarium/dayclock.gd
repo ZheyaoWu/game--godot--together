@@ -15,7 +15,7 @@ func _ready():
 	offset_top=85
 	offset_bottom=165
 	mouse_filter=Control.MOUSE_FILTER_PASS
-	tooltip_text="一天 20 分钟  ·  白天 12 分钟，夜晚 8 分钟\n每次日出后首次完成换水获得 60 金币\n每满 5 个游戏日未换水，黄度增加 20 个百分点\n商店 › 设备可购买蛋白棉或活性炭"
+	tooltip_text="一天 20 分钟  ·  白天 12 分钟，夜晚 8 分钟\n每次日出后首次完成换水获得 60 金币\n只在管理当前缸时累黄，离线暂停\n每 100 分钟黄度增加 10 点，有过滤器减半\n换水减去未预约净化黄度的三分之一\n商店 › 设备可购买蛋白棉或活性炭"
 	refresh_time()
 
 func _process(dt):

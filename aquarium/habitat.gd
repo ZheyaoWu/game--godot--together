@@ -114,7 +114,7 @@ func tend(nav,fish,elapsed):
 			if absf(f.night_tint-dark)>.005 or (dark!=f.night_tint and dark in [0.,1.]):
 				f.night_tint=dark
 				for skin in f.skins: skin.set_shader_parameter("night_rest",dark)
-		if not f.free_to_play() or f.activity in ["躲藏","避让"]: continue
+		if f.spawning or not f.free_to_play() or f.activity in ["躲藏","避让"]: continue
 		if asleep:
 			var q=f.bed
 			q.y=minf(q.y,f.ceiling-.28)

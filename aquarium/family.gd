@@ -113,6 +113,10 @@ func reserved():
 	return count
 
 func busy(uid):
+	var c=shop.state.clutch
+	if c.get("main",false):
+		if uid in [c.dad,c.mom] and not c.returned: return true
+		if uid==c.dad and c.id>=31 and shop.now()<c.hatch: return true
 	for pair in pairs:
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true
 	return false

@@ -210,6 +210,7 @@ func _process(delta):
 	for i in 2:
 		var side=2*i-1
 		var row=.17*sin(phase*1.32+i*.48)*(1.-fold)
+		if fanning: row=.61*sin(time*20.+i*.37)*(.64+.36*sin(time*2.3))
 		fins[i].rotation.y=side*(.85-.59*fold+row)+steering*.2
-		fins[i].rotation.z=.07+.1*cos(phase*1.32+i*.48)
+		fins[i].rotation.z=.07+(.35*cos(time*20.+i*.37) if fanning else .1*cos(phase*1.32+i*.48))
 	for skin in skins: skin.set_shader_parameter("fold",fold)

@@ -226,7 +226,7 @@ func refuge(f,source):
 func startle(source,caught,selected=[]):
 	obstacles()
 	for f in shop.residents():
-		if f==caught or f in selected or not f.free_to_play() or f.position.distance_to(source)>1.58: continue
+		if f.spawning or f==caught or f in selected or not f.free_to_play() or f.position.distance_to(source)>1.58: continue
 		var target=refuge(f,source)
 		f.finish_activity()
 		f.corridor=Vector3.ZERO

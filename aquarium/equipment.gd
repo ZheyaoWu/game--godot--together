@@ -48,11 +48,18 @@ func _ready():
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
 	var s=shop.state
-	s.merge({"yellow":0.,"next_yellow":0,"reward_date":"","media":[0,0],"doses":[]})
+	s.merge({"yellow":0.,"reward_date":"","media":[0,0],"doses":[]})
 	if not s.has("reward_day"):
 		s.reward_day=0
-		s.next_yellow=s.playtime+PERIOD if s.wet else 0
 		shop.save_game()
+	# Legacy playtime includes every offline second. Retire the old deadline
+	# once per tank, preserving outstanding paid purification.
+	if not s.has("tint_elapsed"):
+		s.tint_elapsed=0.
+		var pending=0.
+		for dose in s.doses: pending+=dose.amount
+		s.yellow=minf(s.yellow,5.+pending)
+	s.erase("next_yellow")
 	settle(shop.now())
 	shop.put(shop,display,22,82,350,262)
 	display.z_index=5
@@ -504,6 +511,7 @@ func _process(dt):
 	var s=shop.state
 	if s.wet:
 		settle(shop.now())
+		age_water(step)
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
@@ -540,16 +548,21 @@ func available():
 
 func settle(stamp):
 	var s=shop.state
-	if not s.wet or not s.next_yellow: return
+	if not s.wet: return
 	for d in s.doses.duplicate():
 		if stamp>=d.start+180:
 			s.yellow=maxf(0,s.yellow-d.amount)
 			s.doses.erase(d)
-	if s.playtime>=s.next_yellow:
-		var cycles=1+floori((s.playtime-s.next_yellow)/float(PERIOD))
-		var event_time=stamp-(s.playtime-s.next_yellow-(cycles-1)*PERIOD)
-		s.yellow+=minf(100.-yellow_at(event_time),20.*cycles)
-		s.next_yellow+=cycles*PERIOD
+
+func age_water(step):
+	var s=shop.state
+	if not s.wet or shop.preview or shop.walking or shop.elapsed>=0: return
+	s.tint_elapsed+=step
+	if s.tint_elapsed<10.: return
+	var rate=5. if s.devices[0] else 10.
+	var rise=rate*s.tint_elapsed/PERIOD
+	s.yellow+=minf(100.-yellow_at(shop.now()),rise)
+	s.tint_elapsed=0.
 
 func buy_media(i):
 	var s=shop.state
@@ -586,7 +599,8 @@ func complete_change(stamp,day):
 	var s=shop.state
 	settle(stamp)
 	var old=s.duplicate(true)
-	s.next_yellow=s.playtime+PERIOD
+	s.tint_elapsed=0.
+	s.yellow-=available()/3.
 	var grant=day>s.reward_day
 	if grant:
 		s.reward_day=day

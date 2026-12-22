@@ -1,0 +1,170 @@
+extends Node3D
+
+# Parent poses and the clutch use the same saved wall-clock timestamps.
+var shop
+var batch=-1
+var eggs=[]
+var mesh=SphereMesh.new()
+var last_stage=-1
+var ceiling=[]
+
+func _ready():
+	mesh.radial_segments=10
+	mesh.rings=5
+	process_priority=-2
+
+static func parent_fish(host,uid):
+	for i in host.previews:
+		if host.state.owned[i].uid==uid: return host.previews[i]
+	return null
+
+static func site(host,id,dad):
+	var nav=host.clearance
+	nav.obstacles()
+	nav.habitat.refresh(nav,host.residents())
+	var male=parent_fish(host,dad)
+	if male==null: return []
+	var p=Vector3.ZERO
+	if id>=31:
+		if male.rock_no<0: return []
+		p=male.bed
+		var stone=nav.habitat.rocks[male.rock_no]
+		return [p.x,.69+.2*male.scale.x,p.z,stone.x,stone.z]
+	var best=INF
+	var garden=host.garden
+	var candidates=[]
+	if id==30:
+		for key in garden.beds:
+			var ij=key.split(",")
+			candidates.append(Vector3((int(ij[0])+.5-garden.cols*.5)*garden.dx,.31,(int(ij[1])+.5-garden.rows_z*.5)*garden.dz))
+	else:
+		for plant in nav.plants: candidates.append(plant[0])
+	for q in candidates:
+		var score=male.position.distance_squared_to(q)
+		if score>=best: continue
+		var check=q+Vector3.UP*(.3 if id==30 else .13)
+		if not nav.habitat.available(nav,male,check): continue
+		best=score
+		p=q
+	return [] if best==INF else [p.x,p.y,p.z]
+
+func oval(parent,at,dims,color):
+	var obj=MeshInstance3D.new()
+	obj.mesh=mesh
+	obj.position=at
+	obj.scale=dims
+	obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(color)
+	mat.roughness=.32
+	obj.material_override=mat
+	parent.add_child(obj)
+	return obj
+
+func build(c):
+	ceiling.clear()
+	var goby=c.id>=31
+	var a=c.site
+	position=Vector3(a[0],a[1],a[2])
+	if goby:
+		# A low lip joins the selected rock to the nest entrance.
+		var toward=Vector3(a[3]-a[0],0,a[4]-a[2])
+		var ledge=oval(self,toward*.38+Vector3.UP*.1,Vector3(toward.length()+.6,.23,.49),"66645d")
+		ledge.rotation.y=atan2(-toward.z,toward.x)
+		ledge.material_override.roughness=.94
+		for i in 24:
+			var loc=Vector3((i%8-3.5)*.04,0,(floori(i/8.)-1.)*.044)
+			var uv=ledge.transform.affine_inverse()*loc
+			loc.y=ledge.position.y-.115*sqrt(maxf(0.,1.-4.*(uv.x*uv.x+uv.z*uv.z)))-.023
+			ceiling.append(loc)
+	for i in 24:
+		var egg=oval(self,Vector3.ZERO,Vector3(.026,.054 if goby else .026,.026),"f4d98b")
+		oval(egg,Vector3(.06,.15,.32),Vector3.ONE*.38,"fffbe2")
+		var eye=oval(egg,Vector3(-.17,-.12,.4),Vector3.ONE*.21,"2a2933")
+		eye.hide()
+		eggs.append(egg)
+
+func direct(f,label,at,fan=false):
+	if not f or f.servicing: return
+	if not f.spawning:
+		f.finish_activity()
+		f.meal_target=null
+		f.spawning=true
+	f.fanning=fan
+	f.activity=label
+	f.destination=at.clamp(Vector3(-3.88,.38,-1.26),Vector3(3.88,f.ceiling-.16,1.26))
+	f.remaining=1.
+
+func release(f):
+	if f and f.spawning:
+		f.spawning=false
+		f.fanning=false
+		f.finish_activity()
+
+func _process(_dt):
+	var c=shop.state.clutch
+	var now=Time.get_unix_time_from_system()
+	if not c.get("main",false) or now>=c.end:
+		if batch!=-1:
+			for f in shop.previews.values(): release(f)
+			for n in get_children(): n.queue_free()
+			eggs.clear()
+			batch=-1
+		return
+	if batch!=c.end:
+		for n in get_children(): n.queue_free()
+		eggs.clear()
+		last_stage=-1
+		batch=c.end
+		build(c)
+	var t=now-c.spawn
+	var dad=parent_fish(shop,c.dad)
+	var mom=parent_fish(shop,c.mom)
+	var goby=c.id>=31
+	var gravel=c.id==30
+	if now>=c.hatch:
+		release(dad)
+		release(mom)
+	elif t<12.:
+		if goby:
+			var lean=Vector3(.19*sin(t*.9),-.24,.04)
+			direct(mom,"入穴" if t<0. else "石下黏卵",position+lean)
+			direct(dad,"引巢" if t<0. else "巢口守候",position+Vector3(.43,-.21,.16))
+		else:
+			var chasing=t< -2.
+			var extent=.65 if chasing else (.17 if gravel else .32)
+			var motion=Vector3(extent*sin(t*1.38),(.25 if gravel else .16)+.07*sin(t*2.76),.17*cos(t*1.38))
+			var label="逐偶" if chasing else ("摆尾翻砂" if gravel else "并游撒卵")
+			direct(mom,label,position+motion)
+			var offset=Vector3(-.31*cos(t*1.38),.11,-.13) if chasing else Vector3(.025*sin(t*21.),.02,-.32*mom.scale.x if mom else -.1)
+			direct(dad,label,position+motion+offset)
+	else:
+		release(mom)
+		if goby:
+			direct(dad,"守巢扇卵",position+Vector3(.14*sin(t*.65),-.24,.15),true)
+		else: release(dad)
+	var stage=2 if not c.ok and t>(c.hatch-c.spawn)*.4 else (1 if t>(c.hatch-c.spawn)*.48 else 0)
+	if c.ok and now>=c.hatch: stage=3
+	for i in eggs.size():
+		var egg=eggs[i]
+		var drop=t-i*.37
+		egg.visible=drop>=0.
+		if stage!=last_stage:
+			egg.get_child(1).visible=stage in [1,3]
+			egg.material_override.albedo_color=Color("e9e8e0" if stage==2 else "f4d98b")
+		if not egg.visible: continue
+		if stage==3:
+			var age=now-c.hatch
+			var u=age*.65+i*3.72
+			var swim=smoothstep(0.,45.,age)
+			egg.scale=Vector3(.069,.021,.022)
+			egg.position=Vector3((.18+.19*swim)*sin(u),(-.13 if goby else .04)+swim*(.18+.11*sin(i+age)),.16*cos(u))
+			egg.rotation.y=u+PI+.1*sin(u*17.)
+		elif goby:
+			egg.position=ceiling[i]
+			egg.rotation.x=.055*sin(t*11.+i*.21)
+		else:
+			var from=Vector3(.32*sin(i*.37*1.38),.14,.17*cos(i*.37*1.38))
+			var target=Vector3(.38*sin(i*3.72),(.006 if gravel else -.04-.27*absf(sin(i*1.9))),.23*cos(i*1.71))
+			egg.position=from.lerp(target,smoothstep(0.,1.55,drop))
+	last_stage=stage

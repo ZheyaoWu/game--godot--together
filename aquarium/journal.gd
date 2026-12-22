@@ -313,7 +313,7 @@ func readiness():
 	if s.suite.is_empty():
 		if s.fry.size()+family.reserved()+2>family.capacity(): reason="请先腾出 2 格育苗位置"
 		start.disabled=reason!=""
-		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else ("设置卵生鱼繁殖缸" if s.book[chosen[1]].id>=16 else "放入繁殖缸")
+		start.text=("确认近亲配对" if confirming else "仍要配对？") if warning else ("选择主缸或繁殖缸" if s.book[chosen[1]].id>=16 else "放入繁殖缸")
 	status.add_theme_color_override("font_color",Color("9f3e2e" if warning else "296558"))
 	status.text=(warning+"    "+reason) if warning or reason else "已知两代祖先中未发现重合，未知亲本不参与判断"
 	if family.error: status.text=family.error

@@ -27,11 +27,80 @@ var toast_until=0
 var away_seconds=0
 var returned=0
 var selected=0
+const Spawn=preload("res://spawning.gd")
+var last_check=-1
+var main_button
+func main_reason(id,dad):
+	var s=shop.state
+	if not s.wet or shop.elapsed>=0: return "需要稳定水位"
+	if shop.Climate.comfort(id,s.temp)!=0.:
+		var span=shop.Climate.band(id)
+		return "主缸需 %s–%s°C"%[span[0],span[1]]
+	if s.burden>50: return "请先减负"
+	if Spawn.site(shop,id,dad).is_empty():
+		return "公鱼需要可用石巢" if id>=31 else ("请铺底砂" if id==30 else "请种水草并留出空间")
+	return ""
+
+func start_main(dad,mom,stamp):
+	var s=shop.state
+	if s.clutch or s.suite or not shop.family.compatible(dad,mom): return false
+	var id=int(s.book[mom].id)
+	if id<16 or s.fry.size()+shop.family.reserved()+2>shop.family.capacity(): return false
+	var ready=0
+	for e in s.owned:
+		if e.uid in [dad,mom] and e.female==(e.uid==mom) and e.inside and e.rest<=stamp and not e.due and not shop.family.busy(e.uid): ready+=1
+	if ready!=2 or main_reason(id,dad)!="": return false
+	var old=s.duplicate(true)
+	var at=stamp+18
+	var r=RULES[id-16]
+	var rate=main_chance(id)
+	s.clutch={"main":true,"site":Spawn.site(shop,id,dad),"id":id,"dad":dad,"mom":mom,"spawn":at,"hatch":at+r[6],"end":at+r[6]+300,"rain":at<s.rain_end,"ok":randi_range(1,100)<=rate,"returned":false}
+	s.report=""
+	return shop.family.persist(old)
+
+func main_chance(id):
+	return 49 if id>=31 else 66-7*RULES[id-16][0]
+
+func watch():
+	shop.journal.shade.hide()
+	for lens in shop.get_parent().get_children():
+		if not lens.has_method("offset_of") or not lens.available(): continue
+		lens.begin()
+		var c=shop.state.clutch
+		var f=Spawn.parent_fish(shop,c.dad)
+		if f and shop.now()<c.spawn+12:
+			lens.pick(lens.picker.get_item_index(shop.previews.find_key(f)+1))
+		else:
+			lens.center=lens.offset_of(shop.get_parent().water.get_node("SpawnSite"))
+			lens.frame()
+		break
+
+func begin_main():
+	var chosen=shop.journal.chosen
+	if start_main(chosen[0],chosen[1],shop.now()):
+		watch()
+	else:
+		notice="请检查亲鱼休养时间、环境和育苗空位"
+		notice_time=shop.now()+4
+
+func main_panel(j,c):
+	j.heading(shop.STOCK[int(c.id)][0]+"  ·  主缸繁殖")
+	j.line("父鱼 "+shop.family.label(c.dad)+"     母鱼 "+shop.family.label(c.mom),18)
+	j.line("石下黏卵，母鱼离巢后由公鱼扇鳍护卵。" if c.id>=31 else ("亲鱼并排翻动底砂，卵留在砂砾中。" if c.id==30 else "追逐后并游撒卵，卵散落草间，亲鱼不留守。"))
+	info=j.line("",17,"256658",65)
+	panel=info
+	action=null
+	j.summary.text="已预留两格育苗位 · 离线继续孵化"
+	var b=Button.new()
+	j.list.add_child(b)
+	shop.btn(b,"回主缸观察",watch,true)
+	update_panel()
+
 
 func init(host):
 	shop=host
 	var s=shop.state
-	s.merge({"tools":[0,0,0,0,0,0,0,0,0],"ph":7.,"gh":8,"spawn_temp":25.,"rain_end":0,"clutch":{},"amazon":false,"report":"","meal":0,"auto_spawn":false})
+	s.merge({"tools":[0,0,0,0,0,0,0,0,0],"ph":7.,"gh":8,"spawn_temp":25.,"rain_end":0,"clutch":{},"amazon":false,"report":"","meal":0,"auto_spawn":false,"auto_main":false})
 
 func _ready():
 	add_child(rain)
@@ -92,7 +161,10 @@ func adjust(i):
 			s.ph=7.
 			s.gh=8
 			s.rain_end=0
-		4: s.auto_spawn=not s.auto_spawn
+		4:
+			var was_main=s.auto_main
+			s.auto_main=not s.auto_spawn and not was_main
+			s.auto_spawn=was_main
 	notice_time=shop.now()+3
 	if not shop.family.persist(old): notice=shop.family.error
 	if i==4: shop.journal.show_tab(5)
@@ -104,7 +176,7 @@ func missing(id):
 	if s.spawn_temp<r[1] or s.spawn_temp>r[2]: needs.append("调温")
 	if s.ph<r[3] or s.ph>r[4]: needs.append("调酸度")
 	if s.gh>r[5]: needs.append("软水")
-	if not s.tools[1] and not s.decor.any(func(d):return int(d.kind) in [4,10]): needs.append("产卵丝或水草")
+	if id<30 and not s.tools[1] and not s.decor.any(func(d):return int(d.kind) in [4,10]): needs.append("产卵丝或水草")
 	if r[0]>=4 and not s.tools[2]: needs.append("遮光罩")
 	if r[0]>=3 and s.tools[7]<=0: needs.append("草履虫")
 	if id==25 and s.tier<2: needs.append("60 cm 缸")
@@ -145,8 +217,8 @@ func settle(stamp):
 	if not c.returned and stamp>=c.spawn+12:
 		var old=s.duplicate(true)
 		for e in s.owned:
-			if e.uid in s.suite: e.rest=c.spawn+180
-		s.suite=[]
+			if e.uid in [c.dad,c.mom]: e.rest=(c.hatch if c.get("main",false) and c.id>=31 and e.uid==c.dad else c.spawn)+180
+		if not c.get("main",false): s.suite=[]
 		shop.family.pair_event(c.dad,c.mom,c.spawn)
 		c.returned=true
 		if not shop.family.persist(old): return
@@ -170,11 +242,19 @@ func settle(stamp):
 
 func attempt(stamp):
 	var s=shop.state
-	if not s.auto_spawn or not s.natural or s.suite or s.clutch or shop.elapsed>=0 or shop.journal.shade.visible and shop.journal.mode in [3,5]: return
+	if not (s.auto_spawn or s.auto_main) or not s.natural or s.suite or s.clutch or shop.elapsed>=0 or shop.journal.shade.visible and shop.journal.mode in [3,5]: return
 	for m in s.owned:
 		if m.female and m.id>=16 and m.inside:
 			for d in s.owned:
-				if not d.female and d.id==m.id and start(d.uid,m.uid,stamp): return
+				if d.female or d.id!=m.id or not d.inside: continue
+				if s.auto_main:
+					var r=RULES[int(m.id)-16]
+					var phase=fposmod(s.playtime,1200.)
+					if stamp>=shop.now()-1 and phase>=r[7] and phase<r[8] and start_main(d.uid,m.uid,stamp):
+						toast.text=shop.STOCK[int(m.id)][0]+" · 主缸逐偶，定向选育可跟随观察"
+						toast_until=shop.now()+14
+						return
+				elif start(d.uid,m.uid,stamp): return
 
 func resume_game():
 	var s=shop.state
@@ -222,14 +302,19 @@ func resume_game():
 func display(j):
 	var s=shop.state
 	var c=s.clutch
+	main_button=null
+	last_check=-1
 	if c: j.chosen=[c.dad,c.mom]
+	if c.get("main",false):
+		main_panel(j,c)
+		return
 	selected=int(s.book[j.chosen[1]].id)
 	var r=RULES[selected-16]
 	var row=Control.new()
 	j.list.add_child(row)
 	row.custom_minimum_size.y=389
 	shop.caption(shop.put(row,Label.new(),0,2,470,38),shop.STOCK[selected][0]+"   ·   "+"★".repeat(r[0])+"   /   卵生鱼繁殖缸",19)
-	shop.btn(shop.put(row,Button.new(),488,2,236,39),"自动入缸  "+("开" if s.auto_spawn else "关"),adjust.bind(4),s.auto_spawn).disabled=not c.is_empty()
+	shop.btn(shop.put(row,Button.new(),488,2,236,39),"自动配对 · "+("繁殖缸" if s.auto_spawn else ("主缸" if s.auto_main else "关")),adjust.bind(4),s.auto_spawn or s.auto_main).disabled=not c.is_empty()
 	j.pool_view(row)
 	action=null
 	panel=shop.put(row,preload("res://eggs.gd").new(),4,46,740,166)
@@ -239,9 +324,10 @@ func display(j):
 	if not c:
 		for i in 4:
 			shop.btn(shop.put(row,Button.new(),6+183*i,300,174,39),["温度 +0.5°","降低 pH −0.5","软水换水","恢复初始"][i],adjust.bind(i))
-		action=shop.btn(shop.put(row,Button.new(),246,345,248,42),"开始繁殖",begin,true)
-		shop.btn(shop.put(row,Button.new(),8,345,219,42),"重新选鱼",j.show_tab.bind(3))
-		shop.btn(shop.put(row,Button.new(),512,345,219,42),"购买繁殖设备",store_page)
+		action=shop.btn(shop.put(row,Button.new(),163,345,200,42),"繁殖缸",begin,true)
+		shop.btn(shop.put(row,Button.new(),4,345,149,42),"重新选鱼",j.show_tab.bind(3))
+		shop.btn(shop.put(row,Button.new(),610,345,132,42),"设备",store_page)
+		main_button=shop.btn(shop.put(row,Button.new(),372,345,230,42),"主缸繁殖",begin_main,true)
 	else:
 		action=null
 		shop.caption(shop.put(row,Label.new(),0,302,740,76),"撒卵后自动送回亲鱼  ·  已预留 2 格育苗位\n开口后自动入育苗区，离线也会继续",17)
@@ -266,6 +352,14 @@ func update_panel():
 	var stamp=shop.now()
 	var c=s.clutch
 	if c:
+		if c.get("main",false):
+			var step="逐偶" if stamp<c.spawn else ("产卵中" if stamp<c.spawn+12 else ("扇鳍护卵" if c.id>=31 else "卵发育中"))
+			var until=c.spawn if stamp<c.spawn else c.hatch
+			if stamp>=c.hatch:
+				step="等待起飞" if c.ok else "白卵 · 等待清理"
+				until=c.end
+			info.text=step+"  ·  "+shop.clock_text(maxi(0,until-stamp))
+			return
 		var phase="等待夜幕" if r[7]>0 else "等待日出"
 		var end=c.spawn
 		if stamp>=c.spawn:
@@ -284,7 +378,12 @@ func update_panel():
 	var water="pH %.1f   GH %d"%[s.ph,s.gh] if s.tools[6] else "水质未测"
 	info.text="目标 %.1f–%.1f°C   pH %.1f–%.1f   GH ≤ %d   ·   %s产卵   ·   负担 ≤ %d\n当前 %.1f°C   %s   负担 %d   ·   %s\n%s"%[r[1],r[2],r[3],r[4],r[5],"夜间" if r[7] else "晨间",60-r[0]*10,s.spawn_temp,water,s.burden,"雨季 "+shop.clock_text(s.rain_end-stamp) if s.rain_end>stamp else "常规",notice if notice and stamp<notice_time else ("还需 "+"、".join(needs) if needs else "环境达标，入缸后自动等待合适时段")]
 	action.disabled=not needs.is_empty()
-	action.text="开始繁殖   ·   %d%%"%chance(selected,at) if not action.disabled else "请先满足条件"
+	action.text="繁殖缸 · %d%%"%chance(selected,at) if not action.disabled else "繁殖缸未达标"
+	if last_check==stamp: return
+	last_check=stamp
+	var reason=main_reason(selected,shop.journal.chosen[0])
+	main_button.disabled=reason!=""
+	main_button.text="主缸繁殖 · %d%%"%main_chance(selected) if reason=="" else reason
 
 func _process(_dt):
 	var j=shop.journal

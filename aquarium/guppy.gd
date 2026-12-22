@@ -266,6 +266,8 @@ var rhythm_offset=0.
 var next_patrol=0.
 var truce=0.
 var night_tint=-1.
+var spawning=false
+var fanning=false
 var activity=""
 var partner
 var destination=Vector3.ZERO
@@ -326,7 +328,8 @@ func explore(dt):
 	pitch=lerpf(pitch,clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-.71,.62),dt*6.)
 	var aim=waypoint
 	var peak=1.32*stride
-	if activity in ["驱赶同类","退让"]: peak=1.78*stride
+	if spawning: peak=.62 if fanning else 1.46
+	elif activity in ["驱赶同类","退让"]: peak=1.78*stride
 	elif activity in ["寻找歇脚处","夜间休息","巡领地"]: peak=.63*stride
 	elif activity=="躲藏":
 		peak=1.94*stride
@@ -413,7 +416,7 @@ func _process(delta):
 	elif not courting or servicing:
 		swim(dt)
 	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
-	var resting=activity in ["夜间休息","守石"] and speed<.12
+	var resting=(fanning or activity in ["夜间休息","守石"]) and speed<.12
 	if resting: effort=.09
 	phase += dt*(1.42 if resting else 5.3+8*speed+3.4*absf(steering))
 	rotation.y = heading+.026*effort*sin(phase)+lean*.26
