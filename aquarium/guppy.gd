@@ -330,6 +330,21 @@ func choose_goal():
 		side *= -1
 	goal = Vector3(clampf(position.x+side*rng.randf_range(1.1,2.6),-3,3),
 		clampf(position.y+rng.randf_range(-.55,.55),.9,2.72),rng.randf_range(-.46,.46))
+	# Guppies visit neighbours between independent foraging trips.
+	if strain()>=0 and is_inside_tree() and not courting:
+		goal.y=lerpf(goal.y,ceiling-.74,.29)
+		if rng.randf()<.44:
+			var near=2.35
+			var buddy=null
+			for other in get_parent().get_children():
+				if other==self or other.get_script()!=get_script() or not other.free_to_play() or other.is_queued_for_deletion(): continue
+				var d=position.distance_to(other.position)
+				if d<near and d>.54:
+					buddy=other
+					near=d
+			if buddy:
+				goal=goal.lerp(buddy.position+Vector3(.62*cos(buddy.heading),.12,-.62*sin(buddy.heading)),.69)
+		goal=goal.clamp(Vector3(-2.94,.9,-.5),Vector3(2.94,ceiling-.51,.5))
 	age = 0
 
 var route: Array[Vector3] = []
@@ -366,12 +381,12 @@ func _process(delta):
 	elif activity!="": explore(dt)
 	elif not courting or servicing:
 		swim(dt)
-	effort = minf(1.23,.48+.64*speed+.12*absf(steering))
-	phase += dt*(6.5+7*speed)
-	rotation.y = heading+.026*sin(phase)+lean*.26
+	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
+	phase += dt*(5.3+8*speed+3.4*absf(steering))
+	rotation.y = heading+.026*effort*sin(phase)+lean*.26
 	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
-	bank=lerpf(bank,clampf(steering,-1.,1.)*.17,1.-exp(-dt*5.))
-	rotation.x = lean*.49+bank
+	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))
+	rotation.x = lean*.49+bank+.035*effort*sin(phase-.7)
 	if anal_fin!=null:
 		anal_fin.rotation.z=.26+absf(lean)*1.96
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
@@ -433,7 +448,7 @@ func swim(dt):
 	turn=turn_velocity
 	heading += turn*dt
 	steering = lerpf(steering,turn/3.1,1-exp(-7*dt))
-	var target := comfort_speed*stride*(.46+.11*sin(time*1.64)+.06*sin(time*.71))*maxf(.18,cos(angle))
+	var target := comfort_speed*stride*(.45+.11*sin(time*1.64+goal.x)+.06*sin(time*.71+goal.z))*maxf(.18,cos(angle))
 	if servicing:
 		var peak=1.08 if approach else 1.54
 		target=peak if not route.is_empty() else minf(peak,offset.length()*3.1)

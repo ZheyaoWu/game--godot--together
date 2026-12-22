@@ -9,6 +9,9 @@ var yaw_rate=0.
 var spacing=Vector3.ZERO
 var pace=1.
 var goby=false
+var delay=0.
+var rhythm=0.
+var surge=0.
 var body=SurfaceTool.new()
 
 func _ready():
@@ -19,6 +22,7 @@ func _ready():
 	scale=Vector3.ONE*.75
 	kick=rng.randf()
 	phase=rng.randf()*TAU
+	rhythm=phase
 	body.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 36:
 		for j in 24:
@@ -115,39 +119,58 @@ func fan(parent,part,root,span,h):
 
 func pregnancy(_t): pass
 
-func regroup():
-	var center=Vector3.ZERO
+# Relative cruising speed and preferred height above the bottom, in SHAPE order.
+const CRUISE=[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93,1.32,.56,.51]
+const LEVEL=[.39,.36,.43,.43,.55,.48,.5,.53,.59,.56,.51,.63,.42,.37,.56,.03,.03]
+
+func regroup(members,g):
 	var align=Vector3.ZERO
 	var repel=Vector3.ZERO
 	var total=0.
 	var brake=0.
 	var forward=Vector3(cos(heading),0,-sin(heading))
-	for f in get_parent().get_children():
-		if f==self or not f is Node3D or f.get_script()!=get_script() or f.kind!=kind or not f.visible or f.courting or f.activity!="": continue
+	for f in members:
+		if f==self: continue
 		var delta=f.position-position
 		var dist=delta.length()
+		if dist>1.75: continue
 		var lane=delta.dot(forward)
-		var space=maxf(.38,scale.x*(1.03+.93*absf(lane)/maxf(.01,dist)))
-		var w=1./(.35+dist*dist)
-		center+=delta*w
+		var space=maxf(.18,scale.x*.88)*(1.+.85*absf(lane)/maxf(.01,dist))
+		var w=(.35 if lane<0. else 1.)/(.25+dist*dist)
 		align+=Vector3(cos(f.heading),0,-sin(f.heading))*w
 		total+=w
 		if dist<space:
 			var closeness=1.-dist/space
 			repel-=delta.normalized()*closeness
 			if lane>0.: brake=maxf(brake,closeness)
-	spacing=repel.limit_length(.7)
-	pace=1.-.74*brake
+	spacing=repel.limit_length(.72)
+	pace=1.-.68*brake
+	surge=0.
 	var wish=(goal-position).normalized()
-	if total>0:
-		var cohesion=center/total
-		var pull=align/total+cohesion*.43
-		wish=wish.lerp(pull,minf(.97,spec[6]*[.78,.92,1.16,.55,1.12,.88][nature]))+repel*1.22
-	var edge=smoothstep(1.85,2.92,absf(position.x))
+	var level=lerpf(.8,ceiling-.49,LEVEL[kind])
+	wish.y=.65*(level-position.y)+.17*wish.y
+	if g!=null:
+		var social=clampf(spec[6]*[1.,.94,1.08,.82,1.06,.9][nature],.28,.98)
+		var t=g.age-delay
+		var sign_x=g.dir if t>=0. else -g.dir
+		var lead=g.center-position
+		var rise=.13*sin(time*1.1+rhythm)+.24*sin(time*.84)
+		var drift=.18*cos(time*1.6+rhythm)+.22*sin(time*.92)
+		var path=Vector3(sign_x,.8*(level+g.height-position.y)+rise,g.lane-position.z+drift)
+		if t<0.:
+			pace*=.75
+		elif t<.95:
+			surge=smoothstep(.0,.24,t)*(1.-smoothstep(.45,.95,t))
+			path.z+=g.side*.83*(1.-smoothstep(.05,.44,t))
+		elif total>0.:
+			path+=align/total*.36
+		pace*=clampf(1.+lead.x*sign_x*.57,.43,1.72)
+		path+=Vector3(lead.x*.36,lead.y*.66,lead.z*.56)
+		wish=wish.lerp(path,social)
+	wish+=spacing*1.6
+	var edge=smoothstep(2.42,3.02,absf(position.x))
 	wish.x=lerpf(wish.x,-sign(position.x),edge)
-	wish.z=wish.z*.52-position.z*.54
-	if edge>.42 and absf(wish.z)<.22: wish.z=.32 if position.z<0 else -.32
-	wish.y+=.23*(1.85-position.y)
+	wish.z-=position.z*smoothstep(.31,.69,absf(position.z))*2.
 	if goby: wish.y=clampf((.86-position.y)*1.4,-1.,.12)
 	school_dir=wish.normalized()
 
@@ -158,27 +181,37 @@ func swim(dt):
 	age+=dt
 	kick+=dt
 	if kick>=interval:
-		if age>5. or position.distance_to(goal)<.48: choose_goal()
-		regroup()
+		if age>5. or position.distance_to(goal)<.48 or goby: choose_goal()
 		kick=0.
-		interval=rng.randf_range(.39,.68)*(1.22 if kind in [6,9,10] else 1.)
-	var pulse=pow(maxf(0.,sin(PI*minf(1.,kick/interval*2.9))),2.)
+		interval=rng.randf_range(1.6,4.) if goby else rng.randf_range(.37,.61)*(1.25 if kind in [6,9,10] else 1.)
+	preload("res://schooling.gd").tick(self,dt)
+	var pulse=pow(maxf(0.,sin(PI*minf(1.,kick/(.53 if goby else interval*.46)))),2.)
 	var angle=angle_difference(heading,atan2(-school_dir.z,school_dir.x))
-	yaw_rate=lerpf(yaw_rate,clampf(angle*4.,-4.3,4.3),1.-exp(-dt*9.))
+	var quick=kind in [0,1,2,3,5,11,12,14]
+	var limit=8.2 if quick else 5.2
+	var rate=clampf(angle*(9. if quick else 6.),-limit,limit)
+	if goby and kick>.62: rate=0.
+	yaw_rate=lerpf(yaw_rate,rate,1.-exp(-dt*16.))
 	heading+=yaw_rate*dt
-	steering=yaw_rate*.24
-	pitch=lerpf(pitch,clampf(school_dir.y,-.25,.25),1.-exp(-dt*5.))
-	speed=lerpf(speed,comfort_speed*stride*[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93,1.32,.56,.51][kind]*pace*(.21+1.38*pulse)*maxf(.18,cos(angle)),1.-exp(-dt*(16. if pulse>.1 else 4.)))
+	steering=clampf(yaw_rate/limit,-1.,1.)
+	pitch=lerpf(pitch,clampf(school_dir.y,-.28,.28),1.-exp(-dt*5.))
+	var thrust=(.35+.78*pulse+.48*surge+.08*sin(time*1.7+rhythm)) if not goby else 2.25*pulse
+	var target=comfort_speed*stride*CRUISE[kind]*pace*thrust*maxf(.26,cos(angle))
+	speed=lerpf(speed,target,1.-exp(-dt*(13. if goby or target>speed else 4.)))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
-	position+=spacing*dt*.68
+	position+=spacing*dt*.38
 	if detour>position.y: position.y=move_toward(position.y,detour,.52*dt)
-	else: detour=0.
+	else:
+		detour=0.
+		if goby: position.y=move_toward(position.y,.84+.095*pulse,dt*.55)
 	position=position.clamp(Vector3(-3.1,.8,-.72),Vector3(3.1,ceiling-.49,.72))
 
 func _process(delta):
 	super._process(delta)
-	var fold=smoothstep(.31,1.,speed)
+	var fold=smoothstep(.04,.97,speed+.52*absf(steering))
 	for i in 2:
-		fins[i].rotation.y=(2*i-1)*(.81-.72*fold)
-		fins[i].rotation.z=.07
+		var side=2*i-1
+		var row=.17*sin(phase*1.32+i*.48)*(1.-fold)
+		fins[i].rotation.y=side*(.85-.59*fold+row)+steering*.2
+		fins[i].rotation.z=.07+.1*cos(phase*1.32+i*.48)
 	for skin in skins: skin.set_shader_parameter("fold",fold)

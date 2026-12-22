@@ -223,23 +223,49 @@ func walk(dt):
 	audio.volume_db=move_toward(audio.volume_db,-9. if world.submerged else -65.,dt*90.)
 	ambient.volume_db=move_toward(ambient.volume_db,-65. if world.submerged else -22.,dt*90.)
 
+# A shared route per original shoal. Use stable slot ids so netting a fish
+# does not shuffle the others' phase or their home reach.
+func river_goal(f):
+	var slot=int(f.e.slot)
+	var rank=slot%5
+	var beat=time-.07*rank
+	var fast_water=f.e.id==30
+	var phase=beat*(.88 if fast_water else .65)+floori(slot/5.)*1.82
+	var center=f.home+Vector3(1.38*sin(phase),.13*cos(.9*phase),1.04*sin(phase*.57))
+	if fast_water:
+		center.z+=.44*sin(phase*1.4)
+	var offset=Vector3((2-rank)*.27,.18*sin(time*1.24+slot*2.4),.41*cos(slot*2.4+time*.52))
+	var push=Vector3.ZERO
+	var align=Vector3.ZERO
+	var count=0
+	for other in fish:
+		if f.model==other.model or other.e.id!=f.e.id: continue
+		var gap=f.model.position-other.model.position
+		var length=gap.length()
+		if length>1.55: continue
+		push+=gap.normalized()*maxf(0.,.46-length)
+		align+=other.speed
+		count+=1
+	var cohesion=.38 if f.e.id==16 else .24
+	return center+offset+push*2.2+align*(cohesion/maxi(1,count))
+
 func animate_fish(dt):
 	for f in fish:
 		var m=f.model
 		var i=f.e.slot
-		var a=time*.44+i*.94
-		var center=f.home+Vector3(sin(time*.32+i/5)*1.28,0,cos(time*.29+i/5)*1.45)
-		var goal=center+Vector3(cos(a)*.91,sin(a*1.35)*.24,sin(a)*.72)
+		var bottom=local and f.e.id>=31
+		var goal=f.home if bottom else river_goal(f)
 		var away=m.position-cam.position
 		f.alarm=maxf(0.,f.alarm-dt)
 		if away.length()<(2.7 if fast else .55)+(.25 if f.e.nature==4 else 0.): f.alarm=.72
 		if f.alarm>0.: goal=m.position+away.normalized()*1.8
-		if local and f.e.id>=31 and f.alarm<=0.:
+		if bottom and f.alarm<=0.:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
 			var hop=smoothstep(.63,.98,sin(time*1.84+i))
 			goal=rest+Vector3(.55*hop,0.,-.24*hop)
 			goal.y=world.ground(goal.x,goal.z)+.125+.15*hop
-		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else .74)*f.e.stride)
+		var cruise=1.13 if f.e.id==30 else .89 if f.e.id==16 else .74
+		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
 		f.speed=f.speed.lerp(desired,1.-exp(-dt*4.))
 		var p=m.position+f.speed*dt
 		p.x=clampf(p.x,world.bend(p.z)-2.85,world.bend(p.z)+2.85)
@@ -253,7 +279,11 @@ func animate_fish(dt):
 			p.y=clampf(p.y,bed+.127,minf(-.16,bed+(.62 if f.alarm>0 else .29)))
 		else: p.y=clampf(p.y,bed+.24,-.19)
 		m.position=p
-		m.heading=lerp_angle(m.heading,atan2(-f.speed.z,f.speed.x),1.-exp(-dt*7.))
+		var turn=0.
+		if Vector2(f.speed.x,f.speed.z).length()>.035:
+			turn=clampf(angle_difference(m.heading,atan2(-f.speed.z,f.speed.x))*8.,-8.,8.)
+		m.heading+=turn*dt
+		m.steering=lerpf(m.steering,turn*.14,1.-exp(-dt*10.))
 		m.speed=f.speed.length()
 		m.pitch=clampf(f.speed.y,-.36,.36)
 

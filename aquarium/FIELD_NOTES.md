@@ -37,3 +37,9 @@
 - [雄孔雀鱼的色素细胞](https://pmc.ncbi.nlm.nih.gov/articles/PMC3899072/)说明多种细胞共同构成斑纹。游戏结合各品系现有花纹划分鳞区与鳍条。具体色值是美术近似，未逐品系测量反射光谱。
 - [埼玉水族馆宽鳍鱲](https://www.parks.or.jp/suizokukan/guide/002/002078.html)供婚姻色参考。虾虎鱼保留底栖斑纹，[贸易名存在混用](https://www.aquariumglaser.de/en/25-perchlike-fishes/rhinogobius-sp-davidi-2/)，未据此给戴氏吻虾虎鱼追加高亮橙斑。
 - 相机里的「鱼体荧光」调节局部虹彩表现。可见光照片只能帮助判断颜色和分布，不能证明这些区域具有生物荧光。
+
+## v0.38 · 群游与游姿
+
+[红鼻剪刀集体折返研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC5936730/)记录了转向在鱼群内传播的过程。[红绿灯习性资料](https://www.aquaticcommunity.com/tetrafish/neontetra.php)用于参考群居和中下层活动。游戏将前后排的反应延迟用于多种群游鱼，三尾启动、队形、速度和延迟都是动画调参，不代表野外实测或饲养建议。
+
+[子陵吻虾虎鱼浅水石岸记录](https://lkcnhm.nus.edu.sg/app/uploads/2017/04/sbr2014-094-095.pdf)和[宽鳍鱲栖息地调查](https://www.jeri.or.kr/articles/xml/aqrG/)分别用于参考底层停驻和溪流巡游。[孔雀鱼群聚行为研究](https://www.sciencedirect.com/science/article/abs/pii/S0003347215000895)说明群聚随环境而变化，游戏表现为个体活动间穿插短暂靠拢。

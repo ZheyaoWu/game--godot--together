@@ -12,14 +12,19 @@ uniform float fold;
 varying vec2 p;
 void vertex(){
 	p=VERTEX.xy;
-	float u=part==1?1.+UV.x:clamp((.18-VERTEX.x)/.77,0.,1.);
+	float u=part==1?1.-VERTEX.x/.77:clamp((.18-VERTEX.x)/.77,0.,1.);
 	float force=(.12+.81*fold)*min(1.,power*2.);
 	if(part==1){
 		VERTEX.y*=1.-.23*fold*UV.x;
 		VERTEX.x+=.034*fold*UV.x;
 	}
 	if(part!=4){
-		VERTEX.z+=u*u*(.068*force*sin(phase*1.74-u*1.78)-.048*steering);
+		float wave=phase*1.74-u*2.42;
+		float bend=.071*force*sin(wave)-.094*steering;
+		VERTEX.z+=u*u*bend;
+		// Rotate the scale normals with the travelling body wave.
+		float dzdx=(2.42*u*u*.071*force*cos(wave)-2.*u*bend)/.77;
+		NORMAL=normalize(vec3(NORMAL.x-NORMAL.z*dzdx,NORMAL.yz));
 		if(part>1) VERTEX.y-=sign(VERTEX.y)*UV.x*.027*fold;
 	}
 }
@@ -54,7 +59,9 @@ void fragment(){
 			glancing=kind==2?vec3(.003,.49,1.):vec3(.04,.105,1.);
 			float line=stripe*fade;
 			col=mix(col,mix(glancing,direct,.5)*(.36+.18*core),line);
-			spark=line*(.65+.7*core);
+			// Narrow directional lobe on the iridescent stripe as the flank rolls.
+			float sweep=1.-smoothstep(.0,.24,abs(abs(dot(NORMAL,VIEW))-.79));
+			spark=line*(.65+.7*core+1.45*core*sweep);
 			shine=.18*(1.-patch)+.26*line;
 		}else if(kind==3){
 			spark=.095*side*(1.-smoothstep(.05,.46,abs(band)))*smoothstep(-.46,-.28,x);
