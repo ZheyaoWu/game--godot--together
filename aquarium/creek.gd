@@ -38,6 +38,8 @@ var tool=Button.new()
 var main
 var free_space=0
 
+var dive=preload("res://river_dive.gd").new()
+var fishing=preload("res://angling.gd").new()
 var walker=preload("res://walker.gd").new()
 var landed
 var marked
@@ -76,7 +78,10 @@ func pose_net():
 
 func capture(on):
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
-	if not on: highlight(null)
+	if not on:
+		highlight(null)
+		fishing.holding=false
+		if fishing.phase=="charge": fishing.clear()
 
 func _exit_tree():
 	Input.mouse_mode=previous_mouse
@@ -106,6 +111,8 @@ func _ready():
 	cam.look_at(Vector3(world.bend(10.),.44,9.))
 	build_net()
 	build_ui()
+	dive.setup(self)
+	fishing.setup(self)
 	sounds()
 	var light_dir=world.sun.global_basis.z
 	var source=Vector4(light_dir.x,light_dir.y,light_dir.z,world.sun.light_energy)
@@ -125,7 +132,7 @@ func _ready():
 		var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42}[e.id]
 		var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.}[e.id],stream_z)
 		model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
-		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.})
+		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.,"hide_to":home,"curious":0.,"cool":0.,"rest_next":3.+j%9,"rest_end":0.,"lee":null,"roll":-1,"draw":0.,"intent":"巡游"})
 	if local:
 		prepare_samples()
 		say("小港 · 竹影石涧   靠近标记按 G 采集，回家打开水草造景 → 野采篮",6.)
@@ -149,11 +156,12 @@ func build_ui():
 
 func switch_tool():
 	if taking or swing>0: return
+	if fishing.mode!=0: fishing.choose(0)
 	camera_mode=not camera_mode
 	tool.text="相机  ·  切抄网" if camera_mode else "抄网  ·  切相机"
 	highlight(null)
 	net.visible=not camera_mode
-	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    Q 下潜 / E 上浮" if camera_mode else "WASD 移动   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
+	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    Q 下潜 / E 上浮" if camera_mode else fishing.NET_HELP
 
 func say(msg,duration=2.6):
 	note=msg
@@ -248,7 +256,8 @@ func walk(dt):
 		v=cam.basis*input.normalized()
 	var base=cam.position-Vector3.UP*walker.offset
 	var travel=v*dt*(4.8 if fast else 2.15)
-	var p=base+Vector3(travel.x,0,travel.z)
+	if world.submerged: travel*=1.+.1*dive.wear[2]
+	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
 	p.x=clampf(p.x,-19.,19.)
 	p.z=clampf(p.z,-70.,70.)
 	for tree in world.trunks:
@@ -265,14 +274,17 @@ func walk(dt):
 		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
 	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.
-	if world.submerged:
+	if dive.return_up:
+		water_depth=0.
+		p.y+=dt*1.22 if p.y<.13 else 0.
+	elif world.submerged:
 		p.y+=travel.y+vertical*dt*1.65
 		water_depth=maxf(0.,maxf(h+1.55,.23)-p.y)
 	else:
 		water_depth=clampf(water_depth-vertical*dt*1.65,0.,maxf(0.,-h-.1))
 	var y=maxf(h+.29,maxf(h+1.55,.23)-water_depth)
 	if h>-.7: y=h+1.55
-	p.y=lerpf(p.y,y,1.-exp(-dt*12.))
+	if not dive.return_up or p.y>.13: p.y=lerpf(p.y,y,1.-exp(-dt*12.))
 	p.y=maxf(p.y,h+.25)
 	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
 	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
@@ -306,6 +318,50 @@ func river_goal(f):
 	var cohesion=.38 if f.e.id==16 else .24
 	return center+offset+push*2.2+align*(cohesion/maxi(1,count))
 
+# Choose one intent per fish. Timers prevent repeated decisions at the edge of a refuge.
+func wild_goal(f,goal,away,dt):
+	var p=f.model.position
+	var nature=int(f.e.nature)
+	var stream=world.current(p)
+	var distance=away.length()
+	var alert=[1.65,1.07,1.14,1.92,2.26,.86][nature]+(1.36 if fast else 0.)
+	if fishing.selected==f:
+		f.intent="追饵"
+		f.alarm=0.
+		return fishing.lure_goal(f)
+	f.alarm=maxf(0.,f.alarm-dt)
+	f.cool=maxf(0.,f.cool-dt)
+	if distance<alert and f.alarm<=0. and f.cool<=0.:
+		f.alarm=[1.6,.93,1.13,2.1,2.6,.78][nature]
+		f.cool=f.alarm+.88
+		f.hide_to=world.refuge(p,cam.position,false)
+		if f.hide_to==null: f.hide_to=p+away.normalized()*2.1
+		f.curious=4.3 if nature==5 else (1.7 if nature in [1,2] else 0.)
+	if f.alarm>0.:
+		f.intent="躲藏"
+		return f.hide_to
+	var bite=fishing.lure_goal(f)
+	if bite!=null:
+		f.intent="追饵"
+		return bite
+	if f.curious>0.:
+		f.curious-=dt
+		if distance<5.:
+			f.intent="回望"
+			return cam.position+away.normalized()*(1.27 if nature==5 else 1.88)+Vector3(0.,-.08,0.)
+	if time>f.rest_next:
+		f.rest_next=time+6.+f.e.slot%9
+		f.lee=world.refuge(p,p,true)
+		f.rest_end=time+3.7
+	if time<f.rest_end and f.lee!=null:
+		f.intent="石后歇息"
+		return f.lee
+	if stream.length()>.24 and sin(time*.69+floori(f.e.slot/5.)*2.)>.22:
+		f.intent="逆流"
+		return f.home-stream*.85+Vector3(sin(f.e.slot)*.5,0,cos(f.e.slot)*.5)
+	f.intent="巡游"
+	return goal
+
 func animate_fish(dt):
 	for f in fish:
 		var m=f.model
@@ -318,17 +374,20 @@ func animate_fish(dt):
 		var bottom=local and f.e.id>=31
 		var goal=f.home if bottom else river_goal(f)
 		var away=m.position-cam.position
-		f.alarm=maxf(0.,f.alarm-dt)
-		if away.length()<(2.7 if fast else .55)+(.25 if f.e.nature==4 else 0.): f.alarm=.72
-		if f.alarm>0.: goal=m.position+away.normalized()*1.8
-		if bottom and f.alarm<=0.:
+		if bottom:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
 			var hop=smoothstep(.63,.98,sin(time*1.84+i))
 			goal=rest+Vector3(.55*hop,0.,-.24*hop)
 			goal.y=world.ground(goal.x,goal.z)+.125+.15*hop
+		goal=wild_goal(f,goal,away,dt)
+		var flow=world.current(m.position)
 		var cruise=1.13 if f.e.id==30 else .89 if f.e.id==16 else .74
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
-		f.speed=f.speed.lerp(desired,1.-exp(-dt*4.))
+		if f.intent=="追饵": desired=(goal-m.position)*2.6
+		if f.alarm>0.: desired=(goal-m.position)*3.
+		if f.intent in ["追饵","躲藏"]: desired=desired.limit_length(2.35)
+		var fin=(desired-flow).limit_length(maxf(cruise*1.5,desired.length()+.38))
+		f.speed=f.speed.lerp(fin+flow,1.-exp(-dt*4.))
 		var p=m.position+f.speed*dt
 		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*.58,world.bend(p.z)+world.width(p.z)*.58)
 		var bed=world.ground(p.x,p.z)
@@ -339,15 +398,19 @@ func animate_fish(dt):
 				var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
 			bed=minf(-.48,bed)
-			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.62 if f.alarm>0 else .29)))
+			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
 		else: p.y=clampf(p.y,minf(-.36,bed+.24),-.34)
+		if fishing.selected==f and fishing.phase in ["fight","bite","trapped"]:
+			p=fishing.hook.position+Vector3.UP*.076
 		m.position=p
 		var turn=0.
-		if Vector2(f.speed.x,f.speed.z).length()>.035:
-			turn=clampf(angle_difference(m.heading,atan2(-f.speed.z,f.speed.x))*8.,-8.,8.)
+		var face=f.speed-flow
+		if f.intent=="回望": face=-away
+		if Vector2(face.x,face.z).length()>.035:
+			turn=clampf(angle_difference(m.heading,atan2(-face.z,face.x))*8.,-8.,8.)
 		m.heading+=turn*dt
 		m.steering=lerpf(m.steering,turn*.14,1.-exp(-dt*10.))
-		m.speed=f.speed.length()
+		m.speed=(f.speed-flow).length()
 		m.pitch=clampf(f.speed.y,-.36,.36)
 
 func aim(ray):
@@ -381,13 +444,15 @@ func _process(delta):
 	time+=dt
 	if not taking:
 		walk(dt)
-		animate_fish(dt)
+		dive.tick(dt)
+		fishing.update(dt)
+		if not taking: animate_fish(dt)
 	var ray=-cam.basis.z
 	var next=aim(ray)
 	if next!=target:
 		target=next
 		watched=0.
-	if target and not taking and swing<=0.:
+	if target and not taking and swing<=0. and fishing.phase=="idle":
 		watched+=dt
 		if watched>.48 and not visited.has(target.e.tag):
 			visited[target.e.tag]=true
@@ -398,7 +463,7 @@ func _process(delta):
 		swing=maxf(0.,swing-dt)
 		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
 	pose_net()
-	var ready=target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var ready=fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	highlight(target if ready else null)
 	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
@@ -409,7 +474,7 @@ func _process(delta):
 	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
 	if target and time>=until:
 		var dist=cam.position.distance_to(target.model.position)
-		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else ("相机" if camera_mode else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
+		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else target.intent if fishing.mode!=0 or dist>2.1 else ("相机" if camera_mode else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
 
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: prompt.text="Tab 继续探索   ·   Esc 回家送检"
 
@@ -420,8 +485,13 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		fishing.turn(e.relative)
 		cam.rotation.y-=e.relative.x*.003*cam.fov/70.
 		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/70.,-1.44,1.44)
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventMouseButton and fishing.mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		fishing.press(e.button_index,e.pressed)
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.keycode==KEY_SPACE:
@@ -432,8 +502,12 @@ func _unhandled_input(e):
 	if e.is_action_pressed("ui_cancel"): leave()
 	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode>=KEY_1 and e.keycode<=KEY_4: fishing.choose(e.keycode-KEY_1)
+		if e.keycode==KEY_L: dive.light()
+		if e.keycode==KEY_B: fishing.next_bait()
+		if e.keycode==KEY_R and fishing.mode: fishing.clear()
 		if e.keycode==KEY_G and local: collect_sample()
-		if e.keycode==KEY_F and swing<=0.: photograph(target,false)
+		if e.keycode==KEY_F and swing<=0. and fishing.phase=="idle": photograph(target,false)
 		if e.keycode==KEY_C: switch_tool()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -462,6 +536,10 @@ func scoop():
 			if other.model.position.distance_to(cam.position)<2.6: other.alarm=.86
 		say("扑空啦，靠近到 2.1 米以内，预判它的方向。")
 		return
+	keep_fish(f,true)
+
+func keep_fish(f,by_net):
+	if data.basket.size()>=free_space or not fish.has(f): return
 	if not data.seen.has(f.e.tag): await photograph(f,true)
 	if not data.seen.has(f.e.tag) or exiting: return
 	var slot=str(f.e.slot)
@@ -474,21 +552,29 @@ func scoop():
 		return
 	fish.erase(f)
 	target=null
-	landed=f.model
-	landed.reparent(net,false)
-	landed.position=Vector3(0,-.09,.14)
+	if by_net:
+		landed=f.model
+		landed.reparent(net,false)
+		landed.position=Vector3(0,-.09,.14)
+	else: f.model.queue_free()
 	say("捞到了！%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],f.e.tag])
 
 func photograph(f,automatic):
 	if taking or exiting: return
 	taking=true
+	fishing.gear.hide()
 	highlight(null)
 	net.hide()
 	walker.hide()
 	ui.hide()
+	var original=cam.transform
+	if automatic and f and not cam.is_position_in_frustum(f.model.position):
+		var delta=f.model.position-cam.position
+		if delta.length()>.01: cam.look_at(f.model.position,Vector3.UP if absf(delta.normalized().y)<.99 else Vector3.RIGHT)
 	await RenderingServer.frame_post_draw
 	var image=get_viewport().get_texture().get_image()
-	net.visible=not camera_mode
+	net.visible=not camera_mode and fishing.mode==0
+	fishing.gear.visible=fishing.mode!=0 and (fishing.mode!=3 or fishing.phase=="idle")
 	walker.show()
 	ui.show()
 	var stamp=str(Time.get_unix_time_from_system()).replace(".","_")+"_"+str(Time.get_ticks_usec())
@@ -505,6 +591,7 @@ func photograph(f,automatic):
 		var uv=point/get_viewport().get_visible_rect().size
 		var start=(Vector2i(uv*Vector2(size))-dim/2).clamp(Vector2i.ZERO,size-dim)
 		image=image.get_region(Rect2i(start,dim))
+	cam.transform=original
 	if image.get_width()>960: image.resize(960,roundi(960.*image.get_height()/image.get_width()))
 	if DirAccess.make_dir_recursive_absolute(folder)!=OK or image.save_jpg(path,.89)!=OK:
 		taking=false

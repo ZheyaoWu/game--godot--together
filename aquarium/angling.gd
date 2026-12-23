@@ -1,0 +1,379 @@
+extends RefCounted
+const Kit=preload("res://field_kit.gd")
+const Art=preload("res://field_models.gd")
+const NET_HELP="左键网鱼  2 浮钓  3 路亚  4 鱼笼  ·  Shift 加速  Q/E 潜浮  L 灯  F 拍照  C 相机  Tab 鼠标"
+const TYPES=["抄网","浮钓","路亚","鱼笼"]
+const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
+var r
+var wear
+var mode=0
+var level=0
+var bait=1
+var phase="idle"
+var timer=0.
+var power=0.
+var velocity=0.
+var holding=false
+var twitch=0.
+var rhythm=0.
+var stopped=0.
+var tension=0.
+var end=Vector3.ZERO
+var tip=Vector3.ZERO
+var start=Vector3.ZERO
+var selected
+var gear=Node3D.new()
+var hook=Node3D.new()
+var cork=Node3D.new()
+var status=Label.new()
+var meter=ProgressBar.new()
+var marker=Label.new()
+var line=ImmediateMesh.new()
+var wire=MeshInstance3D.new()
+var line_skin=StandardMaterial3D.new()
+var aim_pos=Vector3.ZERO
+var castable=false
+var forward=Vector3.FORWARD
+var nibbles=0
+var round_id=0
+
+func setup(host):
+	r=host
+	wear=r.shop.state.outfit.wear
+	r.cam.add_child(gear)
+	r.add_child(hook)
+	r.add_child(cork)
+	Art.bar(cork,Vector3.DOWN*.13,Vector3.UP*.19,.007,"f2d78a")
+	Art.oval(cork,Vector3.ZERO,Vector3(.058,.16,.058),"fff4c4")
+	Art.bar(cork,Vector3.UP*.08,Vector3.UP*.2,.012,"ff562c")
+	r.add_child(wire)
+	wire.mesh=line
+	line_skin.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	line_skin.albedo_color=Color("e4eacc")
+	wire.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.shop.caption(r.shop.put(r.ui,status,297,454,558,39),"",16,"fff7d6")
+	r.shop.caption(r.shop.put(r.ui,marker,0,0,218,34),"",15,"ffe99d")
+	for l in [status,marker]:
+		l.add_theme_stylebox_override("normal",r.shop.style("143a3be9","dfbd74"))
+		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	r.shop.put(r.ui,meter,393,430,366,17)
+	meter.show_percentage=false
+	meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	meter.add_theme_stylebox_override("fill",r.shop.style("ffca52","ffdc74"))
+	choose(0)
+
+func clear():
+	if selected:
+		selected.alarm=.9
+		selected.hide_to=selected.home
+	selected=null
+	holding=false
+	timer=0.
+	phase="idle"
+	hook.hide()
+	cork.hide()
+	wire.hide()
+	marker.hide()
+	meter.hide()
+	velocity=0.
+	power=0.
+	twitch=0.
+	rhythm=0.
+	stopped=0.
+	round_id+=1
+
+func choose(index):
+	if r.swing>0 or r.taking: return
+	if index and not wear[index+5]:
+		r.say("还没携带"+TYPES[index]+"，在寻鱼之旅的装备室购买")
+		return
+	clear()
+	mode=index
+	r.camera_mode=false
+	r.highlight(null)
+	r.tool.text="相机  ·  C"
+	r.net.visible=mode==0
+	gear.visible=mode!=0
+	status.visible=mode!=0
+	for m in gear.get_children(): m.free()
+	for m in hook.get_children(): m.free()
+	r.tip.text=NET_HELP
+	if mode==0: return
+	level=wear[mode+5]
+	bait=wear[5 if mode==2 else 4]
+	if mode==3:
+		Art.cage(gear,level)
+		Art.cage(hook,level)
+	else:
+		tip=Art.rod(gear,mode==2,level)
+	repaint()
+	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
+
+func repaint():
+	var old=hook.get_node_or_null("Bait")
+	if old: old.free()
+	var food=Node3D.new()
+	food.name="Bait"
+	hook.add_child(food)
+	if mode==3: food.position.y=.06
+	Art.bait(food,mode==2,bait)
+
+func next_bait():
+	if phase!="idle" or not mode:
+		r.say("先选竿或笼，收回后再换饵")
+		return
+	var slot=5 if mode==2 else 4
+	for i in range(1,4):
+		var j=(bait+i-1)%3+1
+		if Kit.has_item(r.shop.state,slot,j):
+			if j==bait: r.say("可在装备室解锁更多饵")
+			bait=j
+			repaint()
+			return
+
+func turn(mouse):
+	if phase=="charge" and mode==2:
+		velocity+=mouse.length()*.003*r.cam.fov/70.
+
+func press(button,down):
+	if button==MOUSE_BUTTON_RIGHT and down and mode==2 and phase=="wait":
+		if twitch<=0.:
+			twitch=.31
+			rhythm=minf(1.,rhythm+.38)
+		return
+	if button!=MOUSE_BUTTON_LEFT: return
+	if not down:
+		if phase=="charge":
+			if mode==2: power=maxf(power,minf(1.,velocity*9.))
+			launch()
+		if holding: stopped=0.
+		holding=false
+		return
+	if r.data.basket.size()>=r.free_space:
+		r.say("检疫空位已用完，请先回家")
+		return
+	if phase=="idle":
+		if mode==3: launch()
+		else:
+			phase="charge"
+			timer=0.
+			power=.1
+	elif mode==3:
+		if hook.position.distance_to(r.cam.position)>3.4: r.say("请靠近鱼笼再收取")
+		elif phase=="trapped": land()
+		else: clear()
+	elif phase=="bite":
+		phase="fight"
+		timer=0.
+		tension=.32
+		holding=true
+	elif phase=="fight": holding=true
+	elif phase=="wait":
+		holding=true
+		if mode==2 and stopped>.16 and stopped<1.85: rhythm=minf(1.,rhythm+.28)
+		if mode==1 and selected: miss("提早了，等浮漂完全下沉")
+
+func predict():
+	var axis=-r.cam.basis.z
+	axis.y=0.
+	forward=axis.normalized()
+	var dist=1.5+power*((5.+3.*level if mode==1 else 7.+3.*level)-1.5)
+	if mode==3: dist=1.78
+	aim_pos=r.cam.position+forward*dist
+	aim_pos.y=0.
+	castable=absf(aim_pos.z)<=70. and r.world.ground(aim_pos.x,aim_pos.z)<-.36
+	if castable:
+		for stone in r.world.rocks:
+			if stone[0].distance_to(aim_pos)<stone[1]+.07: castable=false
+
+func launch():
+	predict()
+	if not castable:
+		clear()
+		r.say("落点太浅或有石头，朝深色水面投放")
+		return
+	start=gear.to_global(tip) if mode!=3 else gear.global_position
+	end=aim_pos
+	phase="fly"
+	timer=0.
+	round_id+=1
+	hook.position=start
+	hook.show()
+	if mode==3: gear.hide()
+
+func splash():
+	phase="wait"
+	timer=0.
+	for f in r.fish:
+		if f.model.position.distance_to(end)<1.8:
+			f.alarm=.82
+			f.hide_to=f.model.position+(f.model.position-end).normalized()*1.48
+			f.curious=0.
+	if mode==1: cork.show()
+
+func miss(msg):
+	if selected:
+		selected.alarm=.88
+		selected.hide_to=selected.home
+	selected=null
+	phase="wait"
+	timer=0.
+	r.say(msg,1.3)
+
+func land():
+	var f=selected
+	selected=null
+	clear()
+	if f and is_instance_valid(f.model): r.keep_fish(f,false)
+
+func affinity(id):
+	# Game preferences for small baits, not feeding restrictions.
+	var kinds=[[16,30],[16,28,29,31,32],[30,31,32]]
+	if mode==2: kinds=[[16,28,29,30],[29,31,32],[16,28,29,30]]
+	return 1. if id in kinds[bait-1] else .42
+
+func lure_goal(f):
+	if selected==f:
+		if phase=="fight": return hook.position
+		if phase=="bite" or phase=="trapped": return hook.position+Vector3.UP*.065
+		if phase=="wait":
+			var hover=.24 if timer>.25 else .04
+			return hook.position+Vector3(cos(f.e.slot),.21,sin(f.e.slot))*hover
+	if phase!="wait" or timer<.95 or selected: return null
+	if mode==2 and stopped>2.2 and rhythm<.08: return null
+	var d=f.model.position.distance_to(hook.position)
+	var match_food=affinity(f.e.id)
+	var rank=r.shop.STOCK[int(f.e.id)][3]
+	var range_m=(1.72+.36*bait+.29*level+rhythm)*(.68+.32*match_food)
+	if mode==3: range_m+=.72
+	if d>range_m: return null
+	if f.roll!=round_id:
+		f.roll=round_id
+		f.draw=randf()
+	var chance=match_food*(.53+.14*bait+.043*level+.16*rhythm)
+	if rank>=2: chance*=.61+.2*bait
+	if f.draw>chance: return null
+	if d<.43 and (mode!=3 or hook.position.y<r.world.ground(hook.position.x,hook.position.z)+.16):
+		selected=f
+		timer=0.
+		nibbles=0 if mode==3 else randi_range(0,2)
+		return hook.position
+	return hook.position+Vector3.UP*.055
+
+func advance(dt):
+	if not selected: return
+	if phase=="wait" and selected.model.position.distance_to(hook.position)>.68:
+		miss("收得太快，小鱼没跟上")
+		return
+	if phase=="wait" and timer>.48:
+		timer=0.
+		if nibbles>0:
+			nibbles-=1
+			r.say("轻啄了一下……",.4)
+			return
+		var odds=(.35+.115*bait+.052*level+.18*rhythm)*affinity(selected.e.id)
+		if randf()>odds:
+			miss("它试探后游开了")
+			return
+		phase="trapped" if mode==3 else "bite"
+		r.say("入笼了！靠近左键收笼" if mode==3 else "咬住了！按下左键提竿",1.)
+	elif phase=="bite" and timer>1.+level*.22: miss("错过咬口，试着再停一拍")
+	elif phase=="fight":
+		tension+=dt*((.46+.22*sin(timer*5.)-.061*level) if holding else -.57)
+		if tension<0. or tension>1.:
+			miss("线松了" if tension<0. else "拉力太大，脱钩了")
+			holding=false
+
+func move_hook(dt):
+	var p=hook.position
+	var bottom=r.world.ground(p.x,p.z)+.09
+	if mode==3:
+		p.y=move_toward(p.y,bottom-.06,dt*1.85)
+	elif phase=="fight":
+		var pull=2.6+.4*level
+		p=p.move_toward(Vector3(r.cam.position.x,p.y,r.cam.position.z),dt*pull) if holding else p+forward*.45*dt
+		if Vector2(p.x-r.cam.position.x,p.z-r.cam.position.z).length()<1.04:
+			land()
+			return
+		p.y=clampf(p.y,bottom,-.055) if bottom<-.055 else bottom
+	elif phase=="wait":
+		var current=r.world.current(p)
+		p+=current*dt*(.17 if mode==1 else .33)
+		if mode==1:
+			p.y=move_toward(p.y,maxf(bottom,-.78),dt*1.7)
+		elif bait==3:
+			if holding or twitch>0. or timer<.6: p.y=move_toward(p.y,maxf(bottom,-.54),dt*.9)
+			else: p.y=maxf(p.y,bottom)
+		else:
+			p.y=maxf(bottom,p.y-dt*(.38 if bait==1 else .71))
+		if holding or twitch>0.:
+			stopped=0.
+			var speed=2.36 if mode==1 else (3.4 if twitch>0. else 1.36)
+			p=p.move_toward(Vector3(r.cam.position.x,p.y,r.cam.position.z),speed*dt)
+			p.y=minf(-.06,p.y+dt*(1.05 if twitch>0. else .16))
+			p+=forward.cross(Vector3.UP)*sin(timer*18.)*dt*(1.1 if twitch>0. else .17)
+			if Vector2(p.x-r.cam.position.x,p.z-r.cam.position.z).length()<.68:
+				clear()
+				return
+		else: stopped+=dt
+		if bottom>-.015 or absf(p.z)>70. or p.distance_to(r.cam.position)>19.:
+			clear()
+			r.say("已收回，换个落点吧")
+			return
+	hook.position=p
+	if mode==1:
+		cork.position=Vector3(p.x,-.35 if phase in ["fight","bite"] else .018*sin(r.time*5.)-(.08 if selected and timer<.19 else 0.),p.z)
+	if mode==2:
+		hook.rotation.y=atan2(forward.z,-forward.x)+sin(r.time*17.)*(.54 if holding else .07)
+		hook.rotation.z=.47*sin(r.time*12.) if bait==1 else (.42 if twitch>0 else -.09)
+
+func update(dt):
+	if mode==0: return
+	timer+=dt
+	var charging=phase=="charge"
+	var fighting=phase=="fight"
+	if charging:
+		if mode==1: power=.5-.5*cos(timer*6.8)
+		else:
+			power=maxf(power*exp(-dt*4.8),clampf(velocity/maxf(dt,.001)*.27,0.,1.))
+		predict()
+	velocity=0.
+	twitch=maxf(0.,twitch-dt)
+	rhythm=maxf(0.,rhythm-dt*.085)
+	var lift=power if charging else (twitch*2. if phase!="fight" else .38+tension*.32)
+	gear.visible=mode!=3 or phase=="idle"
+	gear.position=Vector3(.4,-.32,-.69) if mode!=3 else Vector3(.54,-.67,-1.08)
+	gear.rotation=Vector3(.065+lift*.49,.18+lift*.2,.04*sin(r.time*2.)) if mode!=3 else Vector3.ZERO
+	if phase=="fly":
+		var u=clampf(timer/(.34+.032*start.distance_to(end)),0.,1.)
+		hook.position=start.lerp(end,u)+Vector3.UP*(4.*u*(1.-u)*(.32+power*1.24))
+		if u>=1.: splash()
+	elif phase!="idle" and not charging:
+		move_hook(dt)
+		advance(dt)
+	wire.visible=hook.visible and mode!=3
+	if wire.visible:
+		line.clear_surfaces()
+		line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,line_skin)
+		var eye=gear.to_global(tip)
+		var to=cork.position if cork.visible else hook.position
+		for j in 13:
+			var u=j/12.
+			line.surface_add_vertex(eye.lerp(to,u)+Vector3.DOWN*(.11 if holding else .64)*u*(1.-u))
+		if cork.visible: line.surface_add_vertex(hook.position)
+		line.surface_end()
+	var at=aim_pos if charging else hook.position
+	marker.visible=(charging or hook.visible) and r.cam.is_position_in_frustum(at)
+	if marker.visible:
+		marker.position=(r.cam.unproject_position(at)-Vector2(109,53)).clamp(Vector2(12,118),Vector2(922,386))
+		marker.text=("落点" if castable else "浅滩 / 石头") if charging else ("鱼笼" if mode==3 else "钩深 %.1f m"%maxf(0.,-at.y))
+		marker.text+="  ·  %.1f m"%r.cam.position.distance_to(at)
+	meter.visible=charging or fighting
+	meter.value=100.*(power if charging else tension)
+	status.text=Kit.NAMES[mode+5][level]+"   ·   "+Kit.NAMES[5 if mode==2 else 4][bait]+"   |   "
+	if charging: status.text+="力度 %d%%"%roundi(power*100.)
+	elif fighting: status.text+="张力 %d%% · 按住收，松开卸力"%roundi(tension*100.)
+	elif phase=="bite": status.text+="咬住！立即按左键"
+	elif phase=="trapped": status.text+="已入笼 · 靠近收笼"
+	elif phase=="wait": status.text+=("正要进笼" if mode==3 else "试探中，先别提竿") if selected else ("短抽" if twitch>0 else "收线" if holding else "停顿诱鱼" if mode==2 else "等候鱼讯")
+	else: status.text+="抛投中" if phase=="fly" else "准备就绪"

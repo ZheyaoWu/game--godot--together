@@ -6,10 +6,19 @@ void vertex(){
 	p=VERTEX;
 	VERTEX.y+=.014*sin(p.x*7.+p.z*2.+TIME*2.5)+.009*sin(p.z*8.-TIME*3.);
 }
-void fragment(){
-	vec2 q=p.xz+vec2(.06*TIME,-TIME*.33);
+vec2 glints(vec2 q){
 	float rip=sin(q.y*17.+q.x*4.+sin(q.x*8.-TIME))+sin(q.y*22.-q.x*3.5+2.*cos(q.y*2.4));
 	float broken=sin(q.x*5.3+1.7*cos(q.y*4.))+cos(q.x*1.8-q.y*6.7+sin(q.y*12.));
+	return vec2(rip,broken);
+}
+void fragment(){
+	float cycle=fract(TIME*.53);
+	float offset=fract(cycle+.5);
+	vec2 a=glints(p.xz-UV2*(cycle-.5)*1.45);
+	vec2 b=glints(p.xz-UV2*(offset-.5)*1.45);
+	vec2 wave=mix(a,b,abs(2.*cycle-1.));
+	float rip=wave.x;
+	float broken=wave.y;
 	float glint=smoothstep(2.53,3.18,rip+broken*.72);
 	float facing=abs(dot(normalize(VIEW),normalize(NORMAL)));
 	float edge=pow(1.-clamp(facing,0.,1.),2.4);

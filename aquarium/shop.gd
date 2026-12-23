@@ -78,7 +78,8 @@ var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
-const COMMON=["xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+var equip_btn=Button.new()
+const COMMON=["outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -236,6 +237,7 @@ func _ready():
 			for key in ["daily","extras","done"]:
 				if state.has(key):
 					for i in state[key].size(): state[key][i]=int(state[key][i])
+	preload("res://field_kit.gd").initialize(state)
 	state.merge({"tier":0,"tank_schema":2})
 	state.merge({"racks":{},"order":[int(state.tier)]})
 	for idx in state.order.size(): state.order[idx]=int(state.order[idx])
@@ -358,6 +360,7 @@ func _ready():
 	grid.add_theme_constant_override("v_separation",13)
 	put(board,notice,15,470,900,45)
 	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
+	btn(put(board,equip_btn,704,517,201,43),"野采装备室",open_outfit,true)
 	if staged: await get_tree().process_frame
 	hatch.resume_game()
 	if catches>0 or away>0 or not state.has("saved_at"): save_game()
@@ -606,6 +609,10 @@ func refresh():
 	tick_breeding()
 	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","卵生鱼繁殖缸专用","在鱼缸房间布置家具","寻鱼之旅 · 选择流域"][maxi(page,0)],16)
 
+func open_outfit():
+	modal.hide()
+	add_child(preload("res://field_kit.gd").new())
+
 func show_page(p,msg=""):
 	if p==2 and storage!=null:
 		storage.open()
@@ -621,6 +628,8 @@ func show_page(p,msg=""):
 		grid.remove_child(child)
 		child.queue_free()
 	if p<0: return
+	equip_btn.visible=p in [0,1,3,8]
+	shop_footer.size.x=666 if equip_btn.visible else 902
 	shop_footer.visible=p<5
 	shop_footer.text="补水只补蒸发量，不替代换水。水位最低 90%，偏离适温不会导致死亡。" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
 	for i in 8: paint(tabs[i],i==p)
@@ -818,7 +827,7 @@ func _process(_dt):
 
 
 func _unhandled_input(event):
-	if event.is_action_pressed("ui_cancel") and page>=0 and page!=2: show_page(-1)
+	if event.is_action_pressed("ui_cancel") and modal.visible and page>=0 and page!=2: show_page(-1)
 
 
 

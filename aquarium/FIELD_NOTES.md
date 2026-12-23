@@ -55,3 +55,10 @@
 - [吻虾虎属的石下筑巢与公鱼护卵](https://www.practicalfishkeeping.co.uk/features/how-to-keep-rhinogobius-gobies/)和[波氏吻虾虎扇鳍观察](https://www.dili360.com/index.php/nh/article/p6124dd744aa1692.htm)用于子陵、戴氏吻虾虎的同属行为示意，尚未逐种核实动作细节。
 - [刚果灯追逐并游](https://www.seriouslyfish.com/species/phenacogrammus-interruptus)和[红绿灯散卵、无亲代照护](https://warehouse-aquatics.co.uk/products/neon-tetra-paracheirodon-innesi)作为灯鱼共用动作的参考。水草是游戏中选定的观察点，不代表所有种都必须有水草。
 - [宽鳍鱲的并排挤靠和扰动底床](https://pmc.ncbi.nlm.nih.gov/articles/PMC7396920/)用于砂砾产卵姿态。时长、成功率、展示卵数和入育苗区数量均为玩法参数。
+
+## 逆流寻鱼 · 设计依据
+
+- 按 [PADI 对水肺系统的介绍](https://www.padi.com/us/en/blog/what-does-scuba-stand-for)及 [Faber 钢瓶目录](https://drawings.faber-italy.com/eng-product-scuba1.asp?a=14.5&da=11.96)制作压缩空气套组。参考 [DAN 对深度与运动负荷的说明](https://dan.org/health-medicine/health-resource/smart-guides/13-ways-to-run-out-of-air-how-not-to/most-common-causes-of-out-of-air-emergencies/)提高深水、逆流和冲刺消耗。耗气时间、自动上浮和补气均为游戏规则，不能用来计划实际潜水。
+- 参考 [NOAA 水下光线分布](https://oceanexplorer.noaa.gov/ocean-fact/light-distributed/)降低深处的环境光。面罩的视距、灯光距离及水色系数为游戏估算。
+- [虹鳟绕流研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC6515803/)启发了石后休息行为。在两张地图中将其简化为流速衰减区，未逐种模拟水动力。
+- [Shimano 轻型竿](https://fish.shimano.com/en-US/product/rods/trout_panfish/sensilite_spinning_a.html)、[Daiwa 收停节奏](https://www.daiwa.com/scandinavia/product/sf8jb9j)及 [Rapala 悬停米诺](https://blog.rapala.com/news/convert-lookers-to-biters-in-deeper-water-with-the-new-ripstop-deep/)提供设计参考。竿名、增益、饵料偏好和咬口概率为游戏设定，小型灯鱼接受拟饵是玩法上的宽松处理。

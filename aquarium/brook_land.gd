@@ -7,6 +7,7 @@ var trunks=[]
 var sun=DirectionalLight3D.new()
 var env=Environment.new()
 var stream=ShaderMaterial.new()
+var stream_plane=MeshInstance3D.new()
 var bed=ShaderMaterial.new()
 var submerged=false
 
@@ -20,6 +21,61 @@ func width(z):
 	var pool=smoothstep(20.,40.,absf(z))*(2.35+1.15*cos(z*.22))
 	if local: return pool+4.95+.52*cos(z*.5)+.5*sin(z*.23)
 	return pool+5.55+.86*cos(z*.47)+.51*sin(z*.17)
+
+# Coordinates follow the channel towards positive Z. Stones create lee pockets.
+var shelters={}
+var wakes={}
+func bucket(table,p,row):
+	var k=floori(p.z/4.)
+	if not table.has(k): table[k]=[]
+	table[k].append(row)
+
+func current(p):
+	var w=width(p.z)
+	var bank=absf(p.x-bend(p.z))/w
+	if bank>1.04: return Vector3.ZERO
+	var tangent=Vector3((bend(p.z+.25)-bend(p.z-.25))*2.,0,1).normalized()
+	var pulse=.5+.5*sin(p.z*.31+.6*cos(p.z*.68))
+	var speed=(1.02 if local else .73)*(.24+.89*pulse)*(1.-.84*smoothstep(.29,1.,bank))*clampf(5.6/w,.58,1.14)
+	var k=floori(p.z/4.)
+	for i in [k-1,k]:
+		for rock in wakes.get(i,[]):
+			var delta=p-rock[0]
+			var along=delta.dot(tangent)
+			if along<0. or along>rock[1]*3.1: continue
+			var side=delta-tangent*along
+			if side.length_squared()<rock[1]*rock[1]*1.36:
+				speed*=.17+.65*smoothstep(rock[1],3.1*rock[1],along)
+	return tangent*speed
+
+func refuge(p,threat,stone_only):
+	var best=INF
+	var goal=null
+	var k=floori(p.z/4.)
+	for i in range(k-2,k+3):
+		for pair in shelters.get(i,[]):
+			if stone_only and not pair[1]: continue
+			var q=pair[0]
+			var d=q.distance_to(p)
+			if d>6. or q.distance_to(threat)<1.: continue
+			var cost=d-.58*q.distance_to(threat)
+			if cost<best:
+				best=cost
+				goal=q
+	return goal
+
+func pockets():
+	for j in 47:
+		var z=-69.+j*3.
+		var x=bend(z)+(1. if j%2 else -1.)*width(z)*rand(.21,.36)
+		var p=Vector3(x,ground(x,z),z)
+		var r=rand(.35,.63)
+		stone(x,z,r)
+		var q=p+current(p).normalized()*r*1.28
+		q.y=ground(q.x,q.z)+.22
+		stone(x+r*1.13,z-.24,r*.52)
+		plants(q.x+.36,q.z+.17,true)
+		bucket(shelters,q,[q,true])
 
 func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
@@ -64,15 +120,22 @@ func flush():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
+		mm.use_custom_data=key=="petal"
 		mm.mesh=mesh
 		mm.instance_count=batches[key].size()
 		for j in mm.instance_count:
 			var pair=batches[key][j]
 			mm.set_instance_transform(j,pair[0])
 			mm.set_instance_color(j,pair[1])
+			if key=="petal" and pair[0].origin.y<0.:
+				var v=current(pair[0].origin)
+				mm.set_instance_custom_data(j,Color(v.x,v.z,1.,0.))
 		var patch=MultiMeshInstance3D.new()
 		patch.multimesh=mm
-		if key=="petal": patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key=="petal":
+			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			patch.material_override=ShaderMaterial.new()
+			patch.material_override.shader=preload("res://stream_leaves.gdshader")
 		add_child(patch)
 	batches.clear()
 
@@ -106,9 +169,11 @@ func stone(x,z,size):
 	if size>.32:
 		if p.y>-.65: piece("boulder",p+Vector3.UP*size*.29,Vector3(size*.94,size*.5,size*.83),"7a9b42",Vector3(.15,x,.2))
 		rocks.append([p,size])
+		bucket(wakes,p,[p,size])
 
 func plants(x,z,deep):
 	var p=Vector3(x,ground(x,z)-.035,z)
+	if deep and p.y<-.46: bucket(shelters,p,[p+Vector3.UP*.29,false])
 	var h=rand(.19,.66) if not deep else rand(.35,1.1)
 	for j in 7:
 		var angle=j*2.4
@@ -142,7 +207,7 @@ func terrain():
 	bed.shader=preload("res://gravel.gdshader")
 	land.material_override=bed
 	add_child(land)
-	var plane=MeshInstance3D.new()
+	var plane=stream_plane
 	plane.mesh=PlaneMesh.new()
 	plane.mesh.size=Vector2(32,192)
 	plane.mesh.subdivide_width=80
@@ -215,6 +280,7 @@ func build(cam):
 		var slope=Vector3(ground(x-.05,z)-ground(x+.05,z),.1,ground(x,z-.05)-ground(x,z+.05)).normalized()
 		var turn=Basis(Quaternion(Vector3.UP,slope))*Basis(Vector3.UP,rand(0.,TAU))
 		piece("litter",Vector3(x,ground(x,z)+.018,z),Vector3(.061,.012,rand(.104,.185)),["7c4121","a8682a","613e27","b88441"][j%4],turn.get_euler())
+	pockets()
 	flush()
 	# Keep the first reach and its seeds stable. Batch additional bends separately.
 	for bank in [-1.,1.]:
@@ -223,6 +289,17 @@ func build(cam):
 		for section in 3:
 			reach(bank,section)
 			flush()
+	# Sample the same flow as swimmers, after all upstream stones are in place.
+	var plane=stream_plane
+	var a=plane.mesh.get_mesh_arrays()
+	var motion=PackedVector2Array()
+	for point in a[Mesh.ARRAY_VERTEX]:
+		var v=current(point)
+		motion.append(Vector2(v.x,v.z))
+	a[Mesh.ARRAY_TEX_UV2]=motion
+	var water_mesh=ArrayMesh.new()
+	water_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	plane.mesh=water_mesh
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-49,-38,0)
 	sun.light_color=Color("fff0c1")
