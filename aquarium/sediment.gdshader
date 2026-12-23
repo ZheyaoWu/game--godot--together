@@ -3,6 +3,10 @@ render_mode cull_disabled, specular_schlick_ggx;
 uniform float sun=1.;
 uniform float wet=1.;
 uniform float turbidity=0.;
+uniform int cuts=0;
+uniform vec4 axes[8];
+uniform vec4 settings[8];
+uniform vec4 shades[8];
 varying vec3 pos;
 vec2 hash2(vec2 p){
 	vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -34,10 +38,29 @@ void fragment(){
 	float grit=mix(sand(p*158.),.5,smoothstep(.45,1.5,length(fwidth(p))*158.));
 	float mottling=sand(p*4.)-.5;
 	float ridges=sin(29.*p.y+3.*sin(p.x*2.6)+mottling*4.);
-	vec3 base=COLOR.rgb*(.70+.26*grit+.22*mottling+.047*ridges);
+	vec3 tone=COLOR.rgb;
+	float soil=UV.x;
+	for(int i=0;i<cuts;i++){
+		vec2 v=pos.xz-axes[i].xy, d=axes[i].zw;
+		float u=clamp(dot(v,d)/dot(d,d),0.,1.);
+		float gap=(dot(v,normalize(vec2(d.y,-d.x)))-4.*settings[i].x*u*(1.-u))*settings[i].y;
+		float w=max(.009,fwidth(gap));
+		float side=smoothstep(-w,w,gap+.008*(grit-.5));
+		tone=mix(tone,shades[i].rgb*UV.y,side);
+		soil=mix(soil,settings[i].z,side);
+	}
+	vec3 base=tone*(.70+.26*grit+.22*mottling+.047*ridges);
 	float speck=smoothstep(.85,.97,grit);
-	ALBEDO=base+vec3(.13,.095,.055)*speck;
-	ROUGHNESS=.74-.32*grit;
+	// Soft pellets fade to the mean substrate colour below pixel scale.
+	vec2 grain=pos.xz*22.+pos.y*vec2(5.,18.);
+	grain.x+=mod(floor(grain.y),2.)*.5;
+	vec2 b=fract(grain)-.5+.13*(hash2(floor(grain))-.5);
+	float dome=1.-smoothstep(.06,.45,length(b));
+	float clarity=1.-smoothstep(.18,.82,length(fwidth(pos.xz*22.)));
+	float pellet=(dome*(.31-.26*b.y)-.079)*clarity;
+	base=mix(base,tone*(.91+pellet+.065*mottling+.04*grit),soil);
+	ALBEDO=base+vec3(.13,.095,.055)*speck*(1.-soil);
+	ROUGHNESS=mix(.74-.32*grit,.91,soil);
 	SPECULAR=.22;
 	vec2 q=p*vec2(1.62,2.45)+.14*vec2(sin(t+p.y*7.),cos(t*.7+p.x*6.));
 	q+=.1*sin(3.2*q.yx+t*.73);
@@ -46,6 +69,6 @@ void fragment(){
 	float pool=smoothstep(.21,.8,sand(p*1.7+t*.33));
 	float thread=exp(-edge*17.)*(.19+.81*pool);
 	float glint=pow(thread,3.);
-	float power=wet*sun*(1.-.8*turbidity)*smoothstep(.16,.26,pos.y);
+	float power=(1.-.76*soil)*wet*sun*(1.-.8*turbidity)*smoothstep(.16,.26,pos.y);
 	EMISSION=power*(base*.13+sqrt(base)*vec3(.58,.89,1.)*(thread*.62+glint*1.2+crest*thread*1.6));
 }

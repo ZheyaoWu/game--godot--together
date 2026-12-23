@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled,depth_prepass_alpha;
 uniform int kind;
+uniform bool net_ready=false;
+uniform int stream_tint=0;
 uniform bool display_male;
 uniform int part;
 uniform float depth;
@@ -239,4 +241,18 @@ void fragment(){
 	SPECULAR=part==0?.22:.12;
 	ALPHA=min(1.,alpha);
 	ROUGHNESS=.32;
+	if(stream_tint>0 && CAMERA_POSITION_WORLD.y>0.){
+		vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		float path=clamp(-world.y/max(.24,normalize(CAMERA_POSITION_WORLD-world).y),0.,4.);
+		float absorb=1.-exp(-.49*path);
+		vec3 water=stream_tint==2 ? vec3(.038,.27,.23) : vec3(.15,.082,.027);
+		ALBEDO=mix(ALBEDO,water,absorb*.72);
+		EMISSION=EMISSION*(1.-absorb*.87)+water*absorb*.33;
+	}
+	if(net_ready){
+		float edge=1.-abs(dot(NORMAL,VIEW));
+		EMISSION=EMISSION*.32+vec3(1.,.74,.015)*(.48+.67*edge);
+		ALBEDO=mix(ALBEDO,vec3(1.,.77,.02),.46);
+		ALPHA=max(ALPHA,.75);
+	}
 }

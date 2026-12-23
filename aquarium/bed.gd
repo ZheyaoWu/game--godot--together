@@ -25,6 +25,7 @@ func sync(g):
 	corners.fill(0.)
 	var count=PackedInt32Array()
 	count.resize(corners.size())
+	tint(g,g.shop.state.dividers)
 	for key in g.beds:
 		var ij=key.split(",")
 		var x=int(ij[0])
@@ -32,7 +33,27 @@ func sync(g):
 		if x>=width or z>=rows: continue
 		var h=.275+.09*g.shop.state.strata.get(key,[]).size()
 		centers[x+width*z]=h
-		var k=x+(width+1)*z
+	# Redistribute steep steps between neighbours, preserving layer history.
+	# Unconfined edges taper into the bare bottom. The glass supports a bank.
+	var exposed=PackedByteArray()
+	exposed.resize(centers.size())
+	for i in centers.size():
+		if centers[i]<.2: continue
+		var x=i%width
+		if (x>0 and centers[i-1]<.2) or (x+1<width and centers[i+1]<.2) or (i>=width and centers[i-width]<.2) or (i+width<centers.size() and centers[i+width]<.2):
+			exposed[i]=1
+	for iteration in 8:
+		for z in rows:
+			for x in width:
+				var i=x+z*width
+				if centers[i]<.2: continue
+				if exposed[i]: centers[i]=minf(centers[i],.15+.56*minf(dx,dz))
+				if x+1<width: relax(i,i+1,dx)
+				if z+1<rows: relax(i,i+width,dz)
+	for i in centers.size():
+		if centers[i]<.2: continue
+		var h=centers[i]
+		var k=i+floori(float(i)/width)
 		for j in [k,k+1,k+width+1,k+width+2]:
 			corners[j]+=h
 			count[j]+=1
@@ -40,6 +61,10 @@ func sync(g):
 		if not count[i]: continue
 		var x=(i%(width+1))*dx
 		var z=floorf(float(i)/(width+1))*dz
+		var neighbours=(1 if i%(width+1) in [0,width] else 2)*(1 if i<=width or i>=rows*(width+1) else 2)
+		if count[i]<neighbours:
+			corners[i]=.159
+			continue
 		corners[i]=corners[i]/count[i]+.013*sin(4.*x+z)*cos(5.*z)+.009*sin(7.*z+x)
 	for i in centers.size():
 		if centers[i]<.2: continue
@@ -47,12 +72,47 @@ func sync(g):
 		var avg=(corners[k]+corners[k+1]+corners[k+width+1]+corners[k+width+2])*.25
 		centers[i]=lerpf(centers[i],avg,.64)
 
+func relax(a,b,span):
+	if centers[b]<.2: return
+	var diff=centers[a]-centers[b]
+	var shift=signf(diff)*maxf(0.,absf(diff)-span*.38)*.5
+	centers[a]-=shift
+	centers[b]+=shift
+
+func tint(g,paths):
+	var axes=PackedVector4Array()
+	var settings=PackedVector4Array()
+	var shades=PackedVector4Array()
+	axes.resize(8)
+	settings.resize(8)
+	shades.resize(8)
+	for i in paths.size():
+		var a=paths[i]
+		var c=Color(g.SANDS[int(a[6])][2]).srgb_to_linear()
+		axes[i]=Vector4(a[0],a[1],a[2]-a[0],a[3]-a[1])
+		settings[i]=Vector4(a[4],a[5],float(a[6]==5),0.)
+		shades[i]=Vector4(c.r,c.g,c.b,1.)
+	material.set_shader_parameter("axes",axes)
+	material.set_shader_parameter("settings",settings)
+	material.set_shader_parameter("shades",shades)
+	material.set_shader_parameter("cuts",paths.size())
+
+func kind_at(g,p):
+	var kind=int(g.shop.state.sand.get(g.cell(p),-1))
+	if kind<0: return kind
+	for a in g.shop.state.dividers:
+		var v=Vector2(p.x-a[0],p.z-a[1])
+		var d=Vector2(a[2]-a[0],a[3]-a[1])
+		var t=clampf(v.dot(d)/d.length_squared(),0.,1.)
+		if (v.dot(d.normalized().orthogonal())-4.*a[4]*t*(1.-t))*a[5]>=0.: kind=int(a[6])
+	return kind
+
 func height(p):
 	if not width: return .15
 	var x=clampf(p.x/dx+width*.5,0.,width-.00001)
 	var z=clampf(p.z/dz+rows*.5,0.,rows-.00001)
 	var mid=centers[int(x)+width*int(z)]
-	if mid<.2: return .15
+	if mid<.151: return .15
 	var k=int(x)+(width+1)*int(z)
 	var u=x-int(x)-.5
 	var v=z-int(z)-.5
@@ -65,7 +125,7 @@ func height(p):
 func draw(g):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var soil=[]
+
 	for key in g.beds:
 		var ij=key.split(",")
 		var x=int(ij[0])
@@ -81,33 +141,18 @@ func draw(g):
 		for j in 4:
 			var p=v[j]
 			var q=v[(j+1)%4]
+			st.set_uv(Vector2(float(kind==5),1.))
 			st.set_color(col)
 			for point in [mid,p,q]: st.add_vertex(point)
 			if g.beds.has("%d,%d"%[x+DIR[j].x,z+DIR[j].y]): continue
+			st.set_uv(Vector2(float(kind==5),.63))
 			st.set_color(col*.63)
 			var b=Vector3(p.x,.145,p.z)
 			var c=Vector3(q.x,.145,q.z)
 			for point in [p,b,c,p,c,q]: st.add_vertex(point)
-		if kind==5: soil.append(mid)
 	st.index()
 	st.generate_normals()
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
 	node.material_override=material
 	g.ground.add_child(node)
-	if soil.is_empty(): return
-	var sphere=SphereMesh.new()
-	sphere.radial_segments=6
-	sphere.rings=3
-	var grains=g.ground_batch(sphere,soil.size()*12)
-	var rng=RandomNumberGenerator.new()
-	var i=0
-	for p in soil:
-		rng.seed=hash(Vector2(p.x,p.z))
-		for j in 12:
-			var pos=p+Vector3(dx*rng.randf_range(-.46,.46),0,dz*rng.randf_range(-.46,.46))
-			pos.y=height(pos)-.005
-			var size=Vector3(dx,.27,dz)*rng.randf_range(.12,.21)
-			grains.set_instance_transform(i,Transform3D(Basis.from_scale(size),pos))
-			grains.set_instance_color(i,Color(g.SANDS[5][3+j%3]))
-			i+=1

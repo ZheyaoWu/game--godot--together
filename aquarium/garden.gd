@@ -63,7 +63,7 @@ const SANDS=[
 	["黄金砂",60,"edaa39","c37a20","ffda68","fff2ae"],
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
 	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"],
-	["水草泥",30,"362a25","4b372b","624735","241d1c"]]
+	["水草泥",30,"403731","433833","483e36","3b322d"]]
 const PLANTS={4:"莫丝",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍",17:"溪岸莎草"}
 const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","水草 ▾","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
 const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38,0]
@@ -104,7 +104,7 @@ signal planted
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
-	shop.state.merge({"strata":{},"sand":{},"decor":[],"sands":[0],"shoots":{}})
+	shop.state.merge({"dividers":[],"strata":{},"sand":{},"decor":[],"sands":[0],"shoots":{}})
 	for i in shop.state.sands.size(): shop.state.sands[i]=int(shop.state.sands[i])
 	if 4 in shop.state.get("extras",[]) and 5 not in shop.state.sands:
 		shop.state.sands.append(5)
@@ -171,6 +171,7 @@ func _ready():
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color=Color("10282188")
 	shade.hide()
+	divider.setup(self)
 	for key in shop.state.sand:
 		if typeof(shop.state.sand[key])==TYPE_BOOL: shop.state.sand[key]=0
 		sand(key)
@@ -254,6 +255,7 @@ var ground=Node3D.new()
 var ground_dirty=false
 var terrain=preload("res://bed.gd").new()
 var stroke={}
+var divider=preload("res://divider.gd").new()
 
 func height_at(p):
 	return terrain.height(p)
@@ -266,19 +268,6 @@ func queue_ground():
 	if ground_dirty: return
 	ground_dirty=true
 	rebuild_ground.call_deferred()
-
-func ground_batch(mesh,count):
-	var batch=MultiMesh.new()
-	batch.transform_format=MultiMesh.TRANSFORM_3D
-	batch.use_colors=true
-	mesh.material=StandardMaterial3D.new()
-	mesh.material.vertex_color_use_as_albedo=true
-	batch.mesh=mesh
-	batch.instance_count=count
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=batch
-	ground.add_child(node)
-	return batch
 
 func rebuild_ground():
 	ground_dirty=false
@@ -472,7 +461,7 @@ func _process(_dt):
 	if tick>=.5:
 		tick=0
 		update_growth()
-	if shade.visible:
+	if divider.visible or shade.visible:
 		cursor.hide()
 		return
 	if not editing: return
@@ -522,6 +511,9 @@ func _unhandled_input(event):
 		if event.is_action_pressed("ui_cancel"): shade.hide()
 		return
 	if not editing: return
+	if divider.visible:
+		divider.handle(event)
+		return
 	if bar.visible and event is InputEventMouseButton and event.pressed and not event.ctrl_pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		remember()
 		factor.value+=5 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -5
@@ -576,6 +568,7 @@ func _unhandled_input(event):
 
 func _input(event):
 	if not editing: return
+	if divider.visible: return
 	if held>=0 and event is InputEventMouseMotion and Time.get_ticks_msec()-held<460 and studio.ray(event.position).distance_to(press)>.09:
 		var idx=picked
 		held=-1
@@ -704,7 +697,8 @@ func dialog(title,h):
 	return box
 
 func sand_menu(confirm=false):
-	var box=dialog("底砂工坊",318)
+	var box=dialog("底砂工坊",377)
+	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线分砂   ·   选择材料，画弧线为一侧换砂",divider.start,true).disabled=beds.is_empty() or confirm
 	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每次拖动叠一层，最多六层。擦除逐层退回，水草泥加速扎根草生长 15%。",16)
 	for i in SANDS.size():
 		var data=SANDS[i]
@@ -766,6 +760,7 @@ func clear_sand():
 	transactions.clear()
 	shop.state.sand.clear()
 	shop.state.strata.clear()
+	shop.state.dividers.clear()
 	terrain.sync(self)
 	settle_beds()
 	select(1)

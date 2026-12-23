@@ -24,6 +24,10 @@ static func atlas(shop):
 		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
 
 static func spot(p,east=false):
+	if p.z< -53.: return "篁影深潭" if east else "老树湾"
+	if p.z< -30.: return "白岩峡" if east else "盘根滩"
+	if p.z>51.: return "听泉岸" if east else "琥珀湾"
+	if p.z>29.: return "青竹洲" if east else "林冠浅滩"
 	if east: return "石门潭" if p.z< -14. else "竹影湾" if p.z< -3. else "白石滩" if p.z<6. else "叠水口" if p.z<16. else "青苔渡"
 	if p.z< -14.: return "青石潭"
 	if p.z< -3.: return "蕨影湾"

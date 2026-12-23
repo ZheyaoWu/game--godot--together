@@ -39,7 +39,51 @@ var main
 var free_space=0
 
 var walker=preload("res://walker.gd").new()
+var landed
+var marked
+var reach=1.8
+var previous_mouse=Input.MOUSE_MODE_VISIBLE
+const SWING=.84
+const HIT=.44
+
+func highlight(f):
+	if marked==f: return
+	if marked and is_instance_valid(marked.model):
+		for skin in marked.model.skins: skin.set_shader_parameter("net_ready",false)
+	marked=f
+	if marked:
+		for skin in marked.model.skins: skin.set_shader_parameter("net_ready",true)
+
+func pose_net():
+	var u=1.-swing/SWING
+	if landed:
+		landed.rotation=Vector3(.11*sin(time*14.),.23,.31*sin(time*17.))
+		if swing<=0.:
+			landed.queue_free()
+			landed=null
+	var idle=Vector3(.61,-.5+.016*sin(time*2.),-1.08)
+	var aim_point=cam.basis.inverse()*direction*reach
+	var prep=smoothstep(0.,.14,u)
+	var push=smoothstep(.11,HIT/SWING,u)
+	var lift=smoothstep(HIT/SWING,.74,u)
+	var back=smoothstep(.66,1.,u)
+	var start=idle+Vector3(.08,-.085,.14)*prep
+	var scoop_point=aim_point+Vector3(.06,-.22,.05)*sin(PI*push)
+	var pos=start.lerp(scoop_point,push)
+	pos+=Vector3(-.11,.24,.25)*lift
+	net.position=pos.lerp(idle,back)
+	net.rotation=Vector3(.22-.62*push+.97*lift-.35*back,-.35+.35*push-.35*back,.24-.38*push+.21*lift+.17*back)
+
+func capture(on):
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	if not on: highlight(null)
+
+func _exit_tree():
+	Input.mouse_mode=previous_mouse
+
 func _ready():
+	previous_mouse=Input.mouse_mode
+	capture(true)
 	add_child(walker)
 	main=shop.get_parent()
 	main.process_mode=Node.PROCESS_MODE_DISABLED
@@ -66,16 +110,17 @@ func _ready():
 	var light_dir=world.sun.global_basis.z
 	var source=Vector4(light_dir.x,light_dir.y,light_dir.z,world.sun.light_energy)
 	var glow=shop.Models.saved_glow(shop.state)
-	for j in 30:
+	for j in 70:
 		var group=floori(j/5.)
-		var stream_z=[7.,1.,-7.,-18.,13.,-25.][group]
-		var e=Logbook.specimen(data,j,(Logbook.EAST if local else Logbook.SCHOOLS)[group])
+		var stream_z=[7.,1.,-7.,-18.,13.,-25.,-34.,-46.,-58.,-67.,24.,36.,49.,62.][group]
+		var e=Logbook.specimen(data,j,(Logbook.EAST if local else Logbook.SCHOOLS)[group%6])
 		var model=shop.Models.make(shop.STOCK[e.id][0])
 		model.palette=shop.family.palette(e)
 		model.female=e.female
 		model.courting=true
 		add_child(model)
 		shop.Models.light_skin(model,source,glow,world.sun.light_color,true)
+		for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
 		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157}[e.id]*e.stride
 		var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42}[e.id]
 		var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.}[e.id],stream_z)
@@ -100,14 +145,15 @@ func build_ui():
 	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	reticle.add_theme_color_override("font_outline_color",Color("164643"))
 	reticle.add_theme_constant_override("outline_size",4)
-	tip.text="WASD 移动    右拖转向    Q 下潜 / E 上浮    Shift 加速   空格跳跃   滚轮变焦    左键捞鱼    F 拍照    C 切换工具"
+	tip.text="WASD 移动   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
 
 func switch_tool():
 	if taking or swing>0: return
 	camera_mode=not camera_mode
 	tool.text="相机  ·  切抄网" if camera_mode else "抄网  ·  切相机"
+	highlight(null)
 	net.visible=not camera_mode
-	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    右拖转向    Q 下潜 / E 上浮" if camera_mode else "WASD 移动    右拖转向    Q 下潜 / E 上浮    Shift 加速   空格跳跃   滚轮变焦    左键捞鱼    F 拍照    C 切换工具"
+	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    Q 下潜 / E 上浮" if camera_mode else "WASD 移动   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
 
 func say(msg,duration=2.6):
 	note=msg
@@ -195,24 +241,35 @@ func sounds():
 
 func walk(dt):
 	var input=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: input=Vector3.ZERO
 	fast=Input.is_key_pressed(KEY_SHIFT) and input.length_squared()>0.
 	var v=input.normalized().rotated(Vector3.UP,cam.rotation.y)
+	if world.submerged:
+		v=cam.basis*input.normalized()
 	var base=cam.position-Vector3.UP*walker.offset
-	var p=base+v*dt*(4.8 if fast else 2.15)
+	var travel=v*dt*(4.8 if fast else 2.15)
+	var p=base+Vector3(travel.x,0,travel.z)
 	p.x=clampf(p.x,-19.,19.)
-	p.z=clampf(p.z,-29.,29.)
+	p.z=clampf(p.z,-70.,70.)
 	for tree in world.trunks:
 		var d=Vector2(p.x-tree[0].x,p.z-tree[0].z)
+		if absf(d.y)>1.5: continue
 		if d.length()<tree[1]+.26:
 			d=d.normalized()*(tree[1]+.26)
 			p.x=tree[0].x+d.x
 			p.z=tree[0].z+d.y
 	var h=world.ground(p.x,p.z)
 	for rock in world.rocks:
+		if absf(rock[0].z-p.z)>1.6: continue
 		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
 	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
-	water_depth=clampf(water_depth-vertical*dt*1.65,0.,maxf(0.,-h-.1))
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.
+	if world.submerged:
+		p.y+=travel.y+vertical*dt*1.65
+		water_depth=maxf(0.,maxf(h+1.55,.23)-p.y)
+	else:
+		water_depth=clampf(water_depth-vertical*dt*1.65,0.,maxf(0.,-h-.1))
 	var y=maxf(h+.29,maxf(h+1.55,.23)-water_depth)
 	if h>-.7: y=h+1.55
 	p.y=lerpf(p.y,y,1.-exp(-dt*12.))
@@ -252,6 +309,11 @@ func river_goal(f):
 func animate_fish(dt):
 	for f in fish:
 		var m=f.model
+		var near_reach=absf(f.home.z-cam.position.z)<32.
+		if near_reach!=m.visible:
+			m.visible=near_reach
+			m.set_process(near_reach)
+		if not near_reach: continue
 		var i=f.e.slot
 		var bottom=local and f.e.id>=31
 		var goal=f.home if bottom else river_goal(f)
@@ -268,16 +330,17 @@ func animate_fish(dt):
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
 		f.speed=f.speed.lerp(desired,1.-exp(-dt*4.))
 		var p=m.position+f.speed*dt
-		p.x=clampf(p.x,world.bend(p.z)-2.85,world.bend(p.z)+2.85)
+		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*.58,world.bend(p.z)+world.width(p.z)*.58)
 		var bed=world.ground(p.x,p.z)
 		if local and f.e.id>=31:
 			for rock in world.rocks:
+				if absf(rock[0].z-p.z)>1.6: continue
 				var r=rock[1]
 				var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
 			bed=minf(-.48,bed)
-			p.y=clampf(p.y,bed+.127,minf(-.16,bed+(.62 if f.alarm>0 else .29)))
-		else: p.y=clampf(p.y,bed+.24,-.19)
+			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.62 if f.alarm>0 else .29)))
+		else: p.y=clampf(p.y,minf(-.36,bed+.24),-.34)
 		m.position=p
 		var turn=0.
 		if Vector2(f.speed.x,f.speed.z).length()>.035:
@@ -333,10 +396,11 @@ func _process(delta):
 	if swing>0:
 		var previous=swing
 		swing=maxf(0.,swing-dt)
-		if previous>.28 and swing<=.28: scoop()
-	var u=sin(PI*swing/.62)
-	net.position=Vector3(.58,-.49,-1.12).lerp(cam.basis.inverse()*direction*1.56,u)
-	net.rotation=Vector3(.22,-.35,.24-u*.63)
+		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
+	pose_net()
+	var ready=target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	highlight(target if ready else null)
+	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
 	if local:
 		locate_sample()
@@ -345,18 +409,28 @@ func _process(delta):
 	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
 	if target and time>=until:
 		var dist=cam.position.distance_to(target.model.position)
-		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if dist<=2.1 else "再靠近些"]
+		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else ("相机" if camera_mode else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
+
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: prompt.text="Tab 继续探索   ·   Esc 回家送检"
 
 func _input(e):
+	if exiting or taking: return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:
+		capture(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED)
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		cam.rotation.y-=e.relative.x*.003*cam.fov/70.
+		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/70.,-1.44,1.44)
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.keycode==KEY_SPACE:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
 	if exiting or taking: return
 	if e.is_action_pressed("ui_cancel"): leave()
-	elif e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
-		cam.rotation.y-=e.relative.x*.004
-		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.004,-1.44,1.44)
+	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_G and local: collect_sample()
 		if e.keycode==KEY_F and swing<=0.: photograph(target,false)
@@ -365,7 +439,7 @@ func _unhandled_input(e):
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			cam.fov=clampf(cam.fov+(-5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 5),26.,84.)
 		if e.button_index==MOUSE_BUTTON_LEFT:
-			var ray=cam.project_ray_normal(e.position)
+			var ray=-cam.basis.z
 			if camera_mode: photograph(aim(ray),false)
 			else: cast(ray)
 
@@ -376,7 +450,9 @@ func cast(ray):
 		return
 	direction=ray
 	intended=aim(ray)
-	swing=.62
+	reach=clampf(cam.position.distance_to(intended.model.position),.72,2.1) if intended else 1.89
+	highlight(null)
+	swing=SWING
 
 func scoop():
 	var f=intended
@@ -398,12 +474,15 @@ func scoop():
 		return
 	fish.erase(f)
 	target=null
-	f.model.queue_free()
+	landed=f.model
+	landed.reparent(net,false)
+	landed.position=Vector3(0,-.09,.14)
 	say("捞到了！%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],f.e.tag])
 
 func photograph(f,automatic):
 	if taking or exiting: return
 	taking=true
+	highlight(null)
 	net.hide()
 	walker.hide()
 	ui.hide()
@@ -449,6 +528,7 @@ func photograph(f,automatic):
 	else: say("已存到草缸相册与全缸手账" if saved else "已贴进手账，原图未写入相册")
 
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree(): capture(false)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and shop and dirty: shop.write_state(shop.state)
 
 func leave():
@@ -479,9 +559,9 @@ func prepare_samples():
 	marker.add_theme_stylebox_override("normal",shop.style("173f39e8","e0bf71"))
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	marker.hide()
-	for j in 18:
+	for j in 36:
 		var k=[2,3,17][j%3]
-		var z=15.-j*2.36
+		var z=15.-j*2.36 if j<18 else (-31.-(j-18)*4.4 if j<27 else 24.+(j-27)*5.)
 		var side=-1 if (j/3)%2==0 else 1
 		var x=world.bend(z)+side*world.width(z)*[.82,.74,.87][j%3]
 		var obj=Node3D.new()

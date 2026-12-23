@@ -17,8 +17,9 @@ func bend(z):
 	return 2.45*sin(z*.18)+.78*sin(z*.33)
 
 func width(z):
-	if local: return 4.95+.52*cos(z*.5)+.5*sin(z*.23)
-	return 5.55+.86*cos(z*.47)+.51*sin(z*.17)
+	var pool=smoothstep(20.,40.,absf(z))*(2.35+1.15*cos(z*.22))
+	if local: return pool+4.95+.52*cos(z*.5)+.5*sin(z*.23)
+	return pool+5.55+.86*cos(z*.47)+.51*sin(z*.17)
 
 func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
@@ -125,10 +126,10 @@ func terrain():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const W=161
-	for iz in 201:
+	for iz in 385:
 		for ix in W:
 			var x=ix*.5-40.
-			var z=iz*.5-50.
+			var z=iz*.5-96.
 			var y=ground(x,z)
 			var v=Vector3(x,y,z)
 			st.set_normal(Vector3(ground(x-.1,z)-ground(x+.1,z),.2,ground(x,z-.1)-ground(x,z+.1)).normalized())
@@ -143,11 +144,12 @@ func terrain():
 	add_child(land)
 	var plane=MeshInstance3D.new()
 	plane.mesh=PlaneMesh.new()
-	plane.mesh.size=Vector2(24,100)
+	plane.mesh.size=Vector2(32,192)
 	plane.mesh.subdivide_width=80
-	plane.mesh.subdivide_depth=240
+	plane.mesh.subdivide_depth=460
 	stream.shader=preload("res://brook.gdshader")
 	stream.set_shader_parameter("mountain",local)
+	stream.render_priority=25
 	plane.material_override=stream
 	plane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plane)
@@ -214,6 +216,13 @@ func build(cam):
 		var turn=Basis(Quaternion(Vector3.UP,slope))*Basis(Vector3.UP,rand(0.,TAU))
 		piece("litter",Vector3(x,ground(x,z)+.018,z),Vector3(.061,.012,rand(.104,.185)),["7c4121","a8682a","613e27","b88441"][j%4],turn.get_euler())
 	flush()
+	# Keep the first reach and its seeds stable. Batch additional bends separately.
+	for bank in [-1.,1.]:
+		headland(bank)
+		flush()
+		for section in 3:
+			reach(bank,section)
+			flush()
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-49,-38,0)
 	sun.light_color=Color("fff0c1")
@@ -273,3 +282,121 @@ func gorge():
 		var z=rand(-31.,31.)
 		var x=bend(z)+width(z)*(1 if j%2 else -1)*rand(.84,1.08)
 		if absf(z-16.)>2.: stone(x,z,rand(.44,1.26))
+
+func reach(bank,section):
+	var start=31.+section*20.
+	for j in (56 if local else 93):
+		var z=bank*rand(start,start+21.)
+		var side=1. if j%2 else -1.
+		var x=bend(z)+side*rand(width(z)*1.18,30.)
+		tree_at(x,z)
+	for j in 560:
+		var z=bank*rand(start-1.,start+20.)
+		var side=1. if j%2 else -1.
+		var x=bend(z)+width(z)*side*rand(.06,1.23)
+		stone(x,z,rand(.04,.23))
+		if j%6==0:
+			stone(bend(z)+side*width(z)*rand(.74,1.11),z,rand(.34,1.18))
+		if j%3==0:
+			var edge=bend(z)+side*width(z)*rand(.52,1.38)
+			plants(edge,z,ground(edge,z)<-.3)
+	for j in 13:
+		var z=bank*rand(start,start+20.)
+		var side=1. if j%2 else -1.
+		var x=bend(z)+side*width(z)*rand(1.03,1.31)
+		var foot=Vector3(x,ground(x,z)-.1,z)
+		if local:
+			# Granite outcrops and staggered bamboo sprays.
+			piece("boulder",foot,Vector3(1.4,rand(.8,3.),1.28),"69787a",Vector3(.2,z,.3))
+			for stem in 3:
+				var a=foot+Vector3(rand(-.45,.45),0.,rand(-.45,.45))
+				var b=a+Vector3(rand(-1.,1.),rand(4.,9.),rand(-.82,.82))
+				limb(a,b,.055,"55703b")
+				for k in range(4,10):
+					var p=a.lerp(b,k*.1)
+					limb(p,p+Vector3.UP*.043,.072,"a3bc64")
+					var q=p+Vector3.FORWARD.rotated(Vector3.UP,k*2.4+stem)*.82+Vector3.UP*.24
+					limb(p,q,.021,"779345")
+					for n in 6:
+						piece("bamboo",q.lerp(p,.11*n),Vector3(.071,.032,.43),["a0bf5b","60974b","428055"][n%3],Vector3(.23,n*2.41+k,.08))
+		else:
+			# Roots overhang the tea-coloured shallows.
+			var crown=foot+Vector3.UP*rand(.58,1.65)
+			var top=crown+Vector3(-side*rand(.38,1.6),rand(4.,8.),rand(-1.,1.))
+			limb(foot,crown,.34,"60412b")
+			limb(crown,top,.27,"74523a")
+			for n in 4:
+				var end=top+Vector3(rand(-2.,2.),rand(-.47,1.4),rand(-1.8,1.8))
+				limb(top-Vector3.UP*1.4,end,.081,"603a26")
+				piece("leaf",end,Vector3(2.4,1.56,2.6),["397648","558742","608b3a","397957"][n])
+			for k in 7:
+				var elbow=crown+Vector3(-side*rand(.45,2.),-.32,rand(-2.,2.))
+				var tip=elbow+Vector3(-side*rand(.42,1.6),0.,rand(-.43,.43))
+				tip.y=ground(tip.x,tip.z)-.07
+				limb(crown,elbow,.116,"684532")
+				limb(elbow,tip,.074,"80553a")
+				limb(elbow,tip+Vector3(.38,0,.53),.041,"936846")
+	# Patches of small rock gardens and arching fronds at the waterline.
+	for j in 26:
+		var z=bank*rand(start,start+20.)
+		var x=bend(z)+width(z)*(1 if j%2 else -1)*rand(.91,1.13)
+		var p=Vector3(x,ground(x,z),z)
+		var h=rand(.38,.98)
+		for k in 6:
+			var angle=k*1.047+j
+			var axis=Vector3.FORWARD.rotated(Vector3.UP,angle)
+			var prev=p
+			for n in 5:
+				var t=(n+1)*.19
+				var center=p+axis*t*h+Vector3.UP*pow(sin(2.39*t),.8)*h*.65
+				limb(prev,center,.009,"78933c")
+				prev=center
+				for sign_side in [-1,1]:
+					piece("petal",center+axis.rotated(Vector3.UP,sign_side*1.29)*.079*h,Vector3(.155*(1.-t*.54),.02,.06)*h,"99b953" if n>2 else "438248",Vector3(.58-t,angle+.42*sign_side,.24*sign_side))
+
+# Back the last bend with wooded slopes, without a visible cut in the river.
+func headland(bank):
+	for j in 28:
+		var x=rand(-34.,34.)
+		var z=bank*rand(82.,93.)
+		var high=rand(4.,11.) if local else rand(1.8,5.)
+		piece("boulder",Vector3(x,0.,z),Vector3(rand(5.,12.),high,rand(5.,10.)),"587767" if local else "446a46",Vector3(.19,rand(-.5,.5),.14))
+		tree_at(x,z)
+	# A weathered tree spans one pool. Exposed branches carry moss and ferns.
+	var z=bank*57.
+	var a=Vector3(bend(z)-width(z)*1.22,1.3,z)
+	var b=Vector3(bend(z+3.)+width(z+3.)*1.18,1.14,z+3.)
+	var last=a
+	for j in 16:
+		var t=(j+1)/16.
+		var end=a.lerp(b,t)+Vector3(0.,.84*sin(PI*t),1.15*sin(t*TAU))
+		limb(last,end,.39-.18*t,"674735")
+		last=end
+	for j in 23:
+		var t=j/22.
+		var p=a.lerp(b,t)+Vector3(0.,.84*sin(PI*t),1.15*sin(t*TAU))
+		piece("leaf",p+Vector3.UP*.28,Vector3(rand(.31,.77),.1,.21),"69833a",Vector3(.07,.14,.06))
+		if j%4!=0: continue
+		var tip=p+Vector3(rand(-1.,1.),rand(.35,1.2),rand(-1.4,1.4))
+		limb(p,tip,.093,"674932")
+		for side in [-1.,1.]:
+			var q=tip+Vector3(.38*side,.32,rand(-.54,.54))
+			limb(tip,q,.042,"816040")
+			for k in 5:
+				piece("petal",q+Vector3.RIGHT.rotated(Vector3.UP,k*1.26)*.15,Vector3(.18,.043,.084),"81aa43",Vector3(.21,k*1.26,.3))
+	# Floating rosettes leave the fast central channel clear.
+	if not local:
+		for j in 44:
+			var rz=bank*rand(40.,47.)
+			var rx=bend(rz)+width(rz)*rand(.55,.8)
+			var center=Vector3(rx,.022,rz)
+			if ground(rx,rz)>-.14: continue
+			for k in 7:
+				var yaw=k*.898+j
+				var d=Vector3.RIGHT.rotated(Vector3.UP,yaw)
+				piece("petal",center+d*.103,Vector3(.123,.016,.068),["668448","699754","89a947"][k%3],Vector3(0,yaw,.05))
+			if j%8==0:
+				for k in 8:
+					var yaw=k*.785
+					piece("petal",center+Vector3.UP*.067+Vector3.RIGHT.rotated(Vector3.UP,yaw)*.058,Vector3(.078,.022,.034),"fff2dc",Vector3(0,yaw,.54))
+				piece("petal",center+Vector3.UP*.088,Vector3.ONE*.04,"efbc4e")

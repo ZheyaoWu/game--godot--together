@@ -519,7 +519,7 @@ func _process(dt):
 		var growth=(.5*shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+.25*clampf((s.co2-3)/17,0,1)
 		for e in s.decor:
 			if e.kind<4 or e.ready<=shop.now(): continue
-			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and s.sand.get(shop.garden.cell(Vector3(e.x,0,e.z)),-1)==5 else 0.
+			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and shop.garden.terrain.kind_at(shop.garden,Vector3(e.x,0,e.z))==5 else 0.
 			e.ready=maxf(shop.now(),e.ready-step*(growth+soil_bonus))
 		shop.guide.update()
 		interval+=step
