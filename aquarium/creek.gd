@@ -400,8 +400,11 @@ func animate_fish(dt):
 			bed=minf(-.48,bed)
 			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
 		else: p.y=clampf(p.y,minf(-.36,bed+.24),-.34)
-		if fishing.selected==f and fishing.phase in ["fight","bite","trapped"]:
+		if fishing.selected==f and fishing.phase in ["fight","scoop","bite","trapped"]:
 			p=fishing.hook.position+Vector3.UP*.076
+			if fishing.phase=="fight":
+				f.speed=(p-m.position)/maxf(.001,dt)
+				f.intent=fishing.duel.label
 		m.position=p
 		var turn=0.
 		var face=f.speed-flow
@@ -412,6 +415,9 @@ func animate_fish(dt):
 		m.steering=lerpf(m.steering,turn*.14,1.-exp(-dt*10.))
 		m.speed=(f.speed-flow).length()
 		m.pitch=clampf(f.speed.y,-.36,.36)
+		if fishing.selected==f and fishing.phase=="fight":
+			m.pitch=clampf(f.speed.y*.55,-.98,.98)+fishing.duel.roll*.38
+			m.heading+=fishing.duel.roll*.33
 
 func aim(ray):
 	var best=.16
@@ -464,7 +470,7 @@ func _process(delta):
 		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
 	pose_net()
 	var ready=fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
-	highlight(target if ready else null)
+	highlight(fishing.selected if fishing.phase=="fight" and fishing.duel.safe else target if ready else null)
 	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
 	if local:
@@ -476,6 +482,13 @@ func _process(delta):
 		var dist=cam.position.distance_to(target.model.position)
 		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else target.intent if fishing.mode!=0 or dist>2.1 else ("相机" if camera_mode else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
 
+	if fishing.phase=="fight":
+		prompt.text="压低竿尖，松开左键" if fishing.duel.roll!=0. else "跟紧鱼的位置，冲刺时向相反方向拉竿" if fishing.duel.stamina>0. else "收近至 2 米内，对准黄色鱼影按右键"
+		var fish_pos=fishing.selected.model.position
+		if not cam.is_position_in_frustum(fish_pos):
+			var side=cam.to_local(fish_pos)
+			var arrow=("向右转" if side.x>0. else "向左转") if absf(side.x)>absf(side.y) or side.z>=0. else ("抬头" if side.y>0. else "低头")
+			prompt.text=arrow+"找鱼   ·   "+fishing.duel.label
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: prompt.text="Tab 继续探索   ·   Esc 回家送检"
 
 func _input(e):
@@ -505,7 +518,7 @@ func _unhandled_input(e):
 		if e.keycode>=KEY_1 and e.keycode<=KEY_4: fishing.choose(e.keycode-KEY_1)
 		if e.keycode==KEY_L: dive.light()
 		if e.keycode==KEY_B: fishing.next_bait()
-		if e.keycode==KEY_R and fishing.mode: fishing.clear()
+		if e.keycode==KEY_R and fishing.mode and swing<=0.: fishing.clear()
 		if e.keycode==KEY_G and local: collect_sample()
 		if e.keycode==KEY_F and swing<=0. and fishing.phase=="idle": photograph(target,false)
 		if e.keycode==KEY_C: switch_tool()
@@ -531,6 +544,9 @@ func cast(ray):
 func scoop():
 	var f=intended
 	intended=null
+	if fishing.phase=="scoop":
+		fishing.finish_net()
+		return
 	if not f or not cam.is_position_in_frustum(f.model.position) or f.model.position.distance_to(cam.position)>2.1 or (f.model.position-cam.position).cross(direction).length()>.31:
 		for other in fish:
 			if other.model.position.distance_to(cam.position)<2.6: other.alarm=.86

@@ -62,3 +62,9 @@
 - 参考 [NOAA 水下光线分布](https://oceanexplorer.noaa.gov/ocean-fact/light-distributed/)降低深处的环境光。面罩的视距、灯光距离及水色系数为游戏估算。
 - [虹鳟绕流研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC6515803/)启发了石后休息行为。在两张地图中将其简化为流速衰减区，未逐种模拟水动力。
 - [Shimano 轻型竿](https://fish.shimano.com/en-US/product/rods/trout_panfish/sensilite_spinning_a.html)、[Daiwa 收停节奏](https://www.daiwa.com/scandinavia/product/sf8jb9j)及 [Rapala 悬停米诺](https://blog.rapala.com/news/convert-lookers-to-biters-in-deeper-water-with-the-new-ripstop-deep/)提供设计参考。竿名、增益、饵料偏好和咬口概率为游戏设定，小型灯鱼接受拟饵是玩法上的宽松处理。
+
+## 弯竿与洗鳃 · 行为参考
+
+- 宽鳍鱲的[突进泳速](https://www.civil.kyutech.ac.jp/pub/mirei/paperlist/2007/zaccoplatypus2007.pdf)和[鱼道跃迁](https://www.jstage.jst.go.jp/article/journalam1998/6/0/6_0_983/_pdf/-char/ja)支持冲刺、跃起的动作设计。飞跃时甩头、压竿卸力和张力变化属于玩法演绎。
+- 参照[子陵吻虾虎的底栖习性](https://fishdb.sinica.edu.tw/chi/species.php?id=381839)，两种吻虾虎中钩后倾向贴底和寻找石后缓流。戴氏吻虾虎采用同属类推。
+- 参考[红绿灯的集群避险观察](https://phys.org/news/2023-07-neon-tetra-fish-bottlenecks.html)、[洛雷托灯资料](https://www.seriouslyfish.com/species/hyphessobrycon-loretoensis)和[红扯旗活动水层](https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Jewel-Tetra.pdf)，将三种灯鱼设计为不同水层和节奏的短冲。六种鱼的挣扎时长和体力均为游戏参数，文献没有直接测量中钩反应。

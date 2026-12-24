@@ -4,6 +4,9 @@ const Art=preload("res://field_models.gd")
 const NET_HELP="左键网鱼  2 浮钓  3 路亚  4 鱼笼  ·  Shift 加速  Q/E 潜浮  L 灯  F 拍照  C 相机  Tab 鼠标"
 const TYPES=["抄网","浮钓","路亚","鱼笼"]
 const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
+var duel
+var rest_tip=Vector3.ZERO
+var bend=Vector2.ZERO
 var r
 var wear
 var mode=0
@@ -63,6 +66,8 @@ func setup(host):
 	choose(0)
 
 func clear():
+	duel=null
+	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
 	if selected:
 		selected.alarm=.9
 		selected.hide_to=selected.home
@@ -106,6 +111,8 @@ func choose(index):
 		Art.cage(hook,level)
 	else:
 		tip=Art.rod(gear,mode==2,level)
+		rest_tip=tip
+		bend=Vector2.ZERO
 	repaint()
 	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
 
@@ -132,10 +139,56 @@ func next_bait():
 			return
 
 func turn(mouse):
+	if phase=="fight": duel.steer(mouse.x)
 	if phase=="charge" and mode==2:
 		velocity+=mouse.length()*.003*r.cam.fov/70.
 
+func net_fish():
+	if not duel.safe:
+		r.say("先耗尽体力，靠近到两米以内再抄鱼")
+		return
+	var offset=selected.model.position-r.cam.position
+	if not r.cam.is_position_in_frustum(selected.model.position) or offset.cross(-r.cam.basis.z).length()>.36:
+		r.say("准星对准上钩的小鱼，再按右键")
+		return
+	r.direction=offset.normalized()
+	r.reach=offset.length()
+	r.intended=selected
+	r.swing=r.SWING
+	phase="scoop"
+	holding=false
+	r.net.show()
+	gear.hide()
+	wire.hide()
+	hook.hide()
+	cork.hide()
+	marker.hide()
+	meter.hide()
+	status.hide()
+
+func finish_net():
+	var f=selected
+	selected=null
+	clear()
+	r.keep_fish(f,true)
+
+func rod_pose(dt):
+	if phase!="fight" and bend==Vector2.ZERO: return
+	var target=Vector2.ZERO
+	if phase=="fight":
+		var toward=gear.to_local(hook.position)-tip
+		target=Vector2(toward.x,-toward.y).normalized()*(.36+tension*1.24)
+		gear.rotation.y-=duel.steering*.38
+		gear.rotation.z+=duel.steering*.19
+	bend=bend.lerp(target,1.-exp(-dt*14.))
+	if bend.length_squared()<.00001 and target==Vector2.ZERO: bend=Vector2.ZERO
+	tip=Art.flex(gear,rest_tip,bend)
+
 func press(button,down):
+	if r.swing>0.: return
+	if phase=="fight" and button==MOUSE_BUTTON_RIGHT and down:
+		net_fish()
+		return
 	if button==MOUSE_BUTTON_RIGHT and down and mode==2 and phase=="wait":
 		if twitch<=0.:
 			twitch=.31
@@ -164,6 +217,9 @@ func press(button,down):
 		else: clear()
 	elif phase=="bite":
 		phase="fight"
+		duel=preload("res://fish_fight.gd").new(selected)
+		cork.hide()
+		r.tip.text="鼠标反向侧拉   左键收线   松开卸力   疲惫后对准右键抄鱼   R 放生"
 		timer=0.
 		tension=.32
 		holding=true
@@ -212,6 +268,10 @@ func splash():
 	if mode==1: cork.show()
 
 func miss(msg):
+	if duel:
+		clear()
+		r.say(msg)
+		return
 	if selected:
 		selected.alarm=.88
 		selected.hide_to=selected.home
@@ -234,7 +294,7 @@ func affinity(id):
 
 func lure_goal(f):
 	if selected==f:
-		if phase=="fight": return hook.position
+		if phase in ["fight","scoop"]: return hook.position
 		if phase=="bite" or phase=="trapped": return hook.position+Vector3.UP*.065
 		if phase=="wait":
 			var hover=.24 if timer>.25 else .04
@@ -278,11 +338,6 @@ func advance(dt):
 		phase="trapped" if mode==3 else "bite"
 		r.say("入笼了！靠近左键收笼" if mode==3 else "咬住了！按下左键提竿",1.)
 	elif phase=="bite" and timer>1.+level*.22: miss("错过咬口，试着再停一拍")
-	elif phase=="fight":
-		tension+=dt*((.46+.22*sin(timer*5.)-.061*level) if holding else -.57)
-		if tension<0. or tension>1.:
-			miss("线松了" if tension<0. else "拉力太大，脱钩了")
-			holding=false
 
 func move_hook(dt):
 	var p=hook.position
@@ -290,12 +345,7 @@ func move_hook(dt):
 	if mode==3:
 		p.y=move_toward(p.y,bottom-.06,dt*1.85)
 	elif phase=="fight":
-		var pull=2.6+.4*level
-		p=p.move_toward(Vector3(r.cam.position.x,p.y,r.cam.position.z),dt*pull) if holding else p+forward*.45*dt
-		if Vector2(p.x-r.cam.position.x,p.z-r.cam.position.z).length()<1.04:
-			land()
-			return
-		p.y=clampf(p.y,bottom,-.055) if bottom<-.055 else bottom
+		p=duel.step(self,dt)
 	elif phase=="wait":
 		var current=r.world.current(p)
 		p+=current*dt*(.17 if mode==1 else .33)
@@ -328,7 +378,9 @@ func move_hook(dt):
 		hook.rotation.z=.47*sin(r.time*12.) if bait==1 else (.42 if twitch>0 else -.09)
 
 func update(dt):
-	if mode==0: return
+	if mode==0 or r.swing>0.: return
+	r.net.hide()
+	status.show()
 	timer+=dt
 	var charging=phase=="charge"
 	var fighting=phase=="fight"
@@ -344,6 +396,7 @@ func update(dt):
 	gear.visible=mode!=3 or phase=="idle"
 	gear.position=Vector3(.4,-.32,-.69) if mode!=3 else Vector3(.54,-.67,-1.08)
 	gear.rotation=Vector3(.065+lift*.49,.18+lift*.2,.04*sin(r.time*2.)) if mode!=3 else Vector3.ZERO
+	if mode!=3: rod_pose(dt)
 	if phase=="fly":
 		var u=clampf(timer/(.34+.032*start.distance_to(end)),0.,1.)
 		hook.position=start.lerp(end,u)+Vector3.UP*(4.*u*(1.-u)*(.32+power*1.24))
@@ -351,6 +404,7 @@ func update(dt):
 	elif phase!="idle" and not charging:
 		move_hook(dt)
 		advance(dt)
+	fighting=phase=="fight"
 	wire.visible=hook.visible and mode!=3
 	if wire.visible:
 		line.clear_surfaces()
@@ -359,7 +413,7 @@ func update(dt):
 		var to=cork.position if cork.visible else hook.position
 		for j in 13:
 			var u=j/12.
-			line.surface_add_vertex(eye.lerp(to,u)+Vector3.DOWN*(.11 if holding else .64)*u*(1.-u))
+			line.surface_add_vertex(eye.lerp(to,u)+Vector3.DOWN*((1.-tension)*.15 if fighting else .11 if holding else .64)*u*(1.-u))
 		if cork.visible: line.surface_add_vertex(hook.position)
 		line.surface_end()
 	var at=aim_pos if charging else hook.position
@@ -367,12 +421,22 @@ func update(dt):
 	if marker.visible:
 		marker.position=(r.cam.unproject_position(at)-Vector2(109,53)).clamp(Vector2(12,118),Vector2(922,386))
 		marker.text=("落点" if castable else "浅滩 / 石头") if charging else ("鱼笼" if mode==3 else "钩深 %.1f m"%maxf(0.,-at.y))
+		if fighting:
+			var screen=r.cam.unproject_position(at+Vector3.UP*.076)
+			marker.position=Vector2(screen.x+(82. if screen.x<576. else -300.),clampf(screen.y-55.,118.,386.))
+			marker.text=duel.label
 		marker.text+="  ·  %.1f m"%r.cam.position.distance_to(at)
 	meter.visible=charging or fighting
+	meter.modulate=Color("ff6060") if fighting and (tension>.8 or tension<.17) else Color.WHITE
 	meter.value=100.*(power if charging else tension)
 	status.text=Kit.NAMES[mode+5][level]+"   ·   "+Kit.NAMES[5 if mode==2 else 4][bait]+"   |   "
 	if charging: status.text+="力度 %d%%"%roundi(power*100.)
-	elif fighting: status.text+="张力 %d%% · 按住收，松开卸力"%roundi(tension*100.)
+	elif fighting:
+		var hint="反向侧拉" if duel.burst>0. else "稳住"
+		if tension>.74: hint="松开卸力"
+		if tension<.24: hint="按住收线"
+		if duel.stamina<=0.: hint="瞄准右键抄鱼" if duel.safe else "收线或靠近"
+		status.text="%s  ·  体力 %d%%   |   张力 %d%%   ·   %s"%[duel.label,ceili(duel.stamina*100.),roundi(tension*100.),hint]
 	elif phase=="bite": status.text+="咬住！立即按左键"
 	elif phase=="trapped": status.text+="已入笼 · 靠近收笼"
 	elif phase=="wait": status.text+=("正要进笼" if mode==3 else "试探中，先别提竿") if selected else ("短抽" if twitch>0 else "收线" if holding else "停顿诱鱼" if mode==2 else "等候鱼讯")

@@ -82,15 +82,34 @@ static func kit(w,e,portrait):
 			for side in [-1.,1.]:
 				bar(pair[2],Vector3(side*.062,-.394,-.09),Vector3(side*.079,-.396,-.355-.04*e[2]),.011,"203d46")
 
+# Integrate equal length sections from the handle. Guides use each section's frame.
+static func flex(parent,end,bend):
+	var parts=parent.get_meta("sections")
+	var p=Vector3.ZERO
+	for i in parts.size():
+		var u=(i+.5)/parts.size()
+		var frame=Basis.from_euler(Vector3(-bend.y,-bend.x,0.)*u*u)
+		parts[i].transform=Transform3D(frame,p)
+		p+=frame*end/parts.size()
+	return p
+
 static func rod(parent,spin,level):
 	var tint=COLORS[level]
 	var end=Vector3(.03,.16,-1.34-.16*level)
 	bar(parent,Vector3(0,0,.24),Vector3(0,0,-.25),.028,"c49758" if level<3 else "262d33")
-	bar(parent,Vector3.ZERO,end,.017,tint,.004)
-	for i in 9:
-		var p=end*(.17+i*.102)
-		bar(parent,p,p+end*.012,.017-.0013*i,"f6c266" if level>1 else "253d48")
-		if spin: hoop(parent,p+Vector3.DOWN*.017,.019-.0012*i,.003,"becbd0").rotation.x=PI*.5
+	var sections=[]
+	for i in 18:
+		var part=Node3D.new()
+		parent.add_child(part)
+		sections.append(part)
+		var radius=.017-.013*i/18.
+		bar(part,Vector3.ZERO,end/18.,radius,tint,radius-.013/18.)
+		if i%2 and i>=3:
+			var p=end*(.049 if i==17 else .016)
+			bar(part,p,p+end*.008,radius+.0014,"f6c266" if level>1 else "253d48")
+			if spin: hoop(part,p+Vector3.DOWN*radius,radius+.004,.0025,"becbd0").rotation.x=PI*.5
+	parent.set_meta("sections",sections)
+	flex(parent,end,Vector2.ZERO)
 	for i in 4:
 		var p=Vector3(0,0,.23-i*.13)
 		bar(parent,p,p+Vector3.FORWARD*.016,.03,tint)
