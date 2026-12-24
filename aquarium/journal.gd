@@ -375,7 +375,8 @@ func draw_reward(milestone):
 	var s=shop.state
 	if remaining()==0 or milestone!=5*(s.letters.size()+1): return
 	var old=s.duplicate(true)
-	s.letters.append({"id":lottery.randi_range(0,shop.STOCK.size()-1),"female":lottery.randi_range(0,1)==1,"claimed":false,"level":milestone})
+	var pool=shop.market_ids()
+	s.letters.append({"id":pool[lottery.randi_range(0,pool.size()-1)],"female":lottery.randi_range(0,1)==1,"claimed":false,"level":milestone})
 	if not family.persist(old):
 		summary.text="保存失败，抽奖机会已保留"
 		return
@@ -408,7 +409,7 @@ func mailbox():
 	var row=Control.new()
 	row.custom_minimum_size.y=57
 	list.add_child(row)
-	shop.caption(shop.put(row,Label.new(),0,0,494,55),"每 5 级抽一次   /   全部 %d 个品种等概率，公母各半"%shop.STOCK.size(),16)
+	shop.caption(shop.put(row,Label.new(),0,0,494,55),"每 5 级抽一次   /   %d 个商店品种等概率，公母各半"%shop.market_ids().size(),16)
 	var milestone=5*(s.letters.size()+1)
 	shop.btn(shop.put(row,Button.new(),510,4,215,46),"Lv.%d   ·   "%milestone+("抽取一条" if remaining() else "尚未解锁"),draw_reward.bind(milestone),true).disabled=remaining()==0
 	var n=shop.quarantine_count()

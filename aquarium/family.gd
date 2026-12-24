@@ -23,6 +23,7 @@ func register(e,origin="来源未知",dad="",mom=""):
 		elif origin!="来源未知": s.book[e.uid].arrived=shop.now()
 	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
 	s.book[e.uid].fin=e.fin
+	if e.get("elite",false): s.book[e.uid].elite=true
 	if not e.has("nature"):
 		e.nature=personality_rng.randi_range(0,5)
 		e.stride=personality_rng.randf_range(.88,1.14)
@@ -54,13 +55,14 @@ func init(host):
 func label(id):
 	if id=="": return "未知"
 	var a=shop.state.book[id]
-	return "#%s %s%s"%[id,a.get("nickname",shop.STOCK[int(a.id)][0]),"母" if a.female else "公"]
+	return ("精英 · " if a.get("elite",false) else "")+"#%s %s%s"%[id,a.get("nickname",shop.STOCK[int(a.id)][0]),"母" if a.female else "公"]
 
 func palette(e):
 	var stock=shop.STOCK[int(e.id)].duplicate()
 	if e.has("colors"):
 		for i in 3: stock[4+i]=e.colors[i]
 	stock.append(e.get("fin",FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")))
+	stock.append(e.get("elite",false))
 	return stock
 
 func baby(m,roll):
@@ -71,6 +73,8 @@ func baby(m,roll):
 	var child=shop.new_fry(int(parent.id),int(m.due))
 	child.fin=(dad if randi()%2 else mom).get("fin","普通")
 	child.colors=parent.colors.duplicate()
+	var carriers=int(dad.get("elite",false))+int(mom.get("elite",false))
+	if carriers and personality_rng.randi_range(1,1000)<=carriers*3: child.elite=true
 	var origin="父系" if roll<45 else "母系"
 	if int(parent.id)>=16:
 		register(child,origin,m.mate,m.uid)
@@ -116,7 +120,7 @@ func busy(uid):
 	var c=shop.state.clutch
 	if c.get("main",false):
 		if uid in [c.dad,c.mom] and not c.returned: return true
-		if uid==c.dad and c.id>=31 and shop.now()<c.hatch: return true
+		if uid==c.dad and c.id in [31,32] and shop.now()<c.hatch: return true
 	for pair in pairs:
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true
 	return false

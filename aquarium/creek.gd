@@ -3,6 +3,15 @@ const Logbook=preload("res://creek_log.gd")
 const Land=preload("res://brook_land.gd")
 var shop
 var local=false
+var river=false
+var encounter
+
+func area():
+	return "yellow" if river else local
+
+func region():
+	return Logbook.YELLOW if river else Logbook.CHINA if local else Logbook.REGION
+
 var samples=[]
 var marker
 var nearest=null
@@ -96,7 +105,8 @@ func _ready():
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	for sound in main.find_children("*","AudioStreamPlayer",true,false): sound.stream_paused=true
 	world.local=local
-	data=Logbook.population(shop.state,local)
+	world.river=river
+	data=Logbook.population(shop.state,area())
 	free_space=shop.state.bays-shop.quarantine_count()
 	add_child(cam)
 	cam.near=.035
@@ -106,38 +116,62 @@ func _ready():
 	add_child(world)
 	world.build(cam)
 	var z=16.
-	var x=world.bend(z)-world.width(z)*1.13
+	var x=world.bend(z)-world.width(z)*(1.025 if river else 1.13)
 	cam.position=Vector3(x,world.ground(x,z)+1.55,z)
 	cam.look_at(Vector3(world.bend(10.),.44,9.))
+	if river: cam.look_at(Vector3(-4.8,.34,8.))
 	build_net()
 	build_ui()
 	dive.setup(self)
 	fishing.setup(self)
+	if river: fishing.choose(1)
 	sounds()
-	var light_dir=world.sun.global_basis.z
-	var source=Vector4(light_dir.x,light_dir.y,light_dir.z,world.sun.light_energy)
-	var glow=shop.Models.saved_glow(shop.state)
 	for j in 70:
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.,-34.,-46.,-58.,-67.,24.,36.,49.,62.][group]
 		var e=Logbook.specimen(data,j,(Logbook.EAST if local else Logbook.SCHOOLS)[group%6])
-		var model=shop.Models.make(shop.STOCK[e.id][0])
-		model.palette=shop.family.palette(e)
-		model.female=e.female
-		model.courting=true
-		add_child(model)
-		shop.Models.light_skin(model,source,glow,world.sun.light_color,true)
-		for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
-		model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157}[e.id]*e.stride
-		var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42}[e.id]
-		var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.}[e.id],stream_z)
-		model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
-		fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.,"hide_to":home,"curious":0.,"cool":0.,"rest_next":3.+j%9,"rest_end":0.,"lee":null,"roll":-1,"draw":0.,"intent":"巡游"})
+		if river:
+			e=Logbook.specimen(data,j,33 if j%5 in [0,2,4] else 34)
+			stream_z+=.8*(j%5-2)
+		add_wild(e,stream_z,j)
+	if river:
+		say("黄河 · 金滩湾   |   浮钓麦香饵找鲤鱼，路亚追翘嘴。中鱼滚轮调泄力。",7.)
+		return
 	if local:
 		prepare_samples()
 		say("小港 · 竹影石涧   靠近标记按 G 采集，回家打开水草造景 → 野采篮",6.)
 		return
 	say("亚马逊流域 · 林间黑水溪   |   走进水里，按 Q 下潜。",6.)
+
+func add_wild(e,stream_z,j):
+	var model=shop.Models.make(shop.STOCK[e.id][0])
+	model.palette=shop.family.palette(e)
+	model.female=e.female
+	model.courting=true
+	add_child(model)
+	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
+	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
+	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
+	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
+	var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.,33:-2.4,34:-.54}.get(e.id,-.55),stream_z)
+	model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
+	fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.,"hide_to":home,"curious":0.,"cool":0.,"rest_next":3.+j%9,"rest_end":0.,"lee":null,"roll":-1,"draw":0.,"intent":"巡游"})
+	return fish.back()
+
+func surprise(id):
+	var e=Logbook.specimen(data,100+id,id)
+	e.elite=true
+	e.stride=1.04
+	e.tag="★"+e.tag
+	var f=add_wild(e,fishing.hook.position.z,e.slot)
+	f.home=fishing.hook.position
+	f.model.position=f.home
+	fishing.selected=f
+	fishing.holding=false
+	fishing.phase="intro"
+	encounter=preload("res://elite_strike.gd").new()
+	shop.put(ui,encounter,0,0,1152,648)
+	encounter.build(self,e)
 
 func build_ui():
 	add_child(ui)
@@ -365,7 +399,7 @@ func wild_goal(f,goal,away,dt):
 func animate_fish(dt):
 	for f in fish:
 		var m=f.model
-		var near_reach=absf(f.home.z-cam.position.z)<32.
+		var near_reach=fishing.selected==f or absf(f.home.z-cam.position.z)<32.
 		if near_reach!=m.visible:
 			m.visible=near_reach
 			m.set_process(near_reach)
@@ -373,6 +407,7 @@ func animate_fish(dt):
 		var i=f.e.slot
 		var bottom=local and f.e.id>=31
 		var goal=f.home if bottom else river_goal(f)
+		if river: goal.y=world.ground(goal.x,goal.z)+.42 if f.e.id==33 else -.53
 		var away=m.position-cam.position
 		if bottom:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
@@ -389,7 +424,7 @@ func animate_fish(dt):
 		var fin=(desired-flow).limit_length(maxf(cruise*1.5,desired.length()+.38))
 		f.speed=f.speed.lerp(fin+flow,1.-exp(-dt*4.))
 		var p=m.position+f.speed*dt
-		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*.58,world.bend(p.z)+world.width(p.z)*.58)
+		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*(.85 if river else .58),world.bend(p.z)+world.width(p.z)*(.85 if river else .58))
 		var bed=world.ground(p.x,p.z)
 		if local and f.e.id>=31:
 			for rock in world.rocks:
@@ -447,11 +482,20 @@ func aim(ray):
 func _process(delta):
 	if exiting: return
 	var dt=minf(.06,delta)
+	if encounter:
+		if encounter.tick(dt):
+			encounter.queue_free()
+			encounter=null
+			fishing.phase="bite"
+			fishing.timer=0.
+			say("精英咬钩！左键提竿",1.9)
+		return
 	time+=dt
 	if not taking:
 		walk(dt)
 		dive.tick(dt)
 		fishing.update(dt)
+		if encounter: return
 		if not taking: animate_fish(dt)
 	var ray=-cam.basis.z
 	var next=aim(ray)
@@ -469,30 +513,37 @@ func _process(delta):
 		swing=maxf(0.,swing-dt)
 		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
 	pose_net()
-	var ready=fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var ready=not river and fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	highlight(fishing.selected if fishing.phase=="fight" and fishing.duel.safe else target if ready else null)
 	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
 	if local:
 		locate_sample()
 		if not tip.text.ends_with("采集"): tip.text+="   G 采集"
-	title.text="%s  ·  %s   |   %s   ·   鱼篓 %d/%d"%[Logbook.CHINA if local else Logbook.REGION,Logbook.spot(cam.position,local),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
+	title.text="%s  ·  %s   |   %s   ·   鱼篓 %d/%d"%[region(),Logbook.spot(cam.position,area()),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
 	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
 	if target and time>=until:
 		var dist=cam.position.distance_to(target.model.position)
-		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else target.intent if fishing.mode!=0 or dist>2.1 else ("相机" if camera_mode else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
+		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else target.intent if fishing.mode!=0 or dist>2.1 else ("相机" if camera_mode else "请用鱼竿" if river else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
 
+	prompt.modulate=Color.WHITE
 	if fishing.phase=="fight":
 		prompt.text="压低竿尖，松开左键" if fishing.duel.roll!=0. else "跟紧鱼的位置，冲刺时向相反方向拉竿" if fishing.duel.stamina>0. else "收近至 2 米内，对准黄色鱼影按右键"
+		var d=fishing.duel
+		if d.stamina>0. and d.capacity>0.:
+			var hint="收紧" if fishing.drag<25 else "调松" if fishing.drag>60 else "适中"
+			prompt.text="泄力 %d%% · %s    余线 %.1f m    %s %.1f m/s"%[fishing.drag,hint,d.capacity-d.line_out,"出线" if d.payout>=0 else "收线",absf(d.payout)]
+			if d.capacity-d.line_out<6.: prompt.text+="   快追！"
+		prompt.modulate=Color("ffb882") if d.capacity>0. and d.capacity-d.line_out<6. else Color.WHITE
 		var fish_pos=fishing.selected.model.position
 		if not cam.is_position_in_frustum(fish_pos):
 			var side=cam.to_local(fish_pos)
 			var arrow=("向右转" if side.x>0. else "向左转") if absf(side.x)>absf(side.y) or side.z>=0. else ("抬头" if side.y>0. else "低头")
-			prompt.text=arrow+"找鱼   ·   "+fishing.duel.label
+			prompt.text=arrow+"找鱼   ·   "+prompt.text
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: prompt.text="Tab 继续探索   ·   Esc 回家送检"
 
 func _input(e):
-	if exiting or taking: return
+	if exiting or taking or encounter: return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:
 		capture(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED)
 		get_viewport().set_input_as_handled()
@@ -503,7 +554,7 @@ func _input(e):
 		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/70.,-1.44,1.44)
 		get_viewport().set_input_as_handled()
 		return
-	if e is InputEventMouseButton and fishing.mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+	if e is InputEventMouseButton and fishing.mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and (e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] or fishing.phase=="fight"):
 		fishing.press(e.button_index,e.pressed)
 		get_viewport().set_input_as_handled()
 		return
@@ -511,7 +562,7 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
-	if exiting or taking: return
+	if exiting or taking or encounter: return
 	if e.is_action_pressed("ui_cancel"): leave()
 	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -531,6 +582,9 @@ func _unhandled_input(e):
 			else: cast(ray)
 
 func cast(ray):
+	if river:
+		say("大鱼请用 2 浮钓或 3 路亚，遛乏再抄鱼")
+		return
 	if swing>0 or taking: return
 	if data.basket.size()>=free_space:
 		say("检疫位已满，可以继续拍照，回家腾出空位再来。")
@@ -613,7 +667,7 @@ func photograph(f,automatic):
 		taking=false
 		say("照片保存失败，请检查可用空间。")
 		return
-	var page={"date":Logbook.stamp(),"text":(Logbook.CHINA if local else Logbook.REGION)+" · "+Logbook.spot(cam.position,local),"photo":path}
+	var page={"date":Logbook.stamp(),"text":region()+" · "+Logbook.spot(cam.position,area()),"photo":path}
 	if f:
 		visited[f.e.tag]=true
 		var known=data.seen.has(f.e.tag)
@@ -635,7 +689,7 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and shop and dirty: shop.write_state(shop.state)
 
 func leave():
-	if taking or exiting or swing>0.: return
+	if taking or exiting or encounter or swing>0.: return
 	if not shop.write_state(shop.state):
 		say("存档失败，请重试。")
 		return

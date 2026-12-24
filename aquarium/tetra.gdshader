@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled,depth_prepass_alpha;
 uniform int kind;
+uniform float gape=0.;
+uniform bool elite=false;
 uniform bool net_ready=false;
 uniform int stream_tint=0;
 uniform bool display_male;
@@ -15,6 +17,12 @@ uniform float fold;
 varying vec2 p;
 void vertex(){
 	p=VERTEX.xy;
+	if(part==0 && gape>0.){
+		float f=smoothstep(.45,.55,VERTEX.x)*gape;
+		VERTEX.y+=f*(.04*UV.x-.009);
+		VERTEX.z+=f*.03*UV.y;
+		NORMAL=normalize(mix(NORMAL,vec3(.24,UV.x,UV.y),f*.82));
+	}
 	float u=part==1?1.-VERTEX.x/.77:clamp((.18-VERTEX.x)/.77,0.,1.);
 	float force=(.12+.81*fold)*min(1.,power*2.);
 	if(part==1){
@@ -34,6 +42,7 @@ void vertex(){
 #include "pearl.gdshaderinc"
 void fragment(){
 	float x=p.x;
+
 	float y=p.y/depth;
 	vec3 silver=vec3(.59,.67,.68);
 	vec3 black=vec3(.012,.017,.027);
@@ -129,7 +138,18 @@ void fragment(){
 			spark=(bars*.63+.27*shoulder+.16*side*smoothstep(.2,.73,y))*(display_male?1.:.22);
 			shine=.26;
 			if(display_male) col=mix(col,vec3(.004,.26,.31),smoothstep(.22,.37,x)*smoothstep(-.5,.29,y));
-		}else if(kind>=15){
+		}else if(kind==17){
+			col=mix(vec3(.99,.72,.28),vec3(.24,.084,.014),smoothstep(-.54,.89,y));
+			vec2 tiles=p*vec2(22.,27.);
+			tiles.x+=.5*mod(floor(tiles.y),2.);
+			float arc=length(fract(tiles)-vec2(.63,.5));
+			col*=1.-.37*side*smoothstep(.37,.52,arc)*(1.-smoothstep(.51,.74,arc));
+			spark=.54*side; direct=vec3(1.,.71,.14); glancing=vec3(1.,.39,.07);
+		}else if(kind==18){
+			col=mix(vec3(.78,.9,.95),vec3(.036,.126,.19),smoothstep(-.12,.84,y));
+			col+=vec3(.16,.22,.24)*stripe;
+			spark=side*(.29+stripe*.6); glancing=vec3(.21,.62,1.);
+		}else if(kind>=15 && kind<=16){
 			float mottled=sin(x*45.+3.*sin(9.*y))+cos(y*24.+2.*sin(x*27.));
 			col=mix(vec3(.77,.62,.36),vec3(.18,.115,.053),smoothstep(-.82,.87,y+.15*mottled));
 			float blotch=smoothstep(.1,.65,cos(x*43.+.7*sin(5.*y)))*(1.-smoothstep(.12,.43,abs(y+.12+.08*mottled)));
@@ -208,6 +228,10 @@ void fragment(){
 			if(kind==16 && part==2) col=mix(vec3(.17,.104,.068),vec3(.96,.59,.21),smoothstep(.71,.97,r));
 			alpha+=.32;
 		}
+		if(kind==17 || kind==18){
+			col=kind==17?mix(vec3(.79,.32,.036),vec3(.91,.063,.018),r):mix(vec3(.23,.46,.59),vec3(.035,.095,.17),r);
+			col+=.14*lines; alpha+=.34;
+		}
 		if(kind==12 && part==1){col=mix(vec3(.032,.018,.017),vec3(.96,.093,.009),smoothstep(.0,.25,r));
 			col+=vec3(.18,.14,.035)*rib;
 			alpha+=.46*smoothstep(.0,.21,abs(v-.5));}
@@ -234,6 +258,35 @@ void fragment(){
 		spark*=1.-.82*night_rest;
 		shine*=1.-.77*night_rest;
 		if(kind==1) col=mix(col,vec3(.32,.26,.21),.34*night_rest);
+	}
+	if(elite){
+		float seed=float(kind)*2.37;
+		vec3 gold=kind==18 || kind==0 || kind==16?vec3(.34,.96,1.):vec3(1.,.67,.12);
+		vec3 jewel=kind==17 || kind==13?vec3(.8,.048,.025):vec3(.086,.15,.56);
+		if(part==0){
+			float curl=y+.2*sin(11.*x+seed)+.14*sin(23.*x-seed);
+			float trim=(1.-smoothstep(.035,.088,abs(abs(curl)-.27)))*(1.-smoothstep(.21,.36,x));
+			if(kind==17){
+				float seal=length(vec2((x+.08)*4.,y+.08));
+				trim=max(trim,.87*(1.-smoothstep(.03,.087,abs(seal-.53))));
+			}else if(kind==18){
+				float slash=abs(sin((x+.09*y)*26.));
+				trim=max(trim,(1.-smoothstep(.04,.26,slash))*smoothstep(.11,.59,y)*(1.-smoothstep(.28,.37,x)));
+			}else if(kind==15 || kind==16){
+				trim=max(trim,smoothstep(.79,.96,cos(x*38.+seed)*cos(6.*y))*(1.-smoothstep(.28,.37,x)));
+			}else if(kind==14){
+				trim=max(trim,smoothstep(.68,.91,cos(x*25.-abs(y)*4.))*(1.-smoothstep(.28,.37,x))*.8);
+			}
+			float stars=pow(max(0.,cos(42.*x+seed)*cos(12.*curl)),5.)*(1.-smoothstep(.25,.35,x));
+			col=mix(col,jewel,.43*(1.-smoothstep(.22,.28,abs(curl))));
+			col=mix(col,gold,trim*.88);
+			spark+=.86*trim+stars; col+=gold*stars;
+		}else{
+			float lace=smoothstep(.83,.93,UV.x+.04*sin(39.*UV.y));
+			col=mix(col,jewel,.42); col=mix(col,gold,lace);
+			alpha+=.17+.32*lace; spark+=lace*.74;
+		}
+		direct=gold; glancing=mix(vec3(.9,.22,.61),gold,.25);
 	}
 	ALBEDO=mix(silver,col,pale)*.84;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);

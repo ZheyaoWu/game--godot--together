@@ -2,6 +2,7 @@ extends RefCounted
 
 # Energy cost, burst interval, duration, speed and preferred swimming depth.
 const STYLE={
+	33:[.048,5.1,1.45,5.5,1.9],34:[.055,4.2,1.24,6.4,.37],
 	16:[.22,.76,.30,1.26,.31],
 	28:[.245,.91,.36,1.04,.43],
 	29:[.19,.85,.43,1.40,.24],
@@ -9,6 +10,12 @@ const STYLE={
 	31:[.157,1.29,.48,1.31,.14],
 	32:[.145,1.11,.42,1.52,.18]
 }
+var big=false
+var elite=false
+var capacity=0.
+var line_out=0.
+var payout=0.
+var run_dir=1.
 var stamina=1.
 var species
 var style
@@ -27,7 +34,13 @@ var roll=0.
 
 func _init(f):
 	species=int(f.e.id)
-	style=STYLE[species]
+	big=species in [33,34]
+	elite=f.e.get("elite",false)
+	style=STYLE.get(species,STYLE[30]).duplicate()
+	if elite:
+		style[0]*=.7
+		style[3]*=1.22
+		style[1]*=.90
 	side=1. if randf()<.5 else -1.
 
 func steer(dx):
@@ -51,6 +64,13 @@ func step(h,dt):
 		burst_in=style[1]*randf_range(.87,1.22)
 		burst=style[2]
 		if runs>1 and randf()<.8: side*=-1.
+		if big:
+			if runs==1:
+				run_dir=-1. if p.z>0. else 1.
+				burst=4.28 if species==33 else 3.86
+				burst_in=burst+2.85
+			elif absf(p.z)>41. or randf()<.48: run_dir=-signf(p.z)
+			if species==34 and not world.submerged and runs>1: jump=0.
 		if bottom:
 			rock=world.refuge(p,r.cam.position,true)
 			if rock!=null: side=signf((rock-p).dot(right))
@@ -68,7 +88,17 @@ func step(h,dt):
 	# Lateral pressure steers the fish, holding hard in a run increases tension.
 	var load_force=(.33+.15*lift-.12*counter)*surge
 	if airborne: load_force+=.19+.24*lift
-	h.tension+=dt*((.195-.031*h.level if h.holding else -.35)+load_force)
+	if capacity==0.:
+		capacity=17.+2.*h.level
+		line_out=p.distance_to(r.cam.position)
+	var brake=h.drag*.01
+	if big:
+		var target=.06+.26*brake+surge*(.33+.68*brake)+(.28 if h.holding else 0.)+.14*lift-.08*counter*surge
+		if airborne: target+=.18
+		if not running and not h.holding: target=-.10
+		h.tension=move_toward(h.tension,target,dt*(.72 if target>h.tension else .39))
+	else:
+		h.tension+=dt*((.195-.031*h.level if h.holding else -.35)+load_force*(.52+brake))
 	if stamina<=0.: h.tension=move_toward(h.tension,.41,dt*.56)
 	var strain=clampf(h.tension,0.,1.)
 	if strain<=0. or strain>=1.:
@@ -82,12 +112,17 @@ func step(h,dt):
 		var seek=rock-p
 		seek.y=0.
 		sprint=sprint.lerp(seek.normalized(),.72).normalized()
+	if big:
+		var follow=world.bend(p.z+run_dir)-world.bend(p.z)
+		sprint=Vector3(follow+clampf((world.bend(p.z)-p.x)*.054,-.33,.33),0.,run_dir).normalized()
+		surge*=1.56-brake*.86
+		if runs==1 and running: surge=maxf(surge,1.35-.62*brake)
 	var desired=sprint*style[3]*surge+right*(control*1.04*engaged*force+.19*sin(h.timer*5.)*force)
 	desired+=world.current(p)*.21*force
 	if safe and delta.length()<1.3:
 		velocity=Vector3.ZERO
 	elif h.holding:
-		desired-=away*(1.45+.23*h.level-.92*force)*smoothstep(.81,1.42,delta.length())
+		desired-=away*((2.1+1.94*brake)*(.16 if running else 1.) if big else 1.45+.23*h.level-.92*force)*smoothstep(.81,1.42,delta.length())
 	else: desired+=away*.23*force
 	velocity=velocity.lerp(desired,1.-exp(-dt*10.))
 	var q=p+velocity*dt
@@ -104,6 +139,7 @@ func step(h,dt):
 		burst=0.
 		bed=world.ground(p.x,p.z)
 	var depth=bed+style[4] if bottom else -style[4]+.095*sin(4.*h.timer)
+	if species==33: depth=maxf(bed+.29,-2.8)
 	depth=lerpf(-.16,depth,force)
 	if jump>=0.:
 		var t=jump-.2
@@ -112,11 +148,18 @@ func step(h,dt):
 	q.y=move_toward(p.y,maxf(bed+.06,depth),dt*(4. if jump>=0. else 1.46))
 	if jump>=0. and (q.y>=-.076)!=(p.y>=-.076): splash_at(r,q)
 	distance=q.distance_to(r.cam.position)
+	var speed=(distance-line_out)/dt
+	payout=lerpf(payout,speed,1.-exp(-dt*9.))
+	line_out=distance
+	if line_out>capacity:
+		h.miss("线杯见底！下次沿岸按 Shift 追上鱼")
+		return q
 	safe=stamina<=0. and jump<0. and distance<=2. and absf(q.y+.16)<.04
 	label="下钻" if bottom and running else "冲刺" if running else "游移"
+	if big and running: label="高速出线" if payout>2. else "突进"
 	if airborne: label="洗鳃 · 压竿"
 	elif stamina<=0.: label="可抄网" if safe else "已疲惫 · 靠近"
-	elif running: label+=("向右" if side>0. else "向左")
+	elif running and not big: label+=("向右" if side>0. else "向左")
 	return q
 
 func splash_at(r,p):

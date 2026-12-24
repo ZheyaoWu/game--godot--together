@@ -25,7 +25,7 @@ static func site(host,id,dad):
 	var male=parent_fish(host,dad)
 	if male==null: return []
 	var p=Vector3.ZERO
-	if id>=31:
+	if id in [31,32]:
 		if male.rock_no<0: return []
 		p=male.bed
 		var stone=nav.habitat.rocks[male.rock_no]
@@ -64,7 +64,7 @@ func oval(parent,at,dims,color):
 
 func build(c):
 	ceiling.clear()
-	var goby=c.id>=31
+	var goby=c.id in [31,32]
 	var a=c.site
 	position=Vector3(a[0],a[1],a[2])
 	if goby:
@@ -121,7 +121,7 @@ func _process(_dt):
 	var t=now-c.spawn
 	var dad=parent_fish(shop,c.dad)
 	var mom=parent_fish(shop,c.mom)
-	var goby=c.id>=31
+	var goby=c.id in [31,32]
 	var gravel=c.id==30
 	if now>=c.hatch:
 		release(dad)

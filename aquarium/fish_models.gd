@@ -17,7 +17,9 @@ const SHAPE={
 	"红扯旗":[4.5,.278,.092,.244,.253,.164,.68],
 	"宽鳍鱲":[11.,.167,.063,.274,.189,.198,.88],
 	"子陵吻虾虎鱼":[6.5,.132,.248,.145,.142,.093,.07],
-	"戴氏吻虾虎鱼":[5.,.144,.229,.151,.174,.088,.05]
+	"戴氏吻虾虎鱼":[5.,.144,.229,.151,.174,.088,.05],
+	"黄河鲤":[18.,.224,.089,.245,.141,.098,.36],
+	"翘嘴鲌":[21.,.143,.028,.212,.134,.11,.54]
 }
 static func make(kind):
 	if kind in SHAPE:
@@ -39,7 +41,7 @@ static func size_for(f,width_cm):
 	if f.tail.get_child_count()>0 and f.tail.get_child(0) is MeshInstance3D:
 		var tip=f.tail.get_child(0).get_aabb().position.x
 		length=(.559 if kind in SHAPE else .53)-f.tail.position.x-tip
-	return Vector3.ONE*8.36*cm(kind,f.female)/(width_cm*length)
+	return Vector3.ONE*(1.14 if f.palette.size()>8 and f.palette[8] else 1.)*8.36*cm(kind,f.female)/(width_cm*length)
 
 static func title(kind):
 	if kind=="洛雷托灯": return "洛雷托灯（红尾金线灯）"

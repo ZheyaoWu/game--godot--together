@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never;
+uniform bool yellow=false;
 uniform bool mountain=false;
 varying vec3 p;
 void vertex(){
@@ -26,9 +27,11 @@ void fragment(){
 	float leaves=.5+.21*sin(p.x*2.+p.z*.55+rip*.3)+.24*cos(p.x*.91+p.z*.6+1.2*rip);
 	vec3 color=mix(vec3(.042,.065,.026),vec3(.22,.149,.047),leaves);
 	if(mountain) color=mix(vec3(.023,.19,.18),vec3(.095,.44,.39),leaves);
+	if(yellow) color=mix(vec3(.22,.116,.038),vec3(.59,.37,.12),leaves);
 	ALBEDO=mix(color,vec3(.3,.59,.69),edge)+glint*vec3(.86,.87,.6);
 	ALBEDO+=vec3(.23,.35,.38)*film;
 	ALPHA=clamp((mountain?.28:.39)+.045*broken+edge*.52+.14*film+glint*.53,.2,.94);
+	if(yellow){ ALBEDO=mix(color,vec3(.76,.52,.24),edge*.63)+glint*.55+film*.1; ALPHA=max(.52,ALPHA); }
 	if(CAMERA_POSITION_WORLD.y<0.){
 		ALBEDO=mix(vec3(.115,.075,.016),vec3(.59,.397,.134),leaves)+glint*.62;
 		if(mountain) ALBEDO=mix(vec3(.018,.21,.24),vec3(.29,.75,.67),leaves)+glint*.6;

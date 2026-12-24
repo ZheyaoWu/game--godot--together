@@ -33,7 +33,9 @@ const STOCK = [
 	["红扯旗",2,42,1,"de4329","fff0cf","251d26"],
 	["宽鳍鱲",3,80,2,"339dad","fa7661","173d5e"],
 	["子陵吻虾虎鱼",2,46,1,"bd995e","ebca86","463526"],
-	["戴氏吻虾虎鱼",3,72,2,"927457","e09c57","423431"]]
+	["戴氏吻虾虎鱼",3,72,2,"927457","e09c57","423431"],
+	["黄河鲤",5,135,3,"d69c39","f66126","563619"],
+	["翘嘴鲌",5,145,3,"7bacc8","e4f9ff","23435c"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -79,7 +81,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -122,7 +124,8 @@ func enter_creek(local=false):
 	walking=true
 	var trip=preload("res://creek.gd").new()
 	trip.shop=self
-	trip.local=local
+	trip.river=local is String and local=="yellow"
+	trip.local=false if trip.river else local
 	get_parent().get_parent().add_child(trip)
 
 func enter_room(focus=-1):
@@ -156,11 +159,14 @@ func write_state(data):
 	f.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".tmp"),ProjectSettings.globalize_path(file)) == OK
 
+func market_ids():
+	return range(STOCK.size()).filter(func(id): return id not in [33,34])
+
 func rotate_stock(day):
 	if day == state.day: return
 	var rng = RandomNumberGenerator.new()
 	rng.seed = day.hash()
-	var pool = range(STOCK.size())
+	var pool = market_ids()
 	state.daily = []
 	for slot in 3:
 		var weights = PackedFloat32Array()
@@ -639,6 +645,7 @@ func show_page(p,msg=""):
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
+	grid.columns=2 if p==8 else 3
 	if p==8:
 		preload("res://creek_log.gd").atlas(self)
 		return
@@ -664,7 +671,7 @@ func show_page(p,msg=""):
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
 		return
-	var ids = [range(STOCK.size()),state.daily,range(state.owned.size())][p]
+	var ids = [market_ids(),state.daily,range(state.owned.size())][p]
 	for key in ids:
 		var id = int(state.owned[key].id) if p==2 else int(key)
 		card(id,int(key))
@@ -887,7 +894,7 @@ var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
 const GROWTH={"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const FAMILY_BY_NAME={"黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):

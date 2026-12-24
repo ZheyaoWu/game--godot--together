@@ -113,6 +113,23 @@ static func rod(parent,spin,level):
 	for i in 4:
 		var p=Vector3(0,0,.23-i*.13)
 		bar(parent,p,p+Vector3.FORWARD*.016,.03,tint)
+	var rotor=Node3D.new()
+	rotor.name="Rotor"
+	parent.add_child(rotor)
+	rotor.position=Vector3(0,-.105,.019)
+	for j in 7:
+		var axis=Vector3.RIGHT.rotated(Vector3.FORWARD,TAU*j/7.)
+		bar(rotor,axis*.016,axis*.047,.004,"d4a15c" if j%2 else "758a92")
+	bar(rotor,Vector3.ZERO,Vector3.BACK*.009,.018,"d5c195")
+	for j in 6:
+		var p=Vector3(0,-.105,-.056-.009*j)
+		bar(parent,p,p+Vector3.FORWARD*.007,.054,"d6e2c1")
+	bar(rotor,Vector3.ZERO,Vector3(.068,0,0),.009,"e6ad40")
+	oval(rotor,Vector3(.068,0,0),Vector3.ONE*.023,"ef6542")
+	if not spin:
+		bar(parent,Vector3.ZERO,Vector3(0,-.105,-.066),.015,"d1ab83")
+		bar(parent,Vector3(0,-.105,.015),Vector3(0,-.105,-.127),.049,"36434d")
+		for z in [-.044,-.11]: bar(parent,Vector3(0,-.105,z),Vector3(0,-.105,z-.014),.057,"d99745")
 	if spin:
 		bar(parent,Vector3.ZERO,Vector3(0,-.109,-.04),.017,"a8b3bb")
 		bar(parent,Vector3(0,-.105,.015),Vector3(0,-.105,-.127),.053,"313f45")

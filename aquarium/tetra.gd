@@ -12,10 +12,14 @@ var goby=false
 var delay=0.
 var rhythm=0.
 var surge=0.
+var elite=false
+var lips=[]
+var jaw=Node3D.new()
 var body=SurfaceTool.new()
 
 func _ready():
 	rng.randomize()
+	elite=palette.size()>8 and palette[8]
 	goby=kind in [15,16]
 	var breadth=1.01 if goby else .64
 	depth=spec[1]*(1.07 if female else 1.)*(.86 if subadult else 1.)
@@ -32,16 +36,27 @@ func _ready():
 				var h=profile(x)
 				var slope=(profile(x+.001)-profile(x-.001))*500.
 				body.set_normal(Vector3(-slope,cos(a),sin(a)/breadth).normalized())
-				body.add_vertex(Vector3(x,h*cos(a),h*.64*sin(a)))
+				var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
+				body.set_uv(Vector2(cos(a),sin(a)))
+				body.add_vertex(Vector3(x,h*cos(a)+snout,h*.64*sin(a)))
 	attach(body,0,self)
+	add_child(jaw)
+	jaw.position=Vector3(.45,.047 if kind==18 else -.025 if kind==17 else 0.,0.)
+	oval(jaw,Vector3(.062,-.013,0),Vector3(.133,.033,.087),"cfab75" if kind==17 else "a5b5bd").rotation.z=.28 if kind==18 else 0.
 	for side in [-1,1]:
-		oval(self,Vector3(.52,-.008,side*.021),Vector3(.078,.009,.038),"4d4441")
+		if kind==17:
+			for j in 2:
+				oval(jaw,Vector3(.026+j*.048,-.05,side*.046),Vector3(.012,.118-j*.04,.013),"ac762d").rotation.z=-.67
+		lips.append(oval(self,jaw.position+Vector3(.07,0,side*.021),Vector3(.078,.009,.038),"4d4441"))
 		var iris="ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
 		var pos=Vector3(.391,.013,side*profile(.391)*.63) if kind==12 else Vector3(.354,.081,side*profile(.354)*.82) if goby else Vector3(.398,.022,side*profile(.398)*.62)
 		for part in [[.135,iris,0.],[.097,"091424",.014],[.031,"ffffff",.032]]:
 			var p=pos+Vector3(0,0,side*part[2])
 			if part[0]<.05: p+=Vector3(.018,.021,0)
-			oval(self,p,Vector3(1,1,.36)*part[0],part[1])
+			var eye=oval(self,p,Vector3(1,1,.36)*part[0]*(.69 if kind>=17 else 1.),part[1])
+			if elite:
+				eye.mesh.radial_segments=28
+				eye.mesh.rings=14
 		var fin=Node3D.new()
 		add_child(fin)
 		fin.position=Vector3(.25,-depth*.23,side*depth*.55)
@@ -49,12 +64,12 @@ func _ready():
 		fan(fin,4,0.,-.34 if goby else -.23,.112 if goby else .068)
 	add_child(tail)
 	tail.position=Vector3(-.59,0,0)
-	fan(tail,1,0.,-.46,spec[3])
+	fan(tail,1,0.,-.51 if elite else -.46,spec[3]*(1.13 if elite else 1.))
 	if goby:
 		fan(self,2,.176,-.297,spec[4])
 		fan(self,2,-.076,-.51,spec[4]*.72)
 	else:
-		fan(self,2,spec[2],-.36,spec[4])
+		fan(self,2,spec[2],-.62 if kind==17 else -.36,spec[4]*(1.22 if elite else 1.))
 	fan(self,3,.003 if kind!=6 else .11,-.51,-spec[5]*(1.32 if kind==14 and not female else 1.))
 	if kind<14: fan(self,5,-.392,-.096,.056)
 	fan(self,6,.18,-.158,-.082)
@@ -73,6 +88,7 @@ func attach(st,part,parent):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://tetra.gdshader")
 	mat.set_shader_parameter("kind",kind)
+	mat.set_shader_parameter("elite",elite)
 	mat.set_shader_parameter("display_male",not female and not subadult)
 	mat.set_shader_parameter("part",part)
 	mat.set_shader_parameter("depth",depth)
@@ -120,8 +136,8 @@ func fan(parent,part,root,span,h):
 func pregnancy(_t): pass
 
 # Relative cruising speed and preferred height above the bottom, in SHAPE order.
-const CRUISE=[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93,1.32,.56,.51]
-const LEVEL=[.39,.36,.43,.43,.55,.48,.5,.53,.59,.56,.51,.63,.42,.37,.56,.03,.03]
+const CRUISE=[1.,.94,1.07,1.28,1.03,1.15,.76,.91,1.08,.85,.82,1.2,1.09,.93,1.32,.56,.51,.68,1.12]
+const LEVEL=[.39,.36,.43,.43,.55,.48,.5,.53,.59,.56,.51,.63,.42,.37,.56,.03,.03,.22,.64]
 
 func regroup(members,g):
 	var align=Vector3.ZERO

@@ -12,12 +12,15 @@ var bed=ShaderMaterial.new()
 var submerged=false
 
 var local=false
+var river=false
 
 func bend(z):
+	if river: return 1.68*sin(.074*z)
 	if local: return 2.8*sin(z*.216)-.95*cos(z*.32)
 	return 2.45*sin(z*.18)+.78*sin(z*.33)
 
 func width(z):
+	if river: return 11.6+sin(.12*z)
 	var pool=smoothstep(20.,40.,absf(z))*(2.35+1.15*cos(z*.22))
 	if local: return pool+4.95+.52*cos(z*.5)+.5*sin(z*.23)
 	return pool+5.55+.86*cos(z*.47)+.51*sin(z*.17)
@@ -79,6 +82,8 @@ func pockets():
 
 func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
+	if river:
+		return lerpf(-3.6+.48*sin(z*.24+x),.36,smoothstep(.53,1.06,r))+.11*sin(x+z*.41)+maxf(0.,r-1.27)*1.9
 	var floor_y=-2.65-.57*sin(z*.32)+.11*sin(x*2.+z*.71)+.13*cos(z*1.7-x)
 	if local:
 		var pool=pow(.5+.5*cos(z*.41),2.)
@@ -214,6 +219,7 @@ func terrain():
 	plane.mesh.subdivide_depth=460
 	stream.shader=preload("res://brook.gdshader")
 	stream.set_shader_parameter("mountain",local)
+	stream.set_shader_parameter("yellow",river)
 	stream.render_priority=25
 	plane.material_override=stream
 	plane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -222,6 +228,12 @@ func terrain():
 func build(cam):
 	rng.seed=90013 if local else 74138
 	terrain()
+	if river:
+		floodplain()
+	else: creek_banks()
+	finish_scene(cam)
+
+func creek_banks():
 	if local: gorge()
 	for j in (188 if local else 460):
 		var z=rand(-44.,44.)
@@ -289,6 +301,8 @@ func build(cam):
 		for section in 3:
 			reach(bank,section)
 			flush()
+
+func finish_scene(cam):
 	# Sample the same flow as swimmers, after all upstream stones are in place.
 	var plane=stream_plane
 	var a=plane.mesh.get_mesh_arrays()
@@ -309,8 +323,8 @@ func build(cam):
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var sky=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("4aabd5")
-	sky.sky_horizon_color=Color("ffebc2")
+	sky.sky_top_color=Color("6383ae" if river else "4aabd5")
+	sky.sky_horizon_color=Color("ffca8c" if river else "ffebc2")
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
@@ -477,3 +491,71 @@ func headland(bank):
 					var yaw=k*.785
 					piece("petal",center+Vector3.UP*.067+Vector3.RIGHT.rotated(Vector3.UP,yaw)*.058,Vector3(.078,.022,.034),"fff2dc",Vector3(0,yaw,.54))
 				piece("petal",center+Vector3.UP*.088,Vector3.ONE*.04,"efbc4e")
+
+func floodplain():
+	# Leave a continuous towpath between the water and the willow line.
+	for side in [-1.,1.]:
+		for i in 52:
+			var z=rand(-84,84)
+			var x=side*rand(24,36)
+			piece("boulder",Vector3(x,0,z),Vector3(rand(6,12),rand(3.,9.),rand(6.,14.)),["ba834c","b29b57","9e8447"][i%3])
+		for i in 25:
+			var z=i*6.-74.+rand(-1.,1.)
+			var x=bend(z)+side*rand(16.,20.)
+			var p=Vector3(x,ground(x,z),z)
+			var top=p+Vector3(.6*side,rand(3.,5.),.25)
+			limb(p-Vector3.UP*.3,top,.26,"69442e")
+			for n in 8:
+				var a=top+Vector3(cos(2.4*n)*1.46,rand(-.35,.87),sin(2.4*n)*1.46)
+				limb(top-Vector3.UP*1.14,a,.095,"82563a")
+				piece("leaf",a,Vector3(1.62,1.,1.53),["819634","a9ad3e","66772d"][n%3])
+				for j in 6:
+					var b=a+Vector3(cos(j),0,sin(j))
+					piece("leaf",b-Vector3.UP*.86,Vector3(.135,rand(1.,1.88),.16),"9da93d",Vector3(.08,.3,.13))
+		for i in 126:
+			var z=rand(-76,76)
+			var x=bend(z)+side*width(z)*rand(.91,1.01)
+			if side<0 and sin(z*.38)<.54: continue
+			for j in 11:
+				var a=x+rand(-.43,.43)
+				var b=z+rand(-.58,.58)
+				var p=Vector3(a,ground(a,b),b)
+				var tip=p+Vector3(.14,rand(.65,1.52),.05)
+				limb(p,tip,.014,"727131")
+				piece("leaf",tip,Vector3(.061,.24,.069),["f5d894","e8b16a"][j%2],Vector3(.2,0,-.46))
+		for i in 740:
+			var z=rand(-74,74)
+			var x=bend(z)+side*rand(4.,13.)
+			stone(x,z,rand(.04,.24))
+			if i%8==0: plants(x,z,true)
+		flush()
+	for i in 7:
+		var p=Vector3(19.,1.,-27.-6.*i)
+		var hub=p+Vector3(0,9.,0)
+		limb(p,hub,.24,"fff6df")
+		for k in 3:
+			var a=TAU*k/3.+i
+			limb(hub,hub+Vector3(0,cos(a),sin(a))*3.65,.114,"fff5d3")
+	# A truss bridge frames the upstream bend, clear of the towpath.
+	for z in [-58.,-55.]:
+		for x in [-20.,-15.,15.,20.]:
+			limb(Vector3(x,-2,z),Vector3(x,6,z),.43,"846553")
+		for i in 16:
+			var p=Vector3(i*2.5-20,6,z)
+			var b=p+Vector3.RIGHT*2.5
+			limb(p,b,.17,"623f37")
+			var a=p+Vector3.UP*(1.+3.*sin(PI*i/16.))
+			var c=b+Vector3.UP*(1.+3.*sin(PI*(i+1)/16.))
+			limb(a,c,.113,"b34d29")
+			limb(p,a,.063,"d58952")
+			limb(p,c,.076,"aa522f")
+			limb(p,p+Vector3(0,0,1.5 if z< -57. else -1.5),.16,"785345")
+	var site=Vector3(19,1.5,27)
+	for i in 5:
+		var p=site+Vector3.UP*1.64*i
+		var w=2.2-.22*i
+		piece("stem",p,Vector3(w,1.6,w),"ad5330")
+		piece("stem",p+Vector3.UP*.47,Vector3(w+.22,.22,w+.22),"ffbf65")
+		piece("fir",p+Vector3.UP*1.24,Vector3(w+1.,1.33,w+1.),"364245")
+	limb(site+Vector3.UP*8.,site+Vector3.UP*10.,.11,"bd8133")
+	flush()

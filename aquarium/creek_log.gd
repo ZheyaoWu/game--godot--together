@@ -5,18 +5,25 @@ extends RefCounted
 # https://museohn.unmsm.edu.pe/docs/pub_ictio/RI28FishesHidalgoMaldonado-Ocampo2016.pdf
 const REGION="秘鲁 · 阿尔戈东河下游"
 const CHINA="浙江松阳 · 瓯江水系 / 松阴溪支流小港"
+const YELLOW="河南 · 黄河金滩湾"
 const EAST=[30,31,32,30,31,32]
-const TAXA={30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
+const TAXA={33:"Cyprinus carpio",34:"Culter alburnus",30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
 const SCHOOLS=[16,28,29,28,29,16]
 
 static func atlas(shop):
 	shop.grid.get_parent().scroll_vertical=0
 	shop.notice.text="地形与溪段名为创作。鱼种按流域调查选取，数量和具体落点为游戏设计。"
-	for east in [true,false]:
+	for east in ["yellow",true,false]:
 		var card=Panel.new()
 		card.custom_minimum_size=Vector2(426,344)
 		shop.grid.add_child(card)
 		card.add_theme_stylebox_override("panel",shop.style("e3f3ea" if east else "fff0d3","96b6a1" if east else "dabb8d",18))
+		if east is String:
+			shop.caption(shop.put(card,Label.new(),8,12,410,36),"03   ·   金滩追浪",23)
+			shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   黄河河南段 · 孟津至范县",16)
+			shop.caption(shop.put(card,Label.new(),6,84,414,188),"历史渔业调查 · 虚构河湾\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n大鱼需用竿，回家以幼鱼比例展示。",16)
+			shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往金滩湾",shop.depart.bind(east),true)
+			continue
 		shop.caption(shop.put(card,Label.new(),8,12,410,36),"01   ·   竹影石涧" if east else "02   ·   茶色林溪",23)
 		shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   "+(CHINA if east else REGION),16)
 		var detail="砾石河床与清浅急滩。宽鳍鱲在中层巡游，\n贴近石底可以寻找两种吻虾虎鱼。\n\n松阳小港流域鱼类名录 · 表 3.1-14\n宽鳍鱲  /  子陵吻虾虎鱼  /  戴氏吻虾虎鱼\n\nG 采集卵石、沉木和溪岸莎草（科级示意）" if east else "亚马逊流域的黑水支溪，落叶沉入浅滩。\n留意沉木间反光的鱼群。\n\n菲尔德博物馆调查 IR28 · 附录 5\n红绿灯  /  洛雷托灯  /  红扯旗\n\nC 切换抄网与相机，F 直接拍照"
@@ -24,6 +31,7 @@ static func atlas(shop):
 		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
 
 static func spot(p,east=false):
+	if east is String: return "风车滩" if p.z< -22. else "雁归渡" if p.z>22. else "芦花汊"
 	if p.z< -53.: return "篁影深潭" if east else "老树湾"
 	if p.z< -30.: return "白岩峡" if east else "盘根滩"
 	if p.z>51.: return "听泉岸" if east else "琥珀湾"
@@ -36,6 +44,9 @@ static func spot(p,east=false):
 	return "南岸浅湾"
 
 static func population(s,east=false):
+	if east is String:
+		s.merge({"huanghe":{"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)}})
+		return s.huanghe
 	if east:
 		s.merge({"xiaogang":{"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)},"gathered":{}})
 		return s.xiaogang
@@ -58,19 +69,19 @@ static func specimen(data,slot,breed):
 	var gen=int(data.generation.get(str(slot),0))
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(data.seed)+slot*701+gen*491
-	return {"id":breed,"tag":("港%02d-%d" if breed>=30 else "溪%02d-%d" if breed==16 else "棉%02d-%d")%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
+	return {"id":breed,"tag":("河%02d-%d" if breed>=33 else "港%02d-%d" if breed>=30 else "溪%02d-%d" if breed==16 else "棉%02d-%d")%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
 
 static func stamp():
 	return Time.get_datetime_string_from_system(false,true).left(16)
 
 static func encounter(shop,e,p,path):
-	var east=e.id>=30
+	var east="yellow" if e.id>=33 else e.id>=30
 	var book=population(shop.state,east).seen
 	if book.has(e.tag): return
-	book[e.tag]={"region":CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
+	book[e.tag]={"region":YELLOW if east is String else CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
 
 static func receive(shop):
-	return unload(shop,"creek")+unload(shop,"xiaogang")
+	return unload(shop,"creek")+unload(shop,"xiaogang")+unload(shop,"huanghe")
 
 static func unload(shop,key):
 	var s=shop.state

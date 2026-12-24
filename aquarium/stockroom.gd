@@ -176,7 +176,7 @@ func render(scroll=0):
 		var cell=Panel.new()
 		grid.add_child(cell)
 		cell.custom_minimum_size=Vector2(181,156)
-		var style=shop.style("ffedf9" if grade==5 else "f4f9ee",Stock.EDGE[grade],13)
+		var style=shop.style("fff0cf" if e.get("elite",false) else "ffedf9" if grade==5 else "f4f9ee","da9036" if e.get("elite",false) else Stock.EDGE[grade],13)
 		style.set_border_width_all(3)
 		cell.add_theme_stylebox_override("panel",style)
 		var b=shop.put(cell,Button.new(),4,4,173,148)
@@ -186,7 +186,7 @@ func render(scroll=0):
 		name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		portrait(cell,e,9,31,163,65)
-		var tag=shop.caption(shop.put(cell,Label.new(),6,96,169,24),shop.STOCK[int(e.id)][0]+" · "+Stock.QUALITY[grade],15)
+		var tag=shop.caption(shop.put(cell,Label.new(),6,96,169,24),shop.STOCK[int(e.id)][0]+" · "+("精英" if e.get("elite",false) else Stock.QUALITY[grade]),15)
 		if grade==5:
 			var gem=shop.caption(shop.put(cell,Label.new(),10,37,34,26),"✦",21,"f22b98")
 			sparkles.append(gem)
@@ -213,7 +213,7 @@ func update_labels():
 		var why=db.locked(e,src)
 		var label=boxes[e.uid][1]
 		label.add_theme_color_override("font_color",Color("577159"))
-		label.text=e.fin+" · "+shop.sex(e) if why=="" else why+(" "+shop.clock_text(ceili(e.until-shop.now())) if src in [Stock.FRY,Stock.CHECK] else "")
+		label.text=("精英 · " if e.get("elite",false) else "")+e.fin+" · "+shop.sex(e) if why=="" else why+(" "+shop.clock_text(ceili(e.until-shop.now())) if src in [Stock.FRY,Stock.CHECK] else "")
 
 		if e.get("protected_sale",false):
 			label.text="已锁定 · "+label.text
@@ -339,7 +339,7 @@ func show_detail(e):
 	var place=[shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
-	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
+	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
 	shop.caption(shop.put(detail,Label.new(),10,204,468,102),desc,17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))

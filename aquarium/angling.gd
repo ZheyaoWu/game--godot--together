@@ -4,6 +4,9 @@ const Art=preload("res://field_models.gd")
 const NET_HELP="左键网鱼  2 浮钓  3 路亚  4 鱼笼  ·  Shift 加速  Q/E 潜浮  L 灯  F 拍照  C 相机  Tab 鼠标"
 const TYPES=["抄网","浮钓","路亚","鱼笼"]
 const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
+const ELITE_CHANCE=.025
+var ambush=0.
+var drag=45
 var duel
 var rest_tip=Vector3.ZERO
 var bend=Vector2.ZERO
@@ -67,6 +70,12 @@ func setup(host):
 
 func clear():
 	duel=null
+	ambush=0.
+	if selected and selected.e.get("elite",false):
+		r.fish.erase(selected)
+		selected.model.queue_free()
+		if r.target==selected: r.target=null
+		selected=null
 	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
 	if selected:
 		selected.alarm=.9
@@ -89,6 +98,9 @@ func clear():
 
 func choose(index):
 	if r.swing>0 or r.taking: return
+	if r.river and index==3:
+		r.say("这里的大鱼装不进鱼笼，请选浮钓或路亚")
+		return
 	if index and not wear[index+5]:
 		r.say("还没携带"+TYPES[index]+"，在寻鱼之旅的装备室购买")
 		return
@@ -102,7 +114,7 @@ func choose(index):
 	status.visible=mode!=0
 	for m in gear.get_children(): m.free()
 	for m in hook.get_children(): m.free()
-	r.tip.text=NET_HELP
+	r.tip.text=NET_HELP if not r.river else "2 浮钓   3 路亚   ·   Shift 沿岸追鱼   Q/E 潜浮   L 灯   F 拍照   C 相机   Tab 鼠标"
 	if mode==0: return
 	level=wear[mode+5]
 	bait=wear[5 if mode==2 else 4]
@@ -186,6 +198,9 @@ func rod_pose(dt):
 
 func press(button,down):
 	if r.swing>0.: return
+	if phase=="fight" and button in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if down: drag=clampi(drag+(5 if button==MOUSE_BUTTON_WHEEL_UP else -5),5,100)
+		return
 	if phase=="fight" and button==MOUSE_BUTTON_RIGHT and down:
 		net_fish()
 		return
@@ -219,7 +234,7 @@ func press(button,down):
 		phase="fight"
 		duel=preload("res://fish_fight.gd").new(selected)
 		cork.hide()
-		r.tip.text="鼠标反向侧拉   左键收线   松开卸力   疲惫后对准右键抄鱼   R 放生"
+		r.tip.text="滚轮调泄力   Shift 追鱼   左键收线   松开卸力   疲惫后右键抄鱼   R 放生"
 		timer=0.
 		tension=.32
 		holding=true
@@ -258,6 +273,7 @@ func launch():
 	if mode==3: gear.hide()
 
 func splash():
+	ambush=randf_range(1.6,3.6) if mode in [1,2] and randf()<ELITE_CHANCE else 0.
 	phase="wait"
 	timer=0.
 	for f in r.fish:
@@ -268,7 +284,7 @@ func splash():
 	if mode==1: cork.show()
 
 func miss(msg):
-	if duel:
+	if duel or (selected and selected.e.get("elite",false)):
 		clear()
 		r.say(msg)
 		return
@@ -288,6 +304,8 @@ func land():
 
 func affinity(id):
 	# Game preferences for small baits, not feeding restrictions.
+	if id==33: return [.99,.85,.82][bait-1] if mode==1 else .24
+	if id==34: return [.91,.74,1.][bait-1] if mode==2 else [.18,.42,.83][bait-1]
 	var kinds=[[16,30],[16,28,29,31,32],[30,31,32]]
 	if mode==2: kinds=[[16,28,29,30],[29,31,32],[16,28,29,30]]
 	return 1. if id in kinds[bait-1] else .42
@@ -299,12 +317,13 @@ func lure_goal(f):
 		if phase=="wait":
 			var hover=.24 if timer>.25 else .04
 			return hook.position+Vector3(cos(f.e.slot),.21,sin(f.e.slot))*hover
-	if phase!="wait" or timer<.95 or selected: return null
+	if ambush>0. or phase!="wait" or timer<.95 or selected: return null
 	if mode==2 and stopped>2.2 and rhythm<.08: return null
 	var d=f.model.position.distance_to(hook.position)
 	var match_food=affinity(f.e.id)
 	var rank=r.shop.STOCK[int(f.e.id)][3]
 	var range_m=(1.72+.36*bait+.29*level+rhythm)*(.68+.32*match_food)
+	if r.river: range_m+=2.4
 	if mode==3: range_m+=.72
 	if d>range_m: return null
 	if f.roll!=round_id:
@@ -321,6 +340,14 @@ func lure_goal(f):
 	return hook.position+Vector3.UP*.055
 
 func advance(dt):
+	if ambush>0. and phase=="wait" and timer>=ambush:
+		ambush=0.
+		var pool=[]
+		for f in r.fish:
+			if affinity(f.e.id)>.6 and not pool.has(f.e.id): pool.append(f.e.id)
+		if not pool.is_empty():
+			r.surprise(pool.pick_random())
+			return
 	if not selected: return
 	if phase=="wait" and selected.model.position.distance_to(hook.position)>.68:
 		miss("收得太快，小鱼没跟上")
@@ -337,7 +364,7 @@ func advance(dt):
 			return
 		phase="trapped" if mode==3 else "bite"
 		r.say("入笼了！靠近左键收笼" if mode==3 else "咬住了！按下左键提竿",1.)
-	elif phase=="bite" and timer>1.+level*.22: miss("错过咬口，试着再停一拍")
+	elif phase=="bite" and timer>(2. if selected.e.get("elite",false) else 1.)+level*.22: miss("错过咬口，试着再停一拍")
 
 func move_hook(dt):
 	var p=hook.position
@@ -346,11 +373,12 @@ func move_hook(dt):
 		p.y=move_toward(p.y,bottom-.06,dt*1.85)
 	elif phase=="fight":
 		p=duel.step(self,dt)
+		if duel: gear.get_node("Rotor").rotate_z(-duel.payout*dt*6.)
 	elif phase=="wait":
 		var current=r.world.current(p)
 		p+=current*dt*(.17 if mode==1 else .33)
 		if mode==1:
-			p.y=move_toward(p.y,maxf(bottom,-.78),dt*1.7)
+			p.y=move_toward(p.y,bottom+.25 if r.river else maxf(bottom,-.78),dt*1.7)
 		elif bait==3:
 			if holding or twitch>0. or timer<.6: p.y=move_toward(p.y,maxf(bottom,-.54),dt*.9)
 			else: p.y=maxf(p.y,bottom)
@@ -396,6 +424,9 @@ func update(dt):
 	gear.visible=mode!=3 or phase=="idle"
 	gear.position=Vector3(.4,-.32,-.69) if mode!=3 else Vector3(.54,-.67,-1.08)
 	gear.rotation=Vector3(.065+lift*.49,.18+lift*.2,.04*sin(r.time*2.)) if mode!=3 else Vector3.ZERO
+	if fighting:
+		gear.position=Vector3(.63,-.214,-.79)
+		gear.rotation.y+=.12
 	if mode!=3: rod_pose(dt)
 	if phase=="fly":
 		var u=clampf(timer/(.34+.032*start.distance_to(end)),0.,1.)
@@ -405,6 +436,7 @@ func update(dt):
 		move_hook(dt)
 		advance(dt)
 	fighting=phase=="fight"
+	if r.encounter: return
 	wire.visible=hook.visible and mode!=3
 	if wire.visible:
 		line.clear_surfaces()
@@ -436,7 +468,7 @@ func update(dt):
 		if tension>.74: hint="松开卸力"
 		if tension<.24: hint="按住收线"
 		if duel.stamina<=0.: hint="瞄准右键抄鱼" if duel.safe else "收线或靠近"
-		status.text="%s  ·  体力 %d%%   |   张力 %d%%   ·   %s"%[duel.label,ceili(duel.stamina*100.),roundi(tension*100.),hint]
+		status.text=("★ 精英  " if selected.e.get("elite",false) else "")+"%s  ·  体力 %d%%   |   张力 %d%%   ·   %s"%[duel.label,ceili(duel.stamina*100.),roundi(tension*100.),hint]
 	elif phase=="bite": status.text+="咬住！立即按左键"
 	elif phase=="trapped": status.text+="已入笼 · 靠近收笼"
 	elif phase=="wait": status.text+=("正要进笼" if mode==3 else "试探中，先别提竿") if selected else ("短抽" if twitch>0 else "收线" if holding else "停顿诱鱼" if mode==2 else "等候鱼讯")

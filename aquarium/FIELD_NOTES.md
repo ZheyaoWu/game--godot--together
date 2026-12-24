@@ -68,3 +68,14 @@
 - 宽鳍鱲的[突进泳速](https://www.civil.kyutech.ac.jp/pub/mirei/paperlist/2007/zaccoplatypus2007.pdf)和[鱼道跃迁](https://www.jstage.jst.go.jp/article/journalam1998/6/0/6_0_983/_pdf/-char/ja)支持冲刺、跃起的动作设计。飞跃时甩头、压竿卸力和张力变化属于玩法演绎。
 - 参照[子陵吻虾虎的底栖习性](https://fishdb.sinica.edu.tw/chi/species.php?id=381839)，两种吻虾虎中钩后倾向贴底和寻找石后缓流。戴氏吻虾虎采用同属类推。
 - 参考[红绿灯的集群避险观察](https://phys.org/news/2023-07-neon-tetra-fish-bottlenecks.html)、[洛雷托灯资料](https://www.seriouslyfish.com/species/hyphessobrycon-loretoensis)和[红扯旗活动水层](https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Jewel-Tetra.pdf)，将三种灯鱼设计为不同水层和节奏的短冲。六种鱼的挣扎时长和体力均为游戏参数，文献没有直接测量中钩反应。
+
+## 金滩追浪 · 黄河河南段
+
+- 地图综合参考[农业部所载孟津至范县段历史调查](https://yyj.moa.gov.cn/zyhb/201904/t20190428_6253385.htm)，其中列有鲤和翘嘴红鲌。金滩湾、雁归渡、风车滩及桥塔为创作，不表示现实垂钓点或当前种群丰度。
+- 黄河鲤的金鳞、暗色鳞缘和橙红下鳍参照[黄河鲤品种资料](https://nmt.nmg.gov.cn/yw/pzzy/scpz/202411/t20241129_2616482.html)，贴底寻食参考[黄河郑州段生态习性表](https://www.mee.gov.cn/ywdt/gsgg/gongshi/wqgs_1/201906/W020190614338988978485.pdf#page=153)。
+- 翘嘴鲌的上翘下颌参照[上海海洋大学图鉴](https://wyxy.shou.edu.cn/_upload/article/files/e1/64/0e9f65ac480f81b7d1dda7b3721e/cd94ead1-0a57-40f8-ba32-2f526a8a5efd.pdf#page=50)，追逐拟饵的水层参考[四方湖综合科学考察报告](https://www.ahhy.gov.cn/group2/M00/05/FF/wKgQF2UnoSaAF37yALKczGDHHuw210.pdf#page=96)中的成鱼捕食习性。
+- 线杯、跑鱼、跳跃、饵料偏好、温度与繁育参数为游戏设计。精英为虚构变体。精英每次有效竿钓落水独立抽取 2.5%，需等待突袭并完成提竿、遛鱼和抄网。若提前收回则没有收获。
+
+### 新野采鱼种的精英变体
+
+新增野采鱼种时，同步制作普通与精英两套外观。当前八种都使用 tetra.gd，family.palette 的第九项携带精英词条。共用加长尾叶、加高背鳍、按种类变化的纹路及金属镶边，在 tetra.gdshader 中补充品种独有图案。新增骨架也要实现开口下颌和特写接口。验证双侧横幅、咬饵、鱼篓、送检、仓库预览、亲本与子代。同步维护河段记录、饵料亲和、遛鱼参数、适温和繁育表。
