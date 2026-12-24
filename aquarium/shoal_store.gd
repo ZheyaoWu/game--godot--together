@@ -5,6 +5,9 @@ const FRY=-3
 const STORE=-4
 const POND=-6
 const LIMIT=30
+const LOTUS=-7
+const LOTUS_LIMIT=90
+const LOTUS_PRICE=1800
 const SALE=-5
 const QUALITY=["普通","特殊","稀有","史诗","传奇","闪光"]
 const EDGE=["b7c0c7","6bc585","4b9dec","aa78ea","f59a38","ff52ae"]
@@ -14,6 +17,16 @@ var shop
 func _init(host):
 	shop=host
 	shop.state.merge({"holding":[],"pond_up":0,"blue":0})
+
+func unlock():
+	var s=shop.state
+	if s.lotus_open: return ""
+	if s.coins<LOTUS_PRICE: return "金币不足，还差 %d 金币"%(LOTUS_PRICE-s.coins)
+	var old=s.duplicate(true)
+	s.coins-=LOTUS_PRICE
+	s.lotus_open=true
+	if not shop.family.persist(old): return shop.family.error
+	return ""
 
 func capacity():
 	return 50+25*int(shop.state.pond_up)
@@ -43,6 +56,7 @@ func records(src):
 		FRY: return s.fry
 		STORE: return s.holding
 		POND: return s.outdoor
+		LOTUS: return s.lotus_pool if s.lotus_open else []
 	return []
 
 func locked(e,src):
@@ -73,6 +87,9 @@ func check(src,ids,dest):
 		if dest!=CHECK: return "仓库鱼只须先检疫"
 		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
 		return ""
+	if dest==LOTUS:
+		if not s.lotus_open: return "请先解锁听荷池"
+		return "听荷池空间不足" if src==LOTUS or s.lotus_pool.size()+matched>LOTUS_LIMIT else ""
 	if dest==POND:
 		return "室外鱼池空间不足" if s.outdoor.size()+matched>LIMIT or src==POND else ""
 	if dest==STORE:
@@ -95,7 +112,7 @@ func move(src,ids,dest):
 	var active={}
 	for i in shop.previews: active[s.owned[i].uid]=shop.previews[i]
 	var selected=records(src).filter(func(e):return ids.has(e.uid))
-	var origin=s.outdoor if src==POND else s.fry if src==FRY else (s.holding if src==STORE else s.owned)
+	var origin=s.owned if src in [MAIN,CHECK] else records(src)
 	for e in selected:
 		origin.erase(e)
 		if src==FRY: shop.family.growth(e)
@@ -106,10 +123,11 @@ func move(src,ids,dest):
 		e.erase("bay_id")
 		e.erase("blue_at")
 		e.inside=dest>=0
-		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest==POND): s.xp+=15
-		if src in [MAIN,FRY] or dest>=0 or dest==POND: e.admitted=true
+		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest in [POND,LOTUS]): s.xp+=15
+		if src in [MAIN,FRY] or dest>=0 or dest in [POND,LOTUS]: e.admitted=true
 		if dest==STORE: s.holding.append(e)
 		elif dest==POND: s.outdoor.append(e)
+		elif dest==LOTUS: s.lotus_pool.append(e)
 		elif dest==CHECK:
 			e.until=shop.now()+300
 			s.owned.append(e)

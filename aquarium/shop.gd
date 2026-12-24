@@ -81,7 +81,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -266,7 +266,7 @@ func _ready():
 	hatch.init(self)
 	add_child(family)
 	feeding.init(self)
-	state.merge({"outdoor":[],"records":{}})
+	state.merge({"lotus_open":false,"lotus_pool":[],"outdoor":[],"records":{}})
 	family.init(self)
 	for rack in state.racks.values():
 		for other in rack.owned+rack.get("fry",[]):

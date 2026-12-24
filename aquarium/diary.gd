@@ -178,7 +178,7 @@ func directory():
 	for e in shop.state.owned:
 		if scope.selected!=2 or (e.inside and not e.uid in shop.state.suite): current[e.uid]=true
 	if scope.selected!=2:
-		for e in shop.state.fry+shop.state.get("holding",[])+shop.state.outdoor: current[e.uid]=true
+		for e in shop.state.fry+shop.state.get("holding",[])+shop.state.outdoor+shop.state.lotus_pool: current[e.uid]=true
 		for tank in shop.state.racks.values():
 			for e in tank.owned+tank.get("fry",[]): current[e.uid]=true
 	var ranks={}

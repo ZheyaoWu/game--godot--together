@@ -67,7 +67,7 @@ func _ready():
 	for y in range(-4,17,4):
 		box(panes,Vector3(0,y,0),Vector3(60,.16,.2),"ad6836")
 	for i in range(9):
-		planks.append(box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),["b76c39","c67e43","cd8951"][i%3]))
+		planks.append(preload("res://floor_finish.gd").finish(box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),"ba8558")))
 	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
 	seed(27)
 	for side in [-1,1]:

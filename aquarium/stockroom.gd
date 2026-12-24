@@ -11,6 +11,8 @@ var limit=OptionButton.new()
 var target=OptionButton.new()
 var status=Label.new()
 var title=Label.new()
+var ponds=Button.new()
+var purchase=ConfirmationDialog.new()
 var expand=Button.new()
 var transfer=Button.new()
 var store_button=Button.new()
@@ -59,6 +61,12 @@ func _ready():
 		m.item_selected.connect(filter_changed)
 	shop.btn(shop.put(board,Button.new(),390,69,128,40),"全选可用",select_all,true)
 	shop.btn(shop.put(board,Button.new(),528,69,90,40),"取消勾选",clear_all)
+	shop.btn(shop.put(board,ponds,807,69,181,40),"",change_pool)
+	add_child(purchase)
+	purchase.title="解锁园林 · 听荷池"
+	purchase.ok_button_text="确认解锁"
+	purchase.cancel_button_text="取消"
+	purchase.confirmed.connect(buy_pool)
 	shop.btn(shop.put(board,expand,630,69,358,40),"",upgrade)
 	shop.put(board,list,19,120,972,345)
 	list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -94,6 +102,18 @@ func _ready():
 	shop.btn(shop.put(overlay,Button.new(),395,560,180,50),"取消  Esc",close)
 	shop.btn(shop.put(overlay,Button.new(),590,560,180,50),"查看网中鱼",finish_net,true)
 
+func change_pool():
+	if src==Stock.LOTUS: open(Stock.POND)
+	elif shop.state.lotus_open: open(Stock.LOTUS)
+	else:
+		purchase.dialog_text="花费 %d 金币解锁听荷池？\n曲岸深池，水深 2.2 米，独立容纳 %d 尾。\n原来的圆池和鱼只都会保留，可在两池之间转移。\n现有 %d 金币"%[Stock.LOTUS_PRICE,Stock.LOTUS_LIMIT,shop.state.coins]
+		purchase.popup_centered()
+
+func buy_pool():
+	var error=db.unlock()
+	if error!="": status.text=error
+	else: open(Stock.LOTUS)
+
 func manage_pool():
 	open(Stock.FRY if shop.nursery else Stock.CHECK)
 
@@ -126,15 +146,18 @@ func open(group=Stock.MAIN,draw_now=true):
 			var free=shop.gear.LIMIT[tier]-(shop.previews.size() if active else tank.owned.size())
 			add_target("%d 号缸 · %d cm · %s"%[shop.state.order.find(tier)+1,shop.gear.LENGTH[tier],"余 %d"%free if tank.wet else "未注水"],tier)
 			if active: target.select(target.item_count-1)
+		if shop.state.lotus_open and src!=Stock.LOTUS:
+			add_target("听荷池 · 余 %d"%(Stock.LOTUS_LIMIT-shop.state.lotus_pool.size()),Stock.LOTUS)
 		if src!=Stock.POND:
-			add_target("室外鱼池 · 余 %d"%(Stock.LIMIT-shop.state.outdoor.size()),Stock.POND)
+			add_target("庭院圆池 · 余 %d"%(Stock.LIMIT-shop.state.outdoor.size()),Stock.POND)
 			if src==Stock.CHECK and db.records(src).all(func(e):return shop.too_large(e,shop.state.tier)): target.select(target.item_count-1)
+	if src in [Stock.LOTUS,Stock.POND] and shop.state.lotus_open: target.select(target.item_count-1)
 	transfer.disabled=target.item_count==0
 	transfer.text="送检疫池" if src==Stock.STORE else ("转缸" if src==Stock.MAIN else "一键入缸")
 	transfer.tooltip_text="未勾选时处理所有符合条件的小鱼"
 	store_button.visible=src!=Stock.STORE
 	if target.item_count==0: target.text="暂无其他缸"
-	for j in 5: shop.paint(tabs[j],src==(Stock.POND if j==4 else -1-j))
+	for j in 5: shop.paint(tabs[j],(src in [Stock.POND,Stock.LOTUS]) if j==4 else src==-1-j)
 	if draw_now: render(offsets.get(src,0))
 
 func add_target(text,id):
@@ -225,7 +248,12 @@ func update_labels():
 func summary():
 	var s=shop.state
 	title.text="金币 %d    ·    仓库 %d / %d    ·    检疫 %d / %d"%[s.coins,s.holding.size(),db.capacity(),shop.quarantine_count(),s.bays]
-	expand.text="参观室外鱼池   ·   %d / %d"%[s.outdoor.size(),Stock.LIMIT] if src==Stock.POND else "仓库扩容  +25 格  ·  %d 金币"%db.price()
+	ponds.visible=src in [Stock.POND,Stock.LOTUS]
+	expand.size.x=168 if ponds.visible else 358
+	ponds.text="切换到圆池" if src==Stock.LOTUS else ("切换到听荷池" if s.lotus_open else "解锁听荷池 %d"%Stock.LOTUS_PRICE)
+	if src==Stock.LOTUS: expand.text="听荷池 %d/%d"%[s.lotus_pool.size(),Stock.LOTUS_LIMIT]
+	elif src==Stock.POND: expand.text="参观圆池 %d/%d"%[s.outdoor.size(),Stock.LIMIT]
+	else: expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
 
 func mark(on,uid):
@@ -259,7 +287,7 @@ func select_all():
 
 var garden
 func upgrade():
-	if src==Stock.POND:
+	if src in [Stock.POND,Stock.LOTUS]:
 		garden=preload("res://outdoor.gd").new()
 		garden.room=self
 		board.hide()
@@ -347,7 +375,7 @@ func show_detail(e):
 	board.hide()
 	shop.caption(shop.put(detail,Label.new(),12,10,464,39),name_for(e)+"   ·   "+shop.Models.title(shop.STOCK[int(e.id)][0]),20)
 	portrait(detail,e,72,53,344,147)
-	var place="室外鱼池" if src==Stock.POND else [shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
+	var place="听荷池" if src==Stock.LOTUS else "庭院圆池" if src==Stock.POND else [shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
@@ -461,7 +489,7 @@ func _process(_dt):
 		update_labels()
 
 func _unhandled_input(e):
-	if shop.walking or confirm.visible or admit.visible: return
+	if shop.walking or purchase.visible or confirm.visible or admit.visible: return
 	if e.is_action_pressed("ui_cancel") and (net or shade.visible):
 		if is_instance_valid(garden): garden.finish()
 		elif detail.visible: hide_detail()

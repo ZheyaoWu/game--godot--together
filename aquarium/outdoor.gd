@@ -12,7 +12,9 @@ var distance=4.85
 var elapsed=0.
 var follow=-1
 var info=Label.new()
-var rng=RandomNumberGenerator.new()
+var court=preload("res://pond_court.gd").new()
+var large
+var stock
 
 func _ready():
 	shop=room.shop
@@ -49,9 +51,10 @@ func _ready():
 	sun.light_energy=.97
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=14.
-	rng.seed=4711
-	build()
-	for e in shop.state.outdoor:
+	large=room.src==room.Stock.LOTUS
+	stock=room.db.records(room.src)
+	court.build(world,large)
+	for e in stock:
 		var f=shop.Models.make(shop.STOCK[int(e.id)][0])
 		f.palette=shop.family.palette(e)
 		f.female=e.female
@@ -68,7 +71,7 @@ func _ready():
 	shop.btn(shop.put(self,Button.new(),380,578,120,48),"全景",select.bind(-1))
 	var menu=shop.put(self,OptionButton.new(),512,578,260,48)
 	shop.paint(menu,false)
-	for e in shop.state.outdoor: menu.add_item(shop.family.label(e.uid))
+	for e in stock: menu.add_item(shop.family.label(e.uid))
 	menu.selected=-1
 	menu.text="跟随一条鱼"
 	menu.disabled=swimmers.is_empty()
@@ -80,11 +83,11 @@ func _ready():
 func select(i):
 	follow=i
 	if i<0:
-		distance=4.85
-		elevation=.91
-		info.text="庭院   /   室外鱼池     ·     5 × 3.2 米     ·     %d 尾     |     "%swimmers.size()+("从检疫池或主缸转入小鱼" if not swimmers else "右键环绕    滚轮缩放    点击跟随")
+		distance=9.42 if large else 4.95
+		elevation=.69 if large else .91
+		info.text=("听荷池  ·  深 2.2 米" if large else "庭院圆池  ·  深 0.8 米")+"   ·   %d 尾    |    "%swimmers.size()+("从检疫池或主缸转入小鱼" if not swimmers else "右键环绕    滚轮缩放    点击跟随")
 	else:
-		var e=shop.state.outdoor[i]
+		var e=stock[i]
 		info.text=shop.family.label(e.uid)+"    /    "+Size.label(e)+"    ·    右键环绕    滚轮缩放"
 		distance=maxf(.14,e.cm*.014)
 		elevation=.76
@@ -99,7 +102,7 @@ func _gui_input(event):
 		elevation=clampf(elevation+event.relative.y*.005,.31,1.53)
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: distance=maxf(.09 if follow>=0 else 1.,distance*.9)
-		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: distance=minf(7.,distance*1.11)
+		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: distance=minf(11. if large else 7.,distance*1.11)
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			var closest=42.
 			for i in swimmers.size():
@@ -116,82 +119,35 @@ func _process(delta):
 		var a=1.64-.21*(i%5)
 		var b=.84-.105*(i%4)
 		f.position=Vector3(a*cos(t),-.235-.125*(i%3)+.04*sin(t*2.),b*sin(t))
+		if large:
+			var angle=1.04+i*2.39996+(t-1.03-i*2.4)*.59
+			var radius=.75-.045*((i*7)%12)
+			f.position=court.bank(angle)*radius
+			f.position.y=-.25-.17*((i*3)%10)+.075*sin(t*1.3)
+			var dir=court.bank(angle+.01)-court.bank(angle-.01)
+			f.heading=atan2(-dir.z,dir.x)+(PI if i%3==1 else 0.)
+			continue
 		f.heading=atan2(-b*cos(t),-a*sin(t))+(PI if i%3==1 else 0.)
-	var center=Vector3(0,-.15,0) if follow<0 else swimmers[follow].position
+	var center=Vector3(0,.13 if large else -.15,0) if follow<0 else swimmers[follow].position
 	# Keep the entire sightline above the rim whenever it crosses the bank.
 	var bearing=Vector3(sin(azimuth),0,cos(azimuth))
 	var slope=elevation
 	var p=Vector2(center.x/2.21,center.z/1.39)
 	var v=Vector2(bearing.x/2.21,bearing.z/1.39)
+	if large:
+		p*=.63
+		v*=.63
 	var b=p.dot(v)
-	var clearance=(sqrt(b*b+v.length_squared()*(1.-p.length_squared()))-b)/v.length_squared()
+	var clearance=(sqrt(maxf(0.,b*b+v.length_squared()*(1.-p.length_squared())))-b)/v.length_squared()
+	if large:
+		for j in range(1,33):
+			var q=center+bearing*distance*j/32.
+			var angle=atan2(q.z/2.67,q.x/4.43)
+			if Vector2(q.x,q.z).length()>court.bank(angle).length()-.32:
+				clearance=maxf(.1,distance*(j-1)/32.)
+				break
+			clearance=distance
 	if distance>clearance:
 		slope=maxf(slope,minf(acos(clearance/distance),atan2(.25-center.y,clearance))+.015)
 	lens.position=center+(bearing*cos(slope)+Vector3.UP*sin(slope))*distance
 	lens.look_at(center)
-
-func box(p,size,color):
-	return Art.shape(world,BoxMesh.new(),p,size,color)
-
-func build():
-	# The deck surrounds a recessed basin. The open centre is below the rim.
-	box(Vector3(0,-.85,0),Vector3(36,.1,36),"204e48")
-	var surface=CylinderMesh.new()
-	surface.radial_segments=100
-	surface.height=.005
-	var water=Art.shape(world,surface,Vector3.ZERO,Vector3(5.15,1,3.36),"57adad")
-	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.material_override=ShaderMaterial.new()
-	water.material_override.shader=preload("res://garden_water.gdshader")
-	for i in 52:
-		var t=TAU*i/52.
-		var p=Vector3(2.59*cos(t),-.34,1.73*sin(t))
-		var edge=Art.oval(world,p,Vector3(rng.randf_range(.54,.72),rng.randf_range(.83,1.09),rng.randf_range(.45,.63)),["797568","938d79","716f64","656961"][i%4])
-		edge.rotation.y=-t+rng.randf_range(-.25,.25)
-		edge.material_override.roughness=.92
-		for j in 2:
-			var pebble=p*rng.randf_range(.67,.96)
-			pebble.y=-.79
-			var stone=Art.oval(world,pebble,Vector3(.22,.15,.17)*rng.randf_range(.35,1.7),["38565a","486660"][j])
-			stone.material_override.roughness=.95
-	for i in range(-24,25):
-		var x=i*.195
-		var gap=sqrt(maxf(0.,1.-pow(minf(absf(x)+.1,2.5)/2.5,2)))*1.64
-		for side in [-1,1]:
-			box(Vector3(x,-.09,side*(4.+gap)*.5),Vector3(.192,.12,4.-gap),["ac714a","b98056","c38c5e"][abs(i)%3])
-	for side in [-1,1]:
-		for z in [-1.43,1.43]:
-			var p=Vector3(side*2.47,0,z)
-			box(p+Vector3.UP*.16,Vector3(.17,.41,.17),"553c2f")
-			box(p+Vector3.UP*.37,Vector3(.34,.06,.34),"432e2a")
-			var lantern=box(p+Vector3.UP*.51,Vector3(.22,.26,.22),"ffbd5b")
-			lantern.material_override.emission_enabled=true
-			lantern.material_override.emission=Color("ffb13d")*2.
-			Art.bar(world,p+Vector3.UP*.64,p+Vector3.UP*.81,.3,"343b3a",.05)
-			Art.oval(world,p+Vector3.UP*.82,Vector3.ONE*.09,"bc7e3a")
-	for i in 20:
-		var t=i*2.4
-		var p=Vector3(5.9*cos(t),-.8,5.2*sin(t))
-		Art.bar(world,p,p+Vector3.UP*3.,.2,"583d31",.09)
-		for j in 6:
-			var leaf=p+Vector3(rng.randf_range(-.85,.85),rng.randf_range(2.,4.4),rng.randf_range(-.85,.85))
-			Art.oval(world,leaf,Vector3(2.4,1.9,2.1),["71884c","537552","385e49","b7af5d","cf7044"][i%5])
-		Art.oval(world,p*.79,Vector3(2.,3.,2.),"527451")
-	for i in 45:
-		var t=rng.randf_range(0.,TAU)
-		if sin(t)>.35 and absf(cos(t))<.76: continue
-		var p=Vector3(2.89*cos(t),-.05,2.01*sin(t))
-		for j in 7:
-			var leaf=Art.oval(world,p+Vector3.UP*.17,Vector3(.075,rng.randf_range(.43,.94),.046),["66843c","9aac46","487549"][j%3])
-			leaf.rotation=Vector3(rng.randf_range(-.65,.65),t,rng.randf_range(-.91,.91))
-	for i in 19:
-		var t=2.41*i
-		var p=Vector3(2.05*cos(t),.008,1.32*sin(t))*rng.randf_range(.85,1.)
-		if absf(p.x)<1. and p.z>0.: continue
-		Art.oval(world,p,Vector3(.29,.019,.25),["507942","71963c","86a856"][i%3])
-		if i%4: continue
-		for j in 9:
-			var angle=TAU*j/9.
-			var petal=Art.oval(world,p+Vector3(.048*sin(angle),.058,.048*cos(angle)),Vector3(.054,.14,.053),"ffa8aa" if j%2 else "fff2d7")
-			petal.rotation=Vector3(.86,angle,0.)
-		Art.oval(world,p+Vector3.UP*.094,Vector3.ONE*.066,"ffb629")

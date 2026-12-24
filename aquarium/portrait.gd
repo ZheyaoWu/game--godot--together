@@ -20,8 +20,25 @@ func preview(value):
 	female=value
 	render()
 
+# The physical length does not affect a fitted portrait. Limit concurrent
+# offscreen renders so a full pond doesn't exhaust D3D12 sampler descriptors.
+static var batch_frame=-1
+static var batch_count=0
+
+func appearance():
+	return str([palette.slice(0,9),female])
+
 func render():
-	var key=str([palette,female])
+	var key=appearance()
+	while not cache.has(key):
+		if Engine.get_process_frames()!=batch_frame:
+			batch_frame=Engine.get_process_frames()
+			batch_count=0
+		if batch_count<4:
+			batch_count+=1
+			break
+		await get_tree().process_frame
+		if not is_inside_tree() or key!=appearance(): return
 	if cache.has(key):
 		texture=cache[key]
 		return
@@ -62,7 +79,7 @@ func render():
 	var img=view.get_texture().get_image()
 	if img and not img.is_empty():
 		var shot=ImageTexture.create_from_image(img)
-		if key==str([palette,female]): texture=shot
+		if key==appearance(): texture=shot
 		if cache.size()>=64: cache.erase(cache.keys()[0])
 		cache[key]=shot
 		view.queue_free()

@@ -179,7 +179,7 @@ func build_room():
 	var panorama=int(sky_time.vista)!=0
 	var city=int(sky_time.vista)==1
 	for j in range(7 if panorama else 0,33):
-		receivers.append(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),["af794f","ba8558","c79062","b57e56"][j%4]))
+		receivers.append(preload("res://floor_finish.gd").finish(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),"ba8558")))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11,4),Vector3(w,.25,24.2),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:

@@ -15,21 +15,30 @@ func record(records,e,page):
 
 func hands(parent,fish,x,side):
 	var y=-fish.profile(x) if fish.has_method("profile") else -.15
-	var p=Vector3(x,y-.048,.015)
-	var wrist=p+Vector3(side*.085,-.13,.13)
-	var elbow=wrist+Vector3(side*.31,-.37,.53)
-	Art.bar(parent,elbow,wrist,.154,"204449",.093)
-	Art.bar(parent,wrist.lerp(elbow,.13),wrist,.113,"367675",.105)
-	Art.bar(parent,wrist.lerp(elbow,.05),wrist.lerp(elbow,.023),.107,"f1bd64")
-	Art.bar(parent,wrist,p,.078,"db9268",.095)
-	Art.oval(parent,p,Vector3(.23,.15,.23),"f5b582")
-	Art.oval(parent,p+Vector3(side*.078,.077,-.102),Vector3(.073,.205,.082),"f8bd89").rotation.z=-side*.43
+	# Palms cradle the ventral line. Fingers extend inwards below the fish.
+	var p=Vector3(x,y-.042,.015)
+	var wrist=p+Vector3(side*.104,-.065,.052)
+	var elbow=wrist+Vector3(side*.38,-.43,.47)
+	Art.bar(parent,elbow,wrist,.15,"204449",.082)
+	Art.bar(parent,wrist.lerp(elbow,.13),wrist,.098,"367675",.089)
+	Art.bar(parent,wrist.lerp(elbow,.05),wrist.lerp(elbow,.023),.094,"f1bd64")
+	Art.bar(parent,wrist,p,.07,"df9d70",.063)
+	var palm=Art.oval(parent,p,Vector3(.24,.117,.185),"f4b686")
+	palm.rotation.z=-side*.13
 	for i in 4:
-		var knuckle=p+Vector3((i-1.5)*.05,0,.071)
-		var tip=knuckle+Vector3(-side*.024,.094+.022*sin(i),.062)
-		Art.bar(parent,knuckle,tip,.03,"efac7d",.024)
-		Art.oval(parent,tip,Vector3(.048,.055,.048),"fac192")
-		Art.oval(parent,tip+Vector3(0,0,.019),Vector3(.029,.034,.012),"ffdab3")
+		var root=p+Vector3(-side*.054,-.004,(i-1.5)*.043)
+		var reach=[.135,.158,.146,.111][i]
+		var tip=root+Vector3(-side*reach,.026+.011*sin(i),.012*(i-1))
+		var mid=root.lerp(tip,.61)-Vector3.UP*.01
+		Art.bar(parent,root,mid,.026,"efad7e",.022)
+		Art.bar(parent,mid,tip,.022,"f7bb8a",.018)
+		Art.oval(parent,tip,Vector3(.041,.036,.036),"ffca97")
+	var base=p+Vector3(side*.045,.002,.064)
+	var thumb=p+Vector3(-side*.078,.042,.099)
+	Art.oval(parent,base,Vector3(.114,.077,.077),"edaa77")
+	Art.bar(parent,base,thumb,.034,"f2b380",.024)
+	Art.oval(parent,thumb,Vector3(.061,.049,.049),"ffc38c")
+	Art.oval(parent,thumb+Vector3(.002,.008,.021),Vector3(.032,.023,.008),"ffdab1")
 
 func capture(r,e):
 	var shop=r.shop
@@ -61,8 +70,8 @@ func capture(r,e):
 	fish.scale=Vector3.ONE
 	fish.set_process(false)
 	shop.Models.light_skin(fish,Vector4(.35,.78,.51,1.),shop.Models.saved_glow(shop.state))
-	hands(pose,fish,-.43,-1)
-	hands(pose,fish,.23,1)
+	hands(pose,fish,-.36,-1)
+	hands(pose,fish,.267,1)
 	var mask=r.cam.cull_mask
 	r.cam.set_cull_mask_value(19,false)
 	for mesh in pose.find_children("*","MeshInstance3D",true,false):

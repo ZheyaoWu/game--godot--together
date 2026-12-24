@@ -41,7 +41,7 @@ func init(host):
 	var mom=null
 	var dad=null
 	var migrated=false
-	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor:
+	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor+s.lotus_pool:
 		if not e.has("nature"): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
