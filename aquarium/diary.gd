@@ -67,7 +67,8 @@ func _ready():
 	shop.put(left,history,30,148,424,347)
 	history.add_theme_color_override("default_color",Color("435741"))
 	history.add_theme_constant_override("line_separation",6)
-	shop.put(left,status,20,504,268,38)
+	shop.put(left,status,10,504,160,38)
+	button(left,170,501,122,"钓获纪录",records)
 	button(left,300,501,155,"保存并合上",close)
 	for j in 8:
 		var ring=panel(cover,474,55+j*66,49,12,"ebbc75","916040")
@@ -107,7 +108,9 @@ func _process(dt):
 func _input(event):
 	if shade.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if picker.visible: clear_picker()
+		if is_instance_valid(full_photo): full_photo.free()
+		elif is_instance_valid(ledger): ledger.free()
+		elif picker.visible: clear_picker()
 		else: close()
 
 func stamp(t):
@@ -175,7 +178,7 @@ func directory():
 	for e in shop.state.owned:
 		if scope.selected!=2 or (e.inside and not e.uid in shop.state.suite): current[e.uid]=true
 	if scope.selected!=2:
-		for e in shop.state.fry+shop.state.get("holding",[]): current[e.uid]=true
+		for e in shop.state.fry+shop.state.get("holding",[])+shop.state.outdoor: current[e.uid]=true
 		for tank in shop.state.racks.values():
 			for e in tank.owned+tank.get("fry",[]): current[e.uid]=true
 	var ranks={}
@@ -228,7 +231,7 @@ func switch(i):
 		portrait.palette=shop.family.palette(a)
 		portrait.female=a.female
 		shop.put(nickname.get_parent(),portrait,277,105,175,76)
-		lines=["第 %d 代    ·    %s    ·    %s    ·    %s"%[a.gen,a.origin,a.get("fin",""),a.get("nature","")],"","成长足迹"]
+		lines=["第 %d 代    ·    %s    ·    %s    ·    %s"%[a.gen,a.origin,a.get("fin",""),a.get("nature","")],preload("res://measure.gd").label(a),"成长足迹"]
 		if int(a.id)==28: lines.append("商品名 · 红尾金线灯")
 		if a.has("first_seen"): lines.append("初遇  "+a.first_seen)
 		if a.has("arrived"): lines.append(stamp(a.arrived)+"   来到家里")
@@ -323,3 +326,50 @@ func attach(path):
 	photo.texture=texture(path,850)
 	changed()
 	save()
+
+var ledger
+func records():
+	if not save(): return
+	ledger=panel(shade,0,0,1000,586,"fff7df","c39760")
+	ledger.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	shop.caption(shop.put(ledger,Label.new(),22,20,228,50),"寻鱼之旅   /   钓获纪录",20)
+	button(ledger,841,25,130,"返回日记",ledger.queue_free)
+	var menu=shop.put(ledger,OptionButton.new(),337,24,326,44)
+	shop.paint(menu,false)
+	for id in shop.state.records:
+		menu.add_item(shop.STOCK[int(id)][0])
+		menu.set_item_metadata(menu.item_count-1,id)
+	if menu.item_count==0:
+		menu.hide()
+		shop.caption(shop.put(ledger,Label.new(),60,190,880,146),"用鱼竿钓到第一条鱼后，这里会收录双手留影。\n每个品种分别记录最长和最重的钓获。",22)
+	else:
+		menu.item_selected.connect(func(i): show_best(menu.get_item_metadata(i)))
+		show_best(menu.get_item_metadata(0))
+
+func show_best(id):
+	for node in ledger.get_children():
+		if node.has_meta("card"): node.queue_free()
+	for i in 2:
+		var page=shop.state.records[id][["cm","grams"][i]]
+		var card=panel(ledger,24+i*482,97,470,458,"f4e6c8","dfca9c")
+		card.set_meta("card",true)
+		shop.caption(shop.put(card,Label.new(),8,8,454,54),["最长","最重"][i]+"   ·   "+preload("res://measure.gd").label(page),22)
+		var frame=shop.put(card,TextureRect.new(),11,68,448,252)
+		frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		frame.texture=texture(page.photo,896)
+		if frame.texture:
+			frame.mouse_filter=Control.MOUSE_FILTER_STOP
+			frame.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+			frame.tooltip_text="点击查看大图"
+			frame.gui_input.connect(func(ev):
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index==MOUSE_BUTTON_LEFT: enlarge(page.photo))
+		else: shop.caption(shop.put(frame,Label.new(),0,0,448,252),"照片暂不可用")
+		shop.caption(shop.put(card,Label.new(),6,330,458,110),page.date+"\n"+page.text,16)
+
+var full_photo
+func enlarge(path):
+	full_photo=shop.put(ledger,TextureRect.new(),0,12,1000,562)
+	full_photo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	full_photo.texture=texture(path,1280)
+	full_photo.mouse_filter=Control.MOUSE_FILTER_STOP
+	button(full_photo,864,14,120,"返回",full_photo.queue_free)

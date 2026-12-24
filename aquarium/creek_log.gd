@@ -21,7 +21,7 @@ static func atlas(shop):
 		if east is String:
 			shop.caption(shop.put(card,Label.new(),8,12,410,36),"03   ·   金滩追浪",23)
 			shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   黄河河南段 · 孟津至范县",16)
-			shop.caption(shop.put(card,Label.new(),6,84,414,188),"历史渔业调查 · 虚构河湾\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n大鱼需用竿，回家以幼鱼比例展示。",16)
+			shop.caption(shop.put(card,Label.new(),6,84,414,188),"历史渔业调查 · 虚构河湾\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n大鱼用竿，检疫后可转入室外鱼池。",16)
 			shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往金滩湾",shop.depart.bind(east),true)
 			continue
 		shop.caption(shop.put(card,Label.new(),8,12,410,36),"01   ·   竹影石涧" if east else "02   ·   茶色林溪",23)

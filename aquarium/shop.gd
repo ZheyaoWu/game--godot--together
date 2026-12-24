@@ -81,7 +81,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -266,7 +266,11 @@ func _ready():
 	hatch.init(self)
 	add_child(family)
 	feeding.init(self)
+	state.merge({"outdoor":[],"records":{}})
 	family.init(self)
+	for rack in state.racks.values():
+		for other in rack.owned+rack.get("fry",[]):
+			if other.has("uid") and state.book.has(other.uid): family.register(other)
 	var catches=0 if preview else preload("res://creek_log.gd").receive(self)
 	hatch.away_seconds=maxi(away,now()-int(state.get("resting_since",now())))
 	state.erase("resting_since")
@@ -753,6 +757,9 @@ func buy(id,female=false):
 	soundscape.purchase()
 	show_page(page,Models.title(item[0])+"已送入检疫池，关闭商店后点击「检疫池」查看。")
 
+func too_large(e,tier):
+	return e.get("cm",0.)>gear.LENGTH[int(tier)]*.32
+
 func admit(i):
 	var entry = state.owned[i]
 	if entry.inside:
@@ -782,6 +789,9 @@ func admit(i):
 			if key!=i: remaining[key-1 if key>i else key]=previews[key]
 		previews=remaining
 		show_page(2,"卖回成功，获得 %d 金币。"%price)
+		return
+	if too_large(entry,state.tier):
+		notice.text="体长超出缸长的 32%，请到仓库 → 检疫池选择室外鱼池"
 		return
 	if not state.wet:
 		notice.text="请先回到主缸注入清水。"
@@ -1023,6 +1033,9 @@ func move_fry(sell):
 		note.text="污染已达极限，请先使用活性炭"
 		return
 	var e=state.fry[selected]
+	if not sell and too_large(e,state.tier):
+		note.text="体长超过缸长的 32%，请到仓库 → 育苗区选择室外鱼池"
+		return
 	if sell and e.get("protected_sale",false): return
 	if e.until>now() or (not sell and main_full()): return
 	var before=state.duplicate(true)

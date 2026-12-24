@@ -144,6 +144,7 @@ func _ready():
 	say("亚马逊流域 · 林间黑水溪   |   走进水里，按 Q 下潜。",6.)
 
 func add_wild(e,stream_z,j):
+	preload("res://measure.gd").ensure(e,shop.STOCK)
 	var model=shop.Models.make(shop.STOCK[e.id][0])
 	model.palette=shop.family.palette(e)
 	model.female=e.female
@@ -152,6 +153,7 @@ func add_wild(e,stream_z,j):
 	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
 	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
 	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
+	if e.id in [33,34]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
 	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
 	var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.,33:-2.4,34:-.54}.get(e.id,-.55),stream_z)
 	model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
@@ -608,26 +610,42 @@ func scoop():
 		return
 	keep_fish(f,true)
 
-func keep_fish(f,by_net):
+func keep_fish(f,by_net,rod=false):
 	if data.basket.size()>=free_space or not fish.has(f): return
 	if not data.seen.has(f.e.tag): await photograph(f,true)
 	if not data.seen.has(f.e.tag) or exiting: return
+	var prior=shop.state.records.duplicate(true) if rod else {}
+	var photo=""
+	var caption=preload("res://measure.gd").label(f.e)
+	if rod:
+		taking=true
+		var trophy=preload("res://trophy.gd").new()
+		photo=await trophy.capture(self,f.e)
+		taking=false
+		var page={"date":Logbook.stamp(),"text":region()+" · "+Logbook.spot(cam.position,area())+"\n双手留影 · "+f.e.tag+"   "+caption,"photo":photo,"cm":f.e.cm,"grams":f.e.grams,"tag":f.e.tag}
+		data.seen[f.e.tag].shots.append(page)
+		if trophy.record(shop.state.records,f.e,page): caption+="  新纪录！"
+		if photo=="": caption+="  留影失败"
 	var slot=str(f.e.slot)
 	data.basket.append(f.e)
 	data.generation[slot]=int(data.generation.get(slot,0))+1
 	if not shop.write_state(shop.state):
+		if rod:
+			shop.state.records=prior
+			data.seen[f.e.tag].shots.pop_back()
+			if photo!="": DirAccess.remove_absolute(ProjectSettings.globalize_path(photo))
 		data.basket.pop_back()
 		data.generation[slot]-=1
 		say("鱼篓保存失败，小鱼仍在溪里。")
 		return
 	fish.erase(f)
 	target=null
-	if by_net:
+	if by_net and swing>0.:
 		landed=f.model
 		landed.reparent(net,false)
 		landed.position=Vector3(0,-.09,.14)
 	else: f.model.queue_free()
-	say("捞到了！%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],f.e.tag])
+	say("%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],caption],4.)
 
 func photograph(f,automatic):
 	if taking or exiting: return

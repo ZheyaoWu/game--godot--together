@@ -27,6 +27,9 @@ func register(e,origin="来源未知",dad="",mom=""):
 	if not e.has("nature"):
 		e.nature=personality_rng.randi_range(0,5)
 		e.stride=personality_rng.randf_range(.88,1.14)
+	preload("res://measure.gd").ensure(e,shop.STOCK)
+	s.book[e.uid].cm=e.cm
+	s.book[e.uid].grams=e.grams
 	s.book[e.uid].nature=TRAITS[int(e.nature)]
 	e.merge({"due":0,"rest":0,"mate":"","span":0})
 
@@ -38,7 +41,7 @@ func init(host):
 	var mom=null
 	var dad=null
 	var migrated=false
-	for e in s.owned+s.fry:
+	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor:
 		if not e.has("nature"): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
@@ -63,6 +66,7 @@ func palette(e):
 		for i in 3: stock[4+i]=e.colors[i]
 	stock.append(e.get("fin",FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")))
 	stock.append(e.get("elite",false))
+	stock.append(e.get("cm",0.))
 	return stock
 
 func baby(m,roll):

@@ -147,6 +147,8 @@ func show_tab(i):
 				if e.uid==uid: place="育苗区"
 			for e in s.get("holding",[]):
 				if e.uid==uid: place="仓库鱼池"
+			for e in s.outdoor:
+				if e.uid==uid: place="室外鱼池"
 			for other in s.racks.values():
 				for e in other.owned+other.get("fry",[]):
 					if e.uid==uid: place="%d cm 缸"%shop.gear.LENGTH[int(other.tier)]

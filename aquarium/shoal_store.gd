@@ -3,6 +3,8 @@ const MAIN=-1
 const CHECK=-2
 const FRY=-3
 const STORE=-4
+const POND=-6
+const LIMIT=30
 const SALE=-5
 const QUALITY=["普通","特殊","稀有","史诗","传奇","闪光"]
 const EDGE=["b7c0c7","6bc585","4b9dec","aa78ea","f59a38","ff52ae"]
@@ -40,6 +42,7 @@ func records(src):
 		CHECK: return s.owned.filter(func(e):return not e.inside)
 		FRY: return s.fry
 		STORE: return s.holding
+		POND: return s.outdoor
 	return []
 
 func locked(e,src):
@@ -60,6 +63,7 @@ func check(src,ids,dest):
 	for e in records(src):
 		if not ids.has(e.uid): continue
 		matched+=1
+		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择室外鱼池"
 		if dest==SALE and e.get("protected_sale",false): return "已锁定，请先解锁"
 		var why=locked(e,src)
 		if why!="" and not (src==CHECK and dest==SALE): return "#"+e.uid+" "+why+"，整批未移动"
@@ -69,6 +73,8 @@ func check(src,ids,dest):
 		if dest!=CHECK: return "仓库鱼只须先检疫"
 		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
 		return ""
+	if dest==POND:
+		return "室外鱼池空间不足" if s.outdoor.size()+matched>LIMIT or src==POND else ""
 	if dest==STORE:
 		return "仓库空位不足，请扩容" if s.holding.size()+matched>capacity() else ""
 	if dest<0: return "请选择目标鱼缸"
@@ -89,7 +95,7 @@ func move(src,ids,dest):
 	var active={}
 	for i in shop.previews: active[s.owned[i].uid]=shop.previews[i]
 	var selected=records(src).filter(func(e):return ids.has(e.uid))
-	var origin=s.fry if src==FRY else (s.holding if src==STORE else s.owned)
+	var origin=s.outdoor if src==POND else s.fry if src==FRY else (s.holding if src==STORE else s.owned)
 	for e in selected:
 		origin.erase(e)
 		if src==FRY: shop.family.growth(e)
@@ -100,9 +106,10 @@ func move(src,ids,dest):
 		e.erase("bay_id")
 		e.erase("blue_at")
 		e.inside=dest>=0
-		if src==CHECK and not e.get("admitted",false) and dest>=0: s.xp+=15
-		if src in [MAIN,FRY] or dest>=0: e.admitted=true
+		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest==POND): s.xp+=15
+		if src in [MAIN,FRY] or dest>=0 or dest==POND: e.admitted=true
 		if dest==STORE: s.holding.append(e)
+		elif dest==POND: s.outdoor.append(e)
 		elif dest==CHECK:
 			e.until=shop.now()+300
 			s.owned.append(e)

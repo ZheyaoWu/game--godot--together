@@ -182,7 +182,7 @@ func finish_net():
 	var f=selected
 	selected=null
 	clear()
-	r.keep_fish(f,true)
+	r.keep_fish(f,true,true)
 
 func rod_pose(dt):
 	if phase!="fight" and bend==Vector2.ZERO: return

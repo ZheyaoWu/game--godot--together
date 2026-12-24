@@ -34,14 +34,19 @@ static func cm(kind,female=false):
 	if kind in SHAPE: return SHAPE[kind][0]
 	return 5. if female else 4.
 
-static func size_for(f,width_cm):
+static func span(f):
 	var kind=f.palette[0]
 	var length=1.6 if kind in SHAPE else (1.41 if f.female else 1.69)
 	# A straight pose from mouth to the actual caudal mesh, including long tails.
 	if f.tail.get_child_count()>0 and f.tail.get_child(0) is MeshInstance3D:
 		var tip=f.tail.get_child(0).get_aabb().position.x
 		length=(.559 if kind in SHAPE else .53)-f.tail.position.x-tip
-	return Vector3.ONE*(1.14 if f.palette.size()>8 and f.palette[8] else 1.)*8.36*cm(kind,f.female)/(width_cm*length)
+	return length
+
+static func size_for(f,width_cm):
+	var physical=f.palette[9] if f.palette.size()>9 else 0.
+	if physical<=0.: physical=cm(f.palette[0],f.female)*(1.14 if f.palette.size()>8 and f.palette[8] else 1.)
+	return Vector3.ONE*8.36*minf(physical,width_cm*.32)/(width_cm*span(f))
 
 static func title(kind):
 	if kind=="洛雷托灯": return "洛雷托灯（红尾金线灯）"

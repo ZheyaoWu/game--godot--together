@@ -44,8 +44,8 @@ func _ready():
 	shop.put(shade,board,0,0,1010,598)
 	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	board.add_theme_stylebox_override("panel",shop.style("fff9e9","87ab91",20))
-	for j in 4:
-		tabs.append(shop.btn(shop.put(board,Button.new(),19+j*122,14,114,43),["当前主缸","检疫池","育苗区","仓库鱼池"][j],open.bind(-1-j)))
+	for j in 5:
+		tabs.append(shop.btn(shop.put(board,Button.new(),15+j*99,14,96,43),["当前主缸","检疫池","育苗区","仓库鱼池","室外鱼池"][j],open.bind(Stock.POND if j==4 else -1-j)))
 	shop.caption(shop.put(board,title,512,13,387,44),"",16)
 	shop.btn(shop.put(board,Button.new(),908,14,82,42),"关闭",close)
 	shop.put(board,species,20,69,190,40)
@@ -126,12 +126,15 @@ func open(group=Stock.MAIN,draw_now=true):
 			var free=shop.gear.LIMIT[tier]-(shop.previews.size() if active else tank.owned.size())
 			add_target("%d 号缸 · %d cm · %s"%[shop.state.order.find(tier)+1,shop.gear.LENGTH[tier],"余 %d"%free if tank.wet else "未注水"],tier)
 			if active: target.select(target.item_count-1)
+		if src!=Stock.POND:
+			add_target("室外鱼池 · 余 %d"%(Stock.LIMIT-shop.state.outdoor.size()),Stock.POND)
+			if src==Stock.CHECK and db.records(src).all(func(e):return shop.too_large(e,shop.state.tier)): target.select(target.item_count-1)
 	transfer.disabled=target.item_count==0
 	transfer.text="送检疫池" if src==Stock.STORE else ("转缸" if src==Stock.MAIN else "一键入缸")
 	transfer.tooltip_text="未勾选时处理所有符合条件的小鱼"
 	store_button.visible=src!=Stock.STORE
 	if target.item_count==0: target.text="暂无其他缸"
-	for j in 4: shop.paint(tabs[j],src==-1-j)
+	for j in 5: shop.paint(tabs[j],src==(Stock.POND if j==4 else -1-j))
 	if draw_now: render(offsets.get(src,0))
 
 func add_target(text,id):
@@ -222,7 +225,7 @@ func update_labels():
 func summary():
 	var s=shop.state
 	title.text="金币 %d    ·    仓库 %d / %d    ·    检疫 %d / %d"%[s.coins,s.holding.size(),db.capacity(),shop.quarantine_count(),s.bays]
-	expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
+	expand.text="参观室外鱼池   ·   %d / %d"%[s.outdoor.size(),Stock.LIMIT] if src==Stock.POND else "仓库扩容  +25 格  ·  %d 金币"%db.price()
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
 
 func mark(on,uid):
@@ -254,7 +257,14 @@ func clear_all():
 func select_all():
 	for e in shown: boxes[e.uid][0].button_pressed=db.locked(e,src)=="" and not e.get("protected_sale",false)
 
+var garden
 func upgrade():
+	if src==Stock.POND:
+		garden=preload("res://outdoor.gd").new()
+		garden.room=self
+		board.hide()
+		shade.add_child(garden)
+		return
 	pending=[]
 	confirm.title="扩容仓库鱼池"
 	confirm.dialog_text="花费 %d 金币，容量从 %d 格增加到 %d 格？"%[db.price(),db.capacity(),db.capacity()+25]
@@ -293,6 +303,7 @@ func request(dest):
 	confirm.title=label
 	confirm.dialog_text=("勾选" if explicit else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
 	if dest==Stock.SALE: confirm.dialog_text+="\n出售将永久删除这 %d 条鱼的日记，共获得 %d 金币。\n想保留日记请取消并放入仓库。已跳过 %d 条锁定鱼。"%[pending.size(),total,skipped]
+	if dest==Stock.SALE and ids.keys().any(func(uid):return shop.state.book[uid].origin.begins_with("野采")): confirm.dialog_text+="\n钓获纪录和对应的纪录照会保留。"
 	if shiny: confirm.dialog_text+="\n其中有 %d 尾闪光鱼。"%shiny
 	confirm.reset_size()
 	confirm.popup_centered()
@@ -336,11 +347,11 @@ func show_detail(e):
 	board.hide()
 	shop.caption(shop.put(detail,Label.new(),12,10,464,39),name_for(e)+"   ·   "+shop.Models.title(shop.STOCK[int(e.id)][0]),20)
 	portrait(detail,e,72,53,344,147)
-	var place=[shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
+	var place="室外鱼池" if src==Stock.POND else [shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
-	shop.caption(shop.put(detail,Label.new(),10,204,468,102),desc,17)
+	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))
 	shop.btn(shop.put(detail,Button.new(),311,327,155,46),"取消勾选" if picks.has(e.uid) else "勾选本鱼",pick_one.bind(e.uid),true)
@@ -452,7 +463,8 @@ func _process(_dt):
 func _unhandled_input(e):
 	if shop.walking or confirm.visible or admit.visible: return
 	if e.is_action_pressed("ui_cancel") and (net or shade.visible):
-		if detail.visible: hide_detail()
+		if is_instance_valid(garden): garden.finish()
+		elif detail.visible: hide_detail()
 		else: close()
 		get_viewport().set_input_as_handled()
 		return
