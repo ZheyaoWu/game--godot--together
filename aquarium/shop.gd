@@ -39,7 +39,12 @@ const STOCK = [
 	["七彩雷龙",2,185,1,"377690","f59147","152837"],
 	["月鳢",3,280,2,"654943","abebff","241920"],
 	["黄金眼镜蛇雷龙",5,590,3,"493831","ffbb43","271e16"],
-	["乌鳢",4,320,2,"787454","e7cc8a","332d20"]]
+	["乌鳢",4,320,2,"787454","e7cc8a","332d20"],
+	["冰火雷龙",3,238,2,"26619b","ef5236","17243d"],
+	["蓝月光雷龙",4,338,2,"39668a","bccbea","1a2731"],
+	["巴卡雷龙",6,880,3,"629e92","192d33","e99f3b"],
+	["七彩海象雷龙",5,460,3,"427891","efae34","151e25"],
+	["鬼王雷龙",4,388,3,"7e9f9a","152028","3875bd"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -702,8 +707,8 @@ func card(id,index):
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else Models.title(item[0])+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else item[7])),16)
-	if id in [35,36,37,38] and not locked:
-		panel.tooltip_text=["Channa bleheri · 七彩雷龙 · 阿萨姆\n无腹鳍，双亲守护浮卵","Channa asiatica · 月鳢（珍珠赤雷龙）\n尾柄眼斑，双亲巡护","Channa aurantimaculata · 黄金眼镜蛇雷龙\n雄鱼口孵，领地性强","Channa argus · 乌鳢（黑鱼）\n草岸伏击，双亲护幼"][id-35]+"\n防跳网必备 · 建议单养 · 体长不能超过缸长的 32%"
+	if id in preload("res://lineage.gd").DRAGONS and not locked:
+		panel.tooltip_text=(["Channa bleheri · 七彩雷龙 · 阿萨姆\n无腹鳍，双亲守护浮卵","Channa asiatica · 月鳢（珍珠赤雷龙）\n尾柄眼斑，双亲巡护","Channa aurantimaculata · 黄金眼镜蛇雷龙\n雄鱼口孵，领地性强","Channa argus · 乌鳢（黑鱼）\n草岸伏击，双亲护幼"]+preload("res://lineage.gd").CARDS)[id-35]+("\n防跳网必备 · 留足游动空间 · 体长不能超过缸长的 32%" if id==42 else "\n防跳网必备 · 建议单养 · 体长不能超过缸长的 32%")
 		if page==2: panel.tooltip_text+="\n熟悉度 %d / 100"%state.owned[index].get("bond",0)
 	if not locked:
 		caption(put(panel,Label.new(),189,78,83,26),"%d–%d°C"%Climate.band(id),13,"236759")
@@ -719,8 +724,24 @@ func card(id,index):
 			b.disabled=true
 		else:
 			b.size.x=118
-			btn(b,"公鱼  %d 金币"%item[2],buy.bind(id,false),true)
-			var mother=btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],buy.bind(id,true),true)
+			btn(b,"公鱼  %d 金币"%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
+			var mother=btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)
+			if id in range(39,44):
+				var pick=put(panel,Button.new(),6,31,63,29)
+				paint(pick,false)
+				pick.toggle_mode=true
+				pick.text="精英"
+				pick.tooltip_text="切换精英外观与售价 · "+preload("res://lineage.gd").TITLES[id-39]
+				pick.add_theme_font_size_override("font_size",14)
+				pick.toggled.connect(func(on):
+					paint(pick,on)
+					panel.set_meta("royal",on)
+					art.palette=family.palette({"id":id,"elite":on})
+					art.render()
+					for button in [b,mother]:
+						var sex_f=button==mother
+						button.text=("母" if sex_f else "公")+(" · 精英 " if on else "鱼  ")+str(item[2]*(5 if on else 1))
+				)
 			mother.mouse_entered.connect(art.preview.bind(true))
 			mother.mouse_exited.connect(art.preview.bind(false))
 
@@ -739,8 +760,10 @@ func update_slot(b):
 	b.disabled = not entry.inside and left>0
 	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "主缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入主缸")
 
-func buy(id,female=false):
-	var item = STOCK[id]
+func buy(id,female=false,royal=false):
+	var item = STOCK[id].duplicate()
+	if royal and id in range(39,44): item[2]*=5
+	elif royal: return
 	if page==1 and state.day!=day_key():
 		rotate_stock(day_key())
 		show_page(1,"每日商店已刷新，请重新选择。")
@@ -757,6 +780,7 @@ func buy(id,female=false):
 	state.xp+=10
 	var prior=state.duplicate(true)
 	state.owned.append({"id":id,"until":now()+300,"inside":false,"female":female})
+	if royal: state.owned.back().elite=true
 	family.register(state.owned.back(),"商店")
 	if not save_game():
 		state=prior
@@ -769,7 +793,7 @@ func buy(id,female=false):
 
 const LID_NOTE="雷龙喜欢跳缸，请先在目标缸的设备页安装磁吸防跳网"
 func needs_lid(e,dest):
-	if int(e.id) not in [35,36,37,38]: return false
+	if int(e.id) not in preload("res://lineage.gd").DRAGONS: return false
 	if dest<0: return dest in [storage.db.POND,storage.db.LOTUS]
 	return not (state if dest==state.tier else state.racks.get(str(dest),{})).get("lid",false)
 
@@ -931,7 +955,7 @@ var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
 const GROWTH={"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const FAMILY_BY_NAME={"冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):

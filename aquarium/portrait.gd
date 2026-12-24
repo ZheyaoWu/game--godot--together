@@ -1,5 +1,7 @@
 extends TextureRect
 
+var live=false
+var specimen
 var palette=[]
 var female=false
 var locked=false
@@ -13,6 +15,7 @@ func _ready():
 	var blend=CanvasItemMaterial.new()
 	blend.blend_mode=CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	material=blend
+	set_process(live)
 	render()
 
 func preview(value):
@@ -26,11 +29,11 @@ static var batch_frame=-1
 static var batch_count=0
 
 func appearance():
-	return str([palette.slice(0,9),female])
+	return str([palette.slice(0,9),palette.slice(10),female])
 
 func render():
 	var key=appearance()
-	while not cache.has(key):
+	while not live and not cache.has(key):
 		if Engine.get_process_frames()!=batch_frame:
 			batch_frame=Engine.get_process_frames()
 			batch_count=0
@@ -39,7 +42,7 @@ func render():
 			break
 		await get_tree().process_frame
 		if not is_inside_tree() or key!=appearance(): return
-	if cache.has(key):
+	if not live and cache.has(key):
 		texture=cache[key]
 		return
 	var view=SubViewport.new()
@@ -70,6 +73,17 @@ func render():
 	fish.position=Vector3.ZERO
 	fish.scale=Vector3.ONE*(.86 if "kind" in fish else 1.04)
 	fish.courting=true
+	if palette.size()>10:
+		fish.flare=1.
+		fish.spread=1.
+		cam.size=.813
+		cam.position=Vector3(-.24,.035,4)
+	if live:
+		specimen=fish
+		view.size=Vector2i(768,360)
+		view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+		texture=view.get_texture()
+		return
 	fish._process(.02)
 	fish.set_process(false)
 	texture=view.get_texture()
@@ -83,3 +97,9 @@ func render():
 		if cache.size()>=64: cache.erase(cache.keys()[0])
 		cache[key]=shot
 		view.queue_free()
+
+func _process(_dt):
+	if not live or not is_visible_in_tree(): return
+	var t=specimen.time
+	specimen.heading=.72*sin(t*1.13)
+	specimen.flare=smoothstep(-.5,.32,cos(t*1.13))

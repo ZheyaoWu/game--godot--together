@@ -22,6 +22,9 @@ func register(e,origin="来源未知",dad="",mom=""):
 		if e.has("born_at"): s.book[e.uid].born_at=e.born_at
 		elif origin!="来源未知": s.book[e.uid].arrived=shop.now()
 	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
+	if int(e.id) in range(39,44):
+		if not e.has("plumage"): e.plumage=preload("res://lineage.gd").traits(e)
+		e.fin=preload("res://lineage.gd").TITLES[int(e.id)-39] if e.get("elite",false) else "原生鳍"
 	s.book[e.uid].fin=e.fin
 	if e.get("elite",false): s.book[e.uid].elite=true
 	if not e.has("nature"):
@@ -67,6 +70,7 @@ func palette(e):
 	stock.append(e.get("fin",FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")))
 	stock.append(e.get("elite",false))
 	stock.append(e.get("cm",0.))
+	if int(e.id) in range(39,44): stock.append(e.plumage if e.has("plumage") else preload("res://lineage.gd").traits(e))
 	return stock
 
 func baby(m,roll):
@@ -124,7 +128,7 @@ func busy(uid):
 	var c=shop.state.clutch
 	if c.get("main",false):
 		if uid in [c.dad,c.mom] and not c.returned: return true
-		if uid in [c.dad,c.mom] and c.id in [35,36,37,38] and shop.now()<c.hatch: return true
+		if uid in [c.dad,c.mom] and c.id!=42 and c.id in preload("res://lineage.gd").DRAGONS and shop.now()<c.hatch: return true
 		if uid==c.dad and c.id in [31,32] and shop.now()<c.hatch: return true
 	for pair in pairs:
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true

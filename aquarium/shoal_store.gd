@@ -46,6 +46,9 @@ func expand():
 func grade(e):
 	var bio=shop.state.book[e.uid]
 	if bio.origin=="变异" or e.get("colors",[]).has("ffe8a4"): return 5
+	if e.has("plumage"):
+		if e.get("elite",false): return 4
+		return 3 if e.plumage.patch>0. else int(shop.STOCK[int(e.id)][3])-1
 	return GRADES.get(e.fin,0)
 
 func records(src):

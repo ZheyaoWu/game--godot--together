@@ -88,3 +88,15 @@
 - [乌鳢 Channa argus 的黄河流域记录](https://www.mee.gov.cn/ywdt/gs/wqgs_1/201809/W020180930503602032636.pdf#page=201)与[护幼资料](https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Northern-Snakehead.pdf#page=10)是金滩湾草岸的参考。用春夏部分个体带幼群表现亲鱼守护，幼群仅作观察，不能单独捕捞。潜水近身突进是游戏演绎。
 - 四种雷龙采用 dragon.gd 和 dragon.gdshader。体长为游戏基准，亮鳞为模拟反光。熟悉度、展鳃咬缸阈值、缸长限制、季节、温度与繁育时长均为玩法参数。现实饲养不建议诱导撞缸。
 - 速鳞拓 FINVOLT 为虚构品牌。参考[市售雷龙颗粒粮分类](https://tao.hooos.com/goods_KZxA79RC3toV07xyjJTmzeFJtW-0Rakk7FBXmqZyXQtn6.html)及玩家提供的包装图，将黑色旋盖、金紫色带与短柱颗粒重新组合，浮水时长与熟悉度收益为游戏设定。
+
+### 鳞光与帆影 · 五种雷龙
+
+本批以学名确定建模原型，商品名存在地域差异。只在商店供应，未加入现有野采流域。
+
+- 冰火雷龙 *Channa pyrophthalmus* 的钢蓝色唇、眼下橙斑与背鳍条数参考[形态记录](https://www.fishbase.org/physiology/Channa_pyrophthalmus)。参考[实鱼与繁育观察](https://www.aquariumglaser.de/en/fisharchive/channa-pyrophthalmus-sp-fire-ice-2/)表现非配对期的独居、近距驱逐和口孵。
+- 蓝月光采用 True Blue 型 *Channa bipuli*，保留眼后细点、冰蓝背鳍和无横带尾鳍。参见[鱼种资料](https://www.fishbase.org/summary/Channa_bipuli.html)与[中文水族商品名和性情记录](https://www.sohu.com/a/311616481_410621)。
+- 巴卡雷龙 *Channa barca* 的背部、体侧与赤橙胸鳍黑斑及穴居习性参考[印度东北部鳢属研究](https://www.threatenedtaxa.org/index.php/JoTT/article/download/316/484/554?inline=1)与[近景照片](https://i0.wp.com/fishbook.com.tw/wp-content/uploads/2019/01/FAA020218.jpg?fit=1600%2C1060&ssl=1)。游戏里用低位伏守表现穴居倾向。根据[物种资料](https://www.seriouslyfish.com/species/channa-barca)，口孵仍属推测。橙金闪鳞是结合玩家观察制作的角度反光。
+- 七彩海象 *Channa pleurophthalma* 参考[侧面照片](https://www.zoo-ekzo.ru/sites/default/files/images/6a3f4236-5f5b-414d-83d9-e33d5d782817.jpg)和[行为资料](https://www.seriouslyfish.com/species/channa-pleurophthalma)。开阔水域结群，短暂结对后回群。产卵动作及离巢时间为模拟。
+- 鬼王（巴卡二型）采用斯氏鳢 *Channa stewartii* 的斑点型作原型。参考[地区鱼类图鉴](https://nmhs.org.in/w/pdf/Monographs/Fish_Monograph_Full_Book.pdf#page=63)与[实鱼侧照](https://fishlist.com.sg/cdn/shop/files/ste_f29b93cb-a605-4ef1-ae1d-8045ef4fa102.png?v=1775058633)。商品名不能单独用于鉴定物种。
+
+详情页帆比与尾幅近似表示展鳍时背鳍高度、尾鳍上下跨度各自与体高的比值。点密和匀度表示模型的布点概率和排列规则度。以上量表、异帆、精英花色、性别差异、繁育参数与互动时机均为游戏设计。蓝月光和鬼王的口孵演出也采用同组近缘种行为作简化。

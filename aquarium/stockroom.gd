@@ -182,6 +182,7 @@ func name_for(e):
 
 func portrait(parent,e,x,y,w,h):
 	var art=preload("res://portrait.gd").new()
+	art.live=parent==detail and e.has("plumage")
 	art.palette=shop.family.palette(e)
 	art.female=e.female
 	shop.put(parent,art,x,y,w,h)
@@ -387,8 +388,9 @@ func show_detail(e):
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
-	if int(e.id) in [35,36,37,38]: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
-	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),17)
+	if int(e.id) in preload("res://lineage.gd").DRAGONS: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
+	if e.has("plumage"): desc+="\n"+preload("res://lineage.gd").label(e,shop.Models.SHAPE[shop.STOCK[int(e.id)][0]])
+	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),15 if e.has("plumage") else 17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))
 	shop.btn(shop.put(detail,Button.new(),311,327,155,46),"取消勾选" if picks.has(e.uid) else "勾选本鱼",pick_one.bind(e.uid),true)
