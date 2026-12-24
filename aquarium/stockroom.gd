@@ -79,6 +79,7 @@ func _ready():
 	shop.btn(shop.put(board,Button.new(),884,471,103,42),"解锁所选",protect.bind(false))
 	shop.put(board,target,20,527,250,48)
 	shop.paint(target,false)
+	target.item_selected.connect(func(_i): summary())
 	shop.btn(shop.put(board,transfer,281,527,205,48),"",request_target,true)
 	shop.btn(shop.put(board,store_button,497,527,210,48),"送入仓库",request.bind(Stock.STORE))
 	shop.btn(shop.put(board,Button.new(),717,527,270,48),"出售所选 / 全部符合项",request.bind(Stock.SALE))
@@ -255,6 +256,13 @@ func summary():
 	elif src==Stock.POND: expand.text="参观圆池 %d/%d"%[s.outdoor.size(),Stock.LIMIT]
 	else: expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
+	transfer.disabled=target.selected<0
+	if not transfer.disabled:
+		for e in shown:
+			if (picks.has(e.uid) or picks.is_empty()) and shop.needs_lid(e,target.get_selected_metadata()):
+				transfer.disabled=true
+				status.text=shop.LID_NOTE
+				break
 
 func mark(on,uid):
 	if on: picks[uid]=true
@@ -379,6 +387,7 @@ func show_detail(e):
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
+	if int(e.id) in [35,36,37,38]: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
 	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))

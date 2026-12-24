@@ -133,7 +133,7 @@ func spawn():
 	var id=breed.selected
 	var f=preload("res://fry.gd").new() if stage.selected==2 else Catalog.Models.make(Catalog.STOCK[id][0])
 	f.palette=Catalog.STOCK[id].duplicate()
-	if stage.selected==2 and id>=16: f.family="灯鱼"
+	if stage.selected==2 and id>=16: f.family=Catalog.FAMILY_BY_NAME.get(Catalog.STOCK[id][0],"灯鱼")
 	f.palette.append(Family.FIN.get(id,"普通") if fin_type.selected==0 else fin_type.get_item_text(fin_type.selected))
 	f.female=sex.selected==1
 	f.subadult=stage.selected==1

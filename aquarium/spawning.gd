@@ -24,6 +24,7 @@ static func site(host,id,dad):
 	nav.habitat.refresh(nav,host.residents())
 	var male=parent_fish(host,dad)
 	if male==null: return []
+	if id in [35,36,37,38]: return [clampf(male.position.x,-2.,2.),male.ceiling-.16,0.]
 	var p=Vector3.ZERO
 	if id in [31,32]:
 		if male.rock_no<0: return []
@@ -123,9 +124,14 @@ func _process(_dt):
 	var mom=parent_fish(shop,c.mom)
 	var goby=c.id in [31,32]
 	var gravel=c.id==30
+	if c.id in [35,36,37,38]: position.y=shop.feeding.surface_y()-.16
 	if now>=c.hatch:
 		release(dad)
 		release(mom)
+	elif c.id in [35,36,37,38]:
+		var arc=Vector3(.63*cos(t*.93),-.29,.39*sin(t*.93))
+		direct(dad,"环抱" if t<0. else ("口孵" if c.id==37 else "守卵"),position+arc,true)
+		direct(mom,"环抱" if t<0. else "巡护",position-arc-Vector3.UP*.58)
 	elif t<12.:
 		if goby:
 			var lean=Vector3(.19*sin(t*.9),-.24,.04)
@@ -149,7 +155,7 @@ func _process(_dt):
 	for i in eggs.size():
 		var egg=eggs[i]
 		var drop=t-i*.37
-		egg.visible=drop>=0.
+		egg.visible=drop>=0. and not (c.id==37 and drop>1. and now<c.hatch)
 		if stage!=last_stage:
 			egg.get_child(1).visible=stage in [1,3]
 			egg.material_override.albedo_color=Color("e9e8e0" if stage==2 else "f4d98b")
@@ -160,7 +166,15 @@ func _process(_dt):
 			var swim=smoothstep(0.,45.,age)
 			egg.scale=Vector3(.069,.021,.022)
 			egg.position=Vector3((.18+.19*swim)*sin(u),(-.13 if goby else .04)+swim*(.18+.11*sin(i+age)),.16*cos(u))
+			if c.id in [35,36,37,38]:
+				egg.position.y-=.31*swim
+				if c.id==37 and dad: egg.position=egg.position.lerp(dad.mouth()-position,1.-smoothstep(0.,6.,age))
 			egg.rotation.y=u+PI+.1*sin(u*17.)
+		elif c.id in [35,36,37,38]:
+			egg.position=Vector3(.24*sin(i*2.4),.085+.009*sin(i+t),.17*cos(i*3.6))
+		if c.id==37 and dad:
+				egg.position=egg.position.lerp(dad.mouth()-position,smoothstep(.24,1.,drop))
+				if drop>.67: dad.bite=.12
 		elif goby:
 			egg.position=ceiling[i]
 			egg.rotation.x=.055*sin(t*11.+i*.21)

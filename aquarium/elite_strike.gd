@@ -73,7 +73,7 @@ func build(r,e):
 	var rim_lip=Art.hoop(throat,Vector3.ZERO,1.,.076,"e2955c" if e.id==33 else "99baca")
 	rim_lip.rotation.z=PI*.5
 	rim_lip.scale.y=.057
-	fish.jaw.get_child(0).scale=Vector3(.097,.014,.044)
+	if not fish.has_method("gulp"): fish.jaw.get_child(0).scale=Vector3(.097,.014,.044)
 	for lip in fish.lips: lip.hide()
 	anchor=Vector3(.545,fish.jaw.position.y,0)
 	view.add_child(bait)
@@ -114,8 +114,9 @@ func tick(dt):
 	fish.pitch=.074*sin(t*4.)+.13*exit
 	fish.speed=.42+2.*(1.-approach)+1.35*exit
 	fish._process(dt*(.93-.75*approach+.64*exit))
-	fish.jaw.rotation.z=-.61*open
-	throat.visible=open>.05
+	fish.jaw.rotation.z=(-.34 if fish.has_method("gulp") else -.61)*open
+	if fish.has_method("gulp"): fish.gape_pose(open)
+	throat.visible=open>.05 and not fish.has_method("gulp")
 	throat.position=Vector3(.55,fish.jaw.position.y-.009*open,0.)
 	throat.scale=Vector3(1.,.012+.04*open,.00768+.03*open)
 	for skin in fish.skins: skin.set_shader_parameter("gape",open)

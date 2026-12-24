@@ -2,6 +2,7 @@ extends RefCounted
 
 # Energy cost, burst interval, duration, speed and preferred swimming depth.
 const STYLE={
+	38:[.062,3.35,1.12,5.8,.83],
 	33:[.048,5.1,1.45,5.5,1.9],34:[.055,4.2,1.24,6.4,.37],
 	16:[.22,.76,.30,1.26,.31],
 	28:[.245,.91,.36,1.04,.43],
@@ -34,7 +35,7 @@ var roll=0.
 
 func _init(f):
 	species=int(f.e.id)
-	big=species in [33,34]
+	big=species in [33,34,38]
 	elite=f.e.get("elite",false)
 	style=STYLE.get(species,STYLE[30]).duplicate()
 	if elite:

@@ -77,7 +77,8 @@ func check(src,ids,dest):
 	for e in records(src):
 		if not ids.has(e.uid): continue
 		matched+=1
-		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择室外鱼池"
+		if shop.needs_lid(e,dest): return shop.LID_NOTE
+		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择更大的缸"
 		if dest==SALE and e.get("protected_sale",false): return "已锁定，请先解锁"
 		var why=locked(e,src)
 		if why!="" and not (src==CHECK and dest==SALE): return "#"+e.uid+" "+why+"，整批未移动"

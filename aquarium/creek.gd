@@ -39,7 +39,7 @@ var intended
 var direction=Vector3.FORWARD
 var audio=AudioStreamPlayer.new()
 var ambient=AudioStreamPlayer.new()
-var bubbles=GPUParticles3D.new()
+var motion=preload("res://immersion.gd").new()
 var dirty=false
 var visited={}
 var camera_mode=false
@@ -135,7 +135,17 @@ func _ready():
 			stream_z+=.8*(j%5-2)
 		add_wild(e,stream_z,j)
 	if river:
-		say("黄河 · 金滩湾   |   浮钓麦香饵找鲤鱼，路亚追翘嘴。中鱼滚轮调泄力。",7.)
+		for j in 6:
+			var wild=add_wild(Logbook.specimen(data,70+j,38),[10.,-9.,-36.,-60.,27.,54.][j],70+j)
+			wild.charge=0.
+			wild.brood=[]
+			if j%2==0 and floori(shop.state.playtime/(7.*shop.Climate.DAY))%4 in [0,1]:
+				for k in 19:
+					var fry=preload("res://field_models.gd").oval(wild.model,Vector3.ZERO,Vector3(.114,.026,.022),"594129")
+					preload("res://field_models.gd").oval(fry,Vector3(-.45,0,0),Vector3(.32,.76,.34),"cb954e")
+					fry.position=Vector3(-.56+.41*cos(k*2.4),.33+.16*sin(k*1.34),.31*sin(k*2.4))
+					wild.brood.append(fry)
+		say("黄河 · 金滩湾   |   草岸可见乌鳢，春夏留意护幼亲鱼。路亚找翘嘴，浮钓麦香饵找鲤鱼。",7.)
 		return
 	if local:
 		prepare_samples()
@@ -153,8 +163,9 @@ func add_wild(e,stream_z,j):
 	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
 	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
 	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
-	if e.id in [33,34]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
+	if e.id in [33,34,38]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
 	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
+	if e.id==38: bank_offset=-world.width(stream_z)*.73
 	var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.,33:-2.4,34:-.54}.get(e.id,-.55),stream_z)
 	model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
 	fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.,"hide_to":home,"curious":0.,"cool":0.,"rest_next":3.+j%9,"rest_end":0.,"lee":null,"roll":-1,"draw":0.,"intent":"巡游"})
@@ -232,34 +243,19 @@ func build_net():
 			var f=k*.2
 			var offset=Vector3(0,-.12,.39)*f
 			rod(a*.29*(1.-f)+offset,b*.29*(1.-f)+offset,.002,"94cfbf")
-	cam.add_child(bubbles)
-	bubbles.amount=44
-	bubbles.lifetime=2.2
-	bubbles.position=Vector3(0,-.85,-1.2)
-	var pm=ParticleProcessMaterial.new()
-	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents=Vector3(1.55,.5,.75)
-	pm.gravity=Vector3(0,.58,0)
-	pm.scale_min=.22
-	pm.scale_max=1.5
-	bubbles.process_material=pm
-	var bubble=SphereMesh.new()
-	bubble.radius=.012
-	bubble.height=.024
-	bubble.radial_segments=8
-	bubble.rings=4
-	bubble.material=StandardMaterial3D.new()
-	bubble.material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	bubble.material.albedo_color=Color("bcfffa88")
-	bubble.material.roughness=.05
-	bubbles.draw_pass_1=bubble
+	add_child(motion)
 
 func sounds():
 	add_child(audio)
 	add_child(ambient)
 	var rng=RandomNumberGenerator.new()
 	rng.seed=843
-	for player in [audio,ambient]:
+	audio.stream=motion.clip("res://underflow.wav").duplicate()
+	audio.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	audio.stream.loop_end=int(audio.stream.get_length()*audio.stream.mix_rate)
+	audio.volume_db=-65.
+	audio.play()
+	for player in [ambient]:
 		var wave=AudioStreamWAV.new()
 		wave.format=AudioStreamWAV.FORMAT_16_BITS
 		wave.mix_rate=22050
@@ -291,8 +287,7 @@ func walk(dt):
 	if world.submerged:
 		v=cam.basis*input.normalized()
 	var base=cam.position-Vector3.UP*walker.offset
-	var travel=v*dt*(4.8 if fast else 2.15)
-	if world.submerged: travel*=1.+.1*dive.wear[2]
+	var travel=motion.step(self,base,v,dt)
 	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
 	p.x=clampf(p.x,-19.,19.)
 	p.z=clampf(p.z,-70.,70.)
@@ -310,22 +305,24 @@ func walk(dt):
 		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
 	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.
+	motion.rise=lerpf(motion.rise,vertical*1.48,1.-exp(-dt*4.8))
 	if dive.return_up:
+		motion.rise=0.
 		water_depth=0.
 		p.y+=dt*1.22 if p.y<.13 else 0.
 	elif world.submerged:
-		p.y+=travel.y+vertical*dt*1.65
+		p.y+=travel.y+dt*(motion.rise+.034*sin(time*1.78)+.012)
 		water_depth=maxf(0.,maxf(h+1.55,.23)-p.y)
 	else:
-		water_depth=clampf(water_depth-vertical*dt*1.65,0.,maxf(0.,-h-.1))
+		water_depth=clampf(water_depth-motion.rise*dt,0.,maxf(0.,-h-.1))
 	var y=maxf(h+.29,maxf(h+1.55,.23)-water_depth)
 	if h>-.7: y=h+1.55
 	if not dive.return_up or p.y>.13: p.y=lerpf(p.y,y,1.-exp(-dt*12.))
 	p.y=maxf(p.y,h+.25)
 	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
 	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
-	bubbles.emitting=world.submerged
-	audio.volume_db=move_toward(audio.volume_db,-9. if world.submerged else -65.,dt*90.)
+	motion.tick(self,dt)
+	audio.volume_db=move_toward(audio.volume_db,-13. if world.submerged else -65.,dt*90.)
 	ambient.volume_db=move_toward(ambient.volume_db,-65. if world.submerged else -22.,dt*90.)
 
 # A shared route per original shoal. Use stable slot ids so netting a fish
@@ -367,6 +364,22 @@ func wild_goal(f,goal,away,dt):
 		return fishing.lure_goal(f)
 	f.alarm=maxf(0.,f.alarm-dt)
 	f.cool=maxf(0.,f.cool-dt)
+	if f.e.id==38 and f.has("brood") and world.submerged:
+		if distance<1.87 and f.cool<=0. and (f.brood or nature in [1,5]):
+			f.charge=.77
+			f.cool=5.
+		if f.charge>0.:
+			f.charge-=dt
+			f.model.flare=1.
+			f.intent="护幼驱赶" if f.brood else "警戒突进"
+			if distance<.54:
+				f.model.bite=.25
+				motion.recoil=-away.normalized()*2.3
+				say("乌鳢冲近了，给它留些空间",2.)
+				f.charge=0.
+				return f.home
+			return cam.position
+		if f.cool>2.8: return f.home
 	if distance<alert and f.alarm<=0. and f.cool<=0.:
 		f.alarm=[1.6,.93,1.13,2.1,2.6,.78][nature]
 		f.cool=f.alarm+.88
@@ -416,10 +429,18 @@ func animate_fish(dt):
 			var hop=smoothstep(.63,.98,sin(time*1.84+i))
 			goal=rest+Vector3(.55*hop,0.,-.24*hop)
 			goal.y=world.ground(goal.x,goal.z)+.125+.15*hop
+		if f.has("brood"):
+			goal=f.home+Vector3(sin(time*.51+i)*.52,.11*sin(time),.58*cos(time*.41))
+			for k in f.brood.size():
+				var a=k*2.4+time*.88
+				var radius=.21+.036*(k%9)
+				f.brood[k].position=Vector3(-.56+radius*cos(a),.25+.084*sin(time*3.+k),radius*sin(a))
+				f.brood[k].rotation.y=-a-1.57+.18*sin(time*14.+k)
 		goal=wild_goal(f,goal,away,dt)
 		var flow=world.current(m.position)
 		var cruise=1.13 if f.e.id==30 else .89 if f.e.id==16 else .74
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
+		if f.get("charge",0.)>0.: desired=(goal-m.position).normalized()*3.65
 		if f.intent=="追饵": desired=(goal-m.position)*2.6
 		if f.alarm>0.: desired=(goal-m.position)*3.
 		if f.intent in ["追饵","躲藏"]: desired=desired.limit_length(2.35)

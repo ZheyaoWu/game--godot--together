@@ -84,6 +84,8 @@ func bounds(f):
 		var floor_y=maxf(g.height_at(f.position),maxf(g.height_at(f.position+tail),g.height_at(f.position+head)))
 		a.y=maxf(a.y,floor_y+rim.y-minf(0.,minf(tail.y,head.y)))
 	var b=high-(tail+rim).max(head+Vector3.ONE*.14*f.scale.x)
+	if f.has_method("gulp") and is_instance_valid(f.meal_target):
+		b.y=minf(high.y-.04,high.y-head.y+.048)
 	f.position=f.position.clamp(a,b)
 
 func push(a,b):
@@ -160,7 +162,7 @@ func plan(f):
 	f.lane_memory=maxf(0.,f.lane_memory-.12)
 	if f.bay>=0 or f.courting or is_instance_valid(f.meal_target) or f.activity in ["守石","夜间休息"]: return
 	var p=f.position
-	var cruise="kind" in f and not f.servicing and f.activity==""
+	var cruise="kind" in f and not f.has_method("gulp") and not f.servicing and f.activity==""
 	var travel=f.school_dir if cruise else (f.destination if f.activity!="" else f.goal)-p
 	if cruise and not f.corridor.is_zero_approx():
 		travel=f.corridor
@@ -295,7 +297,7 @@ func _process(dt):
 			bounds(f)
 
 static func habits(f,fish,models):
-	if not f.free_to_play() or f.activity!="": return
+	if f.has_method("gulp") or not f.free_to_play() or f.activity!="": return
 	f.idle_wait-=.12
 	if f.idle_wait>0: return
 	f.idle_wait=f.rng.randf_range(12.,25.)*[1.2,.73,.8,1.3,1.5,.84][f.nature]

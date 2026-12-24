@@ -305,6 +305,7 @@ func land():
 func affinity(id):
 	# Game preferences for small baits, not feeding restrictions.
 	if id==33: return [.99,.85,.82][bait-1] if mode==1 else .24
+	if id==38: return [.79,.96,.89][bait-1] if mode==2 else [.06,.17,.87][bait-1]
 	if id==34: return [.91,.74,1.][bait-1] if mode==2 else [.18,.42,.83][bait-1]
 	var kinds=[[16,30],[16,28,29,31,32],[30,31,32]]
 	if mode==2: kinds=[[16,28,29,30],[29,31,32],[16,28,29,30]]

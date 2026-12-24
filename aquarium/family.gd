@@ -124,6 +124,7 @@ func busy(uid):
 	var c=shop.state.clutch
 	if c.get("main",false):
 		if uid in [c.dad,c.mom] and not c.returned: return true
+		if uid in [c.dad,c.mom] and c.id in [35,36,37,38] and shop.now()<c.hatch: return true
 		if uid==c.dad and c.id in [31,32] and shop.now()<c.hatch: return true
 	for pair in pairs:
 		if pair.stage!="rest" and uid in [pair.dad_id,pair.mom_id]: return true

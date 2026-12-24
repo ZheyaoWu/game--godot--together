@@ -32,6 +32,7 @@ var origin=Vector3.ZERO
 func block(p,size,color):
 	return shop.get_parent().box(self,p,size,color)
 
+var bases={}
 func _ready():
 	var main=get_parent()
 	for part in main.get_children():
@@ -101,6 +102,12 @@ func _ready():
 		key.reparent(pivot)
 		x+=10.
 	extent=28. if tanks.size()<=3 else 38.
+	for k in shop.state.order:
+		if k<4: continue
+		var width=shop.gear.LENGTH[k]*.1
+		extent=maxf(extent,46.)
+		bases[k]=extent+width*.5+3.
+		extent+=width+4.
 	bench(14.,3)
 	if tanks.size()>3: bench(34.,1)
 	build_room()
@@ -215,13 +222,13 @@ func build_room():
 
 func button(row,title,cb,on=false):
 	var b=shop.btn(Button.new(),title,cb,on)
-	b.custom_minimum_size=Vector2(108,49)
+	b.custom_minimum_size=Vector2(68 if title.ends_with("cm") else 106,49)
 	row.add_child(b)
 	return b
 
 func look(tier):
 	focus=tier
-	cam.fov=55
+	cam.fov=79 if tier==6 else (64 if tier==5 else 55)
 	for k in buttons: shop.paint(buttons[k],k==focus)
 	origin=centers[tier]
 	radius=shop.gear.LENGTH[tier]*.067+1.6

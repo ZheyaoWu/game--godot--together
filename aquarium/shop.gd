@@ -35,7 +35,11 @@ const STOCK = [
 	["子陵吻虾虎鱼",2,46,1,"bd995e","ebca86","463526"],
 	["戴氏吻虾虎鱼",3,72,2,"927457","e09c57","423431"],
 	["黄河鲤",5,135,3,"d69c39","f66126","563619"],
-	["翘嘴鲌",5,145,3,"7bacc8","e4f9ff","23435c"]]
+	["翘嘴鲌",5,145,3,"7bacc8","e4f9ff","23435c"],
+	["七彩雷龙",2,185,1,"377690","f59147","152837"],
+	["月鳢",3,280,2,"654943","abebff","241920"],
+	["黄金眼镜蛇雷龙",5,590,3,"493831","ffbb43","271e16"],
+	["乌鳢",4,320,2,"787454","e7cc8a","332d20"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -403,6 +407,7 @@ func spawn(i):
 	fish.female=state.owned[i].female
 	water.add_child(fish)
 	var entry=state.owned[i]
+	fish.set_meta("record",entry)
 	fish.tag_number=int(entry.uid)
 	fish.temperament(int(entry.nature),entry.stride)
 	fish.scale=fish_scale(fish)
@@ -503,6 +508,7 @@ func update_pool():
 		if not b.has_meta("slot"): continue
 		var entry=state.owned[b.get_meta("slot")]
 		var left=maxi(0,ceili(entry.until-now()))
+		if lid_lock(b,entry): continue
 		if main_full() and not left:
 			b.disabled=true
 			b.text=STOCK[int(entry.id)][0]+sex(entry)+" · 暂养中，主缸满"
@@ -696,6 +702,9 @@ func card(id,index):
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else Models.title(item[0])+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else item[7])),16)
+	if id in [35,36,37,38] and not locked:
+		panel.tooltip_text=["Channa bleheri · 七彩雷龙 · 阿萨姆\n无腹鳍，双亲守护浮卵","Channa asiatica · 月鳢（珍珠赤雷龙）\n尾柄眼斑，双亲巡护","Channa aurantimaculata · 黄金眼镜蛇雷龙\n雄鱼口孵，领地性强","Channa argus · 乌鳢（黑鱼）\n草岸伏击，双亲护幼"][id-35]+"\n防跳网必备 · 建议单养 · 体长不能超过缸长的 32%"
+		if page==2: panel.tooltip_text+="\n熟悉度 %d / 100"%state.owned[index].get("bond",0)
 	if not locked:
 		caption(put(panel,Label.new(),189,78,83,26),"%d–%d°C"%Climate.band(id),13,"236759")
 		caption(put(panel,Label.new(),5,78,58,26),RANK[item[3]],13,"6b7a58")
@@ -718,6 +727,7 @@ func card(id,index):
 func update_slot(b):
 	var entry = state.owned[b.get_meta("slot")]
 	var left = maxi(0,int(entry.until)-now())
+	if lid_lock(b,entry): return
 	if entry.uid in state.suite:
 		b.disabled=true
 		b.text="繁殖缸   ·   已保留席位"
@@ -757,8 +767,22 @@ func buy(id,female=false):
 	soundscape.purchase()
 	show_page(page,Models.title(item[0])+"已送入检疫池，关闭商店后点击「检疫池」查看。")
 
+const LID_NOTE="雷龙喜欢跳缸，请先在目标缸的设备页安装磁吸防跳网"
+func needs_lid(e,dest):
+	if int(e.id) not in [35,36,37,38]: return false
+	if dest<0: return dest in [storage.db.POND,storage.db.LOTUS]
+	return not (state if dest==state.tier else state.racks.get(str(dest),{})).get("lid",false)
+
+func lid_lock(b,entry):
+	var locked=not entry.inside and needs_lid(entry,state.tier)
+	b.tooltip_text=LID_NOTE if locked else ""
+	if locked:
+		b.disabled=true
+		b.text="雷龙爱跳缸 · 请先装防跳网"
+	return locked
+
 func too_large(e,tier):
-	return e.get("cm",0.)>gear.LENGTH[int(tier)]*.32
+	return e.get("cm",Models.cm(STOCK[int(e.id)][0]) if int(e.id)>=35 else 0.)>gear.LENGTH[int(tier)]*.32
 
 func admit(i):
 	var entry = state.owned[i]
@@ -790,8 +814,11 @@ func admit(i):
 		previews=remaining
 		show_page(2,"卖回成功，获得 %d 金币。"%price)
 		return
+	if needs_lid(entry,state.tier):
+		notice.text=LID_NOTE
+		return
 	if too_large(entry,state.tier):
-		notice.text="体长超出缸长的 32%，请到仓库 → 检疫池选择室外鱼池"
+		notice.text="体长超出缸长的 32%，请换更大的缸。雷龙还需要防跳网"
 		return
 	if not state.wet:
 		notice.text="请先回到主缸注入清水。"
@@ -904,7 +931,7 @@ var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
 const GROWTH={"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const FAMILY_BY_NAME={"七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):
@@ -1009,8 +1036,9 @@ func pick_fry(i):
 	if i>=state.fry.size() or state.fry[i].until>now(): return
 	selected=i
 	var e=state.fry[i]
-	choice.get_ok_button().disabled=main_full()
+	choice.get_ok_button().disabled=main_full() or needs_lid(e,state.tier)
 	choice.dialog_text=STOCK[int(e.id)][0]+sex(e)+"已长成，可出售获得 %d 金币。\n出售将删除该鱼日记，想保留请送入仓库。"%fry_price(e)
+	if needs_lid(e,state.tier): choice.dialog_text+="\n"+LID_NOTE
 	if main_full(): choice.dialog_text+="主缸暂无空位。"
 	choice.popup_centered()
 
@@ -1033,8 +1061,11 @@ func move_fry(sell):
 		note.text="污染已达极限，请先使用活性炭"
 		return
 	var e=state.fry[selected]
+	if not sell and needs_lid(e,state.tier):
+		note.text=LID_NOTE
+		return
 	if not sell and too_large(e,state.tier):
-		note.text="体长超过缸长的 32%，请到仓库 → 育苗区选择室外鱼池"
+		note.text="体长超过缸长的 32%，请换更大的缸"
 		return
 	if sell and e.get("protected_sale",false): return
 	if e.until>now() or (not sell and main_full()): return

@@ -78,4 +78,13 @@
 
 ### 新野采鱼种的精英变体
 
-新增野采鱼种时，同步制作普通与精英两套外观。当前八种都使用 tetra.gd，family.palette 的第九项携带精英词条。共用加长尾叶、加高背鳍、按种类变化的纹路及金属镶边，在 tetra.gdshader 中补充品种独有图案。新增骨架也要实现开口下颌和特写接口。验证双侧横幅、咬饵、鱼篓、送检、仓库预览、亲本与子代。同步维护河段记录、饵料亲和、遛鱼参数、适温和繁育表。
+新增野采鱼种时，同步制作普通与精英两套外观。前八种使用 tetra.gd，family.palette 的第九项携带精英词条。共用加长尾叶、加高背鳍、按种类变化的纹路及金属镶边，在 tetra.gdshader 中补充品种独有图案。新增骨架也要实现开口下颌和特写接口。验证双侧横幅、咬饵、鱼篓、送检、仓库预览、亲本与子代。同步维护河段记录、饵料亲和、遛鱼参数、适温和繁育表。
+
+### 雷龙掠影 · 鳢科
+
+- [七彩雷龙 Channa bleheri](https://www.seriouslyfish.com/species/channa-bleheri/) 来自印度东北部布拉马普特拉河流域，缺腹鳍，尾鳍橙红斑，双亲守护浮卵。
+- [月鳢 Channa asiatica](https://www.seriouslyfish.com/species/channa-asiatica/) 也缺腹鳍，深棕横斑间有白色珠点，尾柄具眼斑。双亲守卵护幼。
+- [黄金眼镜蛇雷龙 Channa aurantimaculata](https://www.seriouslyfish.com/species/channa-aurantimaculata/) 保留腹鳍和条纹胸鳍。主缸繁殖时模拟雄鱼衔卵口孵，雌鱼巡游为演出设计。
+- [乌鳢 Channa argus 的黄河流域记录](https://www.mee.gov.cn/ywdt/gs/wqgs_1/201809/W020180930503602032636.pdf#page=201)与[护幼资料](https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Northern-Snakehead.pdf#page=10)是金滩湾草岸的参考。用春夏部分个体带幼群表现亲鱼守护，幼群仅作观察，不能单独捕捞。潜水近身突进是游戏演绎。
+- 四种雷龙采用 dragon.gd 和 dragon.gdshader。体长为游戏基准，亮鳞为模拟反光。熟悉度、展鳃咬缸阈值、缸长限制、季节、温度与繁育时长均为玩法参数。现实饲养不建议诱导撞缸。
+- 速鳞拓 FINVOLT 为虚构品牌。参考[市售雷龙颗粒粮分类](https://tao.hooos.com/goods_KZxA79RC3toV07xyjJTmzeFJtW-0Rakk7FBXmqZyXQtn6.html)及玩家提供的包装图，将黑色旋盖、金紫色带与短柱颗粒重新组合，浮水时长与熟悉度收益为游戏设定。

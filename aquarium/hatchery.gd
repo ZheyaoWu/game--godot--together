@@ -9,7 +9,9 @@ const RULES=[
 	[3,25,27,5.5,6.5,5,640,0,260],[2,24,28,6.,7.,8,500,0,360],
 	[3,24,27,5.5,7.,6,540,0,300],[2,24,27,5.5,7.,7,510,0,360],
 	[3,19,24,6.5,7.5,10,720,0,360],[3,20,25,6.5,8.,12,810,0,480],[4,19,24,6.5,7.5,10,840,0,480],
-	[3,19,25,6.5,8.,12,900,0,480],[4,21,27,6.5,8.,12,900,0,480]]
+	[3,19,25,6.5,8.,12,900,0,480],[4,21,27,6.5,8.,12,900,0,480],
+	[3,22,25,6.,7.5,9,720,0,480],[3,22,26,6.,8.,12,800,0,480],
+	[5,21,25,6.,7.5,9,1200,0,480],[4,21,27,6.,8.,12,940,0,480]]
 const GOODS=[
 	["隔卵网",60,"隔开亲鱼，提高存活率"],["人工产卵丝",40,"可替代缸中细叶水草"],
 	["遮光罩",100,"自动遮光，保护感光卵"],["榄仁叶",20,"一份降低 0.5 pH"],
@@ -87,7 +89,9 @@ func begin_main():
 func main_panel(j,c):
 	j.heading(shop.STOCK[int(c.id)][0]+"  ·  主缸繁殖")
 	j.line("父鱼 "+shop.family.label(c.dad)+"     母鱼 "+shop.family.label(c.mom),18)
-	j.line("石下黏卵，母鱼离巢后由公鱼扇鳍护卵。" if c.id in [31,32] else ("亲鱼并排翻动底砂，卵留在砂砾中。" if c.id==30 else "追逐后并游撒卵，卵散落草间，亲鱼不留守。"))
+	if c.id==37: j.line("雄鱼将卵含入口中孵化，雌鱼在外围巡护。")
+	elif c.id in [35,36,38]: j.line("亲鱼环抱产卵，卵浮在水面附近，双亲留守。")
+	else: j.line("石下黏卵，母鱼离巢后由公鱼扇鳍护卵。" if c.id in [31,32] else ("亲鱼并排翻动底砂，卵留在砂砾中。" if c.id==30 else "追逐后并游撒卵，卵散落草间，亲鱼不留守。"))
 	info=j.line("",17,"256658",65)
 	panel=info
 	action=null
@@ -218,7 +222,7 @@ func settle(stamp):
 	if not c.returned and stamp>=c.spawn+12:
 		var old=s.duplicate(true)
 		for e in s.owned:
-			if e.uid in [c.dad,c.mom]: e.rest=(c.hatch if c.get("main",false) and c.id in [31,32] and e.uid==c.dad else c.spawn)+180
+			if e.uid in [c.dad,c.mom]: e.rest=(c.hatch if c.get("main",false) and (c.id in [35,36,37,38] or (c.id in [31,32] and e.uid==c.dad)) else c.spawn)+180
 		if not c.get("main",false): s.suite=[]
 		shop.family.pair_event(c.dad,c.mom,c.spawn)
 		c.returned=true

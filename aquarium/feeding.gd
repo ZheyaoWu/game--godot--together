@@ -3,14 +3,15 @@ const FOOD=[
 	["溪谷日粮",30,4,"d7a04d","基础碎粒"],
 	["绯丸小粒",60,8,"e97852","藻香贴片"],
 	["彩澜薄片",120,14,"3bb4ab","彩色薄片"],
-	["锦耀微珠",180,20,"8461bb","精选微粒"]]
+	["锦耀微珠",180,20,"8461bb","精选微粒"],
+	["速鳞拓",165,18,"80539c","雷龙浮棒"]]
 const PORTIONS=60
 const LOAD_STEP=18
 const DECAY=30
 var shop
 var open=Button.new()
 var warning=ConfirmationDialog.new()
-const COUNTS=[15,6,12,20]
+const COUNTS=[15,6,12,20,7]
 var selected=-1
 var mouse=Vector2.ZERO
 var held=false
@@ -38,6 +39,9 @@ static func multiplier(value):
 func init(host):
 	shop=host
 	shop.state.merge({"sprinkles":[0,0,0,0],"food":[0,0,0,0],"burden":0,"decay_at":0,"fed_day":0,"fed_count":0})
+
+	for k in ["food","sprinkles"]:
+		while shop.state[k].size()<FOOD.size(): shop.state[k].append(0)
 
 func _ready():
 	shop.btn(shop.put(shop,open,320,90,236,46),"喂食",shop.show_page.bind(5))
@@ -145,10 +149,11 @@ func cards(msg):
 		p.custom_minimum_size=Vector2(278,161)
 		shop.grid.add_child(p)
 		p.add_theme_stylebox_override("panel",shop.style("fff5de",info[3],16))
-		for box in [[23,17,40,15,"384839"],[17,30,52,57,info[3]],[19,45,48,26,"fff6d7"],[24,34,4,9,"ffffff"]]:
+		for box in [] if i==4 else [[23,17,40,15,"384839"],[17,30,52,57,info[3]],[19,45,48,26,"fff6d7"],[24,34,4,9,"ffffff"]]:
 			var part=shop.put(p,Panel.new(),box[0],box[1],box[2],box[3])
 			part.add_theme_stylebox_override("panel",shop.style(box[4],box[4],6))
-		shop.caption(shop.put(p,Label.new(),18,44,50,26),"★".repeat(i+1),11,"975424")
+		if i==4: preload("res://lid.gd").jar(p)
+		else: shop.caption(shop.put(p,Label.new(),18,44,50,26),"★".repeat(i+1),11,"975424")
 		shop.caption(shop.put(p,Label.new(),74,8,196,32),info[0]+"  ·  "+info[4],17)
 		shop.caption(shop.put(p,Label.new(),74,39,196,56),"成长 / 孕期 +%d 秒\n剩余 %d 次"%[info[2],shop.state.food[i]],16)
 		shop.btn(shop.put(p,Button.new(),10,105,143,43),"购买 %d 金币"%info[1],buy.bind(i))
@@ -320,7 +325,7 @@ func drop(p,confirmed=false):
 func scatter(i,p):
 	finished=shop.state.sprinkles[i]==0
 	if finished: held=false
-	var n=[6,3,5,7][i]
+	var n=[6,3,5,7,4][i]
 	var start=randf()*TAU
 	for j in n:
 		var a=start+j*2.4
@@ -334,6 +339,12 @@ func make_piece(i,p,j):
 	var obj=MeshInstance3D.new()
 	var shape
 	if shapes.has(i): shape=shapes[i]
+	elif i==4:
+		shape=CylinderMesh.new()
+		shape.top_radius=.034
+		shape.bottom_radius=.037
+		shape.height=.107
+		shape.radial_segments=12
 	elif i==1:
 		shape=CylinderMesh.new()
 		shape.top_radius=.094
@@ -353,7 +364,7 @@ func make_piece(i,p,j):
 	shapes[i]=shape
 	obj.mesh=shape
 	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(["b56527","80a544","f59846","de4121"][i]).lightened(randf_range(0.,.2))
+	mat.albedo_color=Color(["b56527","80a544","f59846","de4121","af742e"][i]).lightened(randf_range(0.,.2))
 	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.render_priority=5
 	mat.emission_enabled=true
@@ -364,7 +375,7 @@ func make_piece(i,p,j):
 	water.add_child(obj)
 	obj.rotation.y=randf()*TAU
 	obj.position=p+Vector3.UP*.32
-	morsels.append({"node":obj,"age":-j*.012,"ring":j==0,"float":randf_range(2.,8.),"sink":[.39,.51,.21,.33][i],"rest":0.,"i":i,"seed":randf()*TAU})
+	morsels.append({"node":obj,"age":-j*.012,"ring":j==0,"float":13. if i==4 else randf_range(2.,8.),"sink":[.39,.51,.21,.33,.14][i],"rest":0.,"i":i,"seed":randf()*TAU})
 
 var morsels=[]
 var timer=0.
@@ -435,7 +446,7 @@ func drift(dt):
 			obj.material_override.albedo_color.a=1.-smoothstep(3.,4.,food.rest)
 			gone=food.rest>=4.
 		else:
-			obj.rotation.z=wave*(.54 if food.i==2 else .11)
+			obj.rotation.z=1.45+wave*.23 if food.i==4 else wave*(.54 if food.i==2 else .11)
 			obj.position.x=clampf(obj.position.x+dt*wave*.065,-4.08,4.08)
 			if food.ring and u>=.22 and u-dt<.22: ripple(obj)
 			if u<.22: obj.position.y=3.74-(3.741-surface_y())*pow(maxf(0.,u)/.22,2)
@@ -454,6 +465,11 @@ func drift(dt):
 					f.meal_target=null
 				elif f.mouth().distance_to(obj.position)<.085+.064*f.scale.x:
 					f.chewing=.68
+					if f.has_method("gulp"):
+						f.gulp(food.i==4)
+						if obj.position.y>surface_y()-.15:
+							preload("res://lid.gd").splash(obj.get_parent(),obj.position)
+							ripple(obj)
 					gone=true
 					break
 		if gone:

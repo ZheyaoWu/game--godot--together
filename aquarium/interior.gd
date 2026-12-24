@@ -28,9 +28,12 @@ const ITEMS=[
 	["暮橙 · 圆毯",0,10.,10.,.07,0],
 	["月白 · 龟背竹",86,5.6,5.6,7.3,0,"f0e4cd","a68464"],
 	["青釉 · 斑叶竹芋",68,4.6,4.6,4.9,0,"53958c","e5c489"],
-	["陶土 · 四季柠檬",126,6.,6.,9.3,0,"ca7551","f8d4a0"]
+	["陶土 · 四季柠檬",126,6.,6.,9.3,0,"ca7551","f8d4a0"],
+	["雾银 · 120 底柜",0,12.6,6.,5.,450,"79868f","333e49"],
+	["曜石 · 180 底柜",0,18.6,7.5,5.,980,"394758","192128"],
+	["云白 · 250 底柜",0,25.6,9.5,5.,2100,"dce4e6","637078"]
 ]
-const MASS=[8,30,80,160]
+const MASS=[8,30,80,160,390,880,1860]
 var room
 var shop
 var data={}
@@ -128,7 +131,12 @@ func setup(host):
 			if not valid("X"): break
 	for k in room.tanks:
 		var id="T"+str(k)
-		var index=shop.state.order.find(k)
+		if k>=4:
+			var stand="D"+str(k)
+			kinds[stand]=22+k
+			data.merge({stand:[room.bases[k],1.2,0.],id:[stand,0]})
+			continue
+		var index=shop.state.order.filter(func(t):return t<4).find(k)
 		data.merge({id:["B" if index<3 else "X",index%3]})
 		data[id][1]=int(data[id][1])
 		if conflict(id):
@@ -399,7 +407,7 @@ func choose(id):
 				popup.add_item(label)
 				popup.set_item_metadata(popup.item_count-1,[desk,slot])
 	elif kinds[id] in HANG and not ceiling_visible: toggle_overhead()
-	remove.disabled=id in ["B","X"] or id.begins_with("T")
+	remove.disabled=id.begins_with("D") or id in ["B","X"] or id.begins_with("T")
 	if not data.has(id):
 		if not nodes.has(id): model(id)
 		for z in range(10,-4,-1):

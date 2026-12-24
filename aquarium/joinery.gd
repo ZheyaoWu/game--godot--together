@@ -53,6 +53,16 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=26:
+		part(self,0,h*.5,0,w-.24,h-.36,d-.24,b)
+		for y in [.24,h-.13]: part(self,0,y,0,w,.26,d,a)
+		var panels=roundi(w/2.8)
+		var unit=w/panels
+		for j in panels:
+			var x=(j+.5)*unit-w*.5
+			part(self,x,h*.5,d*.5-.075,unit-.06,h-.86,.14,a)
+			part(self,x,h-.68,d*.5,unit*.72,.058,.048,b)
+		return
 	if i>=23:
 		preload("res://pots.gd").new().plant(self,i,a,b)
 		return

@@ -25,12 +25,12 @@ var instruments=preload("res://instruments.gd").new()
 
 
 var hovering=false
-const LENGTH=[20,40,60,80]
-const ROWS_Z=[5,9,11,15]
-const LIMIT=[3,7,15,25]
-const PRICE=[0,100,300,700]
-const SIZE=["20×14×16","40×23×25","60×30×35","80×40×40"]
-const FLOW=[75,180,450,1000]
+const LENGTH=[20,40,60,80,120,180,250]
+const ROWS_Z=[5,9,11,15,19,23,29]
+const LIMIT=[3,7,15,25,34,46,60]
+const PRICE=[0,100,300,700,1350,2400,3900]
+const SIZE=["20×14×16","40×23×25","60×30×35","80×40×40","120×55×50","180×70×60","250×90×75"]
+const FLOW=[75,180,450,1000,2100,4100,7800]
 const WATT=preload("res://electricity.gd").LIGHT_W
 const EXTRA=[["电子温度计",12,"贴壁数显 · 实时水温"],["水质检测仪",35,"显示水质、污物与余氯"],["CO₂ 浓度监测仪",20,"显示溶解 CO₂ 浓度"],["深海蓝背景板",25,"蓝色渐变背景"],["水草泥",30,"深色底床 · 分株速度 +15%"],["CO₂ 供气套装",55,"逐步供气 · 促进水草分株"]]
 
@@ -45,6 +45,9 @@ signal built
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
+	var guard=preload("res://lid.gd").new()
+	guard.shop=shop
+	tank.add_child(guard)
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
 	var s=shop.state
@@ -362,9 +365,23 @@ func thermal_cards():
 			step.tooltip_text="调整本缸共用目标温度，每次 0.1°C"
 	update_thermal()
 
+func accessory(key,cost):
+	if shop.state.get(key,false): return
+	if shop.state.coins<cost:
+		shop.notice.text="金币不足"
+		return
+	var old=shop.state.duplicate(true)
+	shop.state.coins-=cost
+	shop.state[key]=true
+	if shop.family.persist(old):
+		shop.show_page(3,"防跳网已安装，投喂时自动移开" if key=="lid" else "回到主缸，按住 T 移动鼠标逗鱼")
+	else: shop.notice.text=shop.family.error
+
 func cards():
 	var s=shop.state
 	var t=int(s.tier)
+	offer("磁吸防跳网","雷龙入缸必备 · 本缸专用\n喂食时自动移开，结束后合盖",65,"已安装" if s.get("lid",false) else "",accessory.bind("lid",65))
+	offer("赤珠 · 逗鱼棒","本缸按住 T 移动鼠标\n喂熟后可见展鳃、咬缸",45,"已配备 · 按住 T" if s.get("wand",false) else "",accessory.bind("wand",45))
 	refill_button=offer("水位与适温","",0,"",refill)
 	refill_button.size.x=132
 	refill_button.text="免费补水"
@@ -377,7 +394,7 @@ func cards():
 	for i in [0,2]:
 		var price=COST[i]+(maxi(0,t-1)*25 if i!=1 else 0)
 		var installed=s.devices[i] and (i==1 or (s.filter_size if i==0 else s.light_size)==t)
-		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["迷你","小","中","大"][t],LENGTH[t]],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[LENGTH[t],WATT[t]]][i]
+		var desc=["%d L/h  ·  %s型\n适配 %d cm 缸"%[FLOW[t],["迷你","小","中","大","加长","宽景","巨幕"][t],LENGTH[t]],DESC[1],"%d cm  ·  %d W\n分株速度 +50%%"%[LENGTH[t],WATT[t]]][i]
 		if i==0:
 			desc="%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]]+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		var btn=offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))

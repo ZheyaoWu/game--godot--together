@@ -2,7 +2,7 @@ extends RefCounted
 
 # Game equipment ratings, watts. One kWh is one unit on the statement.
 const PRICE=.6
-const LIGHT_W=[6,15,30,48]
+const LIGHT_W=[6,15,30,48,75,110,155]
 const ROOM="room"
 const KEEP=7
 
@@ -44,10 +44,10 @@ static func aquarium(tank,controls,duty,added_litres,hours):
 	var light=LIGHT_W[int(tank.get("light_size",k))] if devices[2] else 3.
 	loads["水草灯" if devices[2] else "缸顶灯"]=lamp(controls,"L"+str(k),light)
 	if not tank.get("wet",false): return loads
-	if devices[0]: loads["过滤器"]=[3.,5.,8.,12.][int(tank.get("filter_size",k))]
-	if devices[1]: loads["加热棒"]=[25.,50.,100.,150.][k]*duty if mode=="heat" else 0.
+	if devices[0]: loads["过滤器"]=[3.,5.,8.,12.,24.,42.,66.][int(tank.get("filter_size",k))]
+	if devices[1]: loads["加热棒"]=[25.,50.,100.,150.,300.,600.,1200.][k]*duty if mode=="heat" else 0.
 	if tank.has("cool_fan"): loads["降温风扇"]=5. if mode=="fan" else 0.
-	if tank.has("chiller"): loads["冷水机"]=[55.,85.,130.,200.][k]*duty if mode=="chiller" else 0.
+	if tank.has("chiller"): loads["冷水机"]=[55.,85.,130.,200.,400.,750.,1400.][k]*duty if mode=="chiller" else 0.
 	for i in 3:
 		if i in extras: loads[["温度计","水质监测","CO₂ 监测"][i]]=[.1,1.5,1.][i]
 	# 6 W pump, equivalent to one minute per litre. Integrate the brief
