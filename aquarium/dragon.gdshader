@@ -81,6 +81,53 @@ float clay_grain(vec2 coord){
  h+=dot(h,h.yzx+19.19);
  return (fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.3,1.,length(fwidth(g))));
 }
+// Broad reflection from many differently oriented platelets. Colour pairs
+// are art direction, not measured spectra. Use the existing tank/field key.
+vec3 satin(vec3 normal,vec3 eye,vec3 pos,mat4 camera,vec2 skin,float scale_seed,float relief,float pigment){
+ vec3 l=(camera*vec4(key_light.xyz,distant_key?0.:1.)).xyz;
+ if(!distant_key) l-=pos;
+ float flux=key_light.w*clamp(radiance,0.,1.6)/(1.+(distant_key?0.:.021*dot(l,l)));
+ l*=inversesqrt(max(.00001,dot(l,l)));
+ vec3 h=l+eye;
+ h*=inversesqrt(max(.00001,dot(h,h)));
+ float nl=max(0.,dot(normal,l));
+ float nv=clamp(dot(normal,eye),0.,1.);
+ float nh=clamp(dot(normal,h),0.,1.);
+ float face=smoothstep(-.09,.08,skin.y);
+ float fleck=clay_grain(skin*3.43)+.42*clay_grain(skin*1.93);
+ float cloud=tissue(skin*vec2(14.,22.)+markings.z);
+ float shift=smoothstep(.09,.78,.68*(1.-nv)+.35*(1.-nl)+.25*(1.-dot(h,eye))+.2*cloud+.09*(scale_seed-.5));
+ vec3 a=vec3(.035,.65,.49), b=vec3(.08,.28,.98);
+ float strength=.58;
+ if(species==1){
+  a=vec3(.94,.82,.69); b=vec3(.52,.88,1.);
+  strength=.11+.87*smoothstep(.78,.95,scale_seed);
+ }else if(species==2){
+  a=vec3(.96,.42,.07); b=vec3(.88,.72,.25);
+  strength=.18+.33*smoothstep(.18,.62,pigment);
+ }else if(species==3){
+  a=vec3(.49,.42,.18); b=vec3(.42,.57,.36); strength=.14;
+ }else if(species==4){
+  a=vec3(.09,.31,.86); b=vec3(.08,.79,.92);
+  strength=.58+.27*face;
+ }else if(species==5){
+  a=vec3(.22,.43,.87); b=vec3(.61,.82,1.);
+  strength=.38+.43*relief;
+ }else if(species==6){
+  a=mix(vec3(.97,.56,.12),vec3(.025,.72,.63),smoothstep(-.036,.055,skin.y+.103*(cloud-.5)));
+  b=vec3(.022,.54,1.);
+  strength=.82;
+ }else if(species==7){
+  a=vec3(.045,.78,.21); b=vec3(.015,.55,.83); strength=.81;
+ }else if(species==8){
+  a=vec3(.56,.52,.21); b=vec3(.09,.59,.73); strength=.43;
+ }
+ float coat=(.61+.39*relief)*(.76+.4*scale_seed+.67*fleck);
+ float broad=.18+.47*nl+.61*pow(nh,8.);
+ float visibility=smoothstep(.0,.26,nv)*smoothstep(.0,.38,nl);
+ return key_rgb*mix(a,b,shift)*strength*flux*coat*broad*visibility*(.19+.57*lustre);
+}
+
 void fragment(){
  float x=p.x,y=p.y;
 
@@ -90,15 +137,17 @@ void fragment(){
  if(species==3){base=vec3(.52,.48,.32);ink=vec3(.105,.1,.067);gem=vec3(.7,.75,.44);trim=vec3(.75,.62,.37);}
  if(species==4){base=vec3(.14,.29,.48);gem=vec3(.07,.66,1.);trim=vec3(1.,.26,.075);}
  if(species==5){base=vec3(.26,.42,.56);gem=vec3(.16,.56,1.);trim=vec3(.84,.92,1.);}
- if(species==6){base=vec3(.61,.78,.77);gem=vec3(.12,.96,.82);trim=vec3(.98,.68,.23);}
- if(species==7){base=vec3(.28,.46,.56);gem=vec3(.08,.68,.98);trim=vec3(1.,.66,.16);}
- if(species==8){base=vec3(.48,.59,.58);gem=vec3(.24,.65,1.);trim=vec3(.98,.88,.65);}
+ if(species==6){base=vec3(.28,.45,.4);gem=vec3(.12,.96,.82);trim=vec3(.98,.68,.23);}
+ if(species==7){base=vec3(.135,.32,.23);gem=vec3(.08,.68,.98);trim=vec3(1.,.66,.16);}
+ if(species==8){base=vec3(.39,.46,.37);gem=vec3(.24,.65,1.);trim=vec3(.98,.88,.65);}
  vec3 c=base;
  float mottling=tissue(p.xy*vec2(74.,103.))-.5;
  float micro=tissue(p.xy*460.)-.5;
  float firelight=0.;
  float sweep=.5+.5*cos(6.1*yaw+4.7*x+9.*y);
  float mask=0.;
+ float plate_seed=.5, raised=.5;
+ vec2 skin=p.xy;
  float glint=0.;
  float edge=1.-abs(dot(normalize(NORMAL),VIEW));
  if(part>=7){
@@ -131,6 +180,9 @@ void fragment(){
  edge_d+=.037*mottling;
  float plate=1.-smoothstep(.485-aa,.525+aa,edge_d);
  float grain=hash(cell+markings.z);
+ skin=head_uv;
+ plate_seed=mix(.5,grain,1.-smoothstep(.38,1.21,length(fwidth(lattice))));
+ raised=plate;
  float facet=plate*(.72+.28*cos(4.*(local.x+local.y)));
  vec2 s=vec2(x*64.,y*84.);
  s.x+=mod(floor(s.y),2.)*.5;
@@ -172,9 +224,13 @@ void fragment(){
    float radius=.33+.245*offset+.16*mottling;
    mask=step(grain,chance)*(1.-smoothstep(radius-aa,radius+aa,d))*plate;
    float head=smoothstep(.17,.32,x);
-   mask=mix(mask,flecks(head_uv*vec2(43.,51.),.43,.13,.14),head);
+   vec2 freckles=head_uv*vec2(33.,45.)+.27*vec2(mottling,tissue(head_uv*60.)-.5);
+   float pore=flecks(freckles,.51+.23*markings.x,.18,.197);
+   float lace=tissue(head_uv*vec2(45.,60.)+mottling*.65);
+   float maze=smoothstep(.52,.67,lace)*smoothstep(.012,.075,y)*(.77+.23*plate);
+   mask=mix(mask,max(pore,maze),head);
    c=mix(c,vec3(.55,.61,.62),.69*smoothstep(.01,.085,-y));
-   c=mix(c,vec3(.53,.69,.71),.35*head);
+   c=mix(c,vec3(.28,.4,.37),.35*head);
    c*=1.-.29*smoothstep(.015,.09,-y)*head;
    gem=mix(vec3(.09,.62,1.),vec3(.16,1.,.69),sweep);
    glint=(.055+.36*sweep)*(.31+.69*facet)*(.52+.48*side);
@@ -373,7 +429,7 @@ void fragment(){
   c*=.91+.09*flare;
  }else if(royal) sheen=mix(sheen,vec3(1.,.79,.29),.35+.35*sin(x*24.));
  glint*=.24+1.07*lustre;
- c=mix(c,sheen,clamp(glint*flash,0.,1.));
+ c=mix(c,sheen,clamp(glint*flash,0.,1.)*((part==0||part==6)?.28:1.));
  c=mix(c,vec3(1.,.42,.035),firelight);
  // Overlap the fin membrane and the end of the caudal peduncle in one
  // continuous pigment field, evaluated in rest space on both surfaces.
@@ -398,6 +454,20 @@ void fragment(){
  vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
  vec3 reflected=pearl_flash(vec2(x*2.56,y*2.48),n,VIEW,VERTEX,VIEW_MATRIX,gem,sheen,glint,part==0?.36:.14);
  EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.66+.17*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;
+ if(part==0||part==6){
+  float reserve=(1.-mask)*smoothstep(.10,.36,value);
+  if(species==4) reserve*=1.-smoothstep(.2,.5,c.r-c.b);
+  if(species==7) reserve*=1.-smoothstep(.14,.48,c.r-c.b);
+  if(species==0) reserve*=1.-smoothstep(.1,.4,c.r-c.b);
+  float coat=reserve*smoothstep(-.725,-.58,x);
+  vec3 layer=satin(n,VIEW,VERTEX,VIEW_MATRIX,skin,plate_seed,raised,value);
+  EMISSION=EMISSION*(.68+.24*reserve)+layer*coat;
+  ALBEDO*=1.+.29*clay_grain(skin*3.43)*coat;
+  if(species==6||species==7) EMISSION*=.74;
+  ROUGHNESS=clamp(.84-.17*lustre+.06*tooth,.63,.91);
+  SPECULAR=.12;
+  METALLIC=.045;
+ }
  if(part==0){
   ALBEDO=mix(ALBEDO,vec3(.008,.013,.015),UV2.x)+UV2.y*vec3(.081,.087,.063);
   EMISSION*=1.-UV2.x;
