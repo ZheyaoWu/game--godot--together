@@ -142,6 +142,36 @@ void fragment(){
 	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.89;
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity*1.12,glints*bright*(pattern==10?.1:.37));
 	if(pattern>=0){
+		float zone=glints*bright;
+		float veil=mask*.47;
+		float points=.24*zone;
+		if(pattern==0){ veil*=cool; points*=cool; }
+		if(pattern==1||pattern==14){
+			float shoulder=smoothstep(-.05,.13,x);
+			veil*=shoulder; points*=shoulder;
+			if(pattern==14) face_tint=vec3(.51,.68,.91);
+		}
+		if(pattern==2||pattern==11){
+			veil+=.15*saddle*cool;
+			edge_tint=pattern==2?vec3(.23,.82,.46):vec3(.17,.09,.97);
+		}
+		if(pattern==3||pattern==5){ veil+=.18*saddle; points*=1.54; }
+		if(pattern==4||pattern==8){
+			face_tint=pattern==4?vec3(1.,.42,.58):vec3(.17,.84,.73);
+			edge_tint=pattern==4?vec3(.63,.31,.81):vec3(.12,.32,.84);
+			veil+=.11*zone; points*=.5+.68*cool;
+		}
+		if(pattern==6) veil+=.17*lateral;
+		if(pattern==7||pattern==12) points*=smoothstep(.08,.38,c.r);
+		if(pattern==9) points*=.36;
+		if(pattern==10){
+			face_tint=vec3(1.,.22,.045); edge_tint=vec3(1.,.39,.13);
+			veil=.052*saddle; points*=.32;
+		}
+		if(pattern==13) edge_tint=vec3(.85,.39,.66);
+		if(pattern==15){ points=zone*(.27+.79*cool); veil+=.16*saddle*cool; }
+		EMISSION*=.78;
+		EMISSION+=scale_satin(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,veil,points,1.)*intensity;
 		float bridge=1.-smoothstep(-.52,-.398,x);
 		ALBEDO=mix(ALBEDO,caudal(p),bridge);
 		ALBEDO/=1.+.32*ALBEDO;

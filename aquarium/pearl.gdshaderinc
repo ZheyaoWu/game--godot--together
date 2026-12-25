@@ -59,3 +59,41 @@ vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){
 	c+=vec3(.057,.11,.13)*zone*pow(max(0.,1.-abs(y-.57)),15.);
 	return c;
 }
+
+// Rest-space rows of platelets. The narrow lobe travels with the reflected
+// key, not a timer. Average unresolved flakes to avoid glittering pixels.
+vec3 scale_satin(vec2 uv,vec3 n,vec3 eye,vec3 pos,mat4 camera,
+                  vec3 face,vec3 edge,float veil,float points,float size){
+ vec3 light=(camera*vec4(key_light.xyz,distant_key?0.:1.)).xyz;
+ if(!distant_key) light-=pos;
+ float flux=key_light.w*radiance/(1.+(distant_key?0.:.021*dot(light,light)));
+ light*=inversesqrt(max(.00001,dot(light,light)));
+ vec3 h=eye+light;
+ h*=inversesqrt(max(.00001,dot(h,h)));
+ float nl=clamp(dot(n,light),0.,1.);
+ float nv=clamp(dot(n,eye),0.,1.);
+ float nh=clamp(dot(n,h),0.,1.);
+ vec2 g=uv*vec2(28.,37.)*size;
+ float filter_width=length(fwidth(g));
+ float detail=1.-smoothstep(.26,1.04,filter_width);
+ g.x+=.5*mod(floor(g.y),2.);
+ vec2 d=fract(g)-.5;
+ vec3 r=fract(floor(g).xyx*vec3(.1031,.11369,.13787));
+ r+=dot(r,r.yzx+19.19);
+ float seed=fract((r.x+r.y)*r.z);
+ float tilt=(seed-.5)*detail;
+ float arc=1.-smoothstep(.02,.17,abs(d.x+.28-.8*d.y*d.y));
+ float plate=clamp(nh+(.29*tilt-.09*d.y*detail)*sqrt(max(0.,1.-nh*nh)),0.,1.);
+ float turn=smoothstep(.045,.68,.71*(1.-nv)+.31*(1.-nl)+.2*(1.-dot(h,eye))+.13*tilt);
+ vec3 hue=mix(face,edge,turn);
+ float grain=mix(.22,arc,detail);
+ float dust=(.24+.45*nl+.68*pow(plate,10.))*(.77+.39*tilt+.43*grain);
+ float fleck=pow(plate,58.)*(.19+1.4*grain+.39*tilt);
+ // The elongated flank also catches overhead light across its curved
+ // vertical section. Keep the horizontal sweep as the fish turns.
+ float alignment=dot(n.xz,h.xz)*inversesqrt(max(.0001,dot(n.xz,n.xz)*dot(h.xz,h.xz)));
+ float sweep=pow(clamp(alignment,0.,1.),32.)*smoothstep(-.2,.44,n.y+.36);
+ float band=sweep*(.74+.65*tilt+.83*grain);
+ return key_rgb*flux*smoothstep(-.08,.27,dot(n,light))*smoothstep(.01,.27,nv)*
+        (hue*(dust+.81*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.57*band)*points);
+}

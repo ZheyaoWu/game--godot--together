@@ -327,6 +327,37 @@ void fragment(){
 	ALBEDO=mix(silver,col,pale)*.83;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,direct,glancing,spark*pale,shine);
+	if(part==0 && kind<14){
+		float body=smoothstep(-.58,-.38,x)*(1.-smoothstep(.21,.36,x));
+		float veil=.41*spark;
+		float points=.63*shine;
+		float size=1.;
+		if(kind<=2){
+			// Confine the colour change to the longitudinal reflector.
+			veil=.53*spark; points+=.31*spark;
+			if(kind<=1){ veil*=1.-.92*night_rest; points*=1.-.92*night_rest; }
+		}else if(kind==3||kind==8||kind==11){
+			direct=kind==8?vec3(.89,.85,.63):vec3(.62,.86,.91);
+			glancing=kind==11?vec3(.31,.76,.73):vec3(.42,.48,.79);
+			veil+=kind==11?.048:.105;
+			points+=kind==11?.07:.19;
+		}else if(kind==4||kind==12){
+			points+=.46*spark;
+		}else if(kind==5||kind==13){
+			direct=vec3(.94,.31,.095); glancing=vec3(.98,.54,.25);
+			veil+=.044; points*=.71;
+		}else if(kind==6){
+			veil+=.16*shine;
+		}else if(kind==7){
+			veil+=.07*smoothstep(-.5,.24,y);
+		}else if(kind==9){
+			veil*=1.56; points*=display_male?1.22:.59;
+		}else if(kind==10){
+			size=.73; points*=1.77; veil*=.76;
+		}
+		EMISSION*=.74;
+		EMISSION+=body*pale*scale_satin(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,direct,glancing,veil,points,size);
+	}
 	EMISSION+=ALBEDO*.065*radiance;
 	SPECULAR=part==0?.125:.09;
 	ALPHA=min(1.,alpha);
