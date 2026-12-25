@@ -6,7 +6,8 @@ static func shape(parent,mesh,p,size,color,metal=0.):
 	m.material_override=StandardMaterial3D.new()
 	m.material_override.albedo_color=Color(color)
 	m.material_override.metallic=metal
-	m.material_override.roughness=.32
+	m.material_override.roughness=lerpf(.86,.32,metal)
+	m.material_override.metallic_specular=.19+.27*metal
 	m.position=p
 	m.scale=size
 	parent.add_child(m)
@@ -14,8 +15,8 @@ static func shape(parent,mesh,p,size,color,metal=0.):
 
 static func oval(parent,p,size,color,metal=0.):
 	var mesh=SphereMesh.new()
-	mesh.radial_segments=16
-	mesh.rings=8
+	mesh.radial_segments=28
+	mesh.rings=16
 	return shape(parent,mesh,p,size,color,metal)
 
 static func bar(parent,a,b,r,color,end=-1.):
@@ -41,17 +42,24 @@ static func kit(w,e,portrait):
 	var b=w.body
 	if portrait:
 		oval(b,Vector3(0,1.505,-.132),Vector3(.034,.04,.026),"da926c")
-		for i in 7:
-			var x=(i-3)*.031
-			oval(b,Vector3(x,1.623+.009*cos(i),-.079+.031*absf(x)/.093),Vector3(.078,.088,.103),"583728" if i%2 else "4a3026").rotation.z=.42
+		for i in 15:
+			var x=(i-7)*.016
+			var fringe=oval(b,Vector3(x,1.614+.016*sin(i*.43),-.104+.055*pow(x/.115,2)),Vector3(.042,.097+.021*cos(i),.065),["583728","4a3026","633e2b"][i%3])
+			fringe.rotation.z=.32+.26*sin(i*.37)
+		for j in 9:
+			var t=(j-4)*.009
+			oval(b,Vector3(t,1.472+3.2*t*t,-.125+3.*t*t),Vector3(.014,.006,.009),"874534")
 		for m in b.get_children():
 			if m is MeshInstance3D: m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for side in [-1.,1.]:
-			oval(b,Vector3(side*.054,1.534,-.13),Vector3(.019,.028,.018),"362f2b")
+			oval(b,Vector3(side*.059,1.507,-.121),Vector3(.053,.023,.009),"ec9979")
+			oval(b,Vector3(side*.054,1.534,-.124),Vector3(.039,.031,.019),"fff1d6")
+			oval(b,Vector3(side*.054,1.534,-.13),Vector3(.023,.027,.021),"362f2b")
 			bar(b,Vector3(side*.031,1.559,-.132),Vector3(side*.074,1.563,-.118),.005,"643c2d")
-			oval(b,Vector3(side*.053,1.54,-.138),Vector3(.007,.007,.006),"ffefd5")
+			oval(b,Vector3(side*.053,1.54,-.14),Vector3(.007,.007,.006),"ffefd5")
 			oval(b,Vector3(side*.129,1.523,0),Vector3(.044,.069,.052),"d39670")
-		oval(b,Vector3(0,1.473,-.127),Vector3(.039,.008,.008),"894b3b")
+			oval(b,Vector3(side*.137,1.521,-.019),Vector3(.021,.041,.016),"b77359")
+			oval(b,Vector3(side*.116,1.567,-.035),Vector3(.034,.086,.069),"54392d").rotation.x=.28
 	if e[1]:
 		var h=[0.,.38,.46,.54][e[1]]
 		var cylinder=bar(b,Vector3(0,.94,.207),Vector3(0,.94+h,.207),.102,"bbc7c8")

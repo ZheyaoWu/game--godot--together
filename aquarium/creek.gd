@@ -85,6 +85,13 @@ func pose_net():
 	net.position=pos.lerp(idle,back)
 	net.rotation=Vector3(.22-.62*push+.97*lift-.35*back,-.35+.35*push-.35*back,.24-.38*push+.21*lift+.17*back)
 
+func water_step(surface,quick):
+	if surface!="wade": return
+	var point=cam.position+cam.basis.x*(.12 if cos(walker.beat)>0. else -.12)
+	point+=motion.velocity.normalized()*.31
+	point.y=.014
+	preload("res://lid.gd").splash(motion,point,.92 if quick else .54)
+
 func capture(on):
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 	if not on:
@@ -99,6 +106,7 @@ func _ready():
 	previous_mouse=Input.mouse_mode
 	capture(true)
 	add_child(walker)
+	walker.footfall.connect(water_step)
 	main=shop.get_parent()
 	main.process_mode=Node.PROCESS_MODE_DISABLED
 	main.hide()
@@ -279,6 +287,14 @@ func sounds():
 		player.volume_db=-22. if player==ambient else -65.
 		player.play()
 
+func footing(p):
+	var h=world.ground(p.x,p.z)
+	for rock in world.rocks:
+		if absf(rock[0].z-p.z)>1.6: continue
+		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
+		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
+	return h
+
 func walk(dt):
 	var input=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: input=Vector3.ZERO
@@ -298,11 +314,7 @@ func walk(dt):
 			d=d.normalized()*(tree[1]+.26)
 			p.x=tree[0].x+d.x
 			p.z=tree[0].z+d.y
-	var h=world.ground(p.x,p.z)
-	for rock in world.rocks:
-		if absf(rock[0].z-p.z)>1.6: continue
-		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
-		if d<rock[1]: h=maxf(h,rock[0].y+.73*sqrt(rock[1]*rock[1]-d*d))
+	var h=footing(p)
 	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.
 	motion.rise=lerpf(motion.rise,vertical*1.48,1.-exp(-dt*4.8))
@@ -319,6 +331,7 @@ func walk(dt):
 	if h>-.7: y=h+1.55
 	if not dive.return_up or p.y>.13: p.y=lerpf(p.y,y,1.-exp(-dt*12.))
 	p.y=maxf(p.y,h+.25)
+	walker.ground="wade" if h<-.015 else ("rock" if h>world.ground(p.x,p.z)+.01 else "grass")
 	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
 	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
 	motion.tick(self,dt)

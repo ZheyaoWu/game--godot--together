@@ -41,6 +41,12 @@ void vertex(){
 	}
 }
 #include "pearl.gdshaderinc"
+float clay_grain(vec2 coord){
+ vec2 g=coord*147.;
+ vec3 h=fract(floor(g).xyx*vec3(.1031,.11369,.13787));
+ h+=dot(h,h.yzx+19.19);
+ return (fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.3,1.,length(fwidth(g))));
+}
 void fragment(){
 	float x=p.x;
 
@@ -322,9 +328,9 @@ void fragment(){
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,direct,glancing,spark*pale,shine);
 	EMISSION+=ALBEDO*.065*radiance;
-	SPECULAR=part==0?.22:.12;
+	SPECULAR=part==0?.125:.09;
 	ALPHA=min(1.,alpha);
-	ROUGHNESS=.32;
+	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.76;
 	if(stream_tint>0 && CAMERA_POSITION_WORLD.y>0.){
 		vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 		float path=clamp(-world.y/max(.24,normalize(CAMERA_POSITION_WORLD-world).y),0.,4.);

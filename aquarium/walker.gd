@@ -6,6 +6,9 @@ var weight=0.
 var rise=0.
 var speed=0.
 var held=false
+signal footfall(surface,fast)
+var ground="oak"
+var samples={}
 var foot=AudioStreamPlayer.new()
 var body=Node3D.new()
 var offset=0.
@@ -13,11 +16,12 @@ var offset=0.
 func oval(parent,p,size,color):
 	var m=MeshInstance3D.new()
 	m.mesh=SphereMesh.new()
-	m.mesh.radial_segments=24
-	m.mesh.rings=12
+	m.mesh.radial_segments=36
+	m.mesh.rings=20
 	m.material_override=StandardMaterial3D.new()
 	m.material_override.albedo_color=Color(color)
-	m.material_override.roughness=.62
+	m.material_override.roughness=.84
+	m.material_override.metallic_specular=.16
 	if color in ["247771","32938a","28756f","2e4254","364e60","eeb658","c78336","342f31"]:
 		var fabric=ShaderMaterial.new()
 		fabric.shader=preload("res://suit.gdshader")
@@ -40,9 +44,12 @@ func garment(parent,rows,color):
 			var a=TAU*u
 			var slope=rows[mini(j+1,rows.size()-1)]
 			var back=rows[maxi(j-1,0)]
-			st.set_normal(Vector3(sin(a),(back[1]-slope[1])/(slope[0]-back[0]),cos(a)).normalized())
+			var tangent=Vector3(r[1]*cos(a),0,-r[2]*sin(a))
+			var along=Vector3((slope[1]-back[1])*sin(a),slope[0]-back[0],(slope[2]-back[2])*cos(a))
+			st.set_normal(tangent.cross(along).normalized())
 			st.set_uv(Vector2(u,(r[0]-rows[0][0])/(rows[-1][0]-rows[0][0])))
-			st.add_vertex(Vector3(r[1]*sin(a),r[0],r[2]*cos(a)))
+			var fold=1.+(.023*sin(7.*a+j*.75)+.015*sin(13.*a-j))*sin(PI*j/(rows.size()-1.))
+			st.add_vertex(Vector3(r[1]*sin(a)*fold,r[0],r[2]*cos(a)*fold))
 			if j*i:
 				var k=j*33+i
 				for idx in [k-34,k-33,k,k,k-1,k-34]: st.add_index(idx)
@@ -83,8 +90,13 @@ func _ready():
 		garment(elbow,[[-.257,.05,.05],[-.207,.057,.059],[-.089,.067,.069],[-.018,.064,.064],[.04,.034,.034]],"28756f")
 		garment(elbow,[[-.262,.052,.054],[-.255,.061,.062],[-.222,.064,.065],[-.219,.057,.059]],"eeb658")
 		kit.hoop(elbow,Vector3(0,-.242,0),.063,.004,"604b36")
-		oval(elbow,Vector3(0,-.315,0),Vector3(.108,.164,.11),"eeb58e")
+		oval(elbow,Vector3(0,-.315,0),Vector3(.097,.119,.098),"eeb58e")
 		oval(elbow,Vector3(-side*.045,-.29,-.032),Vector3(.053,.087,.048),"e5a57b")
+		for finger in 4:
+			var tip=oval(elbow,Vector3(side*.009,-.365+.005*absf(finger-1.4),.021*(finger-1.5)),Vector3(.036,.085-.011*absf(finger-1.4),.024),"eab087")
+			tip.rotation.z=-side*.22
+		oval(arm,Vector3(side*.072,-.064,0),Vector3(.023,.081,.086),"165357")
+		oval(arm,Vector3(side*.081,-.064,0),Vector3(.012,.048,.052),"eeb658")
 		var leg=joint(body,Vector3(side*.104,.88,0))
 		garment(leg,[[-.442,.04,.052],[-.389,.081,.086],[-.274,.082,.091],[-.119,.097,.111],[.014,.093,.102],[.061,.054,.063]],"2e4254")
 		var knee=joint(leg,Vector3(0,-.401,0))
@@ -93,30 +105,25 @@ func _ready():
 		garment(knee,[[-.39,.071,.079],[-.279,.076,.079],[-.224,.078,.081]],"c78336")
 		kit.hoop(knee,Vector3(0,-.225,0),.081,.008,"543827")
 		for i in 3:
+			kit.bar(knee,Vector3(.036,-.272-i*.024,-.074),Vector3(-.036,-.282-i*.024,-.074),.003,"e5ac68")
 			kit.bar(knee,Vector3(-.036,-.272-i*.024,-.073),Vector3(.036,-.282-i*.024,-.073),.004,"f8ce83")
 		oval(knee,Vector3(0,-.37,-.045),Vector3(.151,.188,.294),"c78336")
 		oval(knee,Vector3(0,-.441,-.051),Vector3(.155,.074,.303),"342f31")
 		limbs.append([arm,leg,knee,side])
 	add_child(foot)
-	var wave=AudioStreamWAV.new()
-	wave.mix_rate=22050
-	wave.format=AudioStreamWAV.FORMAT_16_BITS
-	var bytes=PackedByteArray()
-	bytes.resize(8820)
-	var noise=0.
-	var rng=RandomNumberGenerator.new()
-	for i in 4410:
-		var t=i/22050.
-		noise=lerpf(noise,rng.randf_range(-1.,1.),.34)
-		var impact=sin(TAU*(124.-210.*t)*t)*exp(-34.*t)
-		var sole=noise*(exp(-44.*t)+.54*exp(-58.*abs(t-.058)))
-		bytes.encode_s16(i*2,int((impact*.5+sole*.56)*minf(1.,t*300.)*22000))
-	wave.data=bytes
-	foot.stream=wave
+	foot.max_polyphony=4
+	for key in ["oak","grass","grass2","wade"]:
+		var path="res://step_"+key+".ogg"
+		samples[key]=load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
 
 func step(fast):
-	foot.volume_db=-8 if fast else -12
-	foot.pitch_scale=(1.03 if fast else .88)+.05*cos(beat)
+	var key="grass2" if ground=="grass" and floori(beat/PI)%2 else ground
+	if ground=="rock": key="oak"
+	if foot.stream!=samples[key]: foot.stream=samples[key]
+	foot.volume_db=(-7 if fast else -11)+randf_range(-1.,1.)
+	footfall.emit(ground,fast)
+	foot.pitch_scale=(1.03 if fast else .88)+.05*cos(beat)+randf_range(-.035,.035)
+	if ground=="rock": foot.pitch_scale*=1.48
 	foot.play()
 
 func reset():

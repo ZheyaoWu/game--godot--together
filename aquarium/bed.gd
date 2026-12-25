@@ -79,7 +79,52 @@ func relax(a,b,span):
 	centers[a]-=shift
 	centers[b]+=shift
 
+const STEPS=8
+const W=1024
+const H=384
+var masks=Image.create(W,H*8,false,Image.FORMAT_L8)
+var atlas:ImageTexture
+var cached={}
+
+func stroke(a):
+	var pts=[]
+	for i in range(0,a[7].size(),2): pts.append(Vector2(a[7][i],a[7][i+1]))
+	var line=PackedVector2Array()
+	for i in pts.size()-1:
+		for j in STEPS:
+			line.append(pts[i].cubic_interpolate(pts[i+1],pts[maxi(0,i-1)],pts[mini(pts.size()-1,i+2)],j/float(STEPS)))
+	line.append(pts[-1])
+	return line
+
+# Close along the right side in chord coordinates. Scan convert once per edit.
+func raster(a,index):
+	var line=stroke(a)
+	var d=(line[-1]-line[0]).normalized()
+	var n=d.orthogonal()*24.
+	var start=line[0]-24.*d
+	var end=line[-1]+24.*d
+	line.append_array(PackedVector2Array([end,end+n,start+n,start]))
+	var spans=[]
+	for y in H: spans.append([])
+	var scale2=Vector2(W/8.4,H/3.)
+	var prev=line[-1]*scale2+Vector2(W,H)*.5
+	for point in line:
+		var cur=point*scale2+Vector2(W,H)*.5
+		var lo=maxi(0,ceili(minf(prev.y,cur.y)-.5))
+		var hi=mini(H,ceili(maxf(prev.y,cur.y)-.5))
+		for y in range(lo,hi):
+			var x=lerpf(prev.x,cur.x,(y+.5-prev.y)/(cur.y-prev.y))
+			spans[y].append(clampi(ceili(x-.5),0,W))
+		prev=cur
+	masks.fill_rect(Rect2i(0,index*H,W,H),Color.BLACK)
+	for y in H:
+		var xs=spans[y]
+		xs.sort()
+		for j in range(1,xs.size(),2):
+			if xs[j]>xs[j-1]: masks.fill_rect(Rect2i(xs[j-1],index*H+y,xs[j]-xs[j-1],1),Color.WHITE)
+
 func tint(g,paths):
+	var dirty=false
 	var axes=PackedVector4Array()
 	var settings=PackedVector4Array()
 	var shades=PackedVector4Array()
@@ -90,8 +135,17 @@ func tint(g,paths):
 		var a=paths[i]
 		var c=Color(g.SANDS[int(a[6])][2]).srgb_to_linear()
 		axes[i]=Vector4(a[0],a[1],a[2]-a[0],a[3]-a[1])
-		settings[i]=Vector4(a[4],a[5],float(a[6]==5),0.)
+		settings[i]=Vector4(a[4],a[5],float(a[6]==5),float(a.size()>7))
+		if a.size()>7 and cached.get(i)!=a[7]:
+			raster(a,i)
+			cached[i]=a[7].duplicate()
+			dirty=true
 		shades[i]=Vector4(c.r,c.g,c.b,1.)
+	if dirty:
+		if atlas==null:
+			atlas=ImageTexture.create_from_image(masks)
+			material.set_shader_parameter("masks",atlas)
+		else: atlas.update(masks)
 	material.set_shader_parameter("axes",axes)
 	material.set_shader_parameter("settings",settings)
 	material.set_shader_parameter("shades",shades)
@@ -100,7 +154,13 @@ func tint(g,paths):
 func kind_at(g,p):
 	var kind=int(g.shop.state.sand.get(g.cell(p),-1))
 	if kind<0: return kind
-	for a in g.shop.state.dividers:
+	for i in g.shop.state.dividers.size():
+		var a=g.shop.state.dividers[i]
+		if a.size()>7:
+			var x=clampi(floori((p.x/8.4+.5)*W),0,W-1)
+			var y=clampi(floori((p.z/3.+.5)*H),0,H-1)
+			if (masks.get_pixel(x,i*H+y).r-.5)*a[5]>=0.: kind=int(a[6])
+			continue
 		var v=Vector2(p.x-a[0],p.z-a[1])
 		var d=Vector2(a[2]-a[0],a[3]-a[1])
 		var t=clampf(v.dot(d)/d.length_squared(),0.,1.)

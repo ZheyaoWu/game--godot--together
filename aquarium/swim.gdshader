@@ -2,6 +2,12 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "swim.gdshaderinc"
 #include "pearl.gdshaderinc"
+float clay_grain(vec2 coord){
+ vec2 g=coord*147.;
+ vec3 h=fract(floor(g).xyx*vec3(.1031,.11369,.13787));
+ h+=dot(h,h.yzx+19.19);
+ return (fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.3,1.,length(fwidth(g))));
+}
 void fragment(){
 	vec2 p=pigment;
 	float x=p.x,y=p.y;
@@ -142,6 +148,6 @@ void fragment(){
 		NORMAL=normalize(mix(NORMAL,VIEW,.81*bridge));
 		EMISSION*=1.-bridge;
 	}
-	ROUGHNESS=.32;
-	SPECULAR=.26;
+	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.76;
+	SPECULAR=.13;
 }

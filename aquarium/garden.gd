@@ -568,7 +568,12 @@ func _unhandled_input(event):
 
 func _input(event):
 	if not editing: return
-	if divider.visible: return
+	if divider.visible:
+		if event is InputEventMouseButton and not event.pressed: divider.release()
+		elif event is InputEventMouseMotion and divider.drag>=0:
+			divider.handle(event)
+			get_viewport().set_input_as_handled()
+		return
 	if held>=0 and event is InputEventMouseMotion and Time.get_ticks_msec()-held<460 and studio.ray(event.position).distance_to(press)>.09:
 		var idx=picked
 		held=-1
@@ -587,7 +592,6 @@ func _input(event):
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed:
-			get_viewport().warp_mouse(overhead.unproject_position(plant_point))
 			twisting=false
 			return
 	if rotating and ghost:
@@ -698,7 +702,7 @@ func dialog(title,h):
 
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",377)
-	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线分砂   ·   选择材料，画弧线为一侧换砂",divider.start,true).disabled=beds.is_empty() or confirm
+	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线分砂   ·   选择材料，手绘或逐点分色",divider.start,true).disabled=beds.is_empty() or confirm
 	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每次拖动叠一层，最多六层。擦除逐层退回，水草泥加速扎根草生长 15%。",16)
 	for i in SANDS.size():
 		var data=SANDS[i]
@@ -1279,3 +1283,10 @@ func settle_beds():
 		models[i].position.y-=drops[i]
 		if e.kind<4: e.height=models[i].position.y
 		else: e.attached_y=models[i].position.y
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		held=-1
+		twisting=false
+		rotating=false
+		divider.release()

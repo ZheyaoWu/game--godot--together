@@ -1,7 +1,8 @@
 extends Control
 
-# The chord and a signed midpoint offset describe a quadratic arc.
-# Continue horizontally in chord space outside the two end handles.
+const MAX_POINTS=40
+var sketch=[]
+var pending=false
 var g
 var handles=[]
 var drag=-1
@@ -59,6 +60,7 @@ func finish():
 	g.sync()
 
 func reset():
+	sketch.clear()
 	handles.clear()
 	drag=-1
 	flip=1.
@@ -70,19 +72,23 @@ func reverse_side():
 
 func path_data():
 	var a=handles[0]
-	var b=handles[1]
-	var n=(b-a).normalized().orthogonal()
-	var h=n.dot(handles[2]-(a+b)*.5)
-	return [a.x,a.y,b.x,b.y,h,flip,picker.get_selected_id()]
+	var b=handles[-1]
+	var data=[a.x,a.y,b.x,b.y,0.,flip,picker.get_selected_id(),[]]
+	for p in handles: data[7].append_array([p.x,p.y])
+	return data
+
+func _process(_dt):
+	if pending: preview()
 
 func preview():
+	pending=false
 	var paths=g.shop.state.dividers.duplicate()
 	var full=paths.size()>=8
-	accept.disabled=handles.size()!=3 or full
+	accept.disabled=handles.size()<2 or handles[0].distance_to(handles[-1])<.03 or full
 	undo.disabled=paths.is_empty()
 	if not accept.disabled: paths.append(path_data())
 	g.terrain.tint(g,paths)
-	g.info.text="已达 8 条，请先撤销一条" if full else ["先在砂面点击起点","再点击终点","点击第三点拉出弧度","拖动圆点微调，换一侧可翻转铺砂方向"][handles.size()]+"   ·   只在已有砂面分色   ·   Esc 退出"
+	g.info.text="已达 8 条，请先撤销一条" if full else ("按住左键手绘，或逐点点击   ·   右键删点   ·   Esc 退出" if handles.size()<2 else "拖点微调，点线加点，右键删点   ·   %d / %d 点   ·   换一侧翻转分色"%[handles.size(),MAX_POINTS])
 	queue_redraw()
 
 func remove_last():
@@ -105,43 +111,95 @@ func save():
 func screen(p):
 	return g.overhead.unproject_position(Vector3(p.x,0,p.y))
 
+func nearest(pos):
+	var best=13.
+	var index=-1
+	for i in handles.size():
+		var d=screen(handles[i]).distance_to(pos)
+		if d<best:
+			best=d
+			index=i
+	return index
+
+# Keep corners first, then subdivide long strokes for local edits.
+func simplify():
+	var ids=[0,sketch.size()-1]
+	while ids.size()<MAX_POINTS:
+		var best=1.
+		var pick=-1
+		var slot=0
+		for k in range(1,ids.size()):
+			var a=sketch[ids[k-1]]
+			var b=sketch[ids[k]]
+			for j in range(ids[k-1]+1,ids[k]):
+				var p=sketch[j]
+				var err=p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))/.032
+				var score=maxf(err,minf(p.distance_to(a),p.distance_to(b))/.28)
+				if score>best:
+					best=score
+					pick=j
+					slot=k
+		if pick<0: break
+		ids.insert(slot,pick)
+	handles.clear()
+	for i in ids: handles.append(sketch[i])
+
+func release():
+	if pending: preview()
+	drag=-1
+	sketch.clear()
+
 func handle(e):
 	if e.is_action_pressed("ui_cancel"):
 		finish()
 		return
 	if not e is InputEventMouse: return
-	var p=g.studio.ray(e.position)
+	var p=g.studio.ray(e.position,0.)
+	if p==null: return
 	var q=Vector2(clampf(p.x,-4.14,4.14),clampf(p.z,-1.467,1.467))
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
-		drag=-1
+	if e is InputEventMouseButton:
 		if not e.pressed: return
-		for i in handles.size():
-			if screen(handles[i]).distance_to(e.position)<15.:
+		release()
+		var i=nearest(e.position)
+		if e.button_index==MOUSE_BUTTON_RIGHT:
+			if i>=0: handles.remove_at(i)
+		elif e.button_index==MOUSE_BUTTON_LEFT:
+			if i>=0:
 				drag=i
 				return
-		if handles.size()==3 or (handles.size()==1 and handles[0].distance_to(q)<.21): return
-		drag=handles.size()
-		handles.append(q)
+			if handles.size()>=MAX_POINTS or q.distance_to(Vector2(p.x,p.z))>.08: return
+			drag=handles.size()
+			if handles.is_empty(): sketch=[q]
+			elif handles.size()>=2:
+				var line=g.terrain.stroke(path_data())
+				var best=11.
+				for j in range(1,line.size()):
+					var near=Geometry2D.get_closest_point_to_segment(q,line[j-1],line[j])
+					var dist=screen(near).distance_to(e.position)
+					if dist<best:
+						best=dist
+						drag=1+floori((j-1)/float(g.terrain.STEPS))
+			handles.insert(drag,q)
+		else: return
 	elif e is InputEventMouseMotion and drag>=0 and e.button_mask&MOUSE_BUTTON_MASK_LEFT:
-		if drag<2 and handles.size()>1 and handles[1-drag].distance_to(q)<.21: return
-		handles[drag]=q
+		if not sketch.is_empty():
+			if sketch[-1].distance_to(q)<.035: return
+			sketch.append(q)
+			if sketch.size()>512: sketch=handles.duplicate()+[q]
+			simplify()
+		else: handles[drag]=q
+		pending=true
+		queue_redraw()
+		return
 	else: return
-	if handles.size()==3:
-		var a=handles[0]
-		var b=handles[1]
-		var n=(b-a).normalized().orthogonal()
-		handles[2]=(a+b)*.5+n*n.dot(handles[2]-(a+b)*.5)
 	preview()
 
 func _draw():
 	if handles.size()>=2:
 		var points=PackedVector2Array()
-		var offset=handles[2]-(handles[0]+handles[1])*.5 if handles.size()==3 else Vector2.ZERO
-		for j in 81:
-			var t=j/80.
-			points.append(screen(handles[0].lerp(handles[1],t)+4.*t*(1.-t)*offset))
+		for p in g.terrain.stroke(path_data()): points.append(screen(p))
 		draw_polyline(points,Color("133c3f"),4.,true)
 		draw_polyline(points,Color("fff5ad"),2.,true)
 	for p in handles:
-		draw_circle(screen(p),9.,Color("194b45"))
-		draw_circle(screen(p),6.,Color("ffe683"))
+		draw_circle(screen(p),7.,Color("194b45"))
+		draw_circle(screen(p),4.5,Color("ffe683"))

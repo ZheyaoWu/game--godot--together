@@ -14,6 +14,8 @@ func box(parent, pos, dimensions, tint):
 	obj.position = pos
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(tint)
+	mat.roughness=.83
+	mat.metallic_specular=.16
 	if mat.albedo_color.a < 1:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -78,15 +80,32 @@ func _ready():
 		box(pot,Vector3(0,.61,0),Vector3(1.4,1.22,1.4),"c56540")
 		for i in 24:
 			var leaf := MeshInstance3D.new()
-			var mesh := PrismMesh.new()
-			mesh.size = Vector3(randf_range(.45,1),randf_range(1.6,3.8),.32)
-			leaf.mesh = mesh
+			var height=randf_range(1.6,3.8)
+			var width=randf_range(.22,.45)
+			var st=SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for j in 17:
+				var t=j/16.
+				for k in 7:
+					var u=(k-3)/3.
+					var radius=width*(.015+pow(sin(PI*t),.76))
+					st.set_color(Color.WHITE*(.76+.19*t+.22*exp(-absf(u)*10.)))
+					st.add_vertex(Vector3(u*radius,(t-.5)*height,.44*t*t+radius*(.24*u*u-.17*absf(u))+.05*sin(t*7.+i)*u))
+					if j*k:
+						var idx=j*7+k
+						for v in [idx-8,idx-1,idx,idx,idx-7,idx-8]: st.add_index(v)
+			st.generate_normals()
+			leaf.mesh=st.commit()
 			var mat := StandardMaterial3D.new()
 			mat.albedo_color = Color(["548738","8cab32","2c694b","c2d54d"][i%4])
+			mat.roughness=.89
+			mat.metallic_specular=.13
+			mat.vertex_color_use_as_albedo=true
+			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 			leaf.material_override = mat
 			pot.add_child(leaf)
 			leaf.rotation = Vector3(randf_range(-.32,.32),randf_range(-.5,.5),side*randf_range(-.65,.17))
-			leaf.position = Vector3(0,1,0)+leaf.basis.y*mesh.size.y*.47
+			leaf.position = Vector3(0,1,0)+leaf.basis.y*height*.47
 	if not display_data.is_empty():
 		for part in get_children():
 			if part is Node3D and part!=camera: part.hide()

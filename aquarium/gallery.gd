@@ -38,6 +38,7 @@ func _ready():
 	for part in main.get_children():
 		if part==self: continue
 		part.process_mode=Node.PROCESS_MODE_DISABLED
+		if part==shop: shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
 		if part is Node3D or part is CanvasLayer or part is Control: part.hide()
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	add_child(cam)
@@ -226,7 +227,17 @@ func button(row,title,cb,on=false):
 	row.add_child(b)
 	return b
 
+var following=false
+
+func follow(on):
+	following=on
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+func _exit_tree():
+	if following: follow(false)
+
 func look(tier):
+	follow(false)
 	focus=tier
 	cam.fov=79 if tier==6 else (64 if tier==5 else 55)
 	for k in buttons: shop.paint(buttons[k],k==focus)
@@ -239,6 +250,7 @@ func look(tier):
 	frame()
 
 func overview():
+	follow(true)
 	walker.reset()
 	orbit=false
 	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
@@ -258,6 +270,7 @@ func overview():
 
 func toggle():
 	if orbit:
+		follow(true)
 		orbit=false
 		cam.position=feet
 		cam.rotation.x=-.18
@@ -291,6 +304,7 @@ func _process(dt):
 	for pair in schools:
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
+	if following and (editor.visible or climate.visible or meter.visible): follow(false)
 	if editor.visible:
 		get_parent().beams.hide()
 		for lamp in lamps: lamp[1].hide()
@@ -308,9 +322,20 @@ func _process(dt):
 			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15))
 			if not editor.obstructs(p,true): feet=p
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
-	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD 行走  Shift 加速  空格跳跃   右拖转向   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走"]
+	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD 行走  Shift 加速  空格跳跃   %s   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走","右拖转向" if orbit else ("Tab 释放鼠标" if following else "Tab 跟随视角")]
 
 func _input(e):
+	if leaving: return
+	if not orbit and not editor.visible and not climate.visible and not meter.visible:
+		if e is InputEventKey and e.keycode==KEY_TAB and e.pressed and not e.echo:
+			follow(not following)
+			get_viewport().set_input_as_handled()
+			return
+		if following and e is InputEventMouseMotion:
+			cam.rotation.y-=e.relative.x*.003*cam.fov/65.
+			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/65.,-1.52,1.52)
+			get_viewport().set_input_as_handled()
+			return
 	if not editor.visible and e is InputEventKey and e.keycode==KEY_SPACE:
 		get_viewport().set_input_as_handled()
 
@@ -356,6 +381,7 @@ func _unhandled_input(e):
 		elif e.double_click and orbit: manage()
 
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and following: follow(false)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop:
 		shop.write_state(shop.state)
 
@@ -368,6 +394,7 @@ func manage():
 	if not shop.write_state(shop.state) or not shop.switch_to(focus):
 		error="保存失败，原缸已保留"
 		return
+	follow(false)
 	leaving=true
 	reopen.call_deferred()
 

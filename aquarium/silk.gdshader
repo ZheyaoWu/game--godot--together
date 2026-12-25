@@ -109,5 +109,5 @@ void fragment(){
 		ALBEDO*=.73+.17*sin(114.*UV.y+6.*UV.x)+.13*folds;
 		ALBEDO=ALBEDO/(1.+.36*ALBEDO);
 	}
-	ROUGHNESS=.37;
+	ROUGHNESS=.69; SPECULAR=.13;
 }

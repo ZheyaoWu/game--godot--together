@@ -24,9 +24,9 @@ func _ready():
 
 func step(r,base,v,dt):
 	time+=dt
-	var depth=-r.world.ground(base.x,base.z)
-	var wet=smoothstep(.03,1.48,depth)
-	var speed=lerpf(4.8 if r.fast else 2.15,1.92 if r.fast else 1.08,wet)
+	var depth=-r.footing(base)
+	var wet=.63*smoothstep(.01,.58,depth)+.37*smoothstep(.58,1.48,depth)
+	var speed=lerpf(4.8 if r.fast else 2.15,2.82 if r.fast else 1.29,wet)
 	if r.world.submerged: speed=(2.23 if r.fast else 1.37)*(1.+.1*r.dive.wear[2])
 	var rate=3.45 if r.world.submerged else lerpf(25.,5.1,wet)
 	var stroke=1.+.071*sin(time*5.4) if r.world.submerged else 1.

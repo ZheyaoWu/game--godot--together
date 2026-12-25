@@ -101,11 +101,11 @@ func _ready():
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# 从尾柄到吻部的横截面
-	var rings = [[-.49,.046,.025],[-.28,.089,.02],[-.07,.133,.015],[.16,.152,.009],[.34,.121,.021],[.452,.047,.056]]
+	var rings = [[-.49,.046,.025],[-.28,.081,.02],[-.07,.118,.015],[.16,.14,.009],[.34,.121,.021],[.452,.047,.056]]
 	if female:
-		rings[1]=[-.28,.115,.005]
-		rings[2]=[-.07,.224,-.055]
-		rings[3]=[.16,.222,-.042]
+		rings[1]=[-.28,.097,.007]
+		rings[2]=[-.07,.182,-.033]
+		rings[3]=[.16,.186,-.025]
 		palette=palette.duplicate()
 		palette[4]="98a795"
 		palette[5]=Color(palette[5]).lerp(Color("baa982"),.52).to_html(false)
@@ -161,7 +161,7 @@ func _ready():
 			if section==sections.size()-2:
 				tri(st,q[2],q[3],Vector3(.487,.062,0),col)
 	if female:
-		tri(st,Vector3(-.14,-.19,0),Vector3(-.26,-.26,0),Vector3(-.04,-.22,0),"ef992e")
+		tri(st,Vector3(-.14,-.155,0),Vector3(-.26,-.229,0),Vector3(-.04,-.195,0),"ef992e")
 	else:
 		anal_fin=Node3D.new()
 		add_child(anal_fin)
@@ -185,7 +185,7 @@ func _ready():
 			var points := []
 			for k in [j,j+1]:
 				var u = k/4.0-1.0
-				var edge = Vector3(.15+.07*u*u,.103*u-.012,side*(.106-.025*u*u))
+				var edge = Vector3(.15+.07*u*u,.103*u-.012,side*((.119 if female else .096)-.029*u*u))
 				for offset in [0,.005,.017]:
 					points.append(edge+Vector3(offset,0,side*(.004-offset*.11)))
 			for k in 2:
@@ -196,7 +196,7 @@ func _ready():
 		for eye in [[.077,.099,"403c3c"],[.084,.091,"b38f57"],[.095,.073,"061221"],[.115,.011,"cce4f2"]]:
 			oval(self,Vector3(.34,.052,side*eye[0])+(Vector3(.014,.013,0) if eye[1]<.035 else Vector3.ZERO),Vector3(1,.86,.6)*eye[1],eye[2])
 		if female and not subadult:
-			spots.append(oval(self,Vector3(-.182,-.112,side*.105),Vector3(.101,.059,.046),"62483c"))
+			spots.append(oval(self,Vector3(-.182,-.098,side*.089),Vector3(.101,.059,.046),"62483c"))
 		pectoral(side)
 	add_child(tail)
 	tail.position = Vector3(-.47,.025,0)
@@ -320,6 +320,14 @@ func explore(dt):
 	if activity=="领跑" and position.distance_to(destination)<.38:
 		destination=Vector3(-destination.x*.78,rng.randf_range(1.,2.6),-destination.z)
 	if activity in ["夜间休息","守石"] and position.distance_to(destination)<berth_radius()+.1:
+		if activity=="夜间休息":
+			var wave=time*(.68+.39*rhythm_offset)+TAU*rhythm_offset
+			var reach=minf(.145,berth_radius()*.68)
+			var drift=Vector3(cos(heading)*sin(wave),.44*sin(wave*1.61),-sin(heading)*sin(wave))*reach
+			var target=destination+drift
+			target.y=clampf(target.y,retreat_floor,ceiling-.2)
+			position=position.lerp(target,1.-exp(-dt*1.65))
+			heading+=dt*.13*sin(wave*.68)
 		speed=move_toward(speed,0.,dt*3.)
 		pitch=lerpf(pitch,0.,dt*4.)
 		steering=move_toward(steering,0.,dt*4.)
@@ -423,8 +431,8 @@ func _process(delta):
 		swim(dt)
 	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
 	var resting=(fanning or activity in ["夜间休息","守石"]) and speed<.12
-	if resting: effort=.09
-	phase += dt*(1.42 if resting else 5.3+8*speed+3.4*absf(steering))
+	if resting: effort=.19+.07*sin(time*2.+rhythm_offset*TAU)
+	phase += dt*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
 	rotation.y = heading+.026*effort*sin(phase)+lean*.26
 	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
 	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))

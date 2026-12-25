@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 uniform float sun=1.;
 uniform float wet=1.;
 uniform float turbidity=0.;
+uniform sampler2D masks : filter_linear, repeat_disable;
 uniform int cuts=0;
 uniform vec4 axes[8];
 uniform vec4 settings[8];
@@ -41,11 +42,17 @@ void fragment(){
 	vec3 tone=COLOR.rgb;
 	float soil=UV.x;
 	for(int i=0;i<cuts;i++){
+		float side;
+		if(settings[i].w>.5){
+			vec2 uv=clamp(pos.xz/vec2(8.4,3.)+.5,vec2(.002),vec2(.998));
+			side=.5+settings[i].y*(texture(masks,vec2(uv.x,(uv.y+float(i))/8.)).r-.5);
+		}else{
 		vec2 v=pos.xz-axes[i].xy, d=axes[i].zw;
 		float u=clamp(dot(v,d)/dot(d,d),0.,1.);
 		float gap=(dot(v,normalize(vec2(d.y,-d.x)))-4.*settings[i].x*u*(1.-u))*settings[i].y;
 		float w=max(.009,fwidth(gap));
-		float side=smoothstep(-w,w,gap+.008*(grit-.5));
+		side=smoothstep(-w,w,gap+.008*(grit-.5));
+		}
 		tone=mix(tone,shades[i].rgb*UV.y,side);
 		soil=mix(soil,settings[i].z,side);
 	}
@@ -60,7 +67,7 @@ void fragment(){
 	float pellet=(dome*(.31-.26*b.y)-.079)*clarity;
 	base=mix(base,tone*(.91+pellet+.065*mottling+.04*grit),soil);
 	ALBEDO=base+vec3(.13,.095,.055)*speck*(1.-soil);
-	ROUGHNESS=mix(.74-.32*grit,.91,soil);
+	ROUGHNESS=mix(.92-.11*grit,.94,soil);
 	SPECULAR=.22;
 	vec2 q=p*vec2(1.62,2.45)+.14*vec2(sin(t+p.y*7.),cos(t*.7+p.x*6.));
 	q+=.1*sin(3.2*q.yx+t*.73);

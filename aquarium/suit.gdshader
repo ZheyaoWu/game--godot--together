@@ -12,7 +12,7 @@ void fragment(){
 	float finish=.94+resolve*twill+.13*creases;
 	finish*=.68+.32*smoothstep(.0,.014,seam);
 	ALBEDO=dye.rgb*finish+.08*stitch;
-	ROUGHNESS=boot?.42:.74;
+	ROUGHNESS=boot?.73:.89; SPECULAR=.14;
 	RIM=boot?.07:.21;
 	RIM_TINT=.83;
 }

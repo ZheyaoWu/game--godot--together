@@ -34,7 +34,8 @@ func grow(parent,k):
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.roughness=.41 if k==13 else .67
+		mat.roughness=.8 if k==13 else .91
+		mat.metallic_specular=.14
 		model.material_override=mat
 		if shoot:
 			model.name="Shoot"

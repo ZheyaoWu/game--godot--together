@@ -74,6 +74,12 @@ float tissue(vec2 uv){
  vec2 q=floor(uv),t=smoothstep(vec2(0.),vec2(1.),fract(uv));
  return mix(mix(hash(q),hash(q+vec2(1.,0.)),t.x),mix(hash(q+vec2(0.,1.)),hash(q+1.),t.x),t.y);
 }
+float clay_grain(vec2 coord){
+ vec2 g=coord*147.;
+ vec3 h=fract(floor(g).xyx*vec3(.1031,.11369,.13787));
+ h+=dot(h,h.yzx+19.19);
+ return (fract((h.x+h.y)*h.z)-.5)*(1.-smoothstep(.3,1.,length(fwidth(g))));
+}
 void fragment(){
  float x=p.x,y=p.y;
 
@@ -381,8 +387,8 @@ void fragment(){
  float value=dot(c,vec3(.21,.72,.07));
  c=mix(vec3(value),c,1.19)*1.045;
  ALBEDO=pow(max(vec3(0.),c),vec3(2.1));
- ROUGHNESS=species>=4?.54:.4;
- METALLIC=.19;
+ float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.72; SPECULAR=.16;
+ METALLIC=.105;
  vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
  vec3 reflected=pearl_flash(vec2(x*2.56,y*2.48),n,VIEW,VERTEX,VIEW_MATRIX,gem,sheen,glint,part==0?.36:.14);
  EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.43+.15*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;

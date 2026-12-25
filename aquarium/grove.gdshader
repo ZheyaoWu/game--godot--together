@@ -12,6 +12,6 @@ void fragment(){
 	float light=.45+.32*loc.y+.35*pow(1.-min(1.,abs(v)),8.);
 	ALBEDO=COLOR.rgb*light;
 	EMISSION=COLOR.rgb*.15*light;
-	ROUGHNESS=.56;
+	ROUGHNESS=.91; SPECULAR=.13;
 	if(!FRONT_FACING){NORMAL=-NORMAL;}
 }
