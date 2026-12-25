@@ -1,7 +1,10 @@
 extends RefCounted
 # Surface nets for the coarse root system. Work in specimen space so the
 # topology and fibres stay identical at different tank sizes and rotations.
-const H=.034
+var H=.034
+var blend_width=.038
+var left=PackedInt32Array()
+var right=PackedInt32Array()
 var grain=PackedFloat32Array()
 var weights=PackedVector2Array()
 var field=PackedFloat32Array()
@@ -23,6 +26,9 @@ func paint(a:Vector3,b:Vector3,r:float,s:float,cut:bool):
 	for z in range(lo.z,hi.z):
 		for y in range(lo.y,hi.y):
 			if y<2: continue
+			var row=z*size.y+y
+			left[row]=mini(left[row],lo.x)
+			right[row]=maxi(right[row],hi.x)
 			var i=z*plane+y*size.x+lo.x
 			var p=origin+Vector3(lo.x,y,z)*H-a
 			for x in range(lo.x,hi.x):
@@ -32,8 +38,8 @@ func paint(a:Vector3,b:Vector3,r:float,s:float,cut:bool):
 					d=maxf(d,(p-axis).dot(tangent)-s*.09+.18*p.z)
 				var influence=clampf(.5+(field[i]-d)*7.,0.,1.)
 				grain[i]=lerpf(grain[i],vertical,influence)
-				var blend=maxf(0.,.038-absf(field[i]-d))
-				field[i]=minf(field[i],d)-blend*blend/.152
+				var blend=maxf(0.,blend_width-absf(field[i]-d))
+				field[i]=minf(field[i],d)-blend*blend/(4.*blend_width)
 				i+=1
 				p.x+=H
 
@@ -47,7 +53,10 @@ func face(i:int,j:int,k:int):
 	else:
 		indices.append_array(PackedInt32Array([a,b,c,a,c,d]))
 
-func build(lines:Array,tint:Color,phase:float):
+func build(lines:Array,tint:Color,phase:float,fine=false):
+	if fine:
+		H=.018
+		blend_width=.014
 	var box=AABB()
 	for line in lines:
 		var m=Vector3.ONE*(maxf(line[2],line[3])+H*3.)
@@ -56,6 +65,9 @@ func build(lines:Array,tint:Color,phase:float):
 	origin.y=-1.5*H
 	size=Vector3i((box.size/H).ceil())+Vector3i.ONE
 	plane=size.x*size.y
+	left.resize(size.y*size.z)
+	left.fill(size.x)
+	right.resize(left.size())
 	field.resize(plane*size.z)
 	field.fill(1.)
 	cells.resize(field.size())
@@ -68,7 +80,10 @@ func build(lines:Array,tint:Color,phase:float):
 	for n in 8: corners.append(Vector3(n&1,(n>>1)&1,n>>2))
 	for z in size.z-1:
 		for y in size.y-1:
-			for x in w-1:
+			var row=z*size.y+y
+			var lo=mini(mini(left[row],left[row+size.y]),mini(left[row+1],left[row+1+size.y]))
+			var hi=maxi(maxi(right[row],right[row+size.y]),maxi(right[row+1],right[row+1+size.y]))
+			for x in range(maxi(0,lo-1),mini(w-1,hi)):
 				var i=z*plane+y*w+x
 				var inside=field[i]<0.
 				if (field[i+1]<0.)==inside and (field[i+w]<0.)==inside and (field[i+w+1]<0.)==inside and (field[i+plane]<0.)==inside and (field[i+plane+1]<0.)==inside and (field[i+plane+w]<0.)==inside and (field[i+plane+w+1]<0.)==inside: continue
@@ -88,9 +103,9 @@ func build(lines:Array,tint:Color,phase:float):
 						count+=1
 				p=origin+(Vector3(x,y,z)+p/count)*H
 				# Broad fluting and fine erosion across the entire crotch.
-				p.z+=.012*sin(p.x*18.+sin(p.y*9.)+phase)+.005*sin(47.*p.y+11.*p.x)
-				p.x+=.014*sin(22.*p.z+4.*p.y+phase)
-				p.y=maxf(.001,p.y+.009*sin(p.z*31.+p.x*14.))
+				p.z+=(.28 if fine else 1.)*(.012*sin(p.x*18.+sin(p.y*9.)+phase)+.005*sin(47.*p.y+11.*p.x))
+				p.x+=(.004 if fine else .014)*sin(22.*p.z+4.*p.y+phase)
+				p.y=maxf(.001,p.y+(.003 if fine else .009)*sin(p.z*31.+p.x*14.))
 				cells[i]=verts.size()
 				verts.append(p)
 				weights.append(Vector2(flow/count,0.))

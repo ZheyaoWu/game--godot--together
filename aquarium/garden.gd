@@ -40,6 +40,7 @@ func preview_plant(k):
 	clear_sprig()
 	if moving>=0:
 		sprig=models[moving].duplicate()
+		if sprig.has_node("Carpet"): sprig.get_node("Carpet").free()
 		models[moving].hide()
 	else:
 		sprig=Node3D.new()
@@ -305,14 +306,14 @@ func rebuild(staged=false):
 			if k in [15,16]: obj.position.y=waterline()
 	# Old anchors were sampled on individual tubes. Project only their
 	# rendered roots onto the new skin, preserving the saved coordinates.
-	var wood_by_id={}
+	var support_by_id={}
 	for i in models.size():
 		var e=shop.state.decor[i]
-		if e.kind==3 and e.has("anchor_id"): wood_by_id[e.anchor_id]=models[i]
+		if int(e.kind) in [2,3] and e.has("anchor_id"): support_by_id[e.anchor_id]=models[i]
 	for i in models.size():
 		var e=shop.state.decor[i]
 		if not e.has("attached_y") or not e.get("supports",[]): continue
-		var wood=wood_by_id.get(e.supports[0])
+		var wood=support_by_id.get(e.supports[0])
 		if not wood: continue
 		var p=wood.transform.affine_inverse()*models[i].position
 		var best=INF
@@ -321,6 +322,8 @@ func rebuild(staged=false):
 			if d<best:
 				best=d
 				models[i].position=wood.transform*v
+		if int(e.kind) in Flora.MOSS:
+			preload("res://carpet.gd").new().attach(models[i],wood,int(e.kind),unit,int(e.cutting))
 	update_growth()
 
 func tell(s):
@@ -390,7 +393,7 @@ func apply(p):
 		state.decor.remove_at(idx)
 	elif tool==6 and moving<0:
 		if idx>=0:
-			if state.decor[idx].kind in [2,3]:
+			if int(state.decor[idx].kind) in [2,3]:
 				open_shape(int(state.decor[idx].kind),idx)
 				return
 			moving=idx
@@ -444,9 +447,12 @@ func apply(p):
 		if k in ATTACHED:
 			var base=state.decor[support]
 			if not base.has("anchor_id"): base.anchor_id=str(Time.get_ticks_usec())+"-"+str(support)
+			if state.decor[planting].get("supports",[])!=[base.anchor_id] and state.decor[planting].get("established",false):
+				state.decor[planting].erase("established")
+				state.decor[planting].ready=shop.now()+TIME[k]
 			state.decor[planting].supports=[base.anchor_id]
 			state.decor[planting].attached_y=p.y
-	commit(before,tool>=2,tool==7 and idx>=0 and before.decor[idx].kind in [2,3])
+	commit(before,tool>=2,tool==7 and idx>=0 and int(before.decor[idx].kind) in [2,3])
 
 func commit(before,full=true,wood_edit=false):
 	if not shop.save_game():
@@ -581,7 +587,7 @@ func _unhandled_input(event):
 		picked=pick_item(event.position) if click and tool in [6,7] and moving<0 else -1
 		if picked>=0 or (abs(p.x)<4.14 and abs(p.z)<1.47):
 			var hit=picked if picked>=0 else nearest(p)
-			if click and tool in [6,7] and moving<0 and hit>=0 and shop.state.decor[hit].kind in [2,3]:
+			if click and tool in [6,7] and moving<0 and hit>=0 and int(shop.state.decor[hit].kind) in [2,3]:
 				picked=hit
 				held=Time.get_ticks_msec()
 				press=p
@@ -684,6 +690,15 @@ func update_growth():
 		if k in Flora.GUIDE:
 			Flora.stage(obj,k,progress,unit)
 			obj.scale.y=minf(obj.scale.y,maxf(.02,waterline()-obj.position.y)/obj.get_meta("crown"))
+			if obj.has_meta("mat"):
+				# Shoots stay fixed in tank space while the mother tuft regrows.
+				obj.scale*=lerpf(1.,.58,progress)
+				var mat=obj.get_meta("mat")
+				obj.get_node("Carpet").basis=obj.basis.inverse()
+				mat.set_shader_parameter("progress",progress)
+				mat.set_shader_parameter("cut",1. if e.get("established",false) else 0.)
+				mat.set_shader_parameter("ceiling",root.global_position.y+waterline())
+				mat.set_shader_parameter("floor_level",root.global_position.y+.145)
 		elif k==11:
 			obj.scale=Vector3(1.,.45+progress*1.28,1.)*unit
 		else:
@@ -842,6 +857,7 @@ func harvest(i,sell):
 		if sell: shop.state.coins+=SALE[k]
 		else: shop.state.shoots[str(k)]=shop.state.shoots.get(str(k),0)+1
 		e.ready=shop.now()+TIME[k]
+		if k in Flora.MOSS: e.established=true
 		count+=1
 	if not count: return
 	commit(before,false)

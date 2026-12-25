@@ -16,7 +16,7 @@ var swim_caps=[]
 var rng=RandomNumberGenerator.new()
 var bounds=[]
 var timber=false
-var fused=false
+var fine=false
 var lines=[]
 var bole_tint=Color.WHITE
 var thickest=0.
@@ -37,10 +37,10 @@ func build(obj,k,id,variant=0,specimen=0):
 		tint_shift=Color(1.+warm,1.+warm*.13,1.-warm)*brightness
 		tint_shift.a=1.
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	fused=timber and id in [0,1,3,4,6]
+	fine=timber and id in [2,5,7]
 	var key=Vector3i(id,form,specimen)
 	var node=MeshInstance3D.new()
-	if fused and specimens.has(key):
+	if timber and specimens.has(key):
 		var data=specimens[key]
 		node.mesh=data[0]
 		bounds=data[1]
@@ -48,10 +48,10 @@ func build(obj,k,id,variant=0,specimen=0):
 		swim_caps=data[3]
 	elif timber: wood(id)
 	else: stone(id)
-	if not fused: node.mesh=st.commit()
+	if not timber: node.mesh=st.commit()
 	elif not node.mesh:
 		var bole=preload("res://bole.gd").new()
-		node.mesh=bole.build(lines,bole_tint,variation.x*TAU)
+		node.mesh=bole.build(lines,bole_tint,variation.x*TAU,fine)
 		bounds=Array(bole.verts)
 		if specimens.size()>=28: specimens.erase(specimens.keys()[0])
 		specimens[key]=[node.mesh,bounds,capsules,swim_caps]
@@ -187,11 +187,11 @@ func weather(p):
 		p.y*(.8+.28*variation.y),p.z+(.5-variation.z)*.23*sin(3.*p.x+p.y))
 
 func limb(a,b,c,d,r,col,tip_radius=0.):
-	a=weather(a)
-	b=weather(b)
-	c=weather(c)
-	d=weather(d)
-	var last=[]
+	if not fine:
+		a=weather(a)
+		b=weather(b)
+		c=weather(c)
+		d=weather(d)
 	var sample=a
 	var previous_radius=0.
 	if r>thickest:
@@ -200,62 +200,34 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 	var prev=a
 	var start=a
 	var steps=8 if r<.05 else 16
-	var axis=Vector3.FORWARD
+	if fine: steps=clampi(2*ceili((a.distance_to(b)+b.distance_to(c)+c.distance_to(d))/.16),8,42)
 	var bend=(d-a).normalized().cross(Vector3.UP)
 	var phase=(a.x+d.y)*13.+variation.x*TAU
-	var offset=bend*minf(r*.32,.041)
+	var offset=Vector3.ZERO if fine else bend*minf(r*.32,.041)
 	b+=offset*sin(phase)
 	c-=offset*cos(phase)
 	for i in steps+1:
 		var t=i/float(steps)
 		var center=a.bezier_interpolate(b,c,d,t)
-		var tangent=a.bezier_derivative(b,c,d,t).normalized()
-		if tangent.is_zero_approx(): tangent=(d-a).normalized()
-		if absf(axis.dot(tangent))>.98: axis=Vector3.UP if absf(tangent.y)<.9 else Vector3.RIGHT
-		var cross=axis.cross(tangent).normalized()
-		axis=tangent.cross(cross).normalized()
-		var row=[]
+		# Warp the sampled curve, including all child origins, in one space.
+		if fine:
+			center=weather(center)
+			if i==0: start=center
 		var tip=maxf(tip_radius,r*(.28+.09*sin(phase)))
 		var collar=exp(-pow(absf(t-.61)*10.,2.))
 		var radius=lerpf(r,tip,t)* (1.+.28*exp(-t*10.)+.14*collar+.065*sin(11.*t+phase))
-		if fused:
-			center.y=maxf(.024,center.y)
-			radius=maxf(.032,radius*.94)
-			if i%2==0:
-				if i: lines.append([sample,center,previous_radius,radius,i==steps and tip>.045])
-				sample=center
-				previous_radius=radius
-			if i:
-				swim_caps.append([prev,center,radius+.046])
-				if i%4==0:
-					capsules.append([start,center,r*pow(1.25-t,.7)])
-					start=center
-			prev=center
-			continue
-		for j in 20:
-			var angle=TAU*j/20.+.47*t+.13*sin(t*6.)
-			var ridge=1.+.13*sin(3.*angle+phase)+.073*cos(5.*angle+t*3.)+.046*sin(8.*angle+phase)
-			var outward=axis*cos(angle)+cross*sin(angle)
-			var p=center+outward*radius*ridge
-			if i==steps: p+=tangent*tip*(.23*sin(angle*3.+phase)+.16*cos(angle))
-			p.y=maxf(.001,p.y)
-			smooth_normals[p]=(outward+tangent*.09).normalized()
-			row.append(p)
-			bounds.append(p)
+		center.y=maxf(.014 if fine else .024,center.y)
+		radius=maxf(.016 if fine else .032,radius*.94)
+		if i%2==0:
+			if i: lines.append([sample,center,previous_radius,radius,i==steps and tip>.045])
+			sample=center
+			previous_radius=radius
 		if i:
-			segment(prev,center,row,last)
-			strip(last,row,(prev+center)*.5,col,i)
-		if i==steps or i==0:
-			var cap=center+tangent*(tip*.17 if i else -r*.04)
-			for j in 20:
-				var u=Vector2(cos(j*TAU/20.),sin(j*TAU/20.))
-				var v=u.rotated(-TAU/20.)
-				face(cap,row[j-1],row[j],center-tangent*(.1 if i else -.1),col.darkened(.23),Vector2.ZERO,v*.12,u*.12)
-		if i and i%4==0:
-			capsules.append([start,center,r*pow(1.25-t,.7)])
-			start=center
+			swim_caps.append([prev,center,radius+(.014 if fine else .046)])
+			if i%4==0 or i==steps:
+				capsules.append([start,center,maxf(radius,r*pow(1.25-t,.7))])
+				start=center
 		prev=center
-		last=row
 
 # A worn bole resting on spreading roots. Short broken spurs cluster near
 # the heel, leaving the long end clear instead of pairing upright forks.
@@ -351,11 +323,11 @@ func wood(id):
 			var p=start.bezier_interpolate(control,tip-Vector3.UP*.28,tip,.6)
 			limb(p,p+Vector3.UP*.13,tip+Vector3(.11*sign_x,-.18,0),tip+Vector3(.24*sign_x,-.06,-.16),.033,col)
 func rootwood(id):
-	var tone=Color(["aa5730","512c20","b0875c"][id-5])
+	var tone=Color(["874831","512c20","916741"][id-5])
 	var hub=Vector3(0,.24,0)
 	var roots=[8,5,4][id-5]+form
 	for j in roots:
-		var angle=TAU*j/roots
+		var angle=TAU*j/roots+(.24*sin(3.9*j+variation.z*6.) if fine else 0.)
 		var radial=Vector3(cos(angle),0,sin(angle))
 		var toe=radial*rng.randf_range(.53,.84)
 		var bend=radial.cross(Vector3.UP)*.22
@@ -372,9 +344,12 @@ func rootwood(id):
 	for j in (6 if id==5 else 3)+form:
 		var side=1 if j%2 else -1
 		var tip=Vector3(side*rng.randf_range(.36,1.09),rng.randf_range(.57,1.25)+.13*form,rng.randf_range(-.43,.43))
-		var knee=Vector3(-side*.19,.47,tip.z*.7)
-		var elbow=tip+Vector3(-.17*side,-.49,.19)
-		if id==7: elbow=tip*.71+Vector3.UP*.18
+		var lean=(variation.x-.5)*.64
+		var rhythm=sin(2.26*j+variation.y*TAU)
+		tip+=Vector3(lean+.16*rhythm,.23*rhythm,.11*cos(3.1*j))
+		var knee=Vector3(-side*.19+lean*.43,.47+.19*rhythm,tip.z*.7)
+		var elbow=tip+Vector3(-.22*side+.21*rhythm,-.33-.16*rhythm,.19)
+		if id==7: elbow=tip*.71+Vector3(lean,.18+.18*rhythm,-.13*rhythm)
 		limb(hub,knee,elbow,tip,.084,tone)
 		for m in (2 if id==5 else 5):
 			var start=hub.bezier_interpolate(knee,elbow,tip,.35+m*.135)
@@ -382,7 +357,8 @@ func rootwood(id):
 			limb(start,start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.031,tone.lightened(.08))
 			if id==7:
 				var fork=start.bezier_interpolate(start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.59)
-				limb(fork,fork+Vector3.UP*.09,twig+Vector3(.07,0,.02),twig+Vector3(.23,.05,.1),.014,tone)
+				var turn=sin(j*4.31+m*2.87+variation.y*TAU)
+				limb(fork,fork+Vector3.UP*.09,twig+Vector3(turn*.09,0,.02),twig+Vector3(.24*turn,.11*turn,.17*cos(m*3.)),.014,tone)
 # A swept crown with staggered forks, fine lateral shoots and a buried heel.
 func antler():
 	var bark=Color("a87643")
@@ -390,12 +366,13 @@ func antler():
 	var joint=Vector3(-1.03,1.84+.13*form,-.06)
 	for i in 6:
 		var dir=Vector3(cos(i*TAU/6.),0,sin(i*TAU/6.))
-		limb(heel+Vector3.UP*.28,heel+dir*.22,heel+dir*.39,heel+dir*.5,.082,bark.darkened(.31))
-	limb(heel,Vector3(-1.08,.56,.08),Vector3(-.93,1.32,-.18),joint,.115,bark.darkened(.18),.063)
+		limb(heel.bezier_interpolate(Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,.16),heel+dir*.22,heel+dir*.39,heel+dir*.5,.082,bark.darkened(.31))
+	limb(heel,Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,.115,bark.darkened(.18),.063)
 	for i in 6+form:
-		var start=joint-Vector3.UP*(i*.044)
+		var start=heel.bezier_interpolate(Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,1.-i*.025)
 		var side=1. if i%2==0 else -1.
 		var end=Vector3(1.19-.17*i+.18*cos(i*4.1),.14+.115*(i%4),side*rng.randf_range(.12,.56))
+		end.y+=.16*(1.+sin(i*4.7+variation.z*TAU))
 		if form==1: end.y+=.36+.2*sin(i)
 		if form==2: end.x-=.19
 		var b=start.lerp(end,.29)+Vector3(-.13,-.23,side*.21)

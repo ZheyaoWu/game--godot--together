@@ -24,7 +24,7 @@ void fragment(){
 	float stone=grain(p*13.)*.56+grain(p*39.)*.3+grain(p*147.)*.14;
 	float cavity=smoothstep(0.0,.4,local_pos.y);
 	float ridge;
-	if(timber && species!=2 && species!=5 && species!=7){
+	if(timber){
 		// A single warped volume across the stump, buttress and runners.
 		vec3 q=local_pos+variation*4.;
 		float knot=grain(p*3.8)+.32*grain(p*12.);
@@ -39,16 +39,6 @@ void fragment(){
 		float scar=smoothstep(.66,.85,split+.14*(fibre-.5));
 		ridge=.59*fibre+.34*lines+.26*grain(depth)+.21*knot-.26-.47*scar;
 		ridge=clamp(ridge,.025,1.15);
-	}else if(timber){
-		float swirl=grain(vec2(UV.x*9.+variation.x*22.,UV.y*3.+variation.z*12.));
-		float u=UV.x*(48.+variation.y*41.)+1.6*sin(UV.y*5.+UV.x*16.)+2.8*swirl+.42*stone;
-		ridge=grain(vec2(u,UV.y*4.))*.68+grain(vec2(u*2.3,UV.y*15.))*.32;
-		if(species==2 || species==7) ridge=mix(ridge,.56,.39);
-		if(species==5) ridge+=.17*sin(u*1.35+UV.y*5.);
-		if(species==6) ridge*=.71+.46*grain(vec2(u*.22,UV.y*2.));
-		float fissure=smoothstep(.66,.88,grain(vec2(u*.62,UV.y*2.7)));
-		ridge=.21+.58*ridge+.17*swirl-.31*fissure;
-		NORMAL=normalize(NORMAL+.055*(ridge-.45)*vec3(1.,.6,.9));
 	}else{
 		ridge=stone;
 		float seam=abs(fract(p.y*5.1-p.x*2.6+stone*.56)-.5);
