@@ -177,18 +177,20 @@ func _ready():
 		var knee=joint(leg,Vector3(0,-.401,0))
 		garment(knee,[[-.35,.056,.059],[-.251,.061,.066],[-.117,.081,.088],[0.,.073,.082],[.05,.032,.031]],"364e60")
 		oval(knee,Vector3(0,-.033,-.064),Vector3(.14,.156,.079),"2e4254")
-		garment(knee,[[-.39,.071,.079],[-.279,.076,.079],[-.224,.078,.081]],"c78336")
-		kit.hoop(knee,Vector3(0,-.225,0),.081,.008,"543827")
+		var boot=joint(knee,Vector3(0,-.35,0))
+		var shoe=joint(boot,Vector3(0,.35,0))
+		garment(shoe,[[-.39,.071,.079],[-.279,.076,.079],[-.224,.078,.081]],"c78336")
+		kit.hoop(shoe,Vector3(0,-.225,0),.081,.008,"543827")
 		for i in 3:
-			kit.bar(knee,Vector3(.036,-.272-i*.024,-.083),Vector3(-.036,-.282-i*.024,-.083),.003,"e5ac68")
-			kit.bar(knee,Vector3(-.036,-.272-i*.024,-.083),Vector3(.036,-.282-i*.024,-.083),.004,"f8ce83")
-		oval(knee,Vector3(0,-.37,-.045),Vector3(.151,.157,.294),"c78336")
-		oval(knee,Vector3(0,-.441,-.051),Vector3(.155,.074,.303),"342f31")
-		oval(knee,Vector3(0,-.399,-.111),Vector3(.154,.103,.188),"795032")
-		oval(knee,Vector3(0,-.418,-.051),Vector3(.16,.063,.314),"c18a52")
+			kit.bar(shoe,Vector3(.036,-.272-i*.024,-.083),Vector3(-.036,-.282-i*.024,-.083),.003,"e5ac68")
+			kit.bar(shoe,Vector3(-.036,-.272-i*.024,-.083),Vector3(.036,-.282-i*.024,-.083),.004,"f8ce83")
+		oval(shoe,Vector3(0,-.37,-.045),Vector3(.151,.157,.294),"c78336")
+		oval(shoe,Vector3(0,-.441,-.051),Vector3(.155,.074,.303),"342f31")
+		oval(shoe,Vector3(0,-.399,-.111),Vector3(.154,.103,.188),"795032")
+		oval(shoe,Vector3(0,-.418,-.051),Vector3(.16,.063,.314),"c18a52")
 		for tread in 6:
-			kit.shape(knee,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
-		limbs.append([arm,leg,knee,side])
+			kit.shape(shoe,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
+		limbs.append([arm,leg,knee,side,boot])
 	add_child(foot)
 	foot.max_polyphony=4
 	for key in ["oak","grass","grass2","wade","rock"]:
@@ -206,7 +208,9 @@ func step(fast):
 		foot.pitch_scale*=.94
 	foot.play()
 
+var crouch=0.
 func reset():
+	crouch=0.
 	speed=0.
 	rise=0.
 	offset=0.
@@ -234,8 +238,12 @@ func pose(dt,eye,heading,distance,wet,fast):
 	beat+=distance/unit*PI/(.91 if fast else .63)
 	if not wet and rise==0. and floori(beat/PI)!=old: step(fast)
 	var bob=-.013*cos(beat*2.)*weight if not wet and rise==0. else 0.
-	offset=(rise+bob)*unit
-	position=eye+Vector3.UP*(rise-1.55)*unit
+	var target=1. if not wet and not down and rise==0. and Input.is_key_pressed(KEY_CTRL) else 0.
+	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
+	var bend=1.28*crouch
+	var drop=.751*(1.-cos(bend)) if not wet else 0.
+	offset=(rise+bob-drop)*unit
+	position=eye+Vector3.UP*(rise-drop-1.55)*unit
 	rotation.y=heading
 	show()
 	body.rotation.x=-1.12 if wet else 0.
@@ -243,6 +251,7 @@ func pose(dt,eye,heading,distance,wet,fast):
 	for pair in limbs:
 		var swing=sin(beat)*weight*pair[3]
 		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*.45+rise*1.6
-		pair[1].rotation.x=swing*.43+rise*.92
-		pair[2].rotation.x=-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2
+		pair[4].rotation.x=bend
+		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92
+		pair[2].rotation.x=-2.*bend-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2
 	return offset

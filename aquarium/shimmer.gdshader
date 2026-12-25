@@ -13,7 +13,8 @@ float wave(vec2 v,float t){
 }
 void vertex(){
 	p=VERTEX.xz;
-	VERTEX.y+=.016*wave(p,TIME);
+	float edge=min(4.16-abs(p.x),1.48-abs(p.y));
+	VERTEX.y+=.015*wave(p,TIME)*smoothstep(0.,.16,edge)+.018*exp(-42.*edge);
 }
 void fragment(){
 	float h=wave(p,TIME);
@@ -26,8 +27,14 @@ void fragment(){
 	if(mirror_on){reflected=texture(reflection,vec2(uv.x,1.-uv.y)).rgb*vec3(.72,.92,1.);
 		reflected=mix(reflected,reflected*reflected,.32);}
 	float crest=pow(max(0.,1.-abs(slope.y+.31*slope.x-.09)*6.),6.);
-	float fresnel=pow(1.-abs(dot(NORMAL,VIEW)),4.);
-	float light=.063*crest+.36*smoothstep(.25,.4,slope.y)+.21*pow(crest,6.);
+	vec3 n=normalize(mat3(VIEW_MATRIX)*vec3(-.76*slope.x,1.,-.76*slope.y));
+	float fresnel=.02+.98*pow(1.-clamp(abs(dot(n,VIEW)),0.,1.),5.);
+	vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
+	float window=smoothstep(.04,.17,ray.y)*(1.-smoothstep(.25,.56,ray.y));
+	float caustic=pow(max(0.,1.-abs(ray.y-.21)*5.),5.)*window;
+	float rim=exp(-63.*min(4.16-abs(p.x),1.48-abs(p.y)));
+	if(!mirror_on)reflected=mix(vec3(.055,.25,.31),vec3(.73,.96,1.),window);
+	float light=.48*rim+.64*caustic+.063*crest+.36*smoothstep(.25,.4,slope.y)+.21*pow(crest,6.);
 	ALBEDO=reflected+sun*light*vec3(.85,.95,1.);
-	ALPHA=fill*(mirror_on?.84+.14*fresnel:.055+.16*fresnel+.48*light);
+	ALPHA=fill*(mirror_on?.84+.14*fresnel:.027+.34*fresnel+.42*light);
 }

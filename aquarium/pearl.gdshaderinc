@@ -35,7 +35,10 @@ vec3 pearl_flash(vec2 uv,vec3 n,vec3 eye,vec3 view_pos,mat4 camera,
 	float sheet=(.19+.53*lit+.81*pow(facet,9.))*(1.+.36*grain+.28*crest);
 	vec3 shine=mix(vec3(.78,.9,1.),spectral,.36)*max(0.,scales)*sparkle;
 	vec3 band=spectral*mask*radiance*(sheet+max(0.,scales)*.56);
-	return gain*falloff*key_rgb*(shine+band);
+	// Broad nacre underneath a narrow, view-dependent flash. No light, no halo.
+	float gleam=pow(facet,24.)*(.32+.68*crest)*smoothstep(.32,.82,lit);
+	vec3 fire=mix(spectral,vec3(.73,.98,1.),.33)*gleam*(.68*mask+.31*sparkle);
+	return gain*falloff*key_rgb*(shine+band+fire*radiance);
 }
 
 vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){

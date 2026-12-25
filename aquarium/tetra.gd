@@ -32,19 +32,21 @@ func _ready():
 	if not shapes.has(key):
 		var body=SurfaceTool.new()
 		body.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in 49:
-			var x=lerpf(-.63,.55,i/48.)
+		for i in 89:
+			var x=lerpf(-.63,.55,i/88.)
 			var h=profile(x)
 			var slope=(profile(x+.001)-profile(x-.001))*500.
 			var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
-			for j in 29:
-				var a=j*TAU/28.
-				body.set_normal(Vector3(-slope,cos(a),sin(a)/breadth).normalized())
+			for j in 49:
+				var a=j*TAU/48.
+				var ridge=relief(x,i,j)
+				var radius=h*(1.+.032*ridge.x)
+				body.set_normal(Vector3(-slope+ridge.y,cos(a),sin(a)/breadth).normalized())
 				body.set_uv(Vector2(cos(a),sin(a)))
-				body.add_vertex(Vector3(x,h*cos(a)+snout,h*.64*sin(a)))
+				body.add_vertex(Vector3(x,radius*cos(a)+snout,radius*.64*sin(a)))
 				if i*j:
-					var k=i*29+j
-					for index in [k-30,k-29,k-1,k-29,k,k-1]: body.add_index(index)
+					var k=i*49+j
+					for index in [k-50,k-49,k-1,k-49,k,k-1]: body.add_index(index)
 		shapes[key]=body.commit()
 	attach(shapes[key],0,self)
 	add_child(jaw)
@@ -237,7 +239,11 @@ func swim(dt):
 
 func _process(delta):
 	super._process(delta)
+	var glide=smoothstep(.1,.67,speed)*(1.-smoothstep(.15,.65,kick))
 	var fold=smoothstep(.04,.97,speed+.52*absf(steering))
+	if not goby and not fanning:
+		rotation.x+=steering*.12*fold
+		fold=lerpf(fold,.86,glide*.54)
 	for i in 2:
 		var side=2*i-1
 		var row=.17*sin(phase*1.32+i*.48)*(1.-fold)

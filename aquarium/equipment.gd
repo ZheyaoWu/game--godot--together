@@ -508,6 +508,9 @@ func exchange(previous,t):
 	if b>a:
 		var part=(b-a)/(2+b)
 		s.waste*=1-part
+		if s.has("film"):
+			s.film.mass[7]*=1.-part
+			s.film.food*=1.-part
 		s.temp=lerpf(s.temp,21.0,part)
 		var used=minf(s.buffer,100*(b-a))
 		s.buffer=maxf(0,s.buffer-used)
@@ -535,10 +538,11 @@ func _process(dt):
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
 		var light=shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.
 		var carbon=clampf((s.co2-3)/17,0,1)
+		if not shop.preview and not shop.walking and shop.elapsed<0: shop.garden.films.step(shop.garden,step,light,carbon)
 		for e in s.decor:
 			if e.kind<4 or e.ready<=shop.now(): continue
 			var growth=shop.garden.Flora.bonus(int(e.kind),light,carbon)
-			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and shop.garden.terrain.kind_at(shop.garden,Vector3(e.x,0,e.z))==5 else 0.
+			var soil_bonus=.15 if not e.get("mount",0) and int(e.kind) in shop.garden.ROOTED and shop.garden.terrain.kind_at(shop.garden,Vector3(e.x,0,e.z))==5 else 0.
 			e.ready=maxf(shop.now(),e.ready-step*(growth+soil_bonus))
 		shop.guide.update()
 		interval+=step

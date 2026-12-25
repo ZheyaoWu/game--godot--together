@@ -76,7 +76,7 @@ func _ready():
 		for layer in tank.get_children():
 			if layer is CanvasLayer and "garden" in layer:
 				for plant in layer.garden.models:
-					if not plant.has_meta("points"):
+					if not plant.has_meta("points") and not plant.has_meta("sheet"):
 						plant.scale*=Vector3(1.,tank.scale.x/tank.scale.y,tank.scale.x/tank.scale.z)
 		tank.position.y=.08*(tank.scale.y-1.)
 		var first=get_child_count()
@@ -314,15 +314,16 @@ func _process(dt):
 	if not orbit:
 		var fast=Input.is_key_pressed(KEY_SHIFT)
 		var start=feet
+		if Input.is_key_pressed(KEY_CTRL): fast=false
 		dt=minf(.06,dt)
-		var motion=Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*(15. if fast else 7.8)
+		var motion=Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*(15. if fast else 7.8-4.*walker.crouch)
 		for axis in [0,2]:
 			var p=feet
 			p[axis]+=motion[axis]
 			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15))
 			if not editor.obstructs(p,true): feet=p
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
-	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD 行走  Shift 加速  空格跳跃   %s   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走","右拖转向" if orbit else ("Tab 释放鼠标" if following else "Tab 跟随视角")]
+	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD  Ctrl 蹲  Shift 跑  空格跳   %s   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走","右拖转向" if orbit else ("Tab 释放鼠标" if following else "Tab 跟随视角")]
 
 func _input(e):
 	if leaving: return

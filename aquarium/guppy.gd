@@ -96,6 +96,15 @@ func pectoral(side):
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fins.append(pivot)
 
+# Staggered rows in the actual ring mesh. A raised trailing lip falls back
+# into the next scale. Taper both ends before the gills and tail fan.
+static func relief(x,row,column):
+	var edge=smoothstep(-.54,-.34,x)*(1.-smoothstep(.14,.31,x))
+	var a=posmod(column,4)
+	var b=posmod(row+2*(column>>2),4)
+	var lift=[-.12,.56,1.,.62][a]*[.18,1.,.66,.39][b]
+	return Vector2(edge*(lift-.22),edge*[-.01,-.12,.076,.048][b]*[0.,.7,1.,.7][a])
+
 func _ready():
 	scale = Vector3.ONE * .75
 	var st := SurfaceTool.new()
@@ -126,8 +135,8 @@ func _ready():
 		var b=rings[i]
 		var c=rings[i+1]
 		var d=rings[mini(i+2,rings.size()-1)]
-		for j in 4:
-			var t=j*.25
+		for j in 12:
+			var t=j/12.
 			sections.append([lerpf(b[0],c[0],t),cubic_interpolate(b[1],c[1],a[1],d[1],t),cubic_interpolate(b[2],c[2],a[2],d[2],t)])
 	sections.append(rings[-1])
 	var colors = ["207184","219baf","74e5db","ffe49b","fff2bf","fff2bf","ffe49b","74e5db","219baf","207184"]
@@ -135,8 +144,8 @@ func _ready():
 		for index in [0,1,2,7,8,9]:
 			colors[index] = Color(palette[4]).lightened((index%3)*.13).to_html(false)
 	for section in sections.size()-1:
-		var i=section>>2
-		for j in 32:
+		var i=section/12
+		for j in 48:
 			var q := []
 			var normals=[]
 			for k in [section,section+1]:
@@ -144,16 +153,18 @@ func _ready():
 				var left=sections[maxi(0,k-1)]
 				var right=sections[mini(k+1,sections.size()-1)]
 				for h in [j,j+1]:
-					var a = h*TAU/32
+					var a = h*TAU/48
+					var ridge=relief(r[0],k,h)
+					var radius=r[1]*(1.+.034*ridge.x)
 					var slope=(right[1]-left[1]+(right[2]-left[2])*cos(a))/(right[0]-left[0])
-					normals.append(Vector3(-slope,cos(a),sin(a)/.69).normalized())
-					q.append(Vector3(r[0]-(.039*absf(sin(a)) if k==0 else 0.),r[2]+r[1]*cos(a),r[1]*.69*sin(a)))
-			var col = colors[j*10/32] if i<4 else "dab48b"
+					normals.append(Vector3(-slope+ridge.y,cos(a),sin(a)/.69).normalized())
+					q.append(Vector3(r[0]-(.039*absf(sin(a)) if k==0 else 0.),r[2]+radius*cos(a),radius*.69*sin(a)))
+			var col = colors[j*10/48] if i<4 else "dab48b"
 			if palette.size() and not has_meta("plain_fry"):
 				col=Color(palette[4]).lightened(.08 if i<4 else .24)
 			if not female and palette.size() and palette[0] in ["全红","黑礼服","银河","黄虎纹","蓝草尾","樱花粉"]:
-				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,31] else 0.)
-				if j in [13,14,15,16,17,18]: col=col.lightened(.33)
+				col=Color(palette[4]).lerp(Color("ffe8cc"),(.06 if i<3 else .52) if palette[0]!="全红" else .13).lightened(.12 if j in [0,47] else 0.)
+				if j>=20 and j<=28: col=col.lightened(.33)
 			st.set_color(Color(col).srgb_to_linear())
 			for k in [0,1,2,1,3,2]:
 				st.set_normal(normals[k])
@@ -447,8 +458,8 @@ func _process(delta):
 		skin.set_shader_parameter("steering",steering)
 		if strain()>=0: skin.set_shader_parameter("trail_turn",trail_turn)
 	for i in 2:
-		var beat := phase+.38*i
-		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat))
+		var beat := phase+.38*i+.22*sin(phase*2.)
+		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat)+.18*steering*(2*i-1)-.27*smoothstep(.3,1.2,speed))
 		fins[i].rotation.z = .42+.23*cos(beat)
 
 

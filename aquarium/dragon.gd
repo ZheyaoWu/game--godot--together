@@ -74,6 +74,55 @@ func point(part,u,v):
 		return Vector3(tip_pos.x,tip_pos.y,.004*v*sin(a*30.))
 	return Vector3(-v*(.11+.117*cos(a)),v*.107*sin(a),.016*sin(v*PI))
 
+# Supraorbital canal, infraorbital arc and posterior naris. Each pit has a
+# raised annulus and a recessed dark centre on the moving head mesh.
+func pores(st,start):
+	for side in [-1,1]:
+		for pit in [[.505,.62,.006],[.487,.84,.004],[.463,.95,.0044],[.432,1.04,.004],[.394,1.12,.0045],[.352,1.24,.004],[.315,1.15,.004],[.419,.26,.0036],[.397,.1,.0038],[.425,-.14,.003],[.468,-.17,.003],[.494,-.08,.0034]]:
+			var angle=pit[1] if side==1 else PI-pit[1]
+			for ring in 4:
+				for j in 11:
+					var a=j*TAU/10.
+					var r=pit[2]*[.04,.5,.79,1.36][ring]
+					var u=(pit[0]+r*cos(a)*(1.32 if pit[2]>.005 else 1.)+.738)/1.293
+					var v=fposmod(angle+r*sin(a)/depth,TAU)/TAU
+					var p=point(0,u,v)
+					var normal=Vector3(.6*smoothstep(.38,.53,p.x),sin(v*TAU),cos(v*TAU)).normalized()
+					st.set_uv(Vector2(u,v))
+					st.set_uv2(Vector2([1.,.92,0.,0.][ring],[0.,0.,1.,0.][ring]))
+					st.add_vertex(p+normal*pit[2]*[.045,.27,.44,-.25][ring])
+					if ring*j:
+						var k=start+ring*11+j
+						for idx in [k-12,k-11,k,k,k-1,k-12]: st.add_index(idx)
+			start+=44
+
+func nostril(side):
+	var nose=Node3D.new()
+	add_child(nose)
+	nares.append(nose)
+	nose.position=Vector3(.534,.001,side*width_at(.534)*.59)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var r=[.007,.005,.0044,.0052,.0058,.0036,.0031][i]
+		var x=[-.007,.007,.019,.026,.028,.028,.023][i]
+		for j in 15:
+			var a=j*TAU/14.
+			st.set_color(Color(["786557","a28765","ab976f","c0a780","d9c993","71573b","181316"][i]))
+			st.add_vertex(Vector3(x,r*sin(a)+12.*x*x,side*(.57*x+r*cos(a))))
+			if i*j:
+				var k=i*15+j
+				for idx in [k-16,k-15,k,k,k-1,k-16]: st.add_index(idx)
+	st.generate_normals()
+	var tube=MeshInstance3D.new()
+	tube.mesh=st.commit()
+	var mat=StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.roughness=.79
+	tube.material_override=mat
+	nose.add_child(tube)
+
 func sheet(parent,part,m,n):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -82,10 +131,16 @@ func sheet(parent,part,m,n):
 			var u=float(i)/m
 			var v=float(j)/n
 			st.set_uv(Vector2(u,v))
-			st.add_vertex(point(part,u,v))
+			var pos=point(part,u,v)
+			if part==0:
+				st.set_uv2(Vector2.ZERO)
+				var ridge=relief(pos.x,i,j)
+				pos+=Vector3(0.,sin(TAU*v),cos(TAU*v))*.0038*ridge.x
+			st.add_vertex(pos)
 			if i*j>0:
 				var k=i*(n+1)+j
 				for a in [k-n-2,k-n-1,k,k,k-1,k-n-2]: st.add_index(a)
+	if part==0: pores(st,(m+1)*(n+1))
 	st.generate_normals()
 	var obj=MeshInstance3D.new()
 	obj.mesh=st.commit()
@@ -114,7 +169,7 @@ func _ready():
 	depth=spec[1]
 	elite=palette.size()>8 and palette[8]
 	add_child(tail)
-	sheet(self,0,132,44)
+	sheet(self,0,192,72)
 	sheet(self,5,44,8)
 	sheet(self,1,RAYS[variant]*4,9)
 	sheet(self,2,roundi(RAYS[variant]*.61)*4,10)
@@ -138,13 +193,13 @@ func _ready():
 		g.scale.z=side
 		plates.append(g)
 		sheet(g,6,16,24)
-		var eye=Vector3(.463,.006,side*width_at(.463)*.936)
+		var eye=Vector3(.463,.006,side*width_at(.463)*.882)
 		var rim="d4411a" if variant==4 else "97472f" if variant==6 else "977148"
 		Form.oval(self,eye,Vector3(.053,.048,.032),"302929")
 		Form.oval(self,eye+Vector3(0,0,.007*side),Vector3(.047,.042,.026),rim,.25)
 		Form.oval(self,eye+Vector3(.004,0,.014*side),Vector3(.035,.035,.019),"060912",.14)
 		Form.oval(self,eye+Vector3(.008,.007,.023*side),Vector3(.009,.003,.002),"9aa6b0")
-		nares.append(Form.oval(self,Vector3(.542,-.003,.039*side),Vector3(.028,.009,.008),"897669"))
+		nostril(side)
 
 func regroup(_members,_g): pass
 
@@ -252,6 +307,7 @@ func _process(delta):
 	spread=move_toward(spread,flare,delta*(5. if variant==6 else 8.))
 	flare=maxf(0.,flare-delta*(.78 if variant>=4 else 1.35))
 	var show_fin=spread
+	if speed<.12 and not courting: effort*=.48
 	fullness=move_toward(fullness,0.,delta/110.)
 	stroke+=delta*(4.5+minf(speed,2.)*2.7+show_fin*1.4)
 	rotation.y+=.13*show_fin*sin(stroke*.66)+.046*effort*sin(phase*.78)
@@ -260,7 +316,7 @@ func _process(delta):
 	bite=maxf(0.,bite-delta)
 	for i in 2:
 		plates[i].rotation.y=(2*i-1)*(.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
-		var beat=stroke+.11*i+steering*(2*i-1)*.6
+		var beat=stroke+(.16+.78*(1.-smoothstep(.09,.52,speed)))*i+steering*(2*i-1)*.6
 		var scull=1.-.65*smoothstep(.42,2.,speed)
 		fins[i].rotation.y=(2*i-1)*(.27+scull*(.36+.32*sin(beat))+.34*show_fin)
 		fins[i].rotation.z=.38+.29*cos(beat)*scull
@@ -275,7 +331,8 @@ func _process(delta):
 
 func gape_pose(open):
 	for n in nares:
-		n.position.x=.542-.033*open
-		n.position.y=-.003+.046*open
+		n.rotation.z=.14*sin(stroke*.76)+.22*open
+		n.position.x=.534-.033*open
+		n.position.y=.001+.048*open
 	for mat in skins:
 		mat.set_shader_parameter("gape",open)

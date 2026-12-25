@@ -34,24 +34,35 @@ func clear_sprig():
 		sprig=null
 	if moving>=0 and moving<models.size(): models[moving].show()
 
+var mount_type=0
+var wall_side=0
+const Nursery=preload("res://nursery.gd")
+
+func prepare(obj,k,variation,mode):
+	var crop=Nursery.build(obj,mode,unit,k,variation) if mode else obj
+	plant(crop,k,variation)
+
 func preview_plant(k):
 	species=k
 	support=-1
 	clear_sprig()
 	if moving>=0:
+		mount_type=int(shop.state.decor[moving].get("mount",0))
+		if mount_type==2: wall_side=roundi(shop.state.decor[moving].rot/(PI*.5))
 		sprig=models[moving].duplicate()
 		if sprig.has_node("Carpet"): sprig.get_node("Carpet").free()
 		models[moving].hide()
 	else:
 		sprig=Node3D.new()
 		cutting=randi_range(0,3)
-		plant(sprig,k,cutting)
-		if k in Flora.GUIDE: Flora.stage(sprig,k,0.,1.)
+		prepare(sprig,k,cutting,mount_type)
+		if mount_type: grow_mount(sprig,k,0.)
+		elif k in Flora.GUIDE: Flora.stage(sprig,k,0.,1.)
 		elif k==11: sprig.scale.y=.45
 		else:
 			sprig.scale=Vector3.ONE*.83
 			sprig.get_node("Shoot").hide()
-	if moving<0: sprig.scale*=unit
+	if moving<0 and not mount_type: sprig.scale*=unit
 	sprig.set_meta("initial_height",sprig.scale.y)
 	root.add_child(sprig)
 
@@ -242,6 +253,8 @@ func select(i,chosen=false):
 		show_care()
 		return
 	tool=i
+	mount_type=0
+	wall_side=0
 	if i in [2,3]: open_shape(i)
 	if i in PLANTS: preview_plant(i)
 	until=0
@@ -281,6 +294,7 @@ func rebuild_ground():
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
 
+var films=preload("res://periphyton.gd").new()
 func rebuild(staged=false):
 	for n in models: n.queue_free()
 	models.clear()
@@ -306,7 +320,7 @@ func rebuild(staged=false):
 			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
 		else:
 			if k in Flora.GUIDE and not e.has("cutting"): e.cutting=models.size()%4
-			plant(obj,k,int(e.get("cutting",0)))
+			prepare(obj,k,int(e.get("cutting",0)),int(e.get("mount",0)))
 			if e.has("attached_y"): obj.position.y=e.attached_y
 			if k in [15,16]: obj.position.y=waterline()
 	# Old anchors were sampled on individual tubes. Project only their
@@ -330,6 +344,8 @@ func rebuild(staged=false):
 		if int(e.kind) in Flora.MOSS:
 			preload("res://carpet.gd").new().attach(models[i],wood,int(e.kind),unit,int(e.cutting))
 	update_growth()
+	films.signature=[]
+	films.draw(self)
 
 func tell(s):
 	message=s
@@ -409,19 +425,41 @@ func apply(p):
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
-		if k in ROOTED and (not beds.has(key) or terrain.kind_at(self,p)<0):
+		if not mount_type and k in ROOTED and (not beds.has(key) or terrain.kind_at(self,p)<0):
 			tell(PLANTS[k]+"需要底砂或水草泥")
 			return
-		if k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
+		if not mount_type and k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
 			tell(PLANTS[k]+"请附着在石头或沉木上，保持根茎露出")
 			return
 		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41,.34,0,.46,.46,.32,.5,.51,.44,.5,.5][k]*unit
+		if mount_type==1:
+			pad=.2*unit
+			if p.y+.27*unit>waterline():
+				tell("请把育苗杯放在水下")
+				return
+		if mount_type==2:
+			if absf(p.x)>4.1 or absf(p.z)>1.43:
+				tell("请对准所选缸壁")
+				return
+			pad=.016
+			if p.y+.7<height_at(p)+.35 or p.y+.48>waterline():
+				tell("这格尚未浸没或被底砂挡住")
+				return
 		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
 			tell("请离玻璃稍远一点")
 			return
 		for j in models.size():
-			if j==moving or (k in ATTACHED and models[j].has_meta("points")): continue
+			if j==moving: continue
+			if state.decor[j].get("mount",0)==2 or mount_type==2:
+				if mount_type==2 and state.decor[j].get("mount",0)==2 and models[j].position.distance_to(p)<.5:
+					tell("这格已有莫斯片")
+					return
+				continue
+			if (not mount_type and k in ATTACHED and models[j].has_meta("points")): continue
 			if (k in [15,16])!=(state.decor[j].kind in [15,16]): continue
+			if mount_type==1 and Vector2(p.x,p.z).distance_to(Vector2(models[j].position.x,models[j].position.z))<.39*unit:
+				tell("请给杯口留一点空间")
+				return
 			if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k in [15,16] else .22,p.z))<.29*unit:
 				tell("这里已经有东西了")
 				return
@@ -451,7 +489,12 @@ func apply(p):
 			state.decor.append({"x":p.x,"z":p.z,"rot":yaw,"kind":k,"ready":shop.now()+TIME[k]})
 			if k in Flora.GUIDE: state.decor.back().cutting=cutting
 			if wild: state.decor.back().sample="17-0"
-		if k in ATTACHED:
+		if mount_type:
+			state.decor[planting].mount=mount_type
+			if mount_type==2:
+				state.decor[planting].attached_y=p.y
+				state.decor[planting].rot=wall_side*PI*.5
+		elif k in ATTACHED:
 			var base=state.decor[support]
 			if not base.has("anchor_id"): base.anchor_id=str(Time.get_ticks_usec())+"-"+str(support)
 			if state.decor[planting].get("supports",[])!=[base.anchor_id] and state.decor[planting].get("established",false):
@@ -520,10 +563,12 @@ func _process(_dt):
 		if not twisting: plant_point=plant_at(overhead.get_viewport().get_mouse_position())
 		cursor.visible=absf(plant_point.x)<4.14 and absf(plant_point.z)<1.47
 		sprig.position=plant_point
-		if species in Flora.GUIDE or species in [12,13,14]:
+		if mount_type:
+			if cursor.visible: grow_mount(sprig,species,0.)
+		elif species in Flora.GUIDE or species in [12,13,14]:
 			var crown=sprig.get_meta("crown") if sprig.has_meta("crown") else sprig.get_child(0).mesh.get_aabb().end.y
 			sprig.scale.y=minf(sprig.get_meta("initial_height"),maxf(.02,waterline()-plant_point.y)/crown)
-		sprig.rotation.y=yaw
+		sprig.rotation.y=wall_side*PI*.5 if mount_type==2 else yaw
 		sprig.visible=twisting or cursor.visible
 		cursor.hide()
 	cursor.position=studio.snap(p)
@@ -533,6 +578,8 @@ func _process(_dt):
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
 	if tool==0: tip=SANDS[brush][0]+"   ·   左拖叠砂，每笔一层   ·   当前 %d / %d 层"%[shop.state.strata.get(cell(p),[]).size()+int(beds.has(cell(p))),layer_limit()]
 	elif tool==1: tip="左拖逐层擦除底砂   ·   打开「底砂」可整缸清砂"
+	elif sprig and moving<0 and species not in [15,16]:
+		tip=PLANTS[species]+"  ·  "+["原植 · "+habitat(species),"育苗杯 · 可裸缸放置","莫斯片 · G 换墙 · 点墙铺设 · %s"%["后壁","左壁","右壁"][wall_side]][mount_type]+"  ·  V 切换"+("原植 / 杯 / 墙" if species in Flora.MOSS else "杯栽")+"  ·  Esc 取消"
 	elif sprig: tip=PLANTS[species]+"   ·   "+habitat(species)+"   ·   右拖旋转   ·   Esc 取消"
 	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
 	elif idx>=0 and shop.state.decor[idx].kind>=4:
@@ -562,6 +609,13 @@ func _unhandled_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if sprig:
+		if mount_type==2 and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_G:
+			wall_side={0:1,1:-1,-1:0}[wall_side]
+			return
+		if moving<0 and species not in [15,16] and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_V:
+			mount_type=(mount_type+1)%(3 if species in Flora.MOSS else 2)
+			preview_plant(species)
+			return
 		if event.is_action_pressed("ui_cancel"):
 			select(6)
 			return
@@ -686,6 +740,32 @@ func method(k):
 	if k in Flora.MOSS: return "疏剪"
 	return "打头" if k in [10,11,25,26] else "分株"
 
+func grow_mount(holder,k,t):
+	var crop=holder.get_node("Crop")
+	if holder.has_meta("sheet"):
+		var center=holder.position.y
+		var low=maxf(center-.71,height_at(holder.position)-.012)
+		var high=minf(center+.71,waterline()-.065)
+		# Only the rim of the panel is buried on a sloped substrate.
+		holder.scale.y=clampf((high-low)/1.42,.18,1.)
+		var shift=((high+low)*.5-center)/holder.scale.y
+		for node in holder.get_children():
+			if not node.has_meta("base_y"): node.set_meta("base_y",node.position.y)
+			node.position.y=node.get_meta("base_y")+shift
+		holder.get_node("Fronds").scale.z=.46+.54*t
+		Flora.stage(crop,k,t,1.)
+		crop.scale*=Vector3(.71,.17,.72)
+		return
+	if k in Flora.GUIDE: Flora.stage(crop,k,t,1.)
+	else:
+		crop.scale=Vector3(1.,.45+t*1.28,1.) if k==11 else Vector3.ONE*(.83+.22*t)
+		if crop.has_node("Shoot"):
+			crop.get_node("Shoot").visible=t>.2
+			crop.get_node("Shoot").scale=Vector3.ONE*maxf(.01,t-.2)
+	crop.scale*=Vector3(.46,.68,.46)
+	var h=crop.get_meta("crown") if crop.has_meta("crown") else crop.get_child(0).mesh.get_aabb().end.y
+	crop.scale.y=minf(crop.scale.y,maxf(.02,(waterline()-holder.position.y)/unit-.23)/maxf(h,.01))
+
 func update_growth():
 	var now=shop.now()
 	for i in models.size():
@@ -694,7 +774,8 @@ func update_growth():
 		if k<4: continue
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
-		if k in Flora.GUIDE:
+		if e.get("mount",0): grow_mount(obj,k,progress)
+		elif k in Flora.GUIDE:
 			Flora.stage(obj,k,progress,unit)
 			obj.scale.y=minf(obj.scale.y,maxf(.02,waterline()-obj.position.y)/obj.get_meta("crown"))
 			if obj.has_meta("mat"):
@@ -716,6 +797,7 @@ func update_growth():
 			shoot.scale=Vector3.ONE*maxf(.01,progress-.2)
 	if shade.visible:
 		for row in rows:
+			if row[0]>=shop.state.decor.size(): continue
 			var left=maxi(0,ceili(shop.state.decor[row[0]].ready-now))
 			row[1].text=shop.clock_text(left) if left else "已成熟"
 			row[2].disabled=left>0
@@ -784,7 +866,7 @@ func choose(i):
 
 func protected_bed(key):
 	for e in shop.state.decor:
-		if int(e.kind) in ROOTED and cell(Vector3(e.x,0,e.z))==key:
+		if not e.get("mount",0) and int(e.kind) in ROOTED and cell(Vector3(e.x,0,e.z))==key:
 			tell("这格有扎根草，请先移栽或直接换砂")
 			return true
 	return false
@@ -806,6 +888,30 @@ func clear_sand():
 	select(1)
 	commit(before,false)
 
+func show_film():
+	var s=shop.state
+	if not s.has("film"): s.film=films.initial()
+	var a=s.film
+	var box=dialog("藻相观察",551)
+	shop.btn(shop.put(box,Button.new(),16,14,114,40),"回到打理",show_care)
+	shop.caption(shop.put(box,Label.new(),10,61,690,32),"湿缸 %.1f 天   ·   近期等效光照 %.1f h   ·   肥度 %d   ·   植被抑制 %d%%"%[a.age,a.dose,roundi(100*a.food),roundi(100*a.shade)],17)
+	for i in 8:
+		var y=98+i*50
+		shop.caption(shop.put(box,Label.new(),12,y,175,42),"%s  %d%%"%[films.NAMES[i],roundi(a.mass[i]*100)],16)
+		shop.caption(shop.put(box,Label.new(),181,y,390,42),films.NOTES[i],16)
+		if i<7:
+			var b=shop.btn(shop.put(box,Button.new(),575,y,114,38),["擦洗","刮除","擦洗","卷丝","刷除","修剪","虹吸"][i],clean_film.bind(i))
+			b.disabled=a.mass[i]<.005
+	shop.caption(shop.put(box,Label.new(),8,506,694,30),"按当前缸运行时间估算，数值为游戏指数。适当减光、控饵，培育成片水草。",15)
+
+func clean_film(i):
+	var a=shop.state.film
+	var before=a.mass[i]
+	a.mass[i]*=.14
+	if not shop.save_game(): a.mass[i]=before
+	films.draw(self)
+	show_film()
+
 func show_care():
 	clear_sprig()
 	tool=6
@@ -813,6 +919,7 @@ func show_care():
 	moving=-1
 	var box=dialog("打理水草",506)
 	care_header=box.get_child(0)
+	shop.btn(shop.put(box,Button.new(),18,14,134,40),"藻相观察",show_film,true)
 	shop.caption(shop.put(box,Label.new(),10,58,690,30),"仅处理成熟的新苗，保留母株。未勾选时批量处理当前品种全部成熟苗。",16)
 	var list=shop.put(box,ScrollContainer.new(),20,101,670,246)
 	var col=VBoxContainer.new()
@@ -825,6 +932,7 @@ func show_care():
 		line.custom_minimum_size=Vector2(644,53)
 		col.add_child(line)
 		var zone=("左" if e.x<-1 else ("右" if e.x>1 else "中"))+("前" if e.z>0 else "后")
+		if e.get("mount",0): zone="墙" if e.mount==2 else "杯"
 		var tick=shop.put(line,CheckBox.new(),0,7,34,38)
 		shop.caption(shop.put(line,Label.new(),34,3,149,45),"%02d %s · %s"%[i+1,PLANTS[k],zone],13)
 		var clock=shop.caption(shop.put(line,Label.new(),183,3,112,45),"")
@@ -1177,6 +1285,7 @@ func place_sample(k,key,variant):
 
 func catalog(k,page=0):
 	var box=dialog({2:"石景图册",3:"沉木图册",4:"水草图册"}[k],536)
+	if k==4: shop.caption(shop.put(box,Label.new(),15,13,190,38),"选草后 V 切换杯栽 / 莫斯墙",13)
 	var items=GROUPS[page] if k==4 else range(Hard.TYPES[k].size())
 	for i in items.size():
 		var id=items[i]
@@ -1255,6 +1364,13 @@ func pick_item(screen):
 	for i in models.size():
 		if shop.state.decor[i].kind<4: continue
 		var pos=models[i].position
+		if shop.state.decor[i].get("mount",0)==2:
+			var inv=models[i].transform.affine_inverse()
+			var dir=inv.basis*overhead.project_ray_normal(screen)
+			var origin=inv*overhead.project_ray_origin(screen)
+			if absf(dir.z)>.001:
+				var hit=origin-dir*(origin.z/dir.z)
+				if absf(hit.x)<.41 and absf(hit.y)<.71: return i
 		var dst=studio.ray(screen,pos.y).distance_to(pos)
 		if dst<best:
 			best=dst
@@ -1269,7 +1385,21 @@ func plant_at(screen):
 		return water
 	var point=studio.snap(studio.floor_hit(screen))
 	point.y=height_at(point)
-	if species in ATTACHED:
+	if mount_type==2:
+		var origin=overhead.project_ray_origin(screen)
+		var dir=overhead.project_ray_normal(screen)
+		var plane=Plane(Vector3.RIGHT,-4.085*wall_side) if wall_side else Plane(Vector3.BACK,-1.414)
+		if absf(plane.normal.dot(dir))>.18:
+			var hit=plane.intersects_ray(origin,dir)
+			if hit==null or hit.y<.15 or hit.y>3.42: return Vector3(9.,0.,9.)
+			var h=2.54 if hit.y>1.83 else 1.12
+			if wall_side: return Vector3(-4.085*wall_side,h,snappedf(hit.z,.82))
+			return Vector3((floorf(hit.x/.82)+.5)*.82,h,-1.414)
+		var h=2.54 if point.z>0 else 1.12
+		if wall_side:
+			return Vector3(-4.085*wall_side,h,(clampi(floori((point.x+4.14)/2.76),0,2)-1)*.82)
+		return Vector3((floorf(point.x/.82)+.5)*.82,h,-1.414)
+	if not mount_type and species in ATTACHED:
 		var from=overhead.project_ray_origin(screen)
 		var dir=overhead.project_ray_normal(screen)
 		var best=INF

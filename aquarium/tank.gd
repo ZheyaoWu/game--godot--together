@@ -156,7 +156,7 @@ void fragment(){
 	sheet.position.y=3.42
 	sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.add_child(sheet)
-	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.014,.012),"e2ffedaa")
+	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.008,.012),"d8fff697")
 	surface = water.get_children()
 	pool = water.duplicate()
 	var clear=box(water,Vector3(0,1.78,0),Vector3(8.3,3.28,2.944),"ffffff")

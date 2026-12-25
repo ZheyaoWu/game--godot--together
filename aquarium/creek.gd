@@ -209,7 +209,7 @@ func build_ui():
 	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	reticle.add_theme_color_override("font_outline_color",Color("164643"))
 	reticle.add_theme_constant_override("outline_size",4)
-	tip.text="WASD 移动   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
+	tip.text="WASD 移动 Ctrl 下蹲   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
 
 func switch_tool():
 	if taking or swing>0: return
@@ -291,6 +291,7 @@ func walk(dt):
 			v*=.39
 			fast=false
 	var base=cam.position-Vector3.UP*walker.offset
+	if not world.submerged: v*=1.-.6*walker.crouch
 	var travel=motion.step(self,base,v,dt)
 	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
 	p.x=clampf(p.x,-19.,19.)

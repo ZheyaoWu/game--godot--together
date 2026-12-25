@@ -1,7 +1,7 @@
 extends RefCounted
 const Kit=preload("res://field_kit.gd")
 const Art=preload("res://field_models.gd")
-const NET_HELP="1 抄网  N 换网  水下右键潜行跟踪  2 浮钓  3 路亚  4 鱼笼  Q/E 潜浮  L 灯  F 拍照  T 练习  Tab 鼠标"
+const NET_HELP="Ctrl 蹲  1 网 N 换  右键潜行  2 浮钓  3 路亚  4 鱼笼  Q/E 潜浮  L 灯  F 拍照  T 练习  Tab 鼠标"
 const TYPES=["抄网","浮钓","路亚","鱼笼"]
 const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
 const ELITE_CHANCE=.025

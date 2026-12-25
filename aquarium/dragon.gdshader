@@ -64,7 +64,8 @@ void vertex(){
  if(part<4){
  float flex=smoothstep(.0,1.25,-p.x+.14);
  float wave=phase*.78+p.x*5.6;
- float amp=.038+.185*power;
+ float amp=.016+.208*power;
+ wave+=.17*sin(stroke*.65)*flex;
  VERTEX.z+=flex*(amp*sin(wave)+.23*steering+.074*flare*sin(stroke*.66+p.x*4.));
  NORMAL.x-=NORMAL.z*flex*amp*5.6*cos(wave);
  NORMAL=normalize(NORMAL);
@@ -113,7 +114,12 @@ void fragment(){
  }else if(part==0||part==6){
  if(part==6) x+=.387;
  // Staggered rhombi follow the body. The same cell drives pigment and reflection.
- vec2 tile=vec2(x*43.,y*49.);
+ // Continue scales round the crown rather than stretching a side projection.
+ float crown=part==0?smoothstep(.26,.41,x):0.;
+ float arc=atan(abs(p.z),p.y+.025)*-.084;
+ arc+=.105;
+ vec2 head_uv=mix(vec2(x,y),vec2(x-.23*y,arc),crown);
+ vec2 tile=head_uv*vec2(43.,49.);
  tile+=vec2(.065*mottling,.089*(tissue(p.xy*39.)-.5));
  tile.y+=.12*sin(x*15.)+.11*sin(y*43.+x*11.);
  tile.x+=.135*sin(44.*y+9.*x);
@@ -166,7 +172,7 @@ void fragment(){
    float radius=.33+.245*offset+.16*mottling;
    mask=step(grain,chance)*(1.-smoothstep(radius-aa,radius+aa,d))*plate;
    float head=smoothstep(.17,.32,x);
-   mask=mix(mask,flecks(vec2(x*43.,y*51.),.43,.13,.14),head);
+   mask=mix(mask,flecks(head_uv*vec2(43.,51.),.43,.13,.14),head);
    c=mix(c,vec3(.55,.61,.62),.69*smoothstep(.01,.085,-y));
    c=mix(c,vec3(.53,.69,.71),.35*head);
    c*=1.-.29*smoothstep(.015,.09,-y)*head;
@@ -226,7 +232,7 @@ void fragment(){
  if(species==4||species==5||species==7){
   c=mix(c,ink,.48*flecks(vec2(36.*x,43.*y),markings.x*.27,markings.y,.13));
  }
- c*=.83+.15*plate+.063*grain;
+ c*=mix(.83+.15*plate+.063*grain,.93+.06*plate+.045*grain,crown);
  if(mature&&x>.2){
   float wrinkle=sin(276.*y+13.*x+2.4*sin(44.*x+27.*y));
   c*=1.-.15*smoothstep(.025,.074,-y)*(.5+.5*wrinkle);
@@ -391,5 +397,9 @@ void fragment(){
  METALLIC=.105;
  vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
  vec3 reflected=pearl_flash(vec2(x*2.56,y*2.48),n,VIEW,VERTEX,VIEW_MATRIX,gem,sheen,glint,part==0?.36:.14);
- EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.43+.15*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;
+ EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.66+.17*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;
+ if(part==0){
+  ALBEDO=mix(ALBEDO,vec3(.008,.013,.015),UV2.x)+UV2.y*vec3(.081,.087,.063);
+  EMISSION*=1.-UV2.x;
+ }
 }
