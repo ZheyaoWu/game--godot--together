@@ -166,6 +166,7 @@ func add_target(text,id):
 	target.set_item_metadata(target.item_count-1,id)
 
 func close():
+	clear_detail()
 	if shade.visible: offsets[src]=list.scroll_vertical
 	net=false
 	overlay.hide()
@@ -371,11 +372,81 @@ func execute():
 	status.text="已处理 %d 尾"%count
 
 var detail_scroll=0
+func size_detail(w,h):
+	detail.size=Vector2(w,h)
+	detail.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+
+func ancestry(uid,original):
+	clear_detail()
+	size_detail(906,526)
+	var book=shop.state.book
+	var a=book[uid]
+	var line=preload("res://lineage.gd")
+	shop.caption(shop.put(detail,Label.new(),20,12,866,38),shop.STOCK[int(a.id)][0]+"   /   选育家谱   ·   F%d"%a.gen,22)
+	var ids=[a.dad,uid,a.mom]
+	for j in 3:
+		var card=shop.put(detail,Panel.new(),18+292*j,60,285,324)
+		card.add_theme_stylebox_override("panel",shop.style("e0f2df" if j==1 else "f4f0e5","93b99e",14))
+		var key=ids[j]
+		var title_text=["父鱼","本鱼","母鱼"][j]
+		if not book.has(key):
+			shop.caption(shop.put(card,Label.new(),0,120,285,50),title_text+"  ·  未知",17)
+			continue
+		var b=book[key]
+		var title_btn=shop.btn(shop.put(card,Button.new(),11,10,263,36),title_text+"  #%s   F%d   "%[key,b.gen]+("母" if b.female else "公"),ancestry.bind(key,original),j==1)
+		if j==1: title_btn.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		if not b.has("plumage"):
+			shop.caption(shop.put(card,Label.new(),0,118,285,60),"旧档未记录品相",16)
+			continue
+		portrait(card,b,9,47,267,110)
+		var v=line.values(b,shop.Models.SHAPE[shop.STOCK[int(b.id)][0]])
+		for i in 5:
+			var y=156+25*i
+			shop.caption(shop.put(card,Label.new(),8,y,69,24),line.NAMES[i],14)
+			var meter=shop.put(card,ColorRect.new(),81,y+8,124,8)
+			meter.color=Color("d1ded5")
+			var ratio=b.plumage[line.KEYS[i]]/line.HIGH[i]
+			shop.put(meter,ColorRect.new(),0,0,124.*ratio,8).color=Color("408571" if j==1 else "769287")
+			shop.caption(shop.put(card,Label.new(),206,y,72,24),v[i],15)
+		var note=b.fin+("   ·   异帆" if b.plumage.patch>0. else "")
+		if b.plumage.mutation!="": note+="   ·   新生"+b.plumage.mutation
+		shop.caption(shop.put(card,Label.new(),0,284,285,32),note,15,"985626")
+	var descendants=shop.put(detail,ScrollContainer.new(),26,395,853,60)
+	var row=HBoxContainer.new()
+	descendants.add_child(row)
+	for key in book:
+		var child=book[key]
+		if uid in [child.dad,child.mom]:
+			shop.btn(add_button(row),"  子代 #"+key+"  ",ancestry.bind(key,original))
+	if not row.get_child_count(): shop.caption(shop.put(detail,Label.new(),20,399,866,36),"还没有子代",16)
+	shop.caption(shop.put(detail,Label.new(),22,454,663,56),"点击亲鱼或子代逐代查看   ·   面板按成鱼展鳍比例比较\n条形表示相对品种上限，帆比与尾幅以体高为基准。",15)
+	shop.btn(shop.put(detail,Button.new(),700,458,180,46),"返回鱼只详情",show_detail.bind(original),true)
+
+func add_button(row):
+	var b=Button.new()
+	row.add_child(b)
+	b.custom_minimum_size=Vector2(130,39)
+	return b
+
+func admire(e):
+	clear_detail()
+	size_detail(978,564)
+	detail.add_theme_stylebox_override("panel",shop.style("081d29","488788",18))
+	var art=preload("res://portrait.gd").new()
+	art.live=true
+	art.closeup=true
+	art.palette=shop.family.palette(e)
+	art.female=e.female
+	shop.put(detail,art,17,36,944,472)
+	shop.caption(shop.put(detail,Label.new(),22,9,934,36),shop.STOCK[int(e.id)][0]+"   /   高清赏鱼   ·   "+name_for(e),21,"ecfaff")
+	shop.caption(shop.put(detail,Label.new(),20,506,586,42),"左键拖动转身   ·   滚轮放大   ·   右键拖动画面",17,"a2d9de")
+	shop.btn(shop.put(detail,Button.new(),623,505,150,41),"重置视角",admire.bind(e))
+	shop.btn(shop.put(detail,Button.new(),794,505,160,41),"返回鱼只详情",show_detail.bind(e),true)
+
 func show_detail(e):
+	size_detail(488,396)
 	detail_scroll=list.scroll_vertical
-	for n in detail.get_children():
-		detail.remove_child(n)
-		n.queue_free()
+	clear_detail()
 	var bio=shop.state.book[e.uid]
 	var g=db.grade(e)
 	detail.add_theme_stylebox_override("panel",shop.style("fffaf0",Stock.EDGE[g],18))
@@ -384,18 +455,27 @@ func show_detail(e):
 	board.hide()
 	shop.caption(shop.put(detail,Label.new(),12,10,464,39),name_for(e)+"   ·   "+shop.Models.title(shop.STOCK[int(e.id)][0]),20)
 	portrait(detail,e,72,53,344,147)
+	shop.btn(shop.put(detail,Button.new(),17,54,106,38),"高清赏鱼",admire.bind(e),true)
 	var place="听荷池" if src==Stock.LOTUS else "庭院圆池" if src==Stock.POND else [shop.tank_name(),"检疫池","育苗区","仓库鱼池"][-1-src]
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
 	if int(e.id) in preload("res://lineage.gd").DRAGONS: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
-	if e.has("plumage"): desc+="\n"+preload("res://lineage.gd").label(e,shop.Models.SHAPE[shop.STOCK[int(e.id)][0]])
+	if e.has("plumage"):
+		shop.btn(shop.put(detail,Button.new(),365,54,106,38),"选育家谱",ancestry.bind(e.uid,e),true)
+		desc+="\n"+preload("res://lineage.gd").label(e,shop.Models.SHAPE[shop.STOCK[int(e.id)][0]])
 	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),15 if e.has("plumage") else 17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))
 	shop.btn(shop.put(detail,Button.new(),311,327,155,46),"取消勾选" if picks.has(e.uid) else "勾选本鱼",pick_one.bind(e.uid),true)
 
+func clear_detail():
+	for n in detail.get_children():
+		detail.remove_child(n)
+		n.queue_free()
+
 func hide_detail():
+	clear_detail()
 	detail.hide()
 	board.show()
 	restore.call_deferred(detail_scroll)

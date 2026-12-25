@@ -11,6 +11,8 @@ func capacity():
 
 const TRAITS=["内向","活泼","社交大师","社恐","胆小","勇敢"]
 var personality_rng=RandomNumberGenerator.new()
+const Line=preload("res://lineage.gd")
+
 func register(e,origin="来源未知",dad="",mom=""):
 	var s=shop.state
 	if not e.has("uid"):
@@ -22,9 +24,10 @@ func register(e,origin="来源未知",dad="",mom=""):
 		if e.has("born_at"): s.book[e.uid].born_at=e.born_at
 		elif origin!="来源未知": s.book[e.uid].arrived=shop.now()
 	e.merge({"fin":FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")})
-	if int(e.id) in range(39,44):
-		if not e.has("plumage"): e.plumage=preload("res://lineage.gd").traits(e)
-		e.fin=preload("res://lineage.gd").TITLES[int(e.id)-39] if e.get("elite",false) else "原生鳍"
+	if int(e.id) in Line.DRAGONS:
+		Line.complete(e)
+		s.book[e.uid].plumage=e.plumage.duplicate()
+		if e.id>=39: e.fin=Line.TITLES[int(e.id)-39] if e.get("elite",false) else "原生鳍"
 	s.book[e.uid].fin=e.fin
 	if e.get("elite",false): s.book[e.uid].elite=true
 	if not e.has("nature"):
@@ -45,7 +48,7 @@ func init(host):
 	var dad=null
 	var migrated=false
 	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor+s.lotus_pool:
-		if not e.has("nature"): migrated=true
+		if not e.has("nature") or (int(e.id) in Line.DRAGONS and not e.get("plumage",{}).has("metal")): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
 		if e.female and mom==null: mom=e
@@ -70,7 +73,10 @@ func palette(e):
 	stock.append(e.get("fin",FIN.get(int(e.id),"普通" if int(e.id)<16 else "原生鳍")))
 	stock.append(e.get("elite",false))
 	stock.append(e.get("cm",0.))
-	if int(e.id) in range(39,44): stock.append(e.plumage if e.has("plumage") else preload("res://lineage.gd").traits(e))
+	if int(e.id) in Line.DRAGONS:
+		var entry=e.duplicate()
+		Line.complete(entry)
+		stock.append(entry.plumage)
 	return stock
 
 func baby(m,roll):
@@ -84,6 +90,16 @@ func baby(m,roll):
 	var carriers=int(dad.get("elite",false))+int(mom.get("elite",false))
 	if carriers and personality_rng.randi_range(1,1000)<=carriers*3: child.elite=true
 	var origin="父系" if roll<45 else "母系"
+	if int(parent.id) in Line.DRAGONS:
+		# Older broods may outlive a parent whose book entry lacks measurements.
+		var father=dad.duplicate()
+		var mother=mom.duplicate()
+		father.uid=m.mate
+		mother.uid=m.uid
+		Line.complete(father)
+		Line.complete(mother)
+		child.plumage=Line.offspring(father.plumage,mother.plumage,personality_rng)
+		origin="双亲选育" if child.plumage.mutation=="" else "变异"
 	if int(parent.id)>=16:
 		register(child,origin,m.mate,m.uid)
 		return child

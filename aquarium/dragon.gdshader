@@ -10,6 +10,10 @@ uniform float fold;
 #include "res://pearl.gdshaderinc"
 uniform float flare;
 uniform float gape;
+uniform float belly;
+uniform float stroke;
+uniform float lustre;
+uniform bool mature;
 uniform vec4 markings;
 uniform float rays;
 varying float yaw;
@@ -29,13 +33,21 @@ varying vec3 p;
 void vertex(){
  p=VERTEX;
  yaw=MODELVIEW_MATRIX[0].z;
- if(species>=4){
-  if(part==3) VERTEX.y*=1.-(.23+.13*fold)*(1.-flare)*UV.y;
-  if(part==1||part==2){
-   float relax=(1.-flare)*UV.y;
-   VERTEX.y*=1.-.26*relax;
-   VERTEX.x-=.075*relax;
-  }
+ if(part==3){
+  VERTEX.y*=1.-(.22+.17*fold)*(1.-flare)*UV.y;
+  VERTEX.x+=.003*cos(100.53*UV.x)*UV.y;
+ }
+ if(part==1||part==2){
+  float relax=(1.-flare)*UV.y;
+  VERTEX.y*=1.-(.29+.14*fold)*relax;
+  VERTEX.x-=.038*relax;
+  VERTEX.z+=UV.y*UV.y*(.012+.013*fold)*sin(phase*.78+p.x*7.-UV.y*1.7);
+ }
+ if(part==4) VERTEX.z+=.049*UV.y*UV.y*sin(stroke-UV.y*1.94+UV.x*1.7);
+ if(part>=7){
+  float hinge=smoothstep(.392,.555,p.x);
+  VERTEX.y+=hinge*gape*(part==7?.062:part==8?-.069:0.);
+  VERTEX.x-=hinge*gape*.033;
  }
  if(part==5){
  VERTEX.y=-.016+VERTEX.y*(.004+.064*gape);
@@ -43,14 +55,24 @@ void vertex(){
  }
  if(part==0){
  float lip=smoothstep(.346,.488,p.x);
- VERTEX.y=mix(p.y,.061+p.y*.36,lip*gape);
+ float gut=smoothstep(-.072,.048,p.x)*(1.-smoothstep(.095,.271,p.x));
+ VERTEX.y-=belly*.032*gut*smoothstep(.01,.09,-p.y);
+ VERTEX.z*=1.+.09*belly*gut;
+ VERTEX.y=mix(p.y,.049+p.y*.36,lip*gape);
  VERTEX.x-=.033*lip*gape;
  }
  if(part<4){
- float flex=smoothstep(.13,1.15,-p.x);
- VERTEX.z+=flex*(.155*power*sin(phase*.78+p.x*5.)+.18*steering);
- if(part==1||part==2) VERTEX.y*=1.+UV.y*(flare*.22-.13*fold);
+ float flex=smoothstep(.0,1.25,-p.x+.14);
+ float wave=phase*.78+p.x*5.6;
+ float amp=.038+.185*power;
+ VERTEX.z+=flex*(amp*sin(wave)+.23*steering+.074*flare*sin(stroke*.66+p.x*4.));
+ NORMAL.x-=NORMAL.z*flex*amp*5.6*cos(wave);
+ NORMAL=normalize(NORMAL);
  }
+}
+float tissue(vec2 uv){
+ vec2 q=floor(uv),t=smoothstep(vec2(0.),vec2(1.),fract(uv));
+ return mix(mix(hash(q),hash(q+vec2(1.,0.)),t.x),mix(hash(q+vec2(0.,1.)),hash(q+1.),t.x),t.y);
 }
 void fragment(){
  float x=p.x,y=p.y;
@@ -61,21 +83,43 @@ void fragment(){
  if(species==3){base=vec3(.52,.48,.32);ink=vec3(.105,.1,.067);gem=vec3(.7,.75,.44);trim=vec3(.75,.62,.37);}
  if(species==4){base=vec3(.14,.29,.48);gem=vec3(.07,.66,1.);trim=vec3(1.,.26,.075);}
  if(species==5){base=vec3(.26,.42,.56);gem=vec3(.16,.56,1.);trim=vec3(.84,.92,1.);}
- if(species==6){base=vec3(.41,.65,.56);gem=vec3(.12,.96,.82);trim=vec3(.98,.68,.23);}
+ if(species==6){base=vec3(.61,.78,.77);gem=vec3(.12,.96,.82);trim=vec3(.98,.68,.23);}
  if(species==7){base=vec3(.28,.46,.56);gem=vec3(.08,.68,.98);trim=vec3(1.,.66,.16);}
  if(species==8){base=vec3(.48,.59,.58);gem=vec3(.24,.65,1.);trim=vec3(.98,.88,.65);}
  vec3 c=base;
+ float mottling=tissue(p.xy*vec2(74.,103.))-.5;
+ float micro=tissue(p.xy*460.)-.5;
  float firelight=0.;
  float sweep=.5+.5*cos(6.1*yaw+4.7*x+9.*y);
  float mask=0.;
  float glint=0.;
  float edge=1.-abs(dot(normalize(NORMAL),VIEW));
- if(part==5){
+ if(part>=7){
+ if(part==9&&gape>.07)discard;
+ c=part==9?vec3(.055,.029,.034):mix(base,vec3(.71,.48,.43),.47+.21*sin(48.*UV.x));
+ c*=.73+.16*cos(UV.y*6.283)+.19*mottling+.09*micro;
+ c*=.6+.4*smoothstep(.0,.35,sin(3.14159*UV.x));
+ c*=1.-.53*flecks(vec2(UV.x*36.,UV.y*3.),.37,.23,.19);
+ }else if(part==5){
  if(gape<.04) discard;
  c=mix(vec3(.13,.036,.051),vec3(.61,.21,.14),pow(UV.y,5.));
  c=mix(c,vec3(.91,.75,.43),smoothstep(.92,.99,UV.y));
  }else if(part==0||part==6){
- if(part==6) x+=.389;
+ if(part==6) x+=.387;
+ // Staggered rhombi follow the body. The same cell drives pigment and reflection.
+ vec2 tile=vec2(x*43.,y*49.);
+ tile+=vec2(.065*mottling,.089*(tissue(p.xy*39.)-.5));
+ tile.y+=.12*sin(x*15.)+.11*sin(y*43.+x*11.);
+ tile.x+=.135*sin(44.*y+9.*x);
+ vec2 lattice=vec2(tile.x+tile.y,tile.x-tile.y);
+ vec2 cell=floor(lattice);
+ vec2 local=fract(lattice)-.5;
+ float aa=clamp(length(fwidth(lattice))*.16,.018,.4);
+ float edge_d=max(abs(local.x),abs(local.y))+.19*dot(local,local)+.042*sin(6.*(local.x+local.y));
+ edge_d+=.037*mottling;
+ float plate=1.-smoothstep(.485-aa,.525+aa,edge_d);
+ float grain=hash(cell+markings.z);
+ float facet=plate*(.72+.28*cos(4.*(local.x+local.y)));
  vec2 s=vec2(x*64.,y*84.);
  s.x+=mod(floor(s.y),2.)*.5;
  float seed=hash(floor(s));
@@ -87,10 +131,6 @@ void fragment(){
  c=mix(base,ink,.52*smoothstep(.02,.16,y));
  c=mix(c,mix(base,vec3(.95,.85,.67),.66),smoothstep(.03,.128,-y));
  if(species>=4){
-  vec2 scale_uv=vec2(x*47.,y*57.);
-  scale_uv.x+=.5*mod(floor(scale_uv.y),2.);
-  float grain=hash(floor(scale_uv)+markings.z);
-  float facet=1.-smoothstep(.27,.54,length(fract(scale_uv)-.5));
   float side=1.-smoothstep(.034,.134,abs(y+.012));
   c*=.81+.14*facet+.13*grain;
   glint=(.17+.39*sweep)*(.46+.54*facet)*side;
@@ -105,12 +145,28 @@ void fragment(){
    c=mix(c,ink,.21*flank*smoothstep(.3,.99,bars));
    glint+=.13*smoothstep(-.06,.08,y);
   }else if(species==6){
-   mask=flecks(vec2(x*36.+.15*sin(63.*y),y*45.+.22*sin(43.*x)+.14*cos(64.*x+41.*y)),.61,.21,.26);
-   mask=max(mask,.73*flecks(vec2(x*23.,y*29.),.32,.16,.18));
-   c=mix(c,vec3(.62,.64,.35),.32*smoothstep(.01,.1,y));
+   float col=cell.x+cell.y;
+   float row=cell.x-cell.y;
+   float diagonal=mod(col+row*.73+markings.z,5.7);
+   float train=1.-smoothstep(.34,1.34,abs(diagonal-2.85));
+   float spread=(1.-smoothstep(-.42,.22,x));
+   float belt=1.-smoothstep(.019,.067,abs(y-.015));
+   float chance=belt*(.042+.96*train)*(.24+.86*spread)*markings.x;
+   chance+=.23*spread*(1.-smoothstep(.004,.014,abs(y)));
+   float cluster=hash(vec2(floor((col+row*.45)/5.),floor(row*.25))+markings.z);
+   chance*=mix(.52+cluster,1.,markings.y);
+   float offset=hash(cell+4.9);
+   float d=max(abs(local.x+.17*(offset-.5)),abs(local.y-.065))+.25*dot(local,local);
+   float radius=.33+.245*offset+.16*mottling;
+   mask=step(grain,chance)*(1.-smoothstep(radius-aa,radius+aa,d))*plate;
+   float head=smoothstep(.17,.32,x);
+   mask=mix(mask,flecks(vec2(x*43.,y*51.),.43,.13,.14),head);
+   c=mix(c,vec3(.55,.61,.62),.69*smoothstep(.01,.085,-y));
+   c=mix(c,vec3(.53,.69,.71),.35*head);
+   c*=1.-.29*smoothstep(.015,.09,-y)*head;
    gem=mix(vec3(.09,.62,1.),vec3(.16,1.,.69),sweep);
-   glint=(.1+.54*sweep)*(.31+.69*facet)*(.52+.48*side);
-   firelight=step(royal?.79:.91,grain)*facet*flank*side*
+   glint=(.055+.36*sweep)*(.31+.69*facet)*(.52+.48*side);
+   firelight=step(royal?.90:.96,grain)*facet*flank*side*
     pow(.5+.5*cos(yaw*10.+x*6.+grain*38.),5.)*(1.-mask);
   }else if(species==7){
    float d=min(ring(vec2(x-.312,y-.013),.045),ring(vec2(x+.545,y),.049));
@@ -130,13 +186,7 @@ void fragment(){
   }
   if(part==6) c*=.86+.12*sin(UV.x*3.14);
   c=mix(c,ink*.48,mask);
-  if(part==0){
-   float lip=smoothstep(.395,.445,x)*(1.-gape);
-   float line=y+.039-.23*(x-.39)+.005*sin(29.*x);
-   c=mix(c,base*.68,lip*(1.-smoothstep(.006,.022,abs(line))));
-   c=mix(c,ink*.35,lip*(1.-smoothstep(.002,.006,abs(line))));
-   glint*=1.-lip;
-  }
+  if(part==0) glint*=1.-smoothstep(.37,.5,x);
   glint*=1.-mask;
  }else if(species==0){
  c=mix(c,trim,flank*smoothstep(.25,.62,bars)*smoothstep(-.032,.03,y+n*.29));
@@ -163,8 +213,74 @@ void fragment(){
  c=mix(c,ink,smoothstep(.28,.35,x)*(1.-smoothstep(.009,.022,abs(y-.17*(x-.26)))));
  glint+=.14*seed;
  }
- c*=.98+.08*seed-.16*scallop;
- glint+=scallop*(species>=4?.045:.11)*(1.-mask);
+ if(species<4){
+  float pepper=flecks(vec2(31.*x,41.*y),markings.x*.46,markings.y,.16);
+  c=mix(c,ink,pepper*.68);
+ }
+ if(species==4||species==5||species==7){
+  c=mix(c,ink,.48*flecks(vec2(36.*x,43.*y),markings.x*.27,markings.y,.13));
+ }
+ c*=.83+.15*plate+.063*grain;
+ if(mature&&x>.2){
+  float wrinkle=sin(276.*y+13.*x+2.4*sin(44.*x+27.*y));
+  c*=1.-.15*smoothstep(.025,.074,-y)*(.5+.5*wrinkle);
+ }
+ if(part==6)c*=1.-.52*smoothstep(.81,1.,UV.x);
+ if(part==0){
+  float root=smoothstep(.63,.75,-x);
+  float rays_in_skin=cos(atan(y,max(.02,-x-.58))*30.);
+  c*=1.-root*(.23-.16*rays_in_skin);
+  c=mix(c,ink,root*.44*flecks(vec2(x*54.,y*47.),.59,.28,.24));
+ }
+ // Subtle relief at individual scale rims, taper away below pixel size.
+ float relief=plate*(1.-aa*2.)*(1.-.55*smoothstep(.14,.33,x));
+ NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*vec3(local.x+local.y,local.x-local.y,0.)*.095*relief);
+ c*=.94+.135*mottling+.103*micro+.08*(facet-.5);
+ c*=.65+.35*smoothstep(-.098,.024,y);
+ if(part==0){
+  float socket=length(vec2(x-.463,y-.006+.23*(x-.463)));
+  c*=.47+.53*smoothstep(.018,.042,socket+.004*mottling);
+  float t=clamp((.555-x)/.156,0.,1.);
+  float line=y+.019+.053*t-.017*pow(t,4.)-.002*cos(8.*sqrt(t));
+  float lip_shadow=(1.-smoothstep(.005,.025,abs(line)))*smoothstep(.376,.42,x);
+  c*=1.-.8*lip_shadow;
+  float jawline=y+.078-.47*(x-.37)*(x-.37)+.002*mottling;
+  c*=1.-.37*exp(-abs(jawline)*212.)*smoothstep(.29,.38,x);
+ }
+ glint+=facet*.042*(1.-mask);
+ }else if(species==6){
+  float v=UV.y;
+  float ray=UV.x*(part==1?rays:part==2?31.:part==3?16.:15.)+.066*sin(18.*UV.x+9.*v)+.023*sin(351.*UV.x);
+  ray+=.085*sin(23.*UV.x+4.*v)+.042*mottling;
+  float r=fract(ray+.032*sin(v*9.));
+  float rib=pow(.5+.5*cos(6.283*r),3.);
+  float veil=sin(3.14*v);
+  float dotting=flecks(vec2(ray,v*8.),.51,.54,.14);
+  if(part==1){
+   c=mix(vec3(.62,.48,.41),vec3(.18,.12,.16),smoothstep(.12,.91,v));
+   c+=vec3(.27,.28,.29)*rib;
+   c*=1.-.77*dotting*(1.-smoothstep(.31,.57,v));
+   glint=.047*veil+.14*rib*v;
+   if(markings.w>0.) c=mix(c,vec3(.94,.64,.32),.65*(1.-smoothstep(.035,.085,abs(UV.x-markings.w)))*veil);
+   float rim=smoothstep(.939,.989,v);
+   c=mix(c,mix(vec3(.99,.95,.96),vec3(.95,.21,.12),1.-smoothstep(.0,.115,UV.x)),rim);
+  }else if(part==2){
+   c=mix(vec3(.59,.62,.54),vec3(.15,.71,.86),v)*(1.-rib*.73);
+   c*=1.-.6*dotting*(1.-smoothstep(.2,.57,v));
+   glint=.32*veil*(1.-rib);
+  }else if(part==3){
+   float stripe=smoothstep(.19,.39,r)*(1.-smoothstep(.69,.84,r));
+   c=mix(vec3(.2,.16,.18),vec3(.62,.72,.67),stripe*(1.-.51*v));
+   c+=.08*rib+.038*sin(ray*39.);
+   c*=1.-.66*dotting;
+   glint=.29*stripe*veil;
+   c=mix(c,vec3(.97,.17,.075),smoothstep(.89,.959,v+.015*cos(6.283*ray)));
+   firelight=.1*smoothstep(.92,.97,v);
+  }else{
+   c=mix(vec3(.56,.21,.12),vec3(.94,.54,.32),veil)+.12*rib;
+   c*=1.-.58*dotting;
+  }
+  if(royal)glint+=.11*veil;
  }else if(species>=4){
   float v=UV.y;
   float count=part==1?rays:(part==2?rays*.61:16.);
@@ -174,25 +290,17 @@ void fragment(){
   float band=smoothstep(.06,.54,v)*(1.-smoothstep(.79,.94,v));
   c=mix(ink,base,.14+.44*band);
   glint=(.09+.74*band)*(.21+.79*rib);
-  if(species==6)gem=mix(vec3(.12,.55,.9),gem,sweep);
+
   if(species==4&&part!=2){
    c=mix(c,trim,smoothstep(.74,.81,tip));
    glint*=1.-smoothstep(.68,.76,v);
   }else if(species==5&&part==3){
    c=mix(ink,vec3(.53,.42,.34),.55*band);
    glint*=.48;
-  }else if(species==6){
-   c=mix(c,trim,.55*rib*v);
-   glint*=1.-.79*flecks(vec2(ray,v*7.),.49,.6,.2);
   }else if(species==7){glint*=.62;}
   if(part==4){
-   if(species==6){
-    c=mix(vec3(.61,.22,.07),vec3(1.,.64,.15),rib);
-    c*=1.-.83*flecks(vec2(ray,v*7.),.62,.7,.21);
-   }else{
     c=mix(base,vec3(1.,.32,.12),species==4?1.-smoothstep(.19,.66,v):.12);
     if(species==5) c*=.65+.35*sin(23.*v);
-   }
    glint*=.19;
   }else{
    float rim=smoothstep(.924,.979,tip);
@@ -227,6 +335,24 @@ void fragment(){
  c=mix(c,trim,smoothstep(.88,.97,v));
  if(royal) glint+=smoothstep(.945,.99,v);
  }
+ if(part>=1&&part<=4){
+  float v=UV.y;
+  float count=part==1?rays:part==2?round(rays*.61):part==3?16.:15.;
+  float ray=UV.x*count+.045*sin(v*9.+UV.x*24.);
+  float fibre=sin(ray*37.7+sin(55.*UV.x+4.*v));
+  float veins=tissue(vec2(ray*12.,v*7.));
+  float split=abs(fract(ray+.5)-.5)-.19*smoothstep(.49,.97,v);
+  float filaments=1.-smoothstep(.012,.085,abs(split));
+  c*=.84+.11*veins+.065*fibre+.1*micro+.17*mottling+.13*filaments;
+  c*=.63+.37*smoothstep(.0,.36,v);
+  glint*=.46+.45*veins;
+  if(part==3){
+   c*=.87+.17*cos(3.2*v-1.);
+   float bridge=(1.-smoothstep(.66,.794,-p.x))*(1.-smoothstep(.046,.117,abs(y)));
+   c=mix(c,base*(.63+.25*cos(ray*6.283)),bridge*.9);
+   glint*=1.-bridge;
+  }
+ }
  float flash=.4+.6*pow(.5+.5*cos(9.*edge+6.*x+2.*VIEW.x),2.);
  vec3 sheen=mix(gem,vec3(.36,.58,1.),edge*.35);
  if(species>=4){
@@ -234,12 +360,30 @@ void fragment(){
   sheen=mix(gem,vec3(.2,.52,1.),.36*edge);
   c*=.91+.09*flare;
  }else if(royal) sheen=mix(sheen,vec3(1.,.79,.29),.35+.35*sin(x*24.));
+ glint*=.24+1.07*lustre;
  c=mix(c,sheen,clamp(glint*flash,0.,1.));
  c=mix(c,vec3(1.,.42,.035),firelight);
+ // Overlap the fin membrane and the end of the caudal peduncle in one
+ // continuous pigment field, evaluated in rest space on both surfaces.
+ if((part==0||part==3)&&x<-.57){
+  float t=smoothstep(.59,.743,-x+.28*abs(y));
+  float joint=part==0?t:(1.-smoothstep(.73,.828,-x))*(1.-smoothstep(.081,.153,abs(y)))*(1.-smoothstep(.78,.94,UV.y));
+  float angle=atan(y,max(.018,-x-.56));
+  float beam=.5+.5*cos(31.*angle+.15*sin(x*131.)+.32*mottling);
+  float pin=flecks(vec2(x*59.,y*64.),.48,.31,.16);
+  vec3 root_color=mix(base,ink,.18+.61*beam*t);
+  root_color*=1.+.2*mottling+.085*micro-.59*pin;
+  c=mix(c,root_color,joint);
+  glint=mix(glint,.11*(1.-beam),joint);
+  firelight*=1.-joint;
+  NORMAL=normalize(mix(NORMAL,VIEW,joint*.93));
+ }
+ float value=dot(c,vec3(.21,.72,.07));
+ c=mix(vec3(value),c,1.19)*1.045;
  ALBEDO=pow(max(vec3(0.),c),vec3(2.1));
  ROUGHNESS=species>=4?.54:.4;
  METALLIC=.19;
  vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
  vec3 reflected=pearl_flash(vec2(x*2.56,y*2.48),n,VIEW,VERTEX,VIEW_MATRIX,gem,sheen,glint,part==0?.36:.14);
- EMISSION=vec3(1.,.42,.045)*firelight*radiance+ALBEDO*.1+reflected*(.43+.15*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.18;
+ EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.43+.15*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;
 }

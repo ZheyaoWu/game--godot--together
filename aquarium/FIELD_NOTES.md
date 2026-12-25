@@ -99,4 +99,11 @@
 - 七彩海象 *Channa pleurophthalma* 参考[侧面照片](https://www.zoo-ekzo.ru/sites/default/files/images/6a3f4236-5f5b-414d-83d9-e33d5d782817.jpg)和[行为资料](https://www.seriouslyfish.com/species/channa-pleurophthalma)。开阔水域结群，短暂结对后回群。产卵动作及离巢时间为模拟。
 - 鬼王（巴卡二型）采用斯氏鳢 *Channa stewartii* 的斑点型作原型。参考[地区鱼类图鉴](https://nmhs.org.in/w/pdf/Monographs/Fish_Monograph_Full_Book.pdf#page=63)与[实鱼侧照](https://fishlist.com.sg/cdn/shop/files/ste_f29b93cb-a605-4ef1-ae1d-8045ef4fa102.png?v=1775058633)。商品名不能单独用于鉴定物种。
 
-详情页帆比与尾幅近似表示展鳍时背鳍高度、尾鳍上下跨度各自与体高的比值。点密和匀度表示模型的布点概率和排列规则度。以上量表、异帆、精英花色、性别差异、繁育参数与互动时机均为游戏设计。蓝月光和鬼王的口孵演出也采用同组近缘种行为作简化。
+详情页帆比与尾幅近似表示展鳍时背鳍高度、尾鳍上下跨度各自与体高的比值。点密和匀度表示模型的布点概率和排列规则度。以上量表、异帆、精英花色、性别差异、繁育参数与互动时机均为游戏设计。蓝月光的口孵演出采用同组近缘种行为作简化。
+
+
+## 帆影传家 · 选育与形态
+
+- [斯氏鳢的水族箱观察](https://www.seriouslyfish.com/species/channa-stewartii)记录了雄鱼口孵。[七彩雷龙](https://www.seriouslyfish.com/species/channa-bleheri)的亲鱼守护浮卵。游戏保留两种育幼演出，巴卡沿用推测的口孵路线。
+- [乌鳢体色遗传研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC9929503/)讨论了黄化性状，未给出鬼王五项品相的遗传率。本作按每项独立混合双亲数值，叠加小幅随机差异。每尾另有 2.5% 概率抽取一种变异，数值受品种上限约束。老档缺测的历史亲鱼不显示估算成绩，未孵出的旧窝在缺少亲本记录时按个体编号补算。
+- 头身比例、唇线、背帆白缘、尾鳍红边及沿斜鳞列分布的斑点以玩家提供的巴卡近照为准。划水与回收借鉴[鱼类柔性胸鳍运动模拟](https://pubmed.ncbi.nlm.nih.gov/20511517/)，摆幅与相位为动画调校，未做雷龙动作捕捉。

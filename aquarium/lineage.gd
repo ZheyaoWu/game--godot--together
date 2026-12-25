@@ -22,10 +22,43 @@ static func traits(e):
 		"patch":rng.randf_range(.22,.8) if rare or rng.randf()<.09 else 0.
 	}
 
-static func label(e,spec):
+const KEYS=["sail","fan","density","order","metal"]
+const NAMES=["帆比","尾幅","点密","匀度","金属光"]
+const LOW=[.79,.82,.36,.27,.28]
+const HIGH=[1.31,1.27,1.,1.,1.]
+
+static func complete(e):
+	var seed_traits=traits(e)
+	if not e.has("plumage"): e.plumage=seed_traits
 	var v=e.plumage
-	var height=spec[4]*v.sail*(.87 if e.female else 1.)*1.22*1.07
-	var result="帆比 %.2f   尾幅 %.2f"%[height/(2.*spec[1]),spec[3]*.94*v.fan/spec[1]]
-	if e.id==43: result+="   点密 %d%%   匀度 %d%%"%[roundi(v.density*100),roundi(v.order*100)]
-	if v.patch>0.: result+="   异帆"
-	return result
+	v.merge(seed_traits)
+	v.merge({"metal":(.82 if e.get("elite",false) else .44)+fmod(v.pattern,.17 if e.get("elite",false) else .45),"mutation":""})
+
+# Each attribute segregates separately. Variation is measured in units of
+# the species range so a small tail gain is as attainable as a colour gain.
+static func offspring(a,b,rng):
+	var v={"pattern":rng.randf_range(1.,87.),"patch":0.,"mutation":""}
+	for i in KEYS.size():
+		var k=KEYS[i]
+		var span=HIGH[i]-LOW[i]
+		var inherited=lerpf(a[k],b[k],rng.randf_range(.16,.84))
+		v[k]=clampf(inherited+rng.randfn(0.,span*.067),LOW[i],HIGH[i])
+	var donor=a if rng.randf()<.5 else b
+	if donor.patch>0. and rng.randf()<.36: v.patch=donor.patch
+	if rng.randf()<.025:
+		var i=rng.randi_range(0,5)
+		if i==5:
+			v.patch=rng.randf_range(.18,.8)
+			v.mutation="异帆"
+		else:
+			v[KEYS[i]]=minf(HIGH[i],v[KEYS[i]]+.21*(HIGH[i]-LOW[i]))
+			v.mutation=["高帆","阔尾","繁星","齐纹","镜鳞"][i]
+	return v
+
+static func values(e,spec):
+	var v=e.plumage
+	var height=spec[4]*v.sail*(.87 if e.female else 1.)
+	return ["%.2f"%(height/(2.*spec[1])),"%.2f"%(spec[3]*v.fan/spec[1]),"%d%%"%roundi(v.density*100),"%d%%"%roundi(v.order*100),"%d%%"%roundi(v.metal*100)]
+
+static func label(e,spec):
+	return "帆 %s   尾 %s   点密 %s   匀度 %s   金属光 %s"%values(e,spec)

@@ -19,43 +19,60 @@ const GUARD=[.37,.69,.83,.74,.91,.89,.82,.19,.73]
 const COMMIT=[54,44,36,41,41,32,52,67,38]
 const BURST=[4.7,5.3,6.5,7.,5.6,6.,7.6,6.7,6.1]
 
+var fullness=0.
+var stroke=0.
+
 func profile(x):
-	var h=depth*lerpf(.46,1.,smoothstep(-.64,.02,x))
-	h*=1.-.39*smoothstep(.25,.54,x)
-	if variant>=4:
-		var skull=smoothstep(.19,.46,x)
-		h=lerpf(h,depth*(.73 if variant==6 else .69),skull)
-		return h*sqrt(maxf(0.,1.-pow(maxf(0.,(x-.396)/.159),3.3)))
-	return h*sqrt(maxf(0.,1.-pow(maxf(0.,(x-.44)/.115),2)))
+	var barrel=.63+.37*smoothstep(-.67,.09,x)
+	var skull=(1.16 if variant==6 else 1.055)-(.09 if subadult else 0.)
+	var h=lerpf(barrel,skull,smoothstep(.19,.37,x))
+	# The last rings close around the buried bases of the caudal rays.
+	var peduncle=sqrt(maxf(0.,1.-pow(maxf(0.,(-x-.642)/.096),2.)))
+	return depth*h*peduncle*sqrt(maxf(0.,1.-pow(maxf(0.,(x-.328)/.227),2.6)))
+
+func width_at(x):
+	return profile(x)*lerpf(.26,WIDTH[variant],smoothstep(-.63,.39,x))
+
+func center_y(x):
+	return -depth*(.16*smoothstep(.20,.37,x)+.17*smoothstep(.39,.555,x))
 
 func point(part,u,v):
-	var x=lerpf(-.65,.555,u)
+	var x=lerpf(-.738,.555,u)
 	if part==0:
-		var w=profile(x)*lerpf(.55,WIDTH[variant],smoothstep(-.36,.39,x))
-		return Vector3(x,profile(x)*sin(TAU*v),w*cos(TAU*v))
+		return Vector3(x,center_y(x)+profile(x)*sin(TAU*v),width_at(x)*cos(TAU*v))
 	if part==6:
-		var a=(v-.5)*2.48
-		return Vector3(-u*(.06+.115*cos(a)),depth*.67*sin(a),(.009+.037*u)*cos(a)-.038*pow(sin(a),2))
+		var a=(v-.5)*2.65
+		var dx=-u*(.057+.109*cos(a))
+		return Vector3(dx,profile(.387+dx)*.86*sin(a),width_at(.387+dx)*sqrt(1.-.74*sin(a)*sin(a))-width_at(.387)+.013*sin(u*PI)+.004)
 	if part==5:
-		# Curved inner mouth, stretched between the skull and the moving jaw.
 		var a=TAU*u
 		return Vector3(.41+.145*v*(1.-.56*sin(a)*sin(a)),cos(a)*v,.08*sin(a)*v)
+	if part in [7,8,9]:
+		# Three continuous arcs wrap the muzzle, with a dark cleft between the lips.
+		var t=2.*u-1.
+		x=.555-.156*t*t
+		var r=(.005 if part==9 else .009 if part==7 else .011)*(1.-.83*pow(absf(t),4.))
+		var y=-.019-.053*t*t+.017*pow(t,8.)+.002*cos(8.*t)+(.008 if part==7 else -.01 if part==8 else 0.)*(1.-pow(t,6.))
+		var local_y=clampf((y-center_y(x))/maxf(.001,profile(x)),-1.,1.)
+		var z=signf(t)*width_at(x)*sqrt(1.-local_y*local_y)*(1.-.029*pow(t,6.))
+		return Vector3(x+r*cos(TAU*v)*(1.-absf(t)),y+r*sin(TAU*v),z+t*r*(cos(TAU*v)-.36*absf(t)))
 	if part in [1,2]:
-		x=lerpf(-.61,.235 if part==1 else -.062,u)
-		var h=spec[part+3]*pow(maxf(0.,sin(PI*u)),.23 if variant>=4 else .38)*(1.-(.012 if variant>=4 else .04)*cos(TAU*u*RAYS[variant]))
-		if part==1 and female: h*=.87
-		if variant>=4:
-			if part==1: h*=plumage.sail*(1.+.09*sin(PI*u*1.7))
-			else: h*=sqrt(plumage.fan)
-		elif elite: h*=1.24
-		return Vector3(x-(.057 if variant>=4 else .108)*v,(profile(x)*.84+h*v)*(1 if part==1 else -1),.007*sin(PI*v))
-	var a=(u-.5)*1.56
+		x=lerpf(-.654,.267 if part==1 else -.045,u)
+		var upper=part==1
+		var h=spec[part+3]*(plumage.sail*(.87 if female else 1.) if upper else sqrt(plumage.fan))
+		var arc=pow(maxf(0.,sin(PI*u)),.215)
+		var rake=(.085-.109*u)*v+.039*v*v
+		var rim=1.-.009*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61)))
+		return Vector3(x-rake*smoothstep(0.,.31,u)-.036*v,center_y(x)+(profile(x)*(.86+.14*v)+h*v*arc*rim)*(1 if upper else -1),.006*sin(PI*v)+.0035*v*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61))))
+	var a=(u-.5)*3.34
 	if part==3:
-		if variant>=4:
-			return Vector3(-.61-v*(.221+.189*cos(a*2.07))+.035*pow(absf(a/.78),5.)*v,lerpf(sin(a)*.073,sin(a*2.07)*spec[3]*.94*plumage.fan,v)+.028*sin(a*2.07)*sin(v*PI),0.)
-		return Vector3(-.61-(.464 if elite else .414)*v*cos(a),sin(a)*lerpf(.073,spec[3]*1.31,v),0)
-	if variant>=4: return Vector3(-.234*v*cos(a),.161*v*sin(a),.024*sin(v*PI))
-	return Vector3(-.208*v*cos(a),.119*v*sin(a),0)
+		var span=spec[3]*plumage.fan
+		var tip=Vector2(-.818-.201*cos(a),span*sin(a))
+		var root=Vector2(-.607,.39*depth*sin(a))
+		var tip_pos=root.lerp(tip,v)
+		tip_pos.y+=.025*sin(a)*sin(v*PI)*smoothstep(.08,.54,v)
+		return Vector3(tip_pos.x,tip_pos.y,.004*v*sin(a*30.))
+	return Vector3(-v*(.11+.117*cos(a)),v*.107*sin(a),.016*sin(v*PI))
 
 func sheet(parent,part,m,n):
 	var st=SurfaceTool.new()
@@ -77,9 +94,10 @@ func sheet(parent,part,m,n):
 	mat.set_shader_parameter("part",part)
 	mat.set_shader_parameter("species",variant)
 	mat.set_shader_parameter("royal",elite)
-	if variant>=4:
-		mat.set_shader_parameter("markings",Vector4(plumage.density,plumage.order,plumage.pattern,plumage.patch))
-		mat.set_shader_parameter("rays",float(RAYS[variant]))
+	mat.set_shader_parameter("markings",Vector4(plumage.density,plumage.order,plumage.pattern,plumage.patch))
+	mat.set_shader_parameter("rays",float(RAYS[variant]))
+	mat.set_shader_parameter("lustre",plumage.metal)
+	mat.set_shader_parameter("mature",not subadult)
 	skins.append(mat)
 	obj.material_override=mat
 	parent.add_child(obj)
@@ -89,46 +107,44 @@ func _ready():
 	phase=rng.randf()*TAU
 	breath_at=rng.randf_range(6.,16.)
 	variant=kind-19
-	if variant>=4:
-		plumage=palette[10] if palette.size()>10 else preload("res://lineage.gd").traits({"id":kind+16})
+	var record={"id":kind+16,"elite":palette.size()>8 and palette[8]}
+	if palette.size()>10: record.plumage=palette[10]
+	preload("res://lineage.gd").complete(record)
+	plumage=record.plumage
 	depth=spec[1]
 	elite=palette.size()>8 and palette[8]
 	add_child(tail)
-	sheet(self,0,88 if variant>=4 else 62,36 if variant>=4 else 28)
+	sheet(self,0,132,44)
 	sheet(self,5,44,8)
-	sheet(self,1,RAYS[variant]*4 if variant>=4 else 96,7)
-	sheet(self,2,68,4)
-	sheet(tail,3,44,8)
+	sheet(self,1,RAYS[variant]*4,9)
+	sheet(self,2,roundi(RAYS[variant]*.61)*4,10)
+	sheet(tail,3,96,12)
 	add_child(jaw)
-	jaw.position=Vector3(.39,-.019,0)
-	Form.oval(jaw,Vector3(.084,-.016,0),Vector3(.193,.054,.132),"6a787a" if variant>=4 else "c8b894")
+	jaw.position=Vector3(.39,-.023,0)
+	for part in [7,8,9]:
+		sheet(self,part,48,8)
+		lips.append(get_child(-1))
 	for side in [-1,1]:
 		var root=Node3D.new()
 		add_child(root)
-		root.position=Vector3(.205,-.018,side*depth*.84)
+		root.position=Vector3(.211,-.018,side*width_at(.211)*.95)
 		fins.append(root)
 		sheet(root,4,48,9)
 		if variant>=2:
-			Form.oval(self,Vector3(.089,-depth,.046*side),Vector3(.144,.018,.05),"ab8753").rotation.z=.33
+			Form.oval(self,Vector3(.125,-depth,.033*side),Vector3(.11,.014,.038),"875e46").rotation.z=.5
 		var g=Node3D.new()
 		add_child(g)
-		g.position=Vector3(.389,0,depth*.78*side)
+		g.position=Vector3(.387,-.014,width_at(.387)*side)
+		g.scale.z=side
 		plates.append(g)
-		if variant>=4:
-			g.position.z=depth*side*(WIDTH[variant]-.125)
-			g.scale.z=side
-			sheet(g,6,12,24)
-		else:
-			Form.oval(g,Vector3(-.077,0,0),Vector3(.172,depth*1.46,.052),palette[4],.32)
-			for j in 7:
-				Form.oval(g,Vector3(-.14+j*.018,.026*sin(j*2.),.025*side),Vector3(.012,.008,.005),palette[5])
-		var eye=Vector3(.451,.037,side*profile(.451)*[.95,.93,1.,1.08,.96,1.01,1.08,.73,.98][variant])
-		Form.oval(self,eye,Vector3(.071,.068,.038),"241919")
-		Form.oval(self,eye+Vector3(0,0,.009*side),Vector3(.059,.056,.029),"ff5220" if variant==4 else "d9bba4" if variant==8 else "f7b850",.27)
-		Form.oval(self,eye+Vector3(.004,0,.017*side),Vector3(.042,.043,.019),"090f16")
-		Form.oval(self,eye+Vector3(.012,.012,.026*side),Vector3.ONE*.012,"ffffff")
-		if variant<4: lips.append(Form.bar(self,Vector3(.398,-.029,eye.z),Vector3(.555,-.003,side*.026),.005,"261a17"))
-		nares.append(Form.oval(self,Vector3(.521,.023,.051*side),Vector3(.014,.012,.011),"322c22"))
+		sheet(g,6,16,24)
+		var eye=Vector3(.463,.006,side*width_at(.463)*.936)
+		var rim="d4411a" if variant==4 else "97472f" if variant==6 else "977148"
+		Form.oval(self,eye,Vector3(.053,.048,.032),"302929")
+		Form.oval(self,eye+Vector3(0,0,.007*side),Vector3(.047,.042,.026),rim,.25)
+		Form.oval(self,eye+Vector3(.004,0,.014*side),Vector3(.035,.035,.019),"060912",.14)
+		Form.oval(self,eye+Vector3(.008,.007,.023*side),Vector3(.009,.003,.002),"9aa6b0")
+		nares.append(Form.oval(self,Vector3(.542,-.003,.039*side),Vector3(.028,.009,.008),"897669"))
 
 func regroup(_members,_g): pass
 
@@ -149,6 +165,7 @@ func chase_food(dt):
 	if mouth().distance_to(target)<.46: bite=.16
 
 func gulp(special):
+	fullness=minf(1.,fullness+(.52 if special else .3))
 	var e=get_meta("record",{})
 	e.bond=mini(100,e.get("bond",0)+(7 if special else 2))
 	bite=.13
@@ -234,28 +251,31 @@ func _process(delta):
 	display_time=maxf(0.,display_time-delta)
 	spread=move_toward(spread,flare,delta*(5. if variant==6 else 8.))
 	flare=maxf(0.,flare-delta*(.78 if variant>=4 else 1.35))
-	var show_fin=spread if variant>=4 else flare
+	var show_fin=spread
+	fullness=move_toward(fullness,0.,delta/110.)
+	stroke+=delta*(4.5+minf(speed,2.)*2.7+show_fin*1.4)
+	rotation.y+=.13*show_fin*sin(stroke*.66)+.046*effort*sin(phase*.78)
+	rotation.z+=.038*show_fin*cos(stroke*.66)
 	if bite>0. and courting and bite<=delta: jaw.rotation.z=0.
 	bite=maxf(0.,bite-delta)
 	for i in 2:
 		plates[i].rotation.y=(2*i-1)*(.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
-		if variant>=4:
-			fins[i].rotation.y=(2*i-1)*(.43+.19*sin(phase+i*.3)+.36*show_fin)
-			fins[i].rotation.z+=.31
-		else: fins[i].rotation.y+=(2*i-1)*show_fin*.53
+		var beat=stroke+.11*i+steering*(2*i-1)*.6
+		var scull=1.-.65*smoothstep(.42,2.,speed)
+		fins[i].rotation.y=(2*i-1)*(.27+scull*(.36+.32*sin(beat))+.34*show_fin)
+		fins[i].rotation.z=.38+.29*cos(beat)*scull
+		fins[i].rotation.x=(2*i-1)*.43*sin(beat+.81)
+		fins[i].scale.y=.71+.29*cos(beat+.92)
 	if not courting or bite>0.: jaw.rotation.z=-.34*smoothstep(0.,.13,bite)-.08*show_fin
 	gape_pose(smoothstep(0.,.15,bite))
 	for mat in skins:
 		mat.set_shader_parameter("flare",show_fin)
-		mat.set_shader_parameter("gape",smoothstep(0.,.15,bite))
+		mat.set_shader_parameter("belly",fullness)
+		mat.set_shader_parameter("stroke",stroke)
 
 func gape_pose(open):
 	for n in nares:
-		n.position.x=.521-.033*open
-		n.position.y=.023+.046*open
-	if variant>=4:
-		jaw.get_child(0).scale=Vector3(.171,.04,.128)
-		jaw.get_child(0).position=Vector3(.073,-.013-.025*open,0.)
-		return
-	jaw.get_child(0).scale=Vector3(.193,.054-.028*open,.132)
-	jaw.get_child(0).position.y=-.016-.025*open
+		n.position.x=.542-.033*open
+		n.position.y=-.003+.046*open
+	for mat in skins:
+		mat.set_shader_parameter("gape",open)

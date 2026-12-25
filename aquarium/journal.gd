@@ -132,7 +132,8 @@ func show_tab(i):
 			bar.add_theme_stylebox_override("fill",shop.style("ef8d78","ce6458",6))
 			stats.append([e.uid,title,bar])
 		if stats.is_empty(): line("先让一公一母完成检疫，移入主缸后就能自由择偶。")
-		line("鳍型各有一半机会随父母，花色  ·   父系 45%    母系 45%    混合 9%    变异 1%",16)
+		line("孔雀鱼鳍型各有一半机会随父母，花色  ·   父系 45%    母系 45%    混合 9%    变异 1%",16)
+		line("雷龙五项品相独立遗传，每尾有 2.5% 机会出现额外变异。仓库详情可查看选育家谱。",16)
 		update_stats()
 	else:
 		heading("血统档案    ·    编号永久保留，旧存档中未记录的亲本标为未知")
@@ -156,6 +157,7 @@ func show_tab(i):
 					if e.uid==uid: place="%d cm 缸"%shop.gear.LENGTH[int(other.tier)]
 			if uid in s.suite: place="繁殖缸"
 			line("%s     ·     第 %d 代     ·     %s     ·     %s"%[family.label(uid),a.gen,a.origin+" / "+a.get("fin","普通")+" · "+a.get("nature","未记录"),place],18,"246452")
+			if a.has("plumage"): line(preload("res://lineage.gd").label(a,shop.Models.SHAPE[shop.STOCK[int(a.id)][0]]),15)
 			line("父  "+family.label(a.dad)+"      母  "+family.label(a.mom),16)
 			if a.dad!="":
 				var d=s.book[a.dad]
@@ -289,6 +291,10 @@ func selection():
 			shop.put(card,art,54,36,257,122)
 			for step in [-1,1]:
 				shop.btn(shop.put(card,Button.new(),10 if step<0 else 311,74,44,46),"‹" if step<0 else "›",change.bind(i,step)).disabled=fish.size()<2
+		if e.has("plumage") and not active:
+			var stats=preload("res://lineage.gd").label(e,shop.Models.SHAPE[shop.STOCK[int(e.id)][0]])
+			shop.caption(shop.put(card,Label.new(),0,159,365,54),stats+"\n"+("亲本未记录" if not a.dad else "父 #"+a.dad+"   /   母 #"+a.mom),14)
+			continue
 		shop.caption(shop.put(card,Label.new(),0,38 if active else 159,365,54),"父  "+family.label(a.dad)+"   /   母  "+family.label(a.mom)+"\n"+a.origin+"   ·   "+e.fin+"   ·   "+a.get("nature",""),15)
 	status=shop.put(row,Label.new(),0,326 if active else 277,750,51)
 	shop.caption(status,"",16,"9f3e2e")

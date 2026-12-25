@@ -1,6 +1,33 @@
 extends TextureRect
 
 var live=false
+var closeup=false
+var orbit=0.
+var auto_turn=true
+var lens
+var zoom=1.
+var focus=Vector2.ZERO
+var home
+var extent
+func _gui_input(event):
+	if not closeup: return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var before=zoom
+			zoom=clampf(zoom*(1.17 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./1.17),1.,3.)
+			focus+=(event.position-size*.5)/size.y*extent*(1./before-1./zoom)
+			if zoom==1.: focus=Vector2.ZERO
+			accept_event()
+	if event is InputEventMouseMotion:
+		if event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+			auto_turn=false
+			orbit+=event.relative.x*.009
+		if event.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+			focus-=event.relative/size.y*extent/zoom
+	focus=focus.clamp(Vector2(-.65,-.32),Vector2(.65,.32))
+	lens.size=extent/zoom
+	lens.position=home+Vector3(focus.x,-focus.y,0)
+
 var specimen
 var palette=[]
 var female=false
@@ -8,7 +35,7 @@ var locked=false
 static var cache={}
 
 func _ready():
-	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	mouse_filter=Control.MOUSE_FILTER_STOP if closeup else Control.MOUSE_FILTER_IGNORE
 	expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if locked: self_modulate=Color.BLACK
@@ -80,7 +107,21 @@ func render():
 		cam.position=Vector3(-.24,.035,4)
 	if live:
 		specimen=fish
-		view.size=Vector2i(768,360)
+		view.size=Vector2i(1024,480)
+		if closeup:
+			view.size=Vector2i(2048,1024)
+			lens=cam
+			home=cam.position
+			extent=cam.size
+			cam.environment.ambient_light_color=Color("dbf1ff")
+			cam.environment.ambient_light_energy=.74
+			sun.light_color=Color("fff5ea")
+			sun.light_energy=1.23
+			var rim=DirectionalLight3D.new()
+			rim.light_color=Color("81dfff")
+			rim.light_energy=1.05
+			rim.rotation_degrees=Vector3(-28,146,0)
+			view.add_child(rim)
 		view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
 		texture=view.get_texture()
 		return
@@ -101,5 +142,6 @@ func render():
 func _process(_dt):
 	if not live or not is_visible_in_tree(): return
 	var t=specimen.time
-	specimen.heading=.72*sin(t*1.13)
-	specimen.flare=smoothstep(-.5,.32,cos(t*1.13))
+	if auto_turn: orbit=.72*sin(t*(.64 if closeup else 1.13))
+	specimen.heading=orbit
+	if "flare" in specimen: specimen.flare=1. if closeup else smoothstep(-.5,.32,cos(t*1.13))

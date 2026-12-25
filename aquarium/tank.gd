@@ -33,6 +33,7 @@ var beams=ColorRect.new()
 var display_data={}
 var sediment
 func _ready():
+	get_viewport().msaa_3d=Viewport.MSAA_4X
 	var camera := Camera3D.new()
 	add_child(camera)
 	camera.position = Vector3(0,4.48,12)
@@ -305,7 +306,9 @@ func illuminate(s,in_gallery=false):
 	sun.light_energy=.24+1.21*light
 	sun.rotation_degrees=Vector3(-31.-25.*light,-32.*cos(PI*(phase/720. if phase<720. else 1.+(phase-720.)/480.)),0)
 	env.ambient_light_color=Color("9caeed").lerp(Color("fff4e7"),light)
-	env.ambient_light_energy=.28+.18*light
+	env.ambient_light_energy=.28+.31*light
+	env.adjustment_enabled=true
+	env.adjustment_saturation=1.1
 	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
 	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,brightness))
