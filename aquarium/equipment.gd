@@ -533,9 +533,11 @@ func _process(dt):
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
-		var growth=(.5*shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.0)+.25*clampf((s.co2-3)/17,0,1)
+		var light=shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.
+		var carbon=clampf((s.co2-3)/17,0,1)
 		for e in s.decor:
 			if e.kind<4 or e.ready<=shop.now(): continue
+			var growth=shop.garden.Flora.bonus(int(e.kind),light,carbon)
 			var soil_bonus=.15 if int(e.kind) in shop.garden.ROOTED and shop.garden.terrain.kind_at(shop.garden,Vector3(e.x,0,e.z))==5 else 0.
 			e.ready=maxf(shop.now(),e.ready-step*(growth+soil_bonus))
 		shop.guide.update()

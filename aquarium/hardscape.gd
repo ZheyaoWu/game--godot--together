@@ -16,6 +16,11 @@ var swim_caps=[]
 var rng=RandomNumberGenerator.new()
 var bounds=[]
 var timber=false
+var fused=false
+var lines=[]
+var bole_tint=Color.WHITE
+var thickest=0.
+static var specimens={}
 
 var form=0
 var variation=Vector3.ZERO
@@ -32,10 +37,24 @@ func build(obj,k,id,variant=0,specimen=0):
 		tint_shift=Color(1.+warm,1.+warm*.13,1.-warm)*brightness
 		tint_shift.a=1.
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if timber: wood(id)
-	else: stone(id)
+	fused=timber and id in [0,1,3,4,6]
+	var key=Vector3i(id,form,specimen)
 	var node=MeshInstance3D.new()
-	node.mesh=st.commit()
+	if fused and specimens.has(key):
+		var data=specimens[key]
+		node.mesh=data[0]
+		bounds=data[1]
+		capsules=data[2]
+		swim_caps=data[3]
+	elif timber: wood(id)
+	else: stone(id)
+	if not fused: node.mesh=st.commit()
+	elif not node.mesh:
+		var bole=preload("res://bole.gd").new()
+		node.mesh=bole.build(lines,bole_tint,variation.x*TAU)
+		bounds=Array(bole.verts)
+		if specimens.size()>=28: specimens.erase(specimens.keys()[0])
+		specimens[key]=[node.mesh,bounds,capsules,swim_caps]
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://grain.gdshader")
 	mat.set_shader_parameter("timber",timber)
@@ -173,6 +192,11 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 	c=weather(c)
 	d=weather(d)
 	var last=[]
+	var sample=a
+	var previous_radius=0.
+	if r>thickest:
+		thickest=r
+		bole_tint=col
 	var prev=a
 	var start=a
 	var steps=8 if r<.05 else 16
@@ -194,6 +218,20 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 		var tip=maxf(tip_radius,r*(.28+.09*sin(phase)))
 		var collar=exp(-pow(absf(t-.61)*10.,2.))
 		var radius=lerpf(r,tip,t)* (1.+.28*exp(-t*10.)+.14*collar+.065*sin(11.*t+phase))
+		if fused:
+			center.y=maxf(.024,center.y)
+			radius=maxf(.032,radius*.94)
+			if i%2==0:
+				if i: lines.append([sample,center,previous_radius,radius,i==steps and tip>.045])
+				sample=center
+				previous_radius=radius
+			if i:
+				swim_caps.append([prev,center,radius+.046])
+				if i%4==0:
+					capsules.append([start,center,r*pow(1.25-t,.7)])
+					start=center
+			prev=center
+			continue
 		for j in 20:
 			var angle=TAU*j/20.+.47*t+.13*sin(t*6.)
 			var ridge=1.+.13*sin(3.*angle+phase)+.073*cos(5.*angle+t*3.)+.046*sin(8.*angle+phase)

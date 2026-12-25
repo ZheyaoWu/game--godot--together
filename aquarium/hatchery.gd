@@ -184,7 +184,7 @@ func missing(id):
 	if s.spawn_temp<r[1] or s.spawn_temp>r[2]: needs.append("调温")
 	if s.ph<r[3] or s.ph>r[4]: needs.append("调酸度")
 	if s.gh>r[5]: needs.append("软水")
-	if id<30 and not s.tools[1] and not s.decor.any(func(d):return int(d.kind) in [4,10]): needs.append("产卵丝或水草")
+	if id<30 and not s.tools[1] and not s.decor.any(func(d):return int(d.kind) in [4,10,19,20,21,22]): needs.append("产卵丝或水草")
 	if r[0]>=4 and not s.tools[2]: needs.append("遮光罩")
 	if r[0]>=3 and s.tools[7]<=0: needs.append("草履虫")
 	if id==25 and s.tier<2: needs.append("60 cm 缸")

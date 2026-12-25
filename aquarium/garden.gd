@@ -13,9 +13,12 @@ var cursor := Node3D.new()
 var moving := -1
 var yaw := 0.0
 var sprig
-const ROOTED=[10,11,12,14,17]
+const Flora=preload("res://flora.gd")
+const ROOTED=[10,11,12,14,17,23,24,25,26]
+const GROUPS=[[4,19,20,21,22,5,13],[23,24,25,26,12],[10,11,14,15,16]]
+var cutting=0
 var gathered_key=""
-const ATTACHED=[4,5,13]
+const ATTACHED=[4,5,13,19,20,21,22]
 var species=0
 var support=-1
 var depth=HSlider.new()
@@ -40,12 +43,15 @@ func preview_plant(k):
 		models[moving].hide()
 	else:
 		sprig=Node3D.new()
-		plant(sprig,k)
-		if k in [10,11]: sprig.scale.y=.45
+		cutting=randi_range(0,3)
+		plant(sprig,k,cutting)
+		if k in Flora.GUIDE: Flora.stage(sprig,k,0.,1.)
+		elif k==11: sprig.scale.y=.45
 		else:
 			sprig.scale=Vector3.ONE*.83
 			sprig.get_node("Shoot").hide()
 	if moving<0: sprig.scale*=unit
+	sprig.set_meta("initial_height",sprig.scale.y)
 	root.add_child(sprig)
 
 var beds := {}
@@ -64,11 +70,11 @@ const SANDS=[
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
 	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"],
 	["水草泥",30,"403731","433833","483e36","3b322d"]]
-const PLANTS={4:"莫丝",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍",17:"溪岸莎草"}
+const PLANTS={4:"爪哇莫斯",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍",17:"溪岸莎草",19:"圣诞莫斯",20:"垂泪莫斯",21:"火焰莫斯",22:"尖叶莫斯",23:"蒙特卡洛",24:"迷你牛毛毡",25:"迷你血心兰",26:"叉柱花"}
 const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","水草 ▾","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
-const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38,0]
-const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175,240]
-const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12,10,14,10]
+const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38,0,0,36,42,45,39,38,33,54,35]
+const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175,240,0,245,220,295,190,155,180,300,210]
+const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12,10,14,10,0,14,16,18,15,14,12,21,13]
 
 var cols=24
 var rows_z=9
@@ -240,17 +246,6 @@ func select(i,chosen=false):
 	until=0
 	for j in TOOLS.size(): shop.paint(toolbar.get_node("T"+str(j)),(i==j or (i in PLANTS and j==4)))
 
-func part(parent,mesh,pos,sz,color):
-	var obj=MeshInstance3D.new()
-	obj.mesh=mesh
-	obj.scale=sz
-	obj.position=pos
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(color)
-	obj.material_override=mat
-	parent.add_child(obj)
-	return obj
-
 var ground=Node3D.new()
 var ground_dirty=false
 var terrain=preload("res://bed.gd").new()
@@ -304,9 +299,28 @@ func rebuild(staged=false):
 			Hard.new().build(obj,k,model,int(e.get("form",0)),int(e.get("specimen",0)))
 			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
 		else:
-			plant(obj,k)
+			if k in Flora.GUIDE and not e.has("cutting"): e.cutting=models.size()%4
+			plant(obj,k,int(e.get("cutting",0)))
 			if e.has("attached_y"): obj.position.y=e.attached_y
 			if k in [15,16]: obj.position.y=waterline()
+	# Old anchors were sampled on individual tubes. Project only their
+	# rendered roots onto the new skin, preserving the saved coordinates.
+	var wood_by_id={}
+	for i in models.size():
+		var e=shop.state.decor[i]
+		if e.kind==3 and e.has("anchor_id"): wood_by_id[e.anchor_id]=models[i]
+	for i in models.size():
+		var e=shop.state.decor[i]
+		if not e.has("attached_y") or not e.get("supports",[]): continue
+		var wood=wood_by_id.get(e.supports[0])
+		if not wood: continue
+		var p=wood.transform.affine_inverse()*models[i].position
+		var best=INF
+		for v in wood.get_meta("points"):
+			var d=p.distance_squared_to(v)
+			if d<best:
+				best=d
+				models[i].position=wood.transform*v
 	update_growth()
 
 func tell(s):
@@ -391,7 +405,7 @@ func apply(p):
 		if k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
 			tell(PLANTS[k]+"请附着在石头或沉木上，保持根茎露出")
 			return
-		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41,.34][k]*unit
+		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41,.34,0,.46,.46,.32,.5,.51,.44,.5,.5][k]*unit
 		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
 			tell("请离玻璃稍远一点")
 			return
@@ -425,6 +439,7 @@ func apply(p):
 				return
 			else: state.coins-=COST[k]
 			state.decor.append({"x":p.x,"z":p.z,"rot":yaw,"kind":k,"ready":shop.now()+TIME[k]})
+			if k in Flora.GUIDE: state.decor.back().cutting=cutting
 			if wild: state.decor.back().sample="17-0"
 		if k in ATTACHED:
 			var base=state.decor[support]
@@ -492,6 +507,9 @@ func _process(_dt):
 		if not twisting: plant_point=plant_at(overhead.get_viewport().get_mouse_position())
 		cursor.visible=absf(plant_point.x)<4.14 and absf(plant_point.z)<1.47
 		sprig.position=plant_point
+		if species in Flora.GUIDE or species in [12,13,14]:
+			var crown=sprig.get_meta("crown") if sprig.has_meta("crown") else sprig.get_child(0).mesh.get_aabb().end.y
+			sprig.scale.y=minf(sprig.get_meta("initial_height"),maxf(.02,waterline()-plant_point.y)/crown)
 		sprig.rotation.y=yaw
 		sprig.visible=twisting or cursor.visible
 		cursor.hide()
@@ -651,22 +669,9 @@ func _input(event):
 		held=-1
 		if editing and not bar.visible: apply(press)
 
-func stems(obj):
-	for i in 5:
-		var h=.58+.11*i
-		var base=Vector3(.15*cos(i*2.4),0,.15*sin(i*2.4))
-		var stalk=CylinderMesh.new()
-		stalk.height=h
-		stalk.top_radius=.009
-		stalk.bottom_radius=.014
-		part(obj,stalk,base+Vector3.UP*h*.5,Vector3.ONE,"649933")
-		for j in 12:
-			var a=j*2.4
-			var leaf=part(obj,PrismMesh.new(),base+Vector3(.065*cos(a),h*(.16+j*.078),.065*sin(a)),Vector3(.078,.17,.048),["499540","78bf38","9ed544","cce955"][j>>2])
-			leaf.rotation=Vector3(.95*sin(a),0,-.95*cos(a))
-
 func method(k):
-	return "打头" if k in [10,11] else "分株"
+	if k in Flora.MOSS: return "疏剪"
+	return "打头" if k in [10,11,25,26] else "分株"
 
 func update_growth():
 	var now=shop.now()
@@ -676,10 +681,14 @@ func update_growth():
 		if k<4: continue
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
-		if k in [10,11]:
+		if k in Flora.GUIDE:
+			Flora.stage(obj,k,progress,unit)
+			obj.scale.y=minf(obj.scale.y,maxf(.02,waterline()-obj.position.y)/obj.get_meta("crown"))
+		elif k==11:
 			obj.scale=Vector3(1.,.45+progress*1.28,1.)*unit
 		else:
 			obj.scale=Vector3.ONE*unit*(.83+.22*progress)
+			if k in [12,13,14]: obj.scale.y=minf(obj.scale.y,maxf(.02,waterline()-obj.position.y)/obj.get_child(0).mesh.get_aabb().end.y)
 			var shoot=obj.get_node("Shoot")
 			shoot.visible=progress>.2
 			shoot.scale=Vector3.ONE*maxf(.01,progress-.2)
@@ -795,7 +804,7 @@ func show_care():
 		col.add_child(line)
 		var zone=("左" if e.x<-1 else ("右" if e.x>1 else "中"))+("前" if e.z>0 else "后")
 		var tick=shop.put(line,CheckBox.new(),0,7,34,38)
-		shop.caption(shop.put(line,Label.new(),34,3,149,45),"%02d %s · %s"%[i+1,PLANTS[k],zone],14)
+		shop.caption(shop.put(line,Label.new(),34,3,149,45),"%02d %s · %s"%[i+1,PLANTS[k],zone],13)
 		var clock=shop.caption(shop.put(line,Label.new(),183,3,112,45),"")
 		var cut=shop.btn(shop.put(line,Button.new(),310,3,148,45),method(k)+"留苗",harvest.bind(i,false),true)
 		var sell=shop.btn(shop.put(line,Button.new(),470,3,166,45),"出售 +%d 金币"%SALE[k],harvest.bind(i,true))
@@ -1112,33 +1121,9 @@ func undo():
 	shop.refresh()
 	tell("已撤销木石改动并恢复差价")
 
-func plant(obj,k):
-	if k>=11:
-		preload("res://leaves.gd").new().grow(obj,k)
-		return
-	if k==10:
-		stems(obj)
-	else:
-		for j in 17:
-			var leaf=PrismMesh.new()
-			if k==4:
-				var bud=SphereMesh.new()
-				bud.radial_segments=6
-				bud.rings=3
-				part(obj,bud,Vector3(.16*cos(j*2.4),.1+.04*cos(j),.16*sin(j*2.4)),Vector3(.24,.15,.22),["548924","96be29","376425"][j%3])
-				continue
-			var h=(.26 if k==4 else 1.14)*(.63+.36*sin(j*4.1))
-			var v=Vector3(cos(j*2.4),0,sin(j*2.4))
-			var blade=part(obj,leaf,v*(.13 if k==4 else .17)+Vector3.UP*h*.48,Vector3(.15,h,.082),["618f29","96c837","306f36","448e43"][j%4])
-			blade.rotation=Vector3(.24*v.z,0,-.46*v.x)
-			blade.position=v*(.068+.21*h)+Vector3.UP*h*.45
-
-	if k in [4,5]:
-		var child=Node3D.new()
-		child.name="Shoot"
-		for j in 9: child.add_child(obj.get_child(j).duplicate())
-		obj.add_child(child)
-		child.position=Vector3(.31,0,.06)
+func plant(obj,k,variation=0):
+	if k in Flora.GUIDE: Flora.new().clump(obj,k,variation)
+	else: preload("res://leaves.gd").new().grow(obj,k)
 
 func field_bag():
 	select(6)
@@ -1167,9 +1152,9 @@ func place_sample(k,key,variant):
 	replace_shape(0)
 	adjust(0)
 
-func catalog(k):
+func catalog(k,page=0):
 	var box=dialog({2:"石景图册",3:"沉木图册",4:"水草图册"}[k],536)
-	var items=PLANTS.keys().filter(func(id):return id!=17) if k==4 else range(Hard.TYPES[k].size())
+	var items=GROUPS[page] if k==4 else range(Hard.TYPES[k].size())
 	for i in items.size():
 		var id=items[i]
 		var columns=3 if k==4 else 4
@@ -1186,7 +1171,10 @@ func catalog(k):
 			label="%s  %d 金"%Hard.TYPES[k][id]
 		var b=shop.btn(shop.put(box,Button.new(),x,y,218 if k==4 else 164,137 if k==4 else 201),label,pick.bind(k,id))
 		b.text=""
-		shop.caption(shop.put(b,Label.new(),0,82 if k==4 else 157,218 if k==4 else 164,37),label+("\n"+habitat(id) if k==4 else ""),14)
+		if k==4 and id in Flora.GUIDE:
+			var d=Flora.GUIDE[id]
+			b.tooltip_text="%s  ·  %s cm\n%s光  ·  CO₂ 需求%s\n%s"%[d[1],d[2],d[3],d[4],d[5]]
+		shop.caption(shop.put(b,Label.new(),0,82 if k==4 else 157,218 if k==4 else 164,37),label+("\n"+habitat(id) if k==4 else ""),14).mouse_filter=Control.MOUSE_FILTER_IGNORE
 		b.add_theme_font_size_override("font_size",16)
 		var view=shop.put(b,SubViewportContainer.new(),69 if k==4 else 6,5,80 if k==4 else 152,80 if k==4 else 152)
 		view.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -1216,7 +1204,11 @@ func catalog(k):
 			sun.rotation_degrees=Vector3(-38,sign_x*39,0)
 			sun.light_energy=1.1 if sign_x<0 else .47
 		vp.render_target_update_mode=SubViewport.UPDATE_ONCE
-	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击对应位置种植，优先使用幼苗。" if k==4 else "沉木和卵石可反复换一块，撤销可回到上一块，确认时按尺寸计价。",15)
+	if k==4:
+		for i in GROUPS.size():
+			shop.btn(shop.put(box,Button.new(),17+i*156,486,148,40),["莫斯与附生","前景与草坪","茎草与浮草"][i],catalog.bind(4,i),page==i)
+		shop.caption(shop.put(box,Label.new(),488,488,205,36),"悬停看习性 · 优先用幼苗",14)
+	else: shop.caption(shop.put(box,Label.new(),10,492,690,26),"沉木和卵石可反复换一块，撤销可回到上一块，确认时按尺寸计价。",15)
 
 func pick(k,id):
 	shade.hide()
@@ -1224,6 +1216,9 @@ func pick(k,id):
 	else: open_shape(k,-1,id)
 
 func habitat(k):
+	if k in Flora.GUIDE:
+		var d=Flora.GUIDE[k]
+		return "%s · %s cm · %s光"%["附木石" if k in ATTACHED else "扎根",d[2],d[3]]
 	if k in [15,16]: return "漂浮在水面"
 	if k in ATTACHED: return "附着在沉木或石头上"
 	return "扎根于底砂或水草泥"

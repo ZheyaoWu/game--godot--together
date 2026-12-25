@@ -20,9 +20,9 @@ func grow(parent,k):
 			elif k==17:
 				leaf(base,v,.18+.22*sin(j*3.2),.015,.72*h,.14,Color("53882a").lightened(.092*(j%4)))
 			elif k==14:
-				leaf(base,v,.19,.042,1.47*h,.06,Color("60aa39").lightened(.11*(j%3)),true)
+				leaf(base,v,.19,.042,3.04*h,.06,Color("60aa39").lightened(.11*(j%3)),true)
 			else:
-				var tip=base+Vector3.UP*h*(.31 if k==12 else .54)+v*.08
+				var tip=base+Vector3.UP*h*(1.11 if k==12 else 1.23)+v*.08
 				stem(base,tip)
 				if k==12:
 					for l in [-1,0,1]:
@@ -49,22 +49,37 @@ func stem(a,b):
 
 func leaf(base,dir,length_x,width,rise,arch,c,tape=false):
 	var last=[]
+	var previous=[]
 	for i in 11:
 		var t=i*.1
-		var mid=base+dir*length_x*t*t+Vector3.UP*(rise*t+arch*sin(t*PI))
+		var mid=base+dir*length_x*t*(t if tape else .68+.32*t)+Vector3.UP*(rise*t+arch*sin(t*PI))
 		var axis=dir.cross(Vector3.UP)
 		if tape:
-			axis=axis.rotated(Vector3.UP,5*t)
+			axis=axis.rotated(Vector3.UP,(1.12 if width>.1 else 5.)*t)
 			mid+=axis*.062*sin(t*TAU)
 		var w=width*(pow(1.-t,.32) if tape else pow(maxf(.001,sin(t*PI)),.63))
+		var ripple=.04*sin(t*13.+base.x*36.)+.026*sin(t*26.)
+		w*=1.+ripple
+		axis=axis.rotated(dir,.23*sin(t*4.+base.x*11.))
 		var row=[]
 		for f in [-1.,-.065,.065,1.]:
 			row.append(mid+w*(axis*f-dir*.17*absf(f) if tape else axis*f-Vector3.UP*.23*absf(f)))
+		var tangent=dir*length_x*(2.*t if tape else .68+.64*t)+Vector3.UP*(rise+PI*arch*cos(t*PI))
+		var normal=tangent.cross(axis).normalized()
+		if normal.y<0: normal=-normal
+		var normals=[]
+		for f in [-1.,-.065,.065,1.]: normals.append((normal+axis*.23*f).normalized())
 		if i>0:
 			for j in 3:
-				var tint=c.lightened(.24) if j==1 else c.darkened(.13 if j==0 else 0.)
-				quad(last[j],row[j],row[j+1],last[j+1],tint.darkened(.17*(1.-t)),tint.lightened(.1*t))
+				var tint=c.lightened(.17) if j==1 else c.darkened(.085 if j==0 else 0.)
+				var points=[last[j],row[j],row[j+1],last[j+1]]
+				var ns=[previous[j],normals[j],normals[j+1],previous[j+1]]
+				for index in [0,1,2,0,2,3]:
+					st.set_normal(ns[index])
+					st.set_color(tint.darkened(.18*(1.-t+(.1 if index in [0,3] else 0.))).srgb_to_linear())
+					st.add_vertex(points[index])
 		last=row
+		previous=normals
 
 func quad(a,b,c,d,dark,light):
 	var n=(c-a).cross(b-a).normalized()
