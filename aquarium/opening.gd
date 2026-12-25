@@ -76,7 +76,7 @@ func _ready():
 	prompt.add_theme_constant_override("shadow_offset_y",3)
 	prompt.add_theme_constant_override("shadow_outline_size",6)
 	add_child(bgm)
-	bgm.stream=load("res://view0.ogg") if ResourceLoader.exists("res://view0.ogg") else AudioStreamOggVorbis.load_from_file("res://view0.ogg")
+	bgm.stream=preload("res://soundscape.gd").recording("res://view0.ogg")
 	if bgm.stream:
 		bgm.stream.loop=true
 		bgm.volume_db=-12

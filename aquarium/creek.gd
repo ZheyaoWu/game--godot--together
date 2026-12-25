@@ -130,6 +130,7 @@ func _ready():
 	if river: cam.look_at(Vector3(-4.8,.34,8.))
 	build_net()
 	build_ui()
+	dip.attach(self)
 	dive.setup(self)
 	fishing.setup(self)
 	if river: fishing.choose(1)
@@ -153,7 +154,7 @@ func _ready():
 					preload("res://field_models.gd").oval(fry,Vector3(-.45,0,0),Vector3(.32,.76,.34),"cb954e")
 					fry.position=Vector3(-.56+.41*cos(k*2.4),.33+.16*sin(k*1.34),.31*sin(k*2.4))
 					wild.brood.append(fry)
-		say("黄河 · 金滩湾   |   草岸可见乌鳢，春夏留意护幼亲鱼。路亚找翘嘴，浮钓麦香饵找鲤鱼。",7.)
+		say("按 1 切抄网，Q 下潜后可直接网捕",3.)
 		return
 	if local:
 		prepare_samples()
@@ -197,7 +198,7 @@ func surprise(id):
 func build_ui():
 	add_child(ui)
 	ui.layer=80
-	for item in [[title,22,18,592,48],[prompt,295,505,562,42],[tip,20,565,1112,56]]:
+	for item in [[title,22,18,592,48],[prompt,296,511,560,34],[tip,20,568,1112,44]]:
 		var l=shop.caption(shop.put(ui,item[0],item[1],item[2],item[3],item[4]),"",16,"fff5d9")
 		l.add_theme_stylebox_override("normal",shop.style("103a38e6","85b798"))
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -222,36 +223,19 @@ func say(msg,duration=2.6):
 	note=msg
 	until=time+duration
 
-func rod(a,b,r,tint):
-	var node=MeshInstance3D.new()
-	var cylinder=CylinderMesh.new()
-	cylinder.height=a.distance_to(b)
-	cylinder.top_radius=r
-	cylinder.bottom_radius=r
-	cylinder.radial_segments=7
-	cylinder.rings=1
-	node.mesh=cylinder
-	node.position=(a+b)*.5
-	node.quaternion=Quaternion(Vector3.UP,(b-a).normalized())
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(tint)
-	node.material_override=mat
-	net.add_child(node)
+var dip=preload("res://dip_net.gd").new()
+var school
 
 func build_net():
 	cam.add_child(net)
-	rod(Vector3(0,-.29,0),Vector3(.16,-1.,.93),.023,"895232")
-	rod(Vector3(0,-.31,.02),Vector3(.035,-.46,.22),.028,"c3a051")
-	for j in 18:
-		var a=Vector3.RIGHT.rotated(Vector3.BACK,j*TAU/18.)
-		var b=Vector3.RIGHT.rotated(Vector3.BACK,(j+1)*TAU/18.)
-		rod(a*.295,b*.295,.013,"eac17a")
-		rod(a*.29,Vector3(0,-.12,.39),.0025,"c2eddc")
-		for k in range(1,5):
-			var f=k*.2
-			var offset=Vector3(0,-.12,.39)*f
-			rod(a*.29*(1.-f)+offset,b*.29*(1.-f)+offset,.002,"94cfbf")
+	dip.kind=shop.state.outfit.wear[9]
+	dip.build(net,dip.kind)
 	add_child(motion)
+
+func train():
+	if fishing.phase!="idle" or swing>0.: return
+	school=preload("res://casting_school.gd").new()
+	school.start(self)
 
 func sounds():
 	add_child(audio)
@@ -302,6 +286,9 @@ func walk(dt):
 	var v=input.normalized().rotated(Vector3.UP,cam.rotation.y)
 	if world.submerged:
 		v=cam.basis*input.normalized()
+		if dip.quiet:
+			v*=.39
+			fast=false
 	var base=cam.position-Vector3.UP*walker.offset
 	var travel=motion.step(self,base,v,dt)
 	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
@@ -371,6 +358,9 @@ func wild_goal(f,goal,away,dt):
 	var stream=world.current(p)
 	var distance=away.length()
 	var alert=[1.65,1.07,1.14,1.92,2.26,.86][nature]+(1.36 if fast else 0.)
+	if not fishing.mode and not camera_mode and world.submerged:
+		if dip.quiet: alert*=.62
+		if dip.kind==3: alert*=.5
 	if fishing.selected==f:
 		f.intent="追饵"
 		f.alarm=0.
@@ -491,14 +481,15 @@ func animate_fish(dt):
 			m.heading+=fishing.duel.roll*.33
 
 func aim(ray):
-	var best=.16
+	var width=dip.WIDTH[dip.kind] if not fishing.mode and not camera_mode else .31
+	var best=.23 if width>.31 else .16
 	var result=null
 	for f in fish:
 		var v=f.model.position-cam.position
 		var distance=v.length()
 		if distance>4.8 or v.dot(ray)<0.: continue
 		var error=v.cross(ray).length()/maxf(distance,.98)
-		if error>best or v.cross(ray).length()>.31: continue
+		if error>best or v.cross(ray).length()>width: continue
 		var blocked=false
 		for i in range(1,10):
 			var point=cam.position+v*i*.1
@@ -518,6 +509,9 @@ func aim(ray):
 func _process(delta):
 	if exiting: return
 	var dt=minf(.06,delta)
+	if school:
+		school.tick(dt)
+		return
 	if encounter:
 		if encounter.tick(dt):
 			encounter.queue_free()
@@ -528,6 +522,7 @@ func _process(delta):
 		return
 	time+=dt
 	if not taking:
+		dip.track(self)
 		walk(dt)
 		dive.tick(dt)
 		fishing.update(dt)
@@ -537,6 +532,7 @@ func _process(delta):
 	var next=aim(ray)
 	if next!=target:
 		target=next
+		dip.focus=0.
 		watched=0.
 	if target and not taking and swing<=0. and fishing.phase=="idle":
 		watched+=dt
@@ -546,39 +542,41 @@ func _process(delta):
 			else: say("又见面啦！%s   初遇于%s"%[target.e.tag,data.seen[target.e.tag].spot])
 	if swing>0:
 		var previous=swing
-		swing=maxf(0.,swing-dt)
+		swing=maxf(0.,swing-dt*(1.52 if dip.kind==1 and not fishing.mode else 1.))
 		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
 	pose_net()
-	var ready=not river and fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=2.1 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var ready=(not river or world.submerged) and fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=dip.REACH[dip.kind] and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	highlight(fishing.selected if fishing.phase=="fight" and fishing.duel.safe else target if ready else null)
 	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
+	dip.progress(self,dt)
 	if local:
 		locate_sample()
 		if not tip.text.ends_with("采集"): tip.text+="   G 采集"
 	title.text="%s  ·  %s   |   %s   ·   鱼篓 %d/%d"%[region(),Logbook.spot(cam.position,area()),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
-	prompt.text=note if time<until else "缓慢接近，准星对准小鱼片刻，自动记录初遇"
-	if target and time>=until:
+	tip.visible=Input.is_key_pressed(KEY_H)
+	prompt.text=note if time<until else ""
+	if target and (time>=until or dip.quiet) and fishing.phase=="idle" and not fishing.mode:
 		var dist=cam.position.distance_to(target.model.position)
-		prompt.text="%s  ·  %s   %s   %.1f m   |   %s"%[target.e.tag,shop.Models.title(shop.STOCK[target.e.id][0]),shop.family.TRAITS[target.e.nature],dist,"可下网" if ready else target.intent if fishing.mode!=0 or dist>2.1 else ("相机" if camera_mode else "请用鱼竿" if river else "检疫位已满" if data.basket.size()>=free_space else "再靠近些")]
-
-	prompt.modulate=Color.WHITE
-	if fishing.phase=="fight":
-		prompt.text="压低竿尖，松开左键" if fishing.duel.roll!=0. else "跟紧鱼的位置，冲刺时向相反方向拉竿" if fishing.duel.stamina>0. else "收近至 2 米内，对准黄色鱼影按右键"
-		var d=fishing.duel
-		if d.stamina>0. and d.capacity>0.:
-			var hint="收紧" if fishing.drag<25 else "调松" if fishing.drag>60 else "适中"
-			prompt.text="泄力 %d%% · %s    余线 %.1f m    %s %.1f m/s"%[fishing.drag,hint,d.capacity-d.line_out,"出线" if d.payout>=0 else "收线",absf(d.payout)]
-			if d.capacity-d.line_out<6.: prompt.text+="   快追！"
-		prompt.modulate=Color("ffb882") if d.capacity>0. and d.capacity-d.line_out<6. else Color.WHITE
-		var fish_pos=fishing.selected.model.position
-		if not cam.is_position_in_frustum(fish_pos):
-			var side=cam.to_local(fish_pos)
-			var arrow=("向右转" if side.x>0. else "向左转") if absf(side.x)>absf(side.y) or side.z>=0. else ("抬头" if side.y>0. else "低头")
-			prompt.text=arrow+"找鱼   ·   "+prompt.text
+		var hint="左键下网" if ready else "再靠近些"
+		if camera_mode: hint="左键拍照"
+		elif river and not world.submerged: hint="Q 潜水下网"
+		elif data.basket.size()>=free_space: hint="检疫位已满"
+		elif dip.quiet: hint=("预判 · 左键" if ready else "靠近下网") if dip.focus>=1. else "跟稳鱼影"
+		prompt.text="%s · %.1f m · %s · %s"%[shop.Models.title(shop.STOCK[target.e.id][0]),dist,target.intent,hint]
+	if fishing.phase in ["fight","bite","charge","fly"] and not note.begins_with("气瓶"): prompt.text=""
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: prompt.text="Tab 继续探索   ·   Esc 回家送检"
+	prompt.visible=prompt.text!=""
+	if not fishing.mode:
+		fishing.status.visible=not prompt.visible and not tip.visible
+		fishing.status.text="左键拍照 · C 抄网 · H 帮助" if camera_mode else "%s · 左键捞鱼 · 右键跟踪 · H 帮助"%dip.Kit.NAMES[9][dip.kind]
+	elif tip.visible: fishing.status.hide()
 
 func _input(e):
+	if school:
+		get_viewport().set_input_as_handled()
+		school.handle(e)
+		return
 	if exiting or taking or encounter: return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:
 		capture(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED)
@@ -591,7 +589,9 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseButton and fishing.mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and (e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] or fishing.phase=="fight"):
-		fishing.press(e.button_index,e.pressed)
+		if e.button_index==MOUSE_BUTTON_LEFT and e.pressed and fishing.mode in [1,2] and fishing.phase=="idle" and not shop.state.outfit.get("trained",false):
+			train()
+		else: fishing.press(e.button_index,e.pressed)
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.keycode==KEY_SPACE:
@@ -603,6 +603,8 @@ func _unhandled_input(e):
 	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode>=KEY_1 and e.keycode<=KEY_4: fishing.choose(e.keycode-KEY_1)
+		if e.keycode==KEY_T: train()
+		if e.keycode==KEY_N: dip.cycle(self)
 		if e.keycode==KEY_L: dive.light()
 		if e.keycode==KEY_B: fishing.next_bait()
 		if e.keycode==KEY_R and fishing.mode and swing<=0.: fishing.clear()
@@ -618,8 +620,8 @@ func _unhandled_input(e):
 			else: cast(ray)
 
 func cast(ray):
-	if river:
-		say("大鱼请用 2 浮钓或 3 路亚，遛乏再抄鱼")
+	if river and not world.submerged:
+		say("按 Q 潜入水下捞鱼，岸上用 2 / 3 钓鱼")
 		return
 	if swing>0 or taking: return
 	if data.basket.size()>=free_space:
@@ -627,7 +629,10 @@ func cast(ray):
 		return
 	direction=ray
 	intended=aim(ray)
-	reach=clampf(cam.position.distance_to(intended.model.position),.72,2.1) if intended else 1.89
+	dip.led=intended!=null and intended==target and dip.focus>=1.
+	if dip.led:
+		direction=(intended.model.position+intended.speed*HIT*(.66 if dip.kind==1 else 1.)-cam.position).normalized()
+	reach=clampf(cam.position.distance_to(intended.model.position),.72,dip.REACH[dip.kind]) if intended else 1.89
 	highlight(null)
 	swing=SWING
 
@@ -637,10 +642,11 @@ func scoop():
 	if fishing.phase=="scoop":
 		fishing.finish_net()
 		return
-	if not f or not cam.is_position_in_frustum(f.model.position) or f.model.position.distance_to(cam.position)>2.1 or (f.model.position-cam.position).cross(direction).length()>.31:
+	if not f or not cam.is_position_in_frustum(f.model.position) or f.model.position.distance_to(cam.position)>dip.REACH[dip.kind] or (f.model.position-cam.position).cross(direction).length()>dip.WIDTH[dip.kind]+(.14 if dip.led else 0.):
 		for other in fish:
-			if other.model.position.distance_to(cam.position)<2.6: other.alarm=.86
-		say("扑空啦，靠近到 2.1 米以内，预判它的方向。")
+			if other.model.position.distance_to(cam.position)<(1.3 if dip.kind==3 else 2.6): other.alarm=.86
+		dip.streak=0
+		say("扑空 · %.1f m 内按住右键跟稳鱼影"%dip.REACH[dip.kind])
 		return
 	keep_fish(f,true)
 
@@ -672,6 +678,9 @@ func keep_fish(f,by_net,rod=false):
 		data.generation[slot]-=1
 		say("鱼篓保存失败，小鱼仍在溪里。")
 		return
+	if by_net and not rod:
+		dip.streak+=1
+		caption+=(" · 预判命中" if dip.led else "")+" · 连中 %d"%dip.streak
 	fish.erase(f)
 	target=null
 	if by_net and swing>0.:

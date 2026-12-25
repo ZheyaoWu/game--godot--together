@@ -41,7 +41,9 @@ void fragment(){
 	float ridges=sin(29.*p.y+3.*sin(p.x*2.6)+mottling*4.);
 	vec3 tone=COLOR.rgb;
 	float soil=UV.x;
+	float cover=UV2.x<.5?1.:0.;
 	for(int i=0;i<cuts;i++){
+		if(float(i+1)<UV2.x-.5) continue;
 		float side;
 		if(settings[i].w>.5){
 			vec2 uv=clamp(pos.xz/vec2(8.4,3.)+.5,vec2(.002),vec2(.998));
@@ -53,9 +55,11 @@ void fragment(){
 		float w=max(.009,fwidth(gap));
 		side=smoothstep(-w,w,gap+.008*(grit-.5));
 		}
+		cover=max(cover,side);
 		tone=mix(tone,shades[i].rgb*UV.y,side);
 		soil=mix(soil,settings[i].z,side);
 	}
+	if(cover<.5) discard;
 	vec3 base=tone*(.70+.26*grit+.22*mottling+.047*ridges);
 	float speck=smoothstep(.85,.97,grit);
 	// Soft pellets fade to the mean substrate colour below pixel scale.

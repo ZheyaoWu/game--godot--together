@@ -62,11 +62,71 @@ func joint(parent,p):
 	j.position=p
 	return j
 
+# Rounded jaw, cheek colour and a swept hairline, sampled in horizontal rings.
+func portrait():
+	var art=preload("res://field_models.gd")
+	for hair in [false,true]:
+		var st=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in 41:
+			var v=j/40.
+			for i in 65:
+				var a=TAU*i/64.
+				var front=cos(a)
+				var t=PI*(v-.5)
+				var color=Color("efb48a")
+				var x=.137*cos(t)*sin(a)*(.81+.19*smoothstep(-1.,-.08,sin(t)))
+				var y=1.546+.142*sin(t)
+				var z=-.144*cos(t)*front-.015*maxf(0.,-sin(t))
+				var cheek=exp(-pow((absf(x)-.074)/.032,2)-pow((y-1.509)/.021,2))*maxf(front,0.)
+				color=color.lerp(Color("f28269"),.82*cheek)
+				z-=.006*cheek
+				if hair:
+					var edge=-.31+.76*front+.067*sin(3.*a+.4)+.032*cos(7.*a)
+					t=lerpf(edge,PI*.5,v)
+					var wave=a+.73*v+.16*sin(v*PI)
+					var ridge=sin(13.*wave)+.43*sin(27.*wave)
+					var r=(.157+.004*ridge)*cos(t)
+					x=r*sin(a)+.006*sin(v*PI)
+					y=1.544+.176*sin(t)+.003*ridge*cos(t)
+					z=.007-r*front*1.1
+					color=Color("412721").lerp(Color("805036"),.42+.19*ridge+.16*sin(t))
+				st.set_color(color)
+				st.add_vertex(Vector3(x,y,z))
+				if i*j:
+					var k=j*65+i
+					for idx in [k-66,k,k-65,k,k-66,k-1]: st.add_index(idx)
+		st.generate_normals()
+		var surface=oval(body,Vector3.ZERO,Vector3.ONE,"ffffff")
+		surface.mesh=st.commit()
+		surface.material_override.vertex_color_use_as_albedo=true
+		surface.material_override.vertex_color_is_srgb=true
+		surface.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for side in [-1.,1.]:
+		var eye=Vector3(side*.053,1.541,-.133)
+		oval(body,eye,Vector3(.044,.033,.021),"ffefd8").rotation.y=-side*.37
+		oval(body,eye+Vector3(-side*.002,0,-.009),Vector3(.028,.032,.017),"6c3824")
+		oval(body,eye+Vector3(-side*.002,.002,-.013),Vector3(.021,.027,.014),"251c20")
+		oval(body,eye+Vector3(.003,.008,-.02),Vector3.ONE*.009,"fff9e1")
+		oval(body,eye+Vector3(0,.033,0),Vector3(.045,.011,.012),"503023").rotation.y=-side*.38
+		oval(body,Vector3(side*.133,1.521,0),Vector3(.045,.065,.049),"e9ab82")
+		oval(body,Vector3(side*.14,1.522,-.017),Vector3(.02,.039,.016),"c47759")
+		oval(body,Vector3(side*.122,1.563,-.041),Vector3(.036,.089,.071),"543528").rotation.x=.32
+	for i in 6:
+		var lock=oval(body,Vector3(.098-i*.034,1.628+.024*sin(.8*i),-.099+.012*absf(i-2.5)),Vector3(.069,.136,.084),["5a3827","694331","603928"][i%3])
+		lock.rotation.z=-.93+.095*i
+		lock.rotation.x=.42
+	oval(body,Vector3(0,1.511,-.143),Vector3(.032,.035,.025),"e39a72")
+	for i in 10:
+		var x=(i-5)*.006
+		var y=x+.006
+		art.bar(body,Vector3(x,1.479+6*x*x,-.136+2*x*x),Vector3(y,1.479+6*y*y,-.136+2*y*y),.003,"8c4637")
+
 func _ready():
 	add_child(body)
 	body.position.z=.135
 	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.183,.127],[1.09,.166,.118],[1.24,.202,.148],[1.312,.218,.129],[1.37,.17,.101],[1.406,.081,.084]],"247771")
-	garment(body,[[.924,.197,.134],[.961,.199,.132]],"2e4254")
+	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
 	var kit=preload("res://field_models.gd")
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.071,.046,.014),"c99351",.59)
 	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.466,0),.083,"d79870")
@@ -77,13 +137,25 @@ func _ready():
 		kit.bar(body,Vector3(.011*side,1.24,-.149),Vector3(.011*side,1.396,-.099),.004,"12393d")
 		kit.bar(body,Vector3(.054*side,1.06,-.12),Vector3(.135*side,1.132,-.091),.007,"e5bd76")
 	kit.shape(body,BoxMesh.new(),Vector3(0,1.32,-.135),Vector3(.02,.036,.008),"f6b844",.44)
-	oval(body,Vector3(0,.89,0),Vector3(.39,.27,.272),"2e4254")
+	oval(body,Vector3(0,.89,0),Vector3(.37,.19,.25),"2e4254")
 	for pair in [[1.53,"e8aa83"],[1.632,"54392d"]]:
 		var h=oval(body,Vector3(0,pair[0],0),Vector3(.27,.25,.28),pair[1])
 		h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for side in [-1.,1.]:
+		var panel=joint(body,Vector3(side*.098,1.231,-.133))
+		panel.rotation.y=-side*.41
+		if side>0:
+			kit.shape(panel,BoxMesh.new(),Vector3.ZERO,Vector3(.099,.089,.016),"21635f")
+			kit.shape(panel,BoxMesh.new(),Vector3(0,.031,-.011),Vector3(.103,.027,.011),"31827c")
+			oval(panel,Vector3(0,.028,-.017),Vector3.ONE*.013,"f8bc62")
+		else:
+			oval(panel,Vector3.ZERO,Vector3(.078,.036,.016),"ffe6a1").rotation.z=-.22
+			oval(panel,Vector3(.037,-.006,0),Vector3(.019,.039,.012),"f6b95b").rotation.z=.2
+			oval(panel,Vector3(-.02,.006,-.009),Vector3.ONE*.009,"163f3e")
+		for x in [.065,.158]:
+			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.2,2))),Vector3(.019,.051,.017),"435f6b").rotation.y=-side*asin(x/.2)
 		var arm=joint(body,Vector3(side*.208,1.32,0))
-		garment(arm,[[-.326,.03,.038],[-.292,.06,.062],[-.231,.063,.068],[-.135,.075,.081],[-.045,.081,.084],[.025,.066,.065],[.058,.008,.008]],"32938a")
+		garment(arm,[[-.326,.03,.038],[-.292,.06,.062],[-.231,.063,.068],[-.135,.075,.081],[-.045,.081,.084],[.015,.071,.072],[.037,.053,.055],[.051,.033,.034],[.058,.008,.008]],"32938a")
 		kit.hoop(arm,Vector3(0,-.125,0),.078,.006,"f6c476")
 		var elbow=joint(arm,Vector3(0,-.29,0))
 		elbow.rotation.x=.34
@@ -99,16 +171,23 @@ func _ready():
 		oval(arm,Vector3(side*.081,-.064,0),Vector3(.012,.048,.052),"eeb658")
 		var leg=joint(body,Vector3(side*.104,.88,0))
 		garment(leg,[[-.442,.04,.052],[-.389,.081,.086],[-.274,.082,.091],[-.119,.097,.111],[.014,.093,.102],[.061,.054,.063]],"2e4254")
+		oval(leg,Vector3(side*.081,-.175,-.012),Vector3(.058,.153,.155),"364e60")
+		kit.bar(leg,Vector3(side*.105,-.149,-.07),Vector3(side*.105,-.149,.048),.007,"20333e")
+		oval(leg,Vector3(side*.11,-.16,-.012),Vector3.ONE*.017,"db9955")
 		var knee=joint(leg,Vector3(0,-.401,0))
 		garment(knee,[[-.35,.056,.059],[-.251,.061,.066],[-.117,.081,.088],[0.,.073,.082],[.05,.032,.031]],"364e60")
-		oval(knee,Vector3(0,-.033,-.064),Vector3(.125,.151,.062),"2e4254")
+		oval(knee,Vector3(0,-.033,-.064),Vector3(.14,.156,.079),"2e4254")
 		garment(knee,[[-.39,.071,.079],[-.279,.076,.079],[-.224,.078,.081]],"c78336")
 		kit.hoop(knee,Vector3(0,-.225,0),.081,.008,"543827")
 		for i in 3:
-			kit.bar(knee,Vector3(.036,-.272-i*.024,-.074),Vector3(-.036,-.282-i*.024,-.074),.003,"e5ac68")
-			kit.bar(knee,Vector3(-.036,-.272-i*.024,-.073),Vector3(.036,-.282-i*.024,-.073),.004,"f8ce83")
-		oval(knee,Vector3(0,-.37,-.045),Vector3(.151,.188,.294),"c78336")
+			kit.bar(knee,Vector3(.036,-.272-i*.024,-.083),Vector3(-.036,-.282-i*.024,-.083),.003,"e5ac68")
+			kit.bar(knee,Vector3(-.036,-.272-i*.024,-.083),Vector3(.036,-.282-i*.024,-.083),.004,"f8ce83")
+		oval(knee,Vector3(0,-.37,-.045),Vector3(.151,.157,.294),"c78336")
 		oval(knee,Vector3(0,-.441,-.051),Vector3(.155,.074,.303),"342f31")
+		oval(knee,Vector3(0,-.399,-.111),Vector3(.154,.103,.188),"795032")
+		oval(knee,Vector3(0,-.418,-.051),Vector3(.16,.063,.314),"c18a52")
+		for tread in 6:
+			kit.shape(knee,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
 		limbs.append([arm,leg,knee,side])
 	add_child(foot)
 	foot.max_polyphony=4

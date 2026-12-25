@@ -1,6 +1,6 @@
 extends Panel
 const Art=preload("res://field_models.gd")
-const SLOTS=["潜水面罩","空气钢瓶","脚蹼","潜水灯","天然饵","路亚拟饵","浮钓竿","路亚竿","鱼笼"]
+const SLOTS=["潜水面罩","空气钢瓶","脚蹼","潜水灯","天然饵","路亚拟饵","浮钓竿","路亚竿","鱼笼","水下抄网"]
 const NAMES=[
 	["裸眼","浅湾 · 平光","青礁 · 广角","澄海 · 仪表"],
 	["自由潜","钢瓶 8 L","钢瓶 12 L","钢瓶 15 L"],
@@ -10,8 +10,9 @@ const NAMES=[
 	["","金斑亮片","软虾","悬停米诺"],
 	["","苇风 Ⅰ","涧青 Ⅱ","赤枫 Ⅲ"],
 	["","溪翎 UL","碧鳞 L","绯羽 ML"],
-	["","小竹笼","双环笼","潮汐笼"]]
-const COST=[[0,25,95,230],[0,145,310,540],[0,45,135,250],[0,50,180,390],[0,0,26,72],[0,0,42,96],[0,0,100,265],[0,40,170,365],[0,32,125,280]]
+	["","小竹笼","双环笼","潮汐笼"],
+	["竹圈网","疾流 · 长柄","月湾 · 宽口","青苔 · 静网"]]
+const COST=[[0,25,95,230],[0,145,310,540],[0,45,135,250],[0,50,180,390],[0,0,26,72],[0,0,42,96],[0,0,100,265],[0,40,170,365],[0,32,125,280],[0,45,95,160]]
 const EFFECTS=[
 	["看不清远处","减少水下模糊","估算可视距离","测距与流速读数"],
 	["需浮出水面换气","轻装供气套组","延长水下探索","长续航供气套组"],
@@ -21,8 +22,9 @@ const EFFECTS=[
 	["","慢收摆动，停收下沉","轻抽跳底，诱虾虎","抽动悬停，诱鱲和灯鱼"],
 	["","抛距 8 m","抛距 11 m · 延长咬口","抛距 14 m · 容错更高"],
 	["","抛距 10 m","抛距 13 m · 更易控线","抛距 16 m · 更易控线"],
-	["","基础诱捕","扩大诱鱼范围","范围与进笼率提高"]]
-const NOTES=["高阶面罩显示估算值，茶色水仍会衰减光线。","含浮力背心、调节器、气压表。回家补气，容量与耗时仅为玩法参数。","水下按 W 沿视线游动，逆流冲刺更耗气。","按 L 开关，高功率可照亮更远的水下目标。","浮钓和鱼笼共用。永久解锁，出发后按 B 换饵。","按 B 切换。收几下再停顿，让追饵的小鱼靠近。","按 2 选竿。按住左键蓄力，松手抛出。等正式咬口再提竿。","按 3 选竿。按住左键快速转身后松手，按住收线，右键短抽。","按 4 持笼。左键放置，鱼入笼后靠近再点左键收笼。"]
+	["","基础诱捕","扩大诱鱼范围","范围与进笼率提高"],
+	["","伸至 2.8 m · 快速出网","宽口拦截 · 伸至 2 m","惊扰减半 · 伸至 2.3 m"]]
+const NOTES=["高阶面罩显示估算值，茶色水仍会衰减光线。","含浮力背心、调节器、气压表。回家补气，容量与耗时仅为玩法参数。","水下按 W 沿视线游动，逆流冲刺更耗气。","按 L 开关，高功率可照亮更远的水下目标。","浮钓和鱼笼共用。永久解锁，出发后按 B 换饵。","按 B 切换。收几下再停顿，让追饵的小鱼靠近。","按 2 选竿。按住左键蓄力，松手抛出。等正式咬口再提竿。","按 3 选竿。按住左键快速转身后松手，按住收线，右键短抽。","按 4 持笼。左键放置，鱼入笼后靠近再点左键收笼。","按 1 持网，N 轮换已解锁网具。水下按住右键潜行，跟稳鱼影后左键预判截鱼。"]
 var shop
 var slots=[]
 var offers=[]
@@ -33,12 +35,15 @@ var money=Label.new()
 var note=Label.new()
 var sample
 var viewer
-var turning=false
-var zoomed
+var turning=0
+var manual_angle=false
+var camera=Camera3D.new()
+var pitch=.077
 var heading=Label.new()
 
 static func initialize(s):
 	s.merge({"outfit":{"wear":[0,0,0,0,1,1,1,0,0],"paid":[]}})
+	while s.outfit.wear.size()<SLOTS.size(): s.outfit.wear.append(0)
 	for i in SLOTS.size(): s.outfit.wear[i]=int(s.outfit.wear[i])
 
 static func has_item(s,i,j):
@@ -55,33 +60,51 @@ func _ready():
 	shop.caption(shop.put(self,Label.new(),18,12,246,48),"寻鱼之旅  /  装备室",21,"214640")
 	shop.caption(shop.put(self,money,570,12,201,48),"",18,"935929")
 	shop.btn(shop.put(self,Button.new(),788,13,120,45),"返回",close)
-	for i in 9:
-		var left=i<4
-		var b=shop.btn(shop.put(self,Button.new(),18 if left else 718,78+(i if left else i-4)*(101 if left else 81),194,90 if left else 73),"",select.bind(i))
+	for i in SLOTS.size():
+		var left=i<4 or i==9
+		var b=shop.btn(shop.put(self,Button.new(),18 if left else 718,78+(4 if i==9 else i if left else i-4)*81,194,73),"",select.bind(i))
 		slots.append(b)
 	var bg=shop.put(self,Panel.new(),222,73,226,407)
 	bg.add_theme_stylebox_override("panel",shop.style("194646","72a391",17))
-	viewer=shop.put(self,SubViewportContainer.new(),224,76,222,396)
-	viewer.stretch=true
-	viewer.gui_input.connect(rotate_model)
+	viewer=shop.put(self,TextureRect.new(),224,76,222,396)
+	viewer.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	viewer.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var drag=shop.put(self,Control.new(),224,76,222,396)
+	drag.mouse_default_cursor_shape=Control.CURSOR_MOVE
+	drag.gui_input.connect(rotate_model)
+	drag.mouse_force_pass_scroll_events=false
 	var view=SubViewport.new()
 	view.own_world_3d=true
 	view.msaa_3d=Viewport.MSAA_4X
 	view.transparent_bg=true
+	view.size=Vector2i(666,1188)
+	view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	viewer.add_child(view)
+	viewer.texture=view.get_texture()
+	var studio=Environment.new()
+	studio.background_mode=Environment.BG_COLOR
+	studio.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	studio.ambient_light_color=Color("ffeedd")
+	studio.ambient_light_energy=.49
+	camera.environment=studio
 	pivot=Node3D.new()
 	view.add_child(pivot)
-	var camera=Camera3D.new()
 	view.add_child(camera)
 	camera.position=Vector3(0,1.16,-3.5)
 	camera.look_at(Vector3(0,.89,0))
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-	camera.size=2.19
+	camera.size=2.05
 	for side in [-1,1]:
 		var sun=DirectionalLight3D.new()
 		view.add_child(sun)
 		sun.rotation_degrees=Vector3(-32,145 if side<0 else -36,0)
-		sun.light_energy=1.38 if side<0 else .81
+		sun.light_color=Color("ffe6cd" if side<0 else "aff5ff")
+		sun.light_energy=1.52 if side<0 else 1.92
+	var fill=DirectionalLight3D.new()
+	view.add_child(fill)
+	fill.rotation_degrees=Vector3(-12,-130,0)
+	fill.light_energy=.55
+	fill.light_color=Color("d5edff")
 	shop.caption(shop.put(self,heading,453,77,258,41),"",19,"28493e")
 	for j in 3:
 		var row=[]
@@ -92,7 +115,7 @@ func _ready():
 		row.append(shop.btn(shop.put(self,Button.new(),x+11,y+72,222,37),"",buy.bind(j+1)))
 		offers.append(row)
 	shop.caption(shop.put(self,note,18,489,892,35),"",16,"42574a")
-	shop.caption(shop.put(self,Label.new(),18,526,892,31),"点击名称预览   ·   右拖人物旋转   ·   每档永久解锁   ·   面罩与供气数值仅用于游戏",15,"896943")
+	shop.caption(shop.put(self,Label.new(),18,526,892,31),"左右键拖动旋转 · 上下拖动俯仰 · 双击回正 · 每档永久解锁 · 面罩与供气数值仅用于游戏",15,"896943")
 	select(0)
 
 func _unhandled_input(event):
@@ -104,15 +127,37 @@ func close():
 	shop.modal.show()
 	queue_free()
 
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: turning=0
+
 func rotate_model(e):
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT: turning=e.pressed
-	if e is InputEventMouseMotion and turning and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
-		pivot.rotation.y-=e.relative.x*.015
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		if e.pressed and e.double_click:
+			turning=0
+			pivot.rotation.y=0.
+			pitch=.077
+			manual_angle=true
+		else:
+			turning=e.button_index if e.pressed else 0
+			return
+	elif e is InputEventMouseMotion and turning:
+		var mask=MOUSE_BUTTON_MASK_LEFT if turning==MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		if not (e.button_mask & mask):
+			turning=0
+			return
+		manual_angle=true
+		pivot.rotation.y=wrapf(pivot.rotation.y-e.relative.x*.016,-PI,PI)
+		pitch=clampf(pitch+e.relative.y*.007,-.36,.68)
+	else: return
+	var center=Vector3.UP*.89
+	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
+	camera.position=center+Vector3(0,sin(pitch),-cos(pitch))*3.5
+	camera.look_at(center)
 
 func select(i):
 	choice=i
 	var wear=shop.state.outfit.wear
-	for k in 9:
+	for k in SLOTS.size():
 		var title=NAMES[k][wear[k]]
 		slots[k].text=SLOTS[k]+"\n"+(title if title!="" else "未携带")
 		shop.paint(slots[k],k==i)
@@ -125,7 +170,7 @@ func select(i):
 		row[1].text=EFFECTS[i][j]
 		var owned=has_item(shop.state,i,j)
 		row[2].text=("卸下" if i<4 else "已携带") if wear[i]==j else ("装备" if owned else "购入并装备  %d 金"%COST[i][j])
-		row[2].disabled=(wear[i]==j and i>=4) or (not owned and shop.state.coins<COST[i][j])
+		row[2].disabled=(wear[i]==j and i in [4,5,6,7,8]) or (not owned and shop.state.coins<COST[i][j])
 		shop.paint(row[2],wear[i]==j)
 	inspect(wear[i])
 
@@ -137,7 +182,7 @@ func buy(j):
 		if s.coins<COST[i][j]: return
 		s.coins-=COST[i][j]
 		s.outfit.paid.append("%d/%d"%[i,j])
-	s.outfit.wear[i]=0 if s.outfit.wear[i]==j and i<4 else j
+	s.outfit.wear[i]=0 if s.outfit.wear[i]==j and (i<4 or i==9) else j
 	if not shop.save_game():
 		shop.state=old
 		note.text="保存失败，购买已撤销"
@@ -146,17 +191,26 @@ func buy(j):
 	select(i)
 
 func inspect(j):
+	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 	test_level=j
 	for k in 3: shop.paint(offers[k][0],k+1==j)
 	if sample: sample.free()
 	sample=Node3D.new()
 	pivot.add_child(sample)
-	pivot.rotation.y=2.45 if choice==1 else -.28
+	if not manual_angle: pivot.rotation.y=2.45 if choice==1 else -.28
 	var player=preload("res://walker.gd").new()
 	sample.add_child(player)
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
 	Art.kit(player,wear,true)
+	if choice==9:
+		var mesh=Node3D.new()
+		sample.add_child(mesh)
+		preload("res://dip_net.gd").build(mesh,j)
+		mesh.scale=Vector3.ONE*.49
+		mesh.position=Vector3(.255,1.14,-.39)
+		mesh.rotation.y=-.28
+		return
 	if choice<4 or not j: return
 	var gear=Node3D.new()
 	sample.add_child(gear)

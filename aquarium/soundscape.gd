@@ -6,13 +6,22 @@ var tap
 var release
 var coins
 
+# A running editor can retain an older imported stream after an in-place
+# update. Exported builds may only have the remapped resource.
+static func recording(path):
+	if FileAccess.file_exists(path):
+		var raw=AudioStreamOggVorbis.load_from_file(path)
+		if raw: return raw
+	return load(path) if ResourceLoader.exists(path) else null
+
 func voice(file,volume,repeat=false):
 	var path="res://"+file+".ogg"
-	var stream=load(path) if ResourceLoader.exists(path) and not (file=="view2" and FileAccess.file_exists(path)) else AudioStreamOggVorbis.load_from_file(path)
+	var stream=recording(path)
 	if not stream: return null
 	stream.loop=repeat
 	var player=AudioStreamPlayer.new()
 	player.stream=stream
+	player.set_meta("track",file)
 	player.volume_db=volume
 	add_child(player)
 	return player

@@ -10,13 +10,21 @@ var flip=1.
 var picker=OptionButton.new()
 var accept
 var undo
+var side_button
 var row=HBoxContainer.new()
+var highlight=ColorRect.new()
+var overlay=ShaderMaterial.new()
 
 func setup(garden):
 	g=garden
 	g.shop.add_child(self)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
+	overlay.shader=preload("res://sand_preview.gdshader")
+	highlight.material=overlay
+	highlight.mouse_filter=MOUSE_FILTER_IGNORE
+	highlight.show_behind_parent=true
+	add_child(highlight)
 	add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	row.offset_left=-460
@@ -29,12 +37,13 @@ func setup(garden):
 	g.shop.paint(picker,false)
 	picker.custom_minimum_size.x=170
 	picker.item_selected.connect(func(_i): preview())
-	for item in [["换一侧",reverse_side],["重画",reset],["撤销上条",remove_last],["应用曲线",save],["退出",finish]]:
-		var b=g.shop.btn(Button.new(),item[0],item[1],item[0]=="应用曲线")
+	for item in [["换一侧",reverse_side],["重画",reset],["撤销上条",remove_last],["铺满选侧",save],["退出",finish]]:
+		var b=g.shop.btn(Button.new(),item[0],item[1],item[0]=="铺满选侧")
 		row.add_child(b)
 		b.custom_minimum_size.x=130
-		if item[0]=="应用曲线": accept=b
+		if item[0]=="铺满选侧": accept=b
 		if item[0]=="撤销上条": undo=b
+		if item[0]=="换一侧": side_button=b
 	hide()
 
 func start():
@@ -67,6 +76,13 @@ func reset():
 	preview()
 
 func reverse_side():
+	if handles.is_empty():
+		var paths=g.shop.state.dividers
+		if paths.is_empty() or paths.back().size()<8: return
+		var a=paths.back()
+		for i in range(0,a[7].size(),2):
+			handles.append(Vector2(a[7][i],a[7][i+1]))
+		flip=a[5]
 	flip=-flip
 	preview()
 
@@ -79,6 +95,10 @@ func path_data():
 
 func _process(_dt):
 	if pending: preview()
+	if visible and highlight.visible:
+		var a=screen(Vector2(-4.14,-1.467))
+		highlight.position=a
+		highlight.size=screen(Vector2(4.14,1.467))-a
 
 func preview():
 	pending=false
@@ -86,27 +106,95 @@ func preview():
 	var full=paths.size()>=8
 	accept.disabled=handles.size()<2 or handles[0].distance_to(handles[-1])<.03 or full
 	undo.disabled=paths.is_empty()
-	if not accept.disabled: paths.append(path_data())
-	g.terrain.tint(g,paths)
-	g.info.text="已达 8 条，请先撤销一条" if full else ("按住左键手绘，或逐点点击   ·   右键删点   ·   Esc 退出" if handles.size()<2 else "拖点微调，点线加点，右键删点   ·   %d / %d 点   ·   换一侧翻转分色"%[handles.size(),MAX_POINTS])
+	var reuse=handles.is_empty() and not paths.is_empty() and paths.back().size()>7
+	side_button.text="铺另一侧" if reuse else "换一侧"
+	side_button.disabled=full or (not reuse and handles.size()<2)
+	highlight.visible=not accept.disabled
+	if highlight.visible:
+		var index=paths.size()
+		paths.append(path_data())
+		g.terrain.tint(g,paths)
+		# Keep the draft out of the bed shader and out of plant simulation.
+		g.terrain.material.set_shader_parameter("cuts",index)
+		overlay.set_shader_parameter("masks",g.terrain.atlas)
+		overlay.set_shader_parameter("slot",float(index))
+		overlay.set_shader_parameter("flip",flip)
+		overlay.set_shader_parameter("sand_color",Color(g.SANDS[picker.get_selected_id()][2]))
+		g.info.text="斜纹区将铺%s   ·   右键点区域选侧，右键点圆点删除   ·   拖点微调，点线加点"%g.SANDS[picker.get_selected_id()][0]
+	elif full: g.info.text="已达 8 条，请先撤销一条"
+	elif handles.size()>1: g.info.text="请拉开曲线的两个端点，才能分出两侧"
+	else: g.info.text="左下选砂 → 左键手绘或逐点画线 → 右键选侧 → 铺满选侧   ·   Esc 退出"
 	queue_redraw()
 
-func remove_last():
-	if g.shop.state.dividers.is_empty(): return
-	var before=g.shop.state.duplicate(true)
-	g.shop.state.dividers.pop_back()
-	if not g.shop.save_game(): g.shop.state=before
+func refresh_bed(before,removing):
+	var state=g.shop.state
+	g.beds.clear()
+	for key in state.sand: g.beds[key]=true
+	g.terrain.sync(g)
+	if removing: g.settle_beds()
+	var saved=g.shop.save_game()
+	if not saved:
+		g.shop.state=before
+		g.beds.clear()
+		for key in before.sand: g.beds[key]=true
+	else:
+		g.transactions.clear()
+	g.rebuild()
+	g.queue_ground()
+	if not saved:
+		preview()
+		g.info.text="保存失败，已恢复原砂面，请重试"
+		return false
 	reset()
+	return true
+
+func remove_last():
+	var state=g.shop.state
+	if state.dividers.is_empty(): return
+	var before=state.duplicate(true)
+	var last=state.dividers.back()
+	if last.size()>8:
+		for key in last[8]:
+			if state.strata.has(key): continue
+			if g.protected_bed(key):
+				g.info.text="这片砂上有扎根水草，请先移栽再撤销"
+				return
+		for key in last[8]:
+			if not state.strata.has(key): state.sand.erase(key)
+	state.dividers.pop_back()
+	if refresh_bed(before,true): g.info.text="已撤销上一条铺砂   ·   可继续画线或退出"
 
 func save():
+	if pending: preview()
 	if accept.disabled: return
-	var before=g.shop.state.duplicate(true)
-	g.shop.state.dividers.append(path_data())
-	if not g.shop.save_game():
-		g.shop.state=before
-		g.info.text="保存失败，请重试"
+	var state=g.shop.state
+	var path=path_data()
+	var keys=g.terrain.filled_cells(g,state.dividers.size(),flip)
+	var added=[]
+	for key in keys:
+		if not state.sand.has(key): added.append(key)
+	var name_sand=g.SANDS[path[6]][0]
+	if keys.is_empty():
+		g.info.text="选区在缸外，请换一侧或调整曲线"
 		return
-	reset()
+	if added.is_empty():
+		var same=state.dividers.is_empty()
+		for key in keys:
+			if int(state.sand[key])!=path[6]:
+				same=false
+				break
+		if not state.dividers.is_empty():
+			var last=state.dividers.back()
+			same=last.size()>7 and last[5]==flip and last[6]==path[6] and last[7]==path[7]
+		if same:
+			g.info.text="选区已是%s，未重复铺砂   ·   请在左下角换一种砂"%name_sand
+			return
+	var before=state.duplicate(true)
+	for key in added: state.sand[key]=path[6]
+	path.append(added)
+	state.dividers.append(path)
+	if refresh_bed(before,false):
+		g.info.text="已铺满选侧 · %s   ·   新增 %d 格底砂，已有砂层高度不变   ·   可换砂铺另一侧"%[name_sand,added.size()]
 
 func screen(p):
 	return g.overhead.unproject_position(Vector3(p.x,0,p.y))
@@ -163,6 +251,10 @@ func handle(e):
 		var i=nearest(e.position)
 		if e.button_index==MOUSE_BUTTON_RIGHT:
 			if i>=0: handles.remove_at(i)
+			elif not accept.disabled and q.distance_to(Vector2(p.x,p.z))<.01:
+				var x=floori((q.x/8.4+.5)*g.terrain.W)
+				var y=floori((q.y/3.+.5)*g.terrain.H)
+				flip=1. if g.terrain.masks.get_pixel(x,g.shop.state.dividers.size()*g.terrain.H+y).r>.5 else -1.
 		elif e.button_index==MOUSE_BUTTON_LEFT:
 			if i>=0:
 				drag=i

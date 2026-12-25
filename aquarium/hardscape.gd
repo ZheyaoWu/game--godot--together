@@ -359,30 +359,31 @@ func rootwood(id):
 				var fork=start.bezier_interpolate(start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.59)
 				var turn=sin(j*4.31+m*2.87+variation.y*TAU)
 				limb(fork,fork+Vector3.UP*.09,twig+Vector3(turn*.09,0,.02),twig+Vector3(.24*turn,.11*turn,.17*cos(m*3.)),.014,tone)
-# A swept crown with staggered forks, fine lateral shoots and a buried heel.
+# A loose fan of branches with a short cut end. The cut and two low
+# lateral tips give it three contacts without a standing trunk or roots.
 func antler():
 	var bark=Color("a87643")
-	var heel=Vector3(-.81,.02,0)
-	var joint=Vector3(-1.03,1.84+.13*form,-.06)
-	for i in 6:
-		var dir=Vector3(cos(i*TAU/6.),0,sin(i*TAU/6.))
-		limb(heel.bezier_interpolate(Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,.16),heel+dir*.22,heel+dir*.39,heel+dir*.5,.082,bark.darkened(.31))
-	limb(heel,Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,.115,bark.darkened(.18),.063)
+	var cut=Vector3(-1.08,.072,0)
+	var neck=Vector3(-.92,.18,-.02)
+	var bend_in=Vector3(-.81,.39,.04)
+	var joint=Vector3(-.57,.43+.08*form,-.04)
+	limb(cut,neck,bend_in,joint,.081,bark,.053)
 	for i in 6+form:
-		var start=heel.bezier_interpolate(Vector3(-1.44,.56,.08),Vector3(-.57,1.32,-.18),joint,1.-i*.025)
+		var start=cut.bezier_interpolate(neck,bend_in,joint,1.-i*.083)
 		var side=1. if i%2==0 else -1.
 		var end=Vector3(1.19-.17*i+.18*cos(i*4.1),.14+.115*(i%4),side*rng.randf_range(.12,.56))
 		end.y+=.16*(1.+sin(i*4.7+variation.z*TAU))
 		if form==1: end.y+=.36+.2*sin(i)
 		if form==2: end.x-=.19
-		var b=start.lerp(end,.29)+Vector3(-.13,-.23,side*.21)
+		if i<2: end=Vector3(end.x,.021,side*(.38+.1*variation.x))
+		var b=start.lerp(end,.29)+Vector3(-.06,.16,side*.21)
 		var c=start.lerp(end,.65)+Vector3(.19,.17*sin(i*2.7),-.09)
 		var tone=bark.lightened(.06*(i%4))
 		limb(start,b,c,end,.045-.002*i,tone,.006)
 		for j in 3:
 			var t=.24+.22*j+rng.randf_range(-.05,.05)
 			var a=start.bezier_interpolate(b,c,end,t)
-			var v=Vector3(rng.randf_range(.27,.68),maxf(.065-a.y,-rng.randf_range(.13,.64)),side*rng.randf_range(-.19,.19))
+			var v=Vector3(rng.randf_range(.27,.68),maxf(.105-a.y,rng.randf_range(-.29,.24)),side*rng.randf_range(-.19,.19))
 			var bend=a+Vector3(v.x*.34,v.y*.8,-v.z*.4)
 			var fork=a+v*.81+Vector3(0,.073,0)
 			limb(a,bend,fork,a+v,.021-.003*j,tone,.003)

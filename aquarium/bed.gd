@@ -26,6 +26,11 @@ func sync(g):
 	var count=PackedInt32Array()
 	count.resize(corners.size())
 	tint(g,g.shop.state.dividers)
+	origins.clear()
+	for i in g.shop.state.dividers.size():
+		var a=g.shop.state.dividers[i]
+		if a.size()>8:
+			for key in a[8]: origins[key]=i+1
 	for key in g.beds:
 		var ij=key.split(",")
 		var x=int(ij[0])
@@ -85,6 +90,8 @@ const H=384
 var masks=Image.create(W,H*8,false,Image.FORMAT_L8)
 var atlas:ImageTexture
 var cached={}
+var scanlines={}
+var origins={}
 
 func stroke(a):
 	var pts=[]
@@ -116,12 +123,33 @@ func raster(a,index):
 			var x=lerpf(prev.x,cur.x,(y+.5-prev.y)/(cur.y-prev.y))
 			spans[y].append(clampi(ceili(x-.5),0,W))
 		prev=cur
+	scanlines[index]=spans
 	masks.fill_rect(Rect2i(0,index*H,W,H),Color.BLACK)
 	for y in H:
 		var xs=spans[y]
 		xs.sort()
 		for j in range(1,xs.size(),2):
 			if xs[j]>xs[j-1]: masks.fill_rect(Rect2i(xs[j-1],index*H+y,xs[j]-xs[j-1],1),Color.WHITE)
+
+# Convert the same pixel spans used by the shader to occupied bed cells.
+# Include boundary cells even when the stroke misses their centre.
+func filled_cells(g,index,flip):
+	var result={}
+	for y in H:
+		var z=floori(((y+.5)/H-.5)*3./g.dz+g.rows_z*.5)
+		if z<0 or z>=g.rows_z: continue
+		var xs=scanlines[index][y]
+		var first=0
+		for j in range(0,xs.size()+1):
+			var end=W if j==xs.size() else xs[j]
+			if end>first and (j%2==1)==(flip>0):
+				var lo=maxi(0,floori(((first+.5)/W-.5)*8.4/g.dx+g.cols*.5))
+				var hi=mini(g.cols-1,floori(((end-.5)/W-.5)*8.4/g.dx+g.cols*.5))
+				for x in range(lo,hi+1): result[x+z*g.cols]=true
+			first=end
+	var keys=[]
+	for id in result: keys.append("%d,%d"%[id%g.cols,floori(float(id)/g.cols)])
+	return keys
 
 func tint(g,paths):
 	var dirty=false
@@ -152,9 +180,12 @@ func tint(g,paths):
 	material.set_shader_parameter("cuts",paths.size())
 
 func kind_at(g,p):
-	var kind=int(g.shop.state.sand.get(g.cell(p),-1))
+	var key=g.cell(p)
+	var kind=int(g.shop.state.sand.get(key,-1))
 	if kind<0: return kind
-	for i in g.shop.state.dividers.size():
+	var first=origins.get(key,0) if not g.shop.state.strata.has(key) else 0
+	if first: kind=-1
+	for i in range(maxi(0,first-1),g.shop.state.dividers.size()):
 		var a=g.shop.state.dividers[i]
 		if a.size()>7:
 			var x=clampi(floori((p.x/8.4+.5)*W),0,W-1)
@@ -192,6 +223,7 @@ func draw(g):
 		var z=int(ij[1])
 		if x>=width or z>=rows: continue
 		var kind=int(g.shop.state.sand[key])
+		st.set_uv2(Vector2(0. if g.shop.state.strata.has(key) else origins.get(key,0),0.))
 		var colors=g.SANDS[kind]
 		var col=Color(colors[2]).srgb_to_linear()
 		var k=x+z*(width+1)

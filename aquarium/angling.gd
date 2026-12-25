@@ -1,7 +1,7 @@
 extends RefCounted
 const Kit=preload("res://field_kit.gd")
 const Art=preload("res://field_models.gd")
-const NET_HELP="左键网鱼  2 浮钓  3 路亚  4 鱼笼  ·  Shift 加速  Q/E 潜浮  L 灯  F 拍照  C 相机  Tab 鼠标"
+const NET_HELP="1 抄网  N 换网  水下右键潜行跟踪  2 浮钓  3 路亚  4 鱼笼  Q/E 潜浮  L 灯  F 拍照  T 练习  Tab 鼠标"
 const TYPES=["抄网","浮钓","路亚","鱼笼"]
 const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
 const ELITE_CHANCE=.025
@@ -57,12 +57,12 @@ func setup(host):
 	line_skin.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	line_skin.albedo_color=Color("e4eacc")
 	wire.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	r.shop.caption(r.shop.put(r.ui,status,297,454,558,39),"",16,"fff7d6")
-	r.shop.caption(r.shop.put(r.ui,marker,0,0,218,34),"",15,"ffe99d")
+	r.shop.caption(r.shop.put(r.ui,status,391,565,370,34),"",15,"fff7d6")
+	r.shop.caption(r.shop.put(r.ui,marker,0,0,134,29),"",15,"ffe99d")
 	for l in [status,marker]:
 		l.add_theme_stylebox_override("normal",r.shop.style("143a3be9","dfbd74"))
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	r.shop.put(r.ui,meter,393,430,366,17)
+	r.shop.put(r.ui,meter,458,550,236,10)
 	meter.show_percentage=false
 	meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	meter.add_theme_stylebox_override("fill",r.shop.style("ffca52","ffdc74"))
@@ -76,7 +76,7 @@ func clear():
 		selected.model.queue_free()
 		if r.target==selected: r.target=null
 		selected=null
-	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
+	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    T 练习    L 灯"
 	if selected:
 		selected.alarm=.9
 		selected.hide_to=selected.home
@@ -114,7 +114,7 @@ func choose(index):
 	status.visible=mode!=0
 	for m in gear.get_children(): m.free()
 	for m in hook.get_children(): m.free()
-	r.tip.text=NET_HELP if not r.river else "2 浮钓   3 路亚   ·   Shift 沿岸追鱼   Q/E 潜浮   L 灯   F 拍照   C 相机   Tab 鼠标"
+	r.tip.text=NET_HELP
 	if mode==0: return
 	level=wear[mode+5]
 	bait=wear[5 if mode==2 else 4]
@@ -126,7 +126,7 @@ func choose(index):
 		rest_tip=tip
 		bend=Vector2.ZERO
 	repaint()
-	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    L 灯"
+	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    T 练习    L 灯"
 
 func repaint():
 	var old=hook.get_node_or_null("Bait")
@@ -353,7 +353,7 @@ func advance(dt):
 	if phase=="wait" and selected.model.position.distance_to(hook.position)>.68:
 		miss("收得太快，小鱼没跟上")
 		return
-	if phase=="wait" and timer>.48:
+	if phase=="wait" and timer>.86:
 		timer=0.
 		if nibbles>0:
 			nibbles-=1
@@ -365,7 +365,7 @@ func advance(dt):
 			return
 		phase="trapped" if mode==3 else "bite"
 		r.say("入笼了！靠近左键收笼" if mode==3 else "咬住了！按下左键提竿",1.)
-	elif phase=="bite" and timer>(2. if selected.e.get("elite",false) else 1.)+level*.22: miss("错过咬口，试着再停一拍")
+	elif phase=="bite" and timer>(4. if selected.e.get("elite",false) else 3.)+level*.22: miss("错过咬口，试着再停一拍")
 
 func move_hook(dt):
 	var p=hook.position
@@ -414,7 +414,7 @@ func update(dt):
 	var charging=phase=="charge"
 	var fighting=phase=="fight"
 	if charging:
-		if mode==1: power=.5-.5*cos(timer*6.8)
+		if mode==1: power=.5-.5*cos(timer*2.5)
 		else:
 			power=maxf(power*exp(-dt*4.8),clampf(velocity/maxf(dt,.001)*.27,0.,1.))
 		predict()
@@ -452,25 +452,35 @@ func update(dt):
 	var at=aim_pos if charging else hook.position
 	marker.visible=(charging or hook.visible) and r.cam.is_position_in_frustum(at)
 	if marker.visible:
-		marker.position=(r.cam.unproject_position(at)-Vector2(109,53)).clamp(Vector2(12,118),Vector2(922,386))
+		marker.position=(r.cam.unproject_position(at)-Vector2(67,49)).clamp(Vector2(12,118),Vector2(1005,498))
 		marker.text=("落点" if castable else "浅滩 / 石头") if charging else ("鱼笼" if mode==3 else "钩深 %.1f m"%maxf(0.,-at.y))
 		if fighting:
-			var screen=r.cam.unproject_position(at+Vector3.UP*.076)
-			marker.position=Vector2(screen.x+(82. if screen.x<576. else -300.),clampf(screen.y-55.,118.,386.))
-			marker.text=duel.label
-		marker.text+="  ·  %.1f m"%r.cam.position.distance_to(at)
+			marker.text="%.1f m · %s"%[duel.distance,duel.label]
+		elif phase=="bite": marker.text="咬住！左键提竿"
+		else: marker.text+=" · %.1f m"%r.cam.position.distance_to(at)
 	meter.visible=charging or fighting
-	meter.modulate=Color("ff6060") if fighting and (tension>.8 or tension<.17) else Color.WHITE
+	meter.modulate=Color("ff6060") if fighting and (tension>.74 or tension<.24) else Color.WHITE
 	meter.value=100.*(power if charging else tension)
-	status.text=Kit.NAMES[mode+5][level]+"   ·   "+Kit.NAMES[5 if mode==2 else 4][bait]+"   |   "
-	if charging: status.text+="力度 %d%%"%roundi(power*100.)
+	status.modulate=Color.WHITE
+	if charging: status.text="力度 %d%% · "%roundi(power*100.)+("松开抛投" if castable else "换个落点")
 	elif fighting:
 		var hint="反向侧拉" if duel.burst>0. else "稳住"
-		if tension>.74: hint="松开卸力"
-		if tension<.24: hint="按住收线"
-		if duel.stamina<=0.: hint="瞄准右键抄鱼" if duel.safe else "收线或靠近"
-		status.text=("★ 精英  " if selected.e.get("elite",false) else "")+"%s  ·  体力 %d%%   |   张力 %d%%   ·   %s"%[duel.label,ceili(duel.stamina*100.),roundi(tension*100.),hint]
-	elif phase=="bite": status.text+="咬住！立即按左键"
-	elif phase=="trapped": status.text+="已入笼 · 靠近收笼"
-	elif phase=="wait": status.text+=("正要进笼" if mode==3 else "试探中，先别提竿") if selected else ("短抽" if twitch>0 else "收线" if holding else "停顿诱鱼" if mode==2 else "等候鱼讯")
-	else: status.text+="抛投中" if phase=="fly" else "准备就绪"
+		if tension>.68 or duel.roll!=0.: hint="松开卸力"
+		elif tension<.30: hint="按住收线"
+		if duel.stamina<=0.: hint="对准右键抄鱼" if duel.safe else "收近至 2 m"
+		elif duel.capacity>0. and duel.capacity-duel.line_out<6.: hint="Shift 追鱼"
+		if not r.cam.is_position_in_frustum(selected.model.position):
+			var side=r.cam.to_local(selected.model.position)
+			hint=("右转" if side.x>0. else "左转") if absf(side.x)>absf(side.y) or side.z>=0. else ("抬头" if side.y>0. else "低头")
+		status.text="体力 %d%% · 张力 %d%% · %s"%[ceili(duel.stamina*100.),roundi(tension*100.),hint]
+		r.tip.text="滚轮调泄力 %d%%   余线 %.1f m   Shift 追鱼   左键收线   松开卸力   右键抄鱼   R 放生"%[drag,duel.capacity-duel.line_out]
+	elif phase=="bite":
+		status.text="左键提竿 · 咬口 %.1f 秒"%maxf(0.,(4. if selected.e.get("elite",false) else 3.)+level*.22-timer)
+		status.modulate=Color("bdff94")
+	elif phase=="trapped": status.text="已入笼 · 靠近左键收笼"
+	elif phase=="wait": status.text=("正要进笼" if mode==3 else "试探中 · 先等一等") if selected else ("短抽" if twitch>0 else "收线" if holding else "左键慢收 · 右键短抽" if mode==2 else "等待入笼" if mode==3 else "等黑漂再提竿")
+	elif phase=="fly": status.text="抛投中"
+	else:
+		var instruction=["","左键蓄力","左键甩投","左键放笼"][mode]
+		if mode in [1,2] and not r.shop.state.outfit.get("trained",false): instruction="左键开始练习"
+		status.text="%s · %s · %s · H 帮助"%[TYPES[mode],Kit.NAMES[5 if mode==2 else 4][bait],instruction]

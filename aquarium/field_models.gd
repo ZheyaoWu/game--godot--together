@@ -41,25 +41,7 @@ static func hoop(parent,p,r,t,color):
 static func kit(w,e,portrait):
 	var b=w.body
 	if portrait:
-		oval(b,Vector3(0,1.505,-.132),Vector3(.034,.04,.026),"da926c")
-		for i in 15:
-			var x=(i-7)*.016
-			var fringe=oval(b,Vector3(x,1.614+.016*sin(i*.43),-.104+.055*pow(x/.115,2)),Vector3(.042,.097+.021*cos(i),.065),["583728","4a3026","633e2b"][i%3])
-			fringe.rotation.z=.32+.26*sin(i*.37)
-		for j in 9:
-			var t=(j-4)*.009
-			oval(b,Vector3(t,1.472+3.2*t*t,-.125+3.*t*t),Vector3(.014,.006,.009),"874534")
-		for m in b.get_children():
-			if m is MeshInstance3D: m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for side in [-1.,1.]:
-			oval(b,Vector3(side*.059,1.507,-.121),Vector3(.053,.023,.009),"ec9979")
-			oval(b,Vector3(side*.054,1.534,-.124),Vector3(.039,.031,.019),"fff1d6")
-			oval(b,Vector3(side*.054,1.534,-.13),Vector3(.023,.027,.021),"362f2b")
-			bar(b,Vector3(side*.031,1.559,-.132),Vector3(side*.074,1.563,-.118),.005,"643c2d")
-			oval(b,Vector3(side*.053,1.54,-.14),Vector3(.007,.007,.006),"ffefd5")
-			oval(b,Vector3(side*.129,1.523,0),Vector3(.044,.069,.052),"d39670")
-			oval(b,Vector3(side*.137,1.521,-.019),Vector3(.021,.041,.016),"b77359")
-			oval(b,Vector3(side*.116,1.567,-.035),Vector3(.034,.086,.069),"54392d").rotation.x=.28
+		w.portrait()
 	if e[1]:
 		var h=[0.,.38,.46,.54][e[1]]
 		var cylinder=bar(b,Vector3(0,.94,.207),Vector3(0,.94+h,.207),.102,"bbc7c8")
@@ -74,25 +56,37 @@ static func kit(w,e,portrait):
 		bar(b,Vector3(0,.97+h,.207),Vector3(0,1.06+h,.207),.029,"cea151")
 		bar(b,Vector3(-.055,1.05+h,.207),Vector3(.055,1.05+h,.207),.022,"233844")
 		for side in [-1.,1.]:
+			for y in [1.021,.892+h]:
+				bar(b,Vector3(.082*side,y,.204),Vector3(.158*side,y,.059),.019,"293b42")
 			oval(b,Vector3(.123*side,1.173,-.074),Vector3(.128,.49,.155),"263642")
 			for y in [1.12,1.28]:
 				shape(b,BoxMesh.new(),Vector3(.118*side,y,-.145),Vector3(.065,.038,.018),"e3b349")
 		oval(b,Vector3(0,1.,-.115),Vector3(.36,.13,.114),"25343d")
-		var last=Vector3(0,1.+h,.207)
-		for q in [Vector3(.184,1.37,.19),Vector3(.244,1.24,-.12),Vector3(.17,1.22,-.224),Vector3(.076,1.4,-.188),Vector3(0,1.458,-.144)]:
-			bar(b,last,q,.012,"243437")
-			last=q
-		oval(b,last,Vector3(.087,.072,.046),"29343e")
-		oval(b,last+Vector3.FORWARD*.02,Vector3(.048,.048,.017),"b0c5c2")
+		# Face hardware crosses the first-person near plane. Keep it in the studio only.
+		if portrait:
+			var last=Vector3(0,1.+h,.207)
+			var hose=Curve3D.new()
+			for q in [last,Vector3(.157,1.383,.169),Vector3(.246,1.259,-.103),Vector3(.165,1.214,-.211),Vector3(.071,1.391,-.176),Vector3(0,1.458,-.144)]:
+				hose.add_point(q)
+			for j in range(1,hose.point_count-1):
+				var tangent=(hose.get_point_position(j+1)-hose.get_point_position(j-1))*.16
+				hose.set_point_in(j,-tangent)
+				hose.set_point_out(j,tangent)
+			for i in range(1,33):
+				var q=hose.sample_baked(hose.get_baked_length()*i/32.,true)
+				bar(b,last,q,.012,"243437")
+				last=q
+			oval(b,last,Vector3(.087,.072,.046),"29343e")
+			oval(b,last+Vector3.FORWARD*.02,Vector3(.048,.048,.017),"b0c5c2")
 		oval(b,Vector3(-.15,1.083,-.165),Vector3(.061,.061,.022),"e5edce")
-	if e[0]:
+	if portrait and e[0]:
 		hoop(b,Vector3(0,1.54,0),.138,.014,"22323a")
 		for side in [-1.,1.]:
 			var p=Vector3(side*.06,1.54,-.123)
 			oval(b,p,Vector3(.154,.114,.078),COLORS[e[0]])
 			oval(b,p+Vector3.FORWARD*.023,Vector3(.13,.094,.065),"1a485b",.35)
 			oval(b,p+Vector3(-.019,.015,-.054),Vector3(.053,.012,.012),"94eeed")
-	if e[3]:
+	if portrait and e[3]:
 		var p=Vector3(-.157,1.59,-.05)
 		bar(b,p,p+Vector3.FORWARD*.107,.036,COLORS[e[3]],.045)
 		oval(b,p+Vector3.FORWARD*.11,Vector3(.071,.071,.012),"fff1ba")

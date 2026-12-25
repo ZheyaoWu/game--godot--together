@@ -21,7 +21,7 @@ var stamina=1.
 var species
 var style
 var side=1.
-var burst_in=.27
+var burst_in=1.6
 var burst=0.
 var runs=0
 var jump=-1.
@@ -90,16 +90,16 @@ func step(h,dt):
 	var load_force=(.33+.15*lift-.12*counter)*surge
 	if airborne: load_force+=.19+.24*lift
 	if capacity==0.:
-		capacity=17.+2.*h.level
+		capacity=22.+2.*h.level
 		line_out=p.distance_to(r.cam.position)
 	var brake=h.drag*.01
 	if big:
 		var target=.06+.26*brake+surge*(.33+.68*brake)+(.28 if h.holding else 0.)+.14*lift-.08*counter*surge
 		if airborne: target+=.18
 		if not running and not h.holding: target=-.10
-		h.tension=move_toward(h.tension,target,dt*(.72 if target>h.tension else .39))
+		h.tension=move_toward(h.tension,target,dt*(.36 if target>h.tension else .22))
 	else:
-		h.tension+=dt*((.195-.031*h.level if h.holding else -.35)+load_force*(.52+brake))
+		h.tension+=dt*.58*((.195-.031*h.level if h.holding else -.35)+load_force*(.52+brake))
 	if stamina<=0.: h.tension=move_toward(h.tension,.41,dt*.56)
 	var strain=clampf(h.tension,0.,1.)
 	if strain<=0. or strain>=1.:
@@ -116,8 +116,8 @@ func step(h,dt):
 	if big:
 		var follow=world.bend(p.z+run_dir)-world.bend(p.z)
 		sprint=Vector3(follow+clampf((world.bend(p.z)-p.x)*.054,-.33,.33),0.,run_dir).normalized()
-		surge*=1.56-brake*.86
-		if runs==1 and running: surge=maxf(surge,1.35-.62*brake)
+		surge*=1.16-brake*.64
+		if runs==1 and running: surge=maxf(surge,.93-.39*brake)
 	var desired=sprint*style[3]*surge+right*(control*1.04*engaged*force+.19*sin(h.timer*5.)*force)
 	desired+=world.current(p)*.21*force
 	if safe and delta.length()<1.3:

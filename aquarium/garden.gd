@@ -377,6 +377,8 @@ func apply(p):
 				if not state.strata[key]: state.strata.erase(key)
 			else:
 				beds.erase(key)
+				for a in state.dividers:
+					if a.size()>8: a[8].erase(key)
 				state.sand.erase(key)
 		terrain.sync(self)
 		if tool==1: settle_beds()
@@ -402,7 +404,7 @@ func apply(p):
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
-		if k in ROOTED and not beds.has(key):
+		if k in ROOTED and (not beds.has(key) or terrain.kind_at(self,p)<0):
 			tell(PLANTS[k]+"需要底砂或水草泥")
 			return
 		if k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
@@ -731,7 +733,7 @@ func dialog(title,h):
 
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",377)
-	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线分砂   ·   选择材料，手绘或逐点分色",divider.start,true).disabled=beds.is_empty() or confirm
+	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线铺砂   ·   画线选一侧，空地铺砂、已有砂面换色",divider.start,true).disabled=confirm
 	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每次拖动叠一层，最多六层。擦除逐层退回，水草泥加速扎根草生长 15%。",16)
 	for i in SANDS.size():
 		var data=SANDS[i]
