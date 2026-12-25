@@ -134,6 +134,7 @@ func split_school(members,g):
 		var distance=(entry-f.position.x)*g.dir
 		var left=(exit-f.position.x)*g.dir
 		if distance>1.48 or left< -f.scale.x: continue
+		if "search_left" in f and f.kind<14 and (f.search_left>0. or g.age<f.delay): continue
 		if f.lane_memory<=0.:
 			f.lane_bias=-1. if i*2<sorted.size() else 1.
 		f.lane_memory=.65
@@ -301,10 +302,26 @@ static func habits(f,fish,models):
 	f.idle_wait-=.12
 	if f.idle_wait>0: return
 	f.idle_wait=f.rng.randf_range(12.,25.)*[1.2,.73,.8,1.3,1.5,.84][f.nature]
+	# Preserve a swimming core during independent pecking and social play.
+	var grouped="search_left" in f and f.kind<14
+	var can_chase=true
+	var available=1
+	var population=1
+	if grouped:
+		if f.search_left>0.: return
+		for b in fish:
+			if b==f or b.get_script()!=f.get_script() or b.kind!=f.kind: continue
+			population+=1
+			if b.free_to_play() and b.activity=="" and b.search_left<=0.: available+=1
+		if population>=3:
+			var reserve=maxi(3,ceili(population*f.spec[6]*.84))
+			if available<=reserve: return
+			can_chase=available>=reserve+2
 	var peers=[]
 	for b in fish:
 		if b==f or b.rock_no>=0 or not b.free_to_play() or b.activity!="" or b.get_script()!=f.get_script(): continue
 		if "kind" in f and b.kind!=f.kind: continue
+		if grouped and b.search_left>0.: continue
 		peers.append(b)
 	peers.sort_custom(func(a,b):return a.position.distance_squared_to(f.position)<b.position.distance_squared_to(f.position))
 	if peers and f.nature in [3,4] and f.position.distance_to(peers[0].position)<1.15:
@@ -315,7 +332,7 @@ static func habits(f,fish,models):
 	var chasing=0
 	for b in fish:
 		if "kind" in f and "kind" in b and b.kind==f.kind and b.activity in ["领跑","追逐"]: chasing+=1
-	if peers and not chasing and f.rng.randf()<[.16,.74,.88,.05,.07,.57][f.nature]:
+	if peers and not chasing and can_chase and f.rng.randf()<[.16,.74,.88,.05,.07,.57][f.nature]:
 		var b=peers[0]
 		f.partner=b
 		b.partner=f

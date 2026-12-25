@@ -10,6 +10,17 @@ var spacing=Vector3.ZERO
 var pace=1.
 var goby=false
 var delay=0.
+var follow_id=0
+var notice=0.
+var search_left=0.
+var search_point=Vector3.ZERO
+# Kick cycle, turn speed and banking by species (SHAPE order).
+const GAIT=[
+	[.46,8.4,.12],[.51,7.7,.11],[.42,8.7,.13],[.39,8.9,.15],
+	[.52,7.1,.12],[.36,9.3,.14],[.78,4.6,.19],[.59,6.1,.16],
+	[.5,6.8,.14],[.69,4.9,.21],[.72,5.1,.2],[.4,8.2,.12],
+	[.45,8.1,.13],[.64,5.8,.18]
+]
 var rhythm=0.
 var surge=0.
 var elite=false
@@ -170,8 +181,9 @@ func regroup(members,g):
 		var lane=delta.dot(forward)
 		var space=maxf(.18,scale.x*.88)*(1.+.85*absf(lane)/maxf(.01,dist))
 		var w=(.35 if lane<0. else 1.)/(.25+dist*dist)
-		align+=Vector3(cos(f.heading),0,-sin(f.heading))*w
-		total+=w
+		if f.search_left<=0.:
+			align+=Vector3(cos(f.heading),0,-sin(f.heading))*w
+			total+=w
 		if dist<space:
 			var closeness=1.-dist/space
 			repel-=delta.normalized()*closeness
@@ -182,7 +194,14 @@ func regroup(members,g):
 	var wish=(goal-position).normalized()
 	var level=lerpf(.8,ceiling-.49,LEVEL[kind])
 	wish.y=.65*(level-position.y)+.17*wish.y
-	if g!=null:
+	if g!=null and search_left>0.:
+		var offset=search_point-position
+		wish=offset.normalized()
+		pace*=clampf(offset.length()*2.1,.12,1.23)
+		if offset.length()<.19:
+			chewing=.16*maxf(0.,sin(time*7.+rhythm))
+			wish=Vector3(g.dir*.47,-.46+.21*cos(time*7.+rhythm),.25*sin(time*3.+rhythm))
+	elif g!=null:
 		var social=clampf(spec[6]*[1.,.94,1.08,.82,1.06,.9][nature],.28,.98)
 		var t=g.age-delay
 		var sign_x=g.dir if t>=0. else -g.dir
@@ -199,6 +218,16 @@ func regroup(members,g):
 			path+=align/total*.36
 		pace*=clampf(1.+lead.x*sign_x*.57,.43,1.72)
 		path+=Vector3(lead.x*.36,lead.y*.66,lead.z*.56)
+		if kind<14:
+			var catch_up=smoothstep(.72,1.85,lead.length())
+			if t<0.:
+				path=Vector3(sign_x,.35*path.y,.28*path.z)
+				social=maxf(.86,social)
+			else:
+				if t<.68: social=maxf(.91,social)
+				path=path.lerp(lead.normalized()*1.6,catch_up*.78)
+				social=lerpf(social,.96,catch_up)
+				pace*=1.+.38*catch_up
 		wish=wish.lerp(path,social)
 	wish+=spacing*1.6
 	var edge=smoothstep(2.42,3.02,absf(position.x))
@@ -216,13 +245,14 @@ func swim(dt):
 	if kick>=interval:
 		if age>5. or position.distance_to(goal)<.48 or goby: choose_goal()
 		kick=0.
-		interval=rng.randf_range(1.6,4.) if goby else rng.randf_range(.37,.61)*(1.25 if kind in [6,9,10] else 1.)
+		if kind<14: interval=GAIT[kind][0]*rng.randf_range(.81,1.19)
+		else: interval=rng.randf_range(1.6,4.) if goby else rng.randf_range(.37,.61)
 	preload("res://schooling.gd").tick(self,dt)
 	var pulse=pow(maxf(0.,sin(PI*minf(1.,kick/(.53 if goby else interval*.46)))),2.)
 	var course=school_dir if bypass.is_zero_approx() else bypass.normalized()
 	var angle=angle_difference(heading,atan2(-course.z,course.x))
 	var quick=kind in [0,1,2,3,5,11,12,14]
-	var limit=8.2 if quick else 5.2
+	var limit=GAIT[kind][1] if kind<14 else (8.2 if quick else 5.2)
 	var rate=clampf(angle*(9. if quick else 6.),-limit,limit)
 	if goby and kick>.62: rate=0.
 	yaw_rate=lerpf(yaw_rate,rate,1.-exp(-dt*16.))
@@ -242,7 +272,7 @@ func _process(delta):
 	var glide=smoothstep(.1,.67,speed)*(1.-smoothstep(.15,.65,kick))
 	var fold=smoothstep(.04,.97,speed+.52*absf(steering))
 	if not goby and not fanning:
-		rotation.x+=steering*.12*fold
+		rotation.x+=steering*(GAIT[kind][2] if kind<14 else .12)*fold
 		fold=lerpf(fold,.86,glide*.54)
 	for i in 2:
 		var side=2*i-1
