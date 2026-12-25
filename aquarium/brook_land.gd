@@ -83,7 +83,9 @@ func pockets():
 func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
 	if river:
-		return lerpf(-3.6+.48*sin(z*.24+x),.36,smoothstep(.53,1.06,r))+.11*sin(x+z*.41)+maxf(0.,r-1.27)*1.9
+		var shoal=.63*sin(.097*z+.24*x)+.26*cos(.28*z-.56*x)
+		var channel=-3.53+shoal+.11*sin(.46*z+.9*x)
+		return lerpf(channel,.36,smoothstep(.48+.075*sin(z*.17+x*.09),1.06,r))+.08*sin(x+z*.41)+maxf(0.,r-1.27)*1.9
 	var floor_y=-2.65-.57*sin(z*.32)+.11*sin(x*2.+z*.71)+.13*cos(z*1.7-x)
 	if local:
 		var pool=pow(.5+.5*cos(z*.41),2.)
@@ -112,7 +114,9 @@ func limb(a,b,r,tint):
 func flush():
 	for key in batches:
 		var mesh
-		if key=="stem" or key=="fir":
+		if key in ["willow","ribbon","whorl","pondweed","sedge"]:
+			mesh=flora.mesh_for(key)
+		elif key=="stem" or key=="fir":
 			mesh=CylinderMesh.new()
 			mesh.top_radius=.72 if key=="stem" else 0.
 			mesh.bottom_radius=1.
@@ -128,7 +132,7 @@ func flush():
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.94
-		mesh.material=mat
+		if mesh is PrimitiveMesh: mesh.material=mat
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
@@ -148,6 +152,8 @@ func flush():
 			patch.material_override=ShaderMaterial.new()
 			patch.material_override.shader=preload("res://bank_surface.gdshader")
 			patch.material_override.set_shader_parameter("surface",0 if key=="boulder" else 1 if key=="stem" else 2)
+		if key in ["willow","ribbon","whorl","pondweed","sedge"]:
+			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if key!="willow" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if key=="petal":
 			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			patch.material_override=ShaderMaterial.new()
@@ -221,6 +227,7 @@ func terrain():
 	var land=MeshInstance3D.new()
 	land.mesh=st.commit()
 	bed.shader=preload("res://gravel.gdshader")
+	bed.set_shader_parameter("silt",river)
 	land.material_override=bed
 	add_child(land)
 	var plane=stream_plane
@@ -354,11 +361,16 @@ func finish_scene(cam):
 
 func light(wet):
 	submerged=wet
-	env.ambient_light_color=Color(("c5f5eb" if local else "ffe2ac") if wet else "d5eafa")
-	env.ambient_light_energy=.68 if wet else .43
-	env.fog_light_color=Color(("247977" if local else "715331") if wet else "89b9ad")
-	env.fog_density=(.095 if local else .124) if wet else .013
-	env.fog_sky_affect=.74 if wet else .08
+	water_light(1. if wet else 0.,1.,.013)
+
+func water_light(mix_water,power,density):
+	var hue=Color("ab8855" if river else "438f91" if local else "509791")
+	env.ambient_light_color=Color("d5eafa").lerp(Color("ffe5bc" if river else "cefff4"),mix_water)
+	env.ambient_light_energy=lerpf(.43,.68*power,mix_water)
+	env.fog_light_color=Color("89b9ad").lerp(hue,mix_water)
+	env.fog_density=lerpf(.013,density,mix_water)
+	env.fog_sky_affect=lerpf(.08,.74,mix_water)
+	sun.light_energy=1.1*lerpf(1.,power,mix_water)
 
 func gorge():
 	# A high ridge beyond the bends, split granite and bamboo above the waterline.
@@ -509,6 +521,8 @@ func headland(bank):
 					piece("petal",center+Vector3.UP*.067+Vector3.RIGHT.rotated(Vector3.UP,yaw)*.058,Vector3(.078,.022,.034),"fff2dc",Vector3(0,yaw,.54))
 				piece("petal",center+Vector3.UP*.088,Vector3.ONE*.04,"efbc4e")
 
+var flora=preload("res://alluvial.gd").new()
+
 func floodplain():
 	# Leave a continuous towpath between the water and the willow line.
 	for side in [-1.,1.]:
@@ -520,15 +534,8 @@ func floodplain():
 			var z=i*6.-74.+rand(-1.,1.)
 			var x=bend(z)+side*rand(16.,20.)
 			var p=Vector3(x,ground(x,z),z)
-			var top=p+Vector3(.6*side,rand(3.,5.),.25)
-			limb(p-Vector3.UP*.3,top,.26,"69442e")
-			for n in 8:
-				var a=top+Vector3(cos(2.4*n)*1.46,rand(-.35,.87),sin(2.4*n)*1.46)
-				limb(top-Vector3.UP*1.14,a,.095,"82563a")
-				piece("leaf",a,Vector3(1.62,1.,1.53),["819634","a9ad3e","66772d"][n%3])
-				for j in 6:
-					var b=a+Vector3(cos(j),0,sin(j))
-					piece("leaf",b-Vector3.UP*.86,Vector3(.135,rand(1.,1.88),.16),"9da93d",Vector3(.08,.3,.13))
+			flora.willow(self,p,side)
+			if i%5==4: flush()
 		for i in 126:
 			var z=rand(-76,76)
 			var x=bend(z)+side*width(z)*rand(.91,1.01)
@@ -544,7 +551,8 @@ func floodplain():
 			var z=rand(-74,74)
 			var x=bend(z)+side*rand(4.,13.)
 			stone(x,z,rand(.04,.24))
-			if i%8==0: plants(x,z,true)
+			if i%8==0 and ground(x,z)>-.35: plants(x,z,false)
+		flora.bank(self,side)
 		flush()
 	for i in 7:
 		var p=Vector3(19.,1.,-27.-6.*i)

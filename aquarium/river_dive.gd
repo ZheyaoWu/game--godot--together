@@ -57,15 +57,10 @@ func tick(dt):
 	else:
 		breath=minf(28.,breath+dt*7.)
 		if r.cam.position.y>.09 and breath>=24.: return_up=false
-	var power=exp(-depth*(.21 if r.local else .36))
-	var fog=(.113 if r.local else .208)*(1.+depth*.16)*[1.23,1.06,1.,1.][wear[0]]
+	var power=exp(-depth*(.24 if r.river else .135))
+	var fog=(.16 if r.river else .089 if r.local else .071)*(1.+depth*.13)*[1.16,1.04,1.,1.][wear[0]]
 	clarity=1.32/fog
-	if wet:
-		r.world.env.fog_density=fog
-		r.world.env.ambient_light_energy=.68*power
-		r.world.sun.light_energy=1.10*power
-	else:
-		r.world.sun.light_energy=1.10
+	r.world.water_light(smoothstep(-.015,.29,-r.cam.position.y),power,fog)
 	var gas=("供气 %d%%"%ceili(air*100./capacity)) if air>0. else ("呼吸 %d%%"%ceili(breath*100./28.))
 	label.text=gas+("  ·  自动上浮换气" if return_up else "  ·  气瓶已空" if capacity and not air else "")
 	if wet and wear[0]>=2: label.text+="  ·  视距约 %.1f m"%clarity

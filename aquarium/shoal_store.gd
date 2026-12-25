@@ -43,9 +43,24 @@ func expand():
 	if not shop.family.persist(old): return shop.family.error
 	return "鱼池已扩至 %d 格"%capacity()
 
+static func shiny(state,e):
+	return state.book.get(e.get("uid",""),{}).get("origin","")=="变异" or e.get("colors",[]).has("ffe8a4")
+
+static func quote(host,e,nursery=false):
+	var base=int(host.STOCK[int(e.id)][2]*(.45 if nursery else .5))
+	var fin=0
+	var shine=0
+	if int(e.id)<16:
+		fin=[0,10,15,25,35][GRADES.get(e.get("fin","普通"),0)]
+		if shiny(host.state,e): shine=50
+	var bonus=roundi(base*(fin+shine)*.01)
+	var detail=""
+	if fin: detail=e.fin+" +%d%%"%fin
+	if shine: detail+=(" · " if fin else "")+"闪光 +50%"
+	return {"total":base+bonus,"bonus":bonus,"detail":detail}
+
 func grade(e):
-	var bio=shop.state.book[e.uid]
-	if bio.origin=="变异" or e.get("colors",[]).has("ffe8a4"): return 5
+	if shiny(shop.state,e): return 5
 	if e.has("plumage"):
 		if e.get("elite",false): return 4
 		return 3 if e.plumage.patch>0. else int(shop.STOCK[int(e.id)][3])-1
@@ -69,8 +84,7 @@ func locked(e,src):
 	return ""
 
 func value(e,src):
-	if src==FRY: return shop.fry_price(e)
-	return int(shop.STOCK[int(e.id)][2]*.5)
+	return quote(shop,e,src==FRY).total
 
 func check(src,ids,dest):
 	var s=shop.state

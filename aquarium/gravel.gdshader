@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform bool silt=false;
 varying vec3 p;
 float hash(vec2 point){return fract(sin(dot(point,vec2(62.9,117.2)))*43758.54);}
 void vertex(){p=VERTEX;}
@@ -35,4 +36,12 @@ void fragment(){
 	ALBEDO*=.81-.19*moisture*(1.-pebble)*detail+.14*(grit-.5)*detail;
 	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(local.x,0.,local.y)*.73*pebble*moisture);
 	ROUGHNESS=.93-.49*moisture;
+	if(silt){
+		float ripple=sin(32.*p.z+4.*p.x+2.*sin(3.*p.x+p.z)+shade);
+		float shoal=smoothstep(-.6,1.1,shade+.3*ripple);
+		vec3 loess=mix(vec3(.23,.138,.068),vec3(.49,.344,.174),shoal);
+		loess*=.91+.07*ripple*detail+.11*(grit-.5)*detail;
+		ALBEDO=mix(ALBEDO,loess+.087*caustic,moisture*(.46+.34*shoal));
+		ROUGHNESS=.86;
+	}
 }

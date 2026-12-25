@@ -41,9 +41,15 @@ void fragment(){
 	vec3 sky=mix(vec3(.12,.36,.49),vec3(.81,.93,.98),smoothstep(.32,1.3,broken+.14*fine));
 	ALBEDO=mix(ALBEDO,sky,.54*edge)+.63*foam;
 	ALPHA=min(.96,ALPHA+.32*foam);
-	if(CAMERA_POSITION_WORLD.y<0.){
-		ALBEDO=mix(vec3(.115,.075,.016),vec3(.59,.397,.134),leaves)+glint*.62;
-		if(mountain) ALBEDO=mix(vec3(.018,.21,.24),vec3(.29,.75,.67),leaves)+glint*.6;
-		ALPHA=.56+smoothstep(.61,.82,1.-facing)*.64;
+	if(yellow){
+		ALBEDO=mix(ALBEDO,vec3(.45,.30,.123),.32);
+		ALPHA=max(ALPHA,.54+.22*smoothstep(.1,2.4,-shore));
+	}
+	if(CAMERA_POSITION_WORLD.y<.015){
+		float sub=smoothstep(-.015,.072,-CAMERA_POSITION_WORLD.y);
+		vec3 under=mix(vec3(.035,.23,.215),vec3(.38,.78,.70),leaves);
+		if(yellow) under=mix(vec3(.22,.127,.05),vec3(.68,.49,.23),leaves);
+		ALBEDO=mix(ALBEDO,under+glint*.43+film*.09,sub);
+		ALPHA=mix(ALPHA,.46+smoothstep(.43,.84,1.-facing)*.53,sub);
 	}
 }

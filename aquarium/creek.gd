@@ -110,6 +110,7 @@ func _ready():
 	main=shop.get_parent()
 	main.process_mode=Node.PROCESS_MODE_DISABLED
 	main.hide()
+	main.beams.hide()
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	for sound in main.find_children("*","AudioStreamPlayer",true,false): sound.stream_paused=true
 	world.local=local

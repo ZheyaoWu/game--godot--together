@@ -318,6 +318,8 @@ func request(dest):
 	var explicit=not picks.is_empty()
 	var ids={}
 	var total=0
+	var extra=0
+	var premium=[]
 	var shiny=0
 	var skipped=0
 	for e in shown:
@@ -327,7 +329,10 @@ func request(dest):
 			skipped+=1
 			continue
 		ids[e.uid]=true
-		total+=db.value(e,src)
+		var offer=Stock.quote(shop,e,src==Stock.FRY)
+		total+=offer.total
+		extra+=offer.bonus
+		if offer.bonus: premium.append(offer.detail)
 		if db.grade(e)==5: shiny+=1
 	if skipped and ids.is_empty():
 		status.text="所选小鱼已锁定，未出售"
@@ -345,6 +350,8 @@ func request(dest):
 	confirm.dialog_text=("勾选" if explicit else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
 	if dest==Stock.SALE: confirm.dialog_text+="\n出售将永久删除这 %d 条鱼的日记，共获得 %d 金币。\n想保留日记请取消并放入仓库。已跳过 %d 条锁定鱼。"%[pending.size(),total,skipped]
 	if dest==Stock.SALE and ids.keys().any(func(uid):return shop.state.book[uid].origin.begins_with("野采")): confirm.dialog_text+="\n钓获纪录和对应的纪录照会保留。"
+	if extra and dest==Stock.SALE:
+		confirm.dialog_text+="\n"+(premium[0] if premium.size()==1 else "%d 尾优质孔雀鱼"%premium.size())+" · 已含加价 %d 金币"%extra
 	if shiny: confirm.dialog_text+="\n其中有 %d 尾闪光鱼。"%shiny
 	confirm.reset_size()
 	confirm.popup_centered()
@@ -463,6 +470,9 @@ func show_detail(e):
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
+	if int(e.id)<16 and not why:
+		var offer=Stock.quote(shop,e,src==Stock.FRY)
+		desc+=" · 售 %d 金币"%offer.total+("（含加价 %d）"%offer.bonus if offer.bonus else "")
 	if int(e.id) in preload("res://lineage.gd").DRAGONS: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
 	if e.has("plumage"):
 		shop.btn(shop.put(detail,Button.new(),365,54,106,38),"选育家谱",ancestry.bind(e.uid,e),true)

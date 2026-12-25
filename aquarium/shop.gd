@@ -1,4 +1,5 @@
 extends CanvasLayer
+const SalePrice=preload("res://shoal_store.gd")
 const Models=preload("res://fish_models.gd")
 const STOCK = [
 	["橙斑",1,40,0,"218f9e","ff7a19","25293d"],
@@ -784,7 +785,7 @@ func update_slot(b):
 		b.text="检疫完成 · 主缸已满，暂养中"
 		return
 	b.disabled = not entry.inside and left>0
-	b.text = ("确认卖回  %d 金币" % int(STOCK[int(entry.id)][2]/2.0) if selling==b.get_meta("slot") else "主缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入主缸")
+	b.text = ("确认卖回  %d 金币" % SalePrice.quote(self,entry).total if selling==b.get_meta("slot") else "主缸   ·   卖回") if entry.inside else ("检疫中    %02d:%02d"%[int(left/60.0),left%60] if left else "移入主缸")
 
 func buy(id,female=false,royal=false):
 	var item = STOCK[id].duplicate()
@@ -845,10 +846,11 @@ func admit(i):
 			return
 		if selling!=i:
 			selling=i
-			notice.text="卖回将删除这条鱼的日记，想保留请送入仓库。再次点击确认。"
+			var offer=SalePrice.quote(self,entry)
+			notice.text=(offer.detail+" · 加价 %d 金币。"%offer.bonus if offer.bonus else "")+"卖回将删除日记，再次点击确认。"
 			for panel in grid.get_children(): update_slot(panel.get_child(-1))
 			return
-		var price = int(STOCK[int(entry.id)][2]/2.0)
+		var price = SalePrice.quote(self,entry).total
 		var before_sale=state.duplicate(true)
 		clear_sold(entry)
 		state.coins+=price
@@ -1088,12 +1090,14 @@ func pick_fry(i):
 	var e=state.fry[i]
 	choice.get_ok_button().disabled=main_full() or needs_lid(e,state.tier)
 	choice.dialog_text=STOCK[int(e.id)][0]+sex(e)+"已长成，可出售获得 %d 金币。\n出售将删除该鱼日记，想保留请送入仓库。"%fry_price(e)
+	var offer=SalePrice.quote(self,e,true)
+	if offer.bonus: choice.dialog_text+="\n"+offer.detail+" · 已含加价 %d 金币"%offer.bonus
 	if needs_lid(e,state.tier): choice.dialog_text+="\n"+LID_NOTE
 	if main_full(): choice.dialog_text+="主缸暂无空位。"
 	choice.popup_centered()
 
 func fry_price(e):
-	return int(STOCK[int(e.id)][2]*.45)
+	return SalePrice.quote(self,e,true).total
 
 func clear_sold(e):
 	state.journals.erase(e.uid)

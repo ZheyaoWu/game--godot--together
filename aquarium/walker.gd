@@ -191,18 +191,19 @@ func _ready():
 		limbs.append([arm,leg,knee,side])
 	add_child(foot)
 	foot.max_polyphony=4
-	for key in ["oak","grass","grass2","wade"]:
+	for key in ["oak","grass","grass2","wade","rock"]:
 		var path="res://step_"+key+".ogg"
 		samples[key]=load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
 
 func step(fast):
 	var key="grass2" if ground=="grass" and floori(beat/PI)%2 else ground
-	if ground=="rock": key="oak"
 	if foot.stream!=samples[key]: foot.stream=samples[key]
 	foot.volume_db=(-7 if fast else -11)+randf_range(-1.,1.)
 	footfall.emit(ground,fast)
 	foot.pitch_scale=(1.03 if fast else .88)+.05*cos(beat)+randf_range(-.035,.035)
-	if ground=="rock": foot.pitch_scale*=1.48
+	if ground=="rock":
+		foot.volume_db-=3.
+		foot.pitch_scale*=.94
 	foot.play()
 
 func reset():
