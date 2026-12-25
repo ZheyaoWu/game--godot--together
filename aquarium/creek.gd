@@ -777,7 +777,7 @@ func prepare_samples():
 		add_child(obj)
 		var form=(j/3)%3
 		if k==17: preload("res://leaves.gd").new().grow(obj,k)
-		else: preload("res://hardscape.gd").new().build(obj,k,0,form)
+		else: preload("res://hardscape.gd").new().build(obj,k,0,form,1+hash("%s:%d"%[area(),j])%2147483646)
 		obj.scale=Vector3.ONE*(.65 if k==17 else .44)
 		obj.position=Vector3(x,world.ground(x,z)+.06,z)
 		obj.rotation.y=.34*side

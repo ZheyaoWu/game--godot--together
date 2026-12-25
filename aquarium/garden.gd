@@ -296,7 +296,12 @@ func rebuild(staged=false):
 		if k in [2,3]:
 			obj.position.y=e.get("height",obj.position.y)
 			obj.rotation=Vector3(e.get("tilt",0.),e.rot,e.get("roll",0.))
-			Hard.new().build(obj,k,int(e.get("model",0)),int(e.get("form",0)))
+			var model=int(e.get("model",0))
+			if not e.has("specimen") and (k==3 or model==0):
+				# Older layouts get stable individual identities, even before the next save.
+				e.specimen=1+hash("%d:%d:%d:%.5f:%.5f"%[k,model,models.size(),e.x,e.z])%2147483646
+				if k==3 and model==0: e.form=int(e.specimen)%3
+			Hard.new().build(obj,k,model,int(e.get("form",0)),int(e.get("specimen",0)))
 			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
 		else:
 			plant(obj,k)
@@ -839,6 +844,17 @@ var bar=Panel.new()
 var menu=OptionButton.new()
 var angle=HSlider.new()
 var form=0
+var specimen=0
+var picks=RandomNumberGenerator.new()
+
+func choose_piece(id):
+	if kind==3 or id==0:
+		var previous=specimen
+		while specimen==previous: specimen=picks.randi_range(1,2147483646)
+		form=picks.randi_range(0,2)
+	else:
+		specimen=0
+		form=(form+1)%3
 var change=Button.new()
 var factor=HSlider.new()
 var quote=Label.new()
@@ -876,6 +892,8 @@ func setup_shape():
 	shop.paint(menu,false)
 	menu.item_selected.connect(func(id):
 		remember()
+		if kind==3 or id==0: choose_piece(id)
+		else: specimen=0
 		replace_shape(id))
 	shop.put(bar,angle,203,43,178,25)
 	angle.step=.001
@@ -911,9 +929,9 @@ func close_shape():
 		ghost=null
 
 func cycle():
-	if gathered_key!="": return
+	if not ghost: return
 	remember()
-	form=(form+1)%3
+	choose_piece(menu.selected)
 	var rot=ghost.rotation
 	replace_shape(menu.selected)
 	ghost.rotation=rot
@@ -938,7 +956,9 @@ func open_shape(k,index=-1,model=0):
 	form=int(e.get("form",0))
 	menu.select(int(e.get("model",model)))
 	gathered_key=e.get("sample","")
-	change.disabled=gathered_key!=""
+	specimen=int(e.get("specimen",0))
+	if index<0 and (kind==3 or model==0): choose_piece(model)
+	change.disabled=false
 	if index>=0: models[index].hide()
 	bar.show()
 	studio.survey()
@@ -955,8 +975,9 @@ func replace_shape(id):
 	ghost=Node3D.new()
 	root.add_child(ghost)
 	ghost.position=pos
-	change.text="换形 "+["Ⅰ","Ⅱ","Ⅲ"][form]
-	Hard.new().build(ghost,kind,id,form)
+	change.text="换一块" if kind==3 or id==0 else "换形 "+["Ⅰ","Ⅱ","Ⅲ"][form]
+	change.tooltip_text="可反复换形，撤销可找回上一块"
+	Hard.new().build(ghost,kind,id,form,specimen)
 	adjust(0)
 
 func price():
@@ -997,6 +1018,7 @@ func purchase():
 	e.rot=ghost.rotation.y
 	e.model=menu.selected
 	e.form=form
+	e.specimen=specimen
 	e.unit=wood_unit()
 	e.factor=factor.value*.01
 	e.limit=maxf(e.get("limit",1. if target>=0 else 0.),e.factor)
@@ -1043,7 +1065,7 @@ func begin_turn(point,from_hold):
 
 func remember():
 	if not ghost: return
-	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation,form,depth.value]
+	var data=[current_model,ghost.position,angle.value,factor.value,elevation,ghost.rotation,form,depth.value,specimen]
 	if drafts.is_empty() or drafts.back()!=data: drafts.append(data)
 
 func undo():
@@ -1059,6 +1081,7 @@ func undo():
 		menu.select(data[0])
 		depth.set_value_no_signal(data[7])
 		form=data[6]
+		specimen=data[8]
 		replace_shape(data[0])
 		ghost.position=data[1]
 		angle.value=data[2]
@@ -1129,7 +1152,7 @@ func field_bag():
 		var label="溪岸莎草及留苗" if k==17 else Hard.TYPES[k][0][0]+"  "+["Ⅰ","Ⅱ","Ⅲ"][i%3]
 		var b=shop.btn(shop.put(box,Button.new(),31+220*(i%3),123+72*(i/3),206,56),label+"  ×"+str(n),place_sample.bind(k,key,i%3),n>0)
 		b.disabled=n==0
-	shop.caption(shop.put(box,Label.new(),14,345,682,52),"莎草需先铺底砂。木石可缩放和旋转，保留采集时的造型。",16)
+	shop.caption(shop.put(box,Label.new(),14,345,682,52),"莎草需先铺底砂。木石可反复换形，确认摆放才消耗一件。",16)
 
 func place_sample(k,key,variant):
 	shade.hide()
@@ -1139,7 +1162,7 @@ func place_sample(k,key,variant):
 	open_shape(k,-1,0)
 	gathered_key=key
 	menu.disabled=true
-	change.disabled=true
+	change.disabled=false
 	form=variant
 	replace_shape(0)
 	adjust(0)
@@ -1193,7 +1216,7 @@ func catalog(k):
 			sun.rotation_degrees=Vector3(-38,sign_x*39,0)
 			sun.light_energy=1.1 if sign_x<0 else .47
 		vp.render_target_update_mode=SubViewport.UPDATE_ONCE
-	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击对应位置种植，优先使用幼苗。" if k==4 else "选择后在缸内摆放，可换形、调大小，按最终尺寸计价。",15)
+	shop.caption(shop.put(box,Label.new(),10,492,690,26),"选好后点击对应位置种植，优先使用幼苗。" if k==4 else "沉木和卵石可反复换一块，撤销可回到上一块，确认时按尺寸计价。",15)
 
 func pick(k,id):
 	shade.hide()

@@ -18,10 +18,19 @@ var bounds=[]
 var timber=false
 
 var form=0
-func build(obj,k,id,variant=0):
+var variation=Vector3.ZERO
+var tint_shift=Color.WHITE
+
+func build(obj,k,id,variant=0,specimen=0):
 	form=variant
 	timber=k==3
-	rng.seed=981+id+form*527
+	rng.seed=981+id+form*527+specimen*37
+	if timber or id==0:
+		variation=Vector3(rng.randf(),rng.randf(),rng.randf())
+		var warm=rng.randf_range(-.15,.15)
+		var brightness=rng.randf_range(.78,1.21)
+		tint_shift=Color(1.+warm,1.+warm*.13,1.-warm)*brightness
+		tint_shift.a=1.
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if timber: wood(id)
 	else: stone(id)
@@ -31,6 +40,8 @@ func build(obj,k,id,variant=0):
 	mat.shader=preload("res://grain.gdshader")
 	mat.set_shader_parameter("timber",timber)
 	mat.set_shader_parameter("species",id)
+	mat.set_shader_parameter("variation",variation)
+	mat.set_shader_parameter("tint_shift",tint_shift)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	node.material_override=mat
 	obj.add_child(node)
@@ -95,7 +106,12 @@ func stone(id):
 	var pieces=profiles[id]
 	if pebble:
 		pieces=[[[0,0,.375,.294,.251,.024],[0,0,.354,.48,.33,-.072],[0,0,.582,.248,.29,.09]][form]]
-		col=Color(["817d73","687776","958374"][form])
+		var profile=pieces[0]
+		profile[2]*=rng.randf_range(.84,1.12)
+		profile[3]*=rng.randf_range(.76,1.12)
+		profile[4]*=rng.randf_range(.82,1.14)
+		profile[5]=rng.randf_range(-.082,.082)
+		col=Color(["80786b","636f71","958374","685e55","8d9083","575b60"][rng.randi_range(0,5)])
 	if not pebble and form==1: pieces.append([-.24,-.28,.26,.46,.22,-.14])
 	if not pebble and form==2: pieces.append([.34,.18,.31,.33,.23,.17])
 	for part in pieces:
@@ -112,7 +128,8 @@ func stone(id):
 		for i in steps+1:
 			var t=i/float(steps)
 			var center=base+up*(.5-.5*cos(PI*t) if pebble else t)
-			var r=sqrt(maxf(0.,1.-pow((t-.38)/.62,2))) if id==0 else pow(1.-t,.59 if id in [1,2] else .31)
+			if pebble: center.y=maxf(0.,center.y-.018)
+			var r=cos(PI*(t-.5)) if pebble else pow(1.-t,.59 if id in [1,2] else .31)
 			if id==5: r=1.-.15*t
 			var row=[]
 			for j in sides:
@@ -122,8 +139,9 @@ func stone(id):
 				var p=center+Vector3(part[2]*cos(a),0,part[4]*sin(a))*radial
 				if pebble:
 					var phi=PI*(t-.5)
-					var bulge=cos(phi)*(1.+.065*sin(a*3.+form)+.041*cos(2.*a+phi))
+					var bulge=cos(phi)*(1.+.087*sin(a*3.+variation.x*TAU)+.068*cos(2.*a+phi+variation.y*TAU)+.031*sin(5.*a+variation.z*TAU))
 					p=base+up*(.5+.5*sin(phi))+Vector3(part[2]*cos(a),0,part[4]*sin(a))*bulge
+					p.y=maxf(0.,p.y+bulge*.016*sin(a+variation.z*TAU))
 					smooth_normals[p]=Vector3(cos(a)*cos(phi)/part[2],2.*sin(phi)/part[3],sin(a)*cos(phi)/part[4]).normalized()
 				elif i and i<steps: p.y+=noise*part[3]*(.25*sin(a+.4*i)+rng.randf_range(-.22,.22))
 				row.append(p)
@@ -137,22 +155,31 @@ func stone(id):
 				segment(prev,center,row,last)
 				var tint=col.darkened(.23*(1-t))
 				if i in [3,6] and id==4: tint=col.lightened(.38)
-				strip(last,row,(center+prev)*.5,tint,i)
+				strip(last,row,base+up*.5 if pebble else (center+prev)*.5,tint,i)
 			if i%2==0 and i:
 				var radius=maxf(part[2],part[4])*maxf(.2,r+.18)
-				capsules.append([center-up*2./steps,center,radius*(cos(PI*(t-.5))+.15) if pebble else radius])
+				capsules.append([center-up*2./steps,center,radius])
 			prev=center
 			last=row
 
+# One continuous warp per specimen keeps the fork and parent together.
+func weather(p):
+	return Vector3(p.x*(.91+.16*variation.z)+(.5-variation.x)*.34*p.y,
+		p.y*(.8+.28*variation.y),p.z+(.5-variation.z)*.23*sin(3.*p.x+p.y))
+
 func limb(a,b,c,d,r,col,tip_radius=0.):
+	a=weather(a)
+	b=weather(b)
+	c=weather(c)
+	d=weather(d)
 	var last=[]
 	var prev=a
 	var start=a
 	var steps=8 if r<.05 else 16
 	var axis=Vector3.FORWARD
 	var bend=(d-a).normalized().cross(Vector3.UP)
-	var phase=(a.x+d.y)*13.
-	var offset=bend*minf(r*.7,.073)
+	var phase=(a.x+d.y)*13.+variation.x*TAU
+	var offset=bend*minf(r*.32,.041)
 	b+=offset*sin(phase)
 	c-=offset*cos(phase)
 	for i in steps+1:
@@ -192,7 +219,62 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 		prev=center
 		last=row
 
+# A worn bole resting on spreading roots. Short broken spurs cluster near
+# the heel, leaving the long end clear instead of pairing upright forks.
+func driftwood():
+	var tone=Color(["693f2c","82543a","5f402e","876145","67493c"][rng.randi_range(0,4)])
+	var heel=Vector3(-.48,.117,.0)
+	var reach=rng.randf_range(.77,1.18)
+	var lift=rng.randf_range(.42,1.08)
+	var start=heel+Vector3(.09,.12,.0)
+	var b=Vector3(-.28,rng.randf_range(.24,.68),rng.randf_range(-.29,.31))
+	var c=Vector3(reach*.68,rng.randf_range(.12,.58),rng.randf_range(-.41,.41))
+	var tip=Vector3(reach,lift,rng.randf_range(-.22,.22))
+	var girth=rng.randf_range(.146,.204)
+	var cut=rng.randf_range(.28,.54)
+	if form==1:
+		# A splintered stump with a single descending lateral root.
+		b+=Vector3(.25,.12,0)
+		c=Vector3(-.56,.78,rng.randf_range(-.24,.22))
+		tip=Vector3(rng.randf_range(-.37,.15),rng.randf_range(.89,1.41),tip.z)
+		girth*=1.24
+		cut=.64
+		var shoulder=start.bezier_interpolate(b,c,tip,.45)
+		limb(shoulder,shoulder+Vector3(.35,.16,.02),Vector3(.29,.24,.15),Vector3(reach*.83,.09,-.09),.139,tone.darkened(.09),.046)
+	elif form==2:
+		# A washed-out arch: the exposed tip reaches down into the sand.
+		b=Vector3(-.15,.89+lift*.44,b.z)
+		c=Vector3(reach*.94,.51+lift*.54,c.z)
+		tip.y=.028
+		girth*=.84
+		var fork=start.bezier_interpolate(b,c,tip,.71)
+		limb(fork,fork+Vector3(.12,-.065,.17),tip+Vector3(-.19,.12,.25),tip+Vector3(-.36,.02,.35),.084,tone.darkened(.1))
+	limb(start,b,c,tip,girth,tone,girth*cut)
+	# Thick buttress and a low runner supporting the weight of the trunk.
+	limb(heel,start,heel+Vector3(.14,.27,0),start+Vector3(.19,.065,0),girth*1.16,tone.darkened(.13),girth*.51)
+	if form!=2:
+		var runner=start.bezier_interpolate(b,c,tip,.39)
+		limb(runner,runner+Vector3(.14,-.27,.06),Vector3(.32,.01,-.13),Vector3(.61,0,.07),.104,tone.darkened(.18))
+	for j in rng.randi_range(4,6):
+		var angle=1.28+j*.82+rng.randf_range(-.24,.24)
+		var foot=heel+Vector3(cos(angle)*rng.randf_range(.33,.67),-.117,sin(angle)*rng.randf_range(.32,.59))
+		var knee=heel.lerp(foot,.56)+Vector3(.04,.03,rng.randf_range(-.14,.14))
+		limb(start,heel+Vector3(-.07,.06,.01),knee,foot,rng.randf_range(.055,.128),tone.darkened(.16))
+	var side=1. if variation.x>.5 else -1.
+	for j in rng.randi_range(1,3):
+		var t=.14+.17*j+rng.randf_range(-.045,.04)
+		var fork=start.bezier_interpolate(b,c,tip,t)
+		var reach2=rng.randf_range(.21,.54) if j==0 else rng.randf_range(.07,.24)
+		var end=fork+Vector3(-reach2,reach2*rng.randf_range(.08,.74),side*reach2*.62)
+		limb(fork,fork+Vector3(-.14,.04,.08*side),end+Vector3(.09,-.08,0),end,.095/(1.+j*.42),tone,.026)
+	if variation.z>.38:
+		var knot=start.bezier_interpolate(b,c,tip,.64)
+		limb(knot,knot+Vector3(.09,.07,0),knot+Vector3(.16,.03,-.09*side),knot+Vector3(.29,.025,-.12*side),.057,tone.darkened(.17),.021)
+
 func wood(id):
+	if id==0:
+		driftwood()
+		return
 	if id==2:
 		antler()
 		return
@@ -211,7 +293,7 @@ func wood(id):
 	var end=[Vector3(1.13,1.17,-.23),Vector3(.61,1.63,-.16),Vector3(-.37,1.48,.13),Vector3(.42,1.36,.17),Vector3(1.23,.72,-.26)][id]
 	if form==1: end=Vector3(-end.x*.65,end.y*.85,.34)
 	if form==2: end=Vector3(end.x*.72+.31,end.y*1.18,-.06)
-	var shoulder=Vector3(.76,.51,-.29) if id==0 and form==0 else joint*.7+end*.3
+	var shoulder=joint*.7+end*.3
 	limb(base,joint,shoulder,end,.245 if id==1 else .16,col)
 	for j in (9 if id==1 else 5):
 		var a=TAU*j/(9. if id==1 else 5.)
@@ -225,15 +307,9 @@ func wood(id):
 		var tip=start+Vector3(sign_x*rng.randf_range(.35,.83),rng.randf_range(.3,.75),rng.randf_range(-.45,.45))
 		if id==1: tip=start+Vector3(.11*sign_x,.81,.11*sign_x)
 		if id==4: tip=Vector3(sign_x*(.98+.07*j),.54+.12*j,.14*j-.23)
-		if id==0:
-			var spur=[Vector3(-.45,.42,.07),Vector3(.48,.14,-.25),Vector3(-.26,.59,-.23),Vector3(.34,.24,.28)][j%4]
-			tip=start+spur*(1. if j<4 else .61)
-			if j==2:
-				limb(start,start+Vector3(.15,.38,-.05),tip+Vector3(.04,-.19,0),tip,.096,col.darkened(.13))
-				continue
 		var control=start.lerp(tip,.39)+Vector3(.09*sign_x,-.09,.13*sin(j*4.))
 		limb(start,control,tip-Vector3.UP*.28,tip,.082 if id!=1 else .12,col)
-		if id in [2,4] or (id==0 and j%2==0):
+		if id==4:
 			var p=start.bezier_interpolate(control,tip-Vector3.UP*.28,tip,.6)
 			limb(p,p+Vector3.UP*.13,tip+Vector3(.11*sign_x,-.18,0),tip+Vector3(.24*sign_x,-.06,-.16),.033,col)
 func rootwood(id):
