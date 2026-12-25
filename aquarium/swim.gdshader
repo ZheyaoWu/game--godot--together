@@ -62,11 +62,25 @@ void fragment(){
 		c+=pearl*.38*dots(p*36.,.16)*flank;
 	}
 	if(pattern>=0){
-		float head=smoothstep(.06,.39,x);
+		float head=smoothstep(.11,.41,x+.013*sin(y*93.));
 		float silver=pattern==10 ? .06 : (pattern==14 || pattern==3 ? .22 : .68);
-		c=mix(c,vec3(.57,.48,.33)+.15*streak,head*silver);
-		c=mix(c,vec3(.75,.71,.61),.39*smoothstep(.03,.16,-y));
-		c*=1.-.33*smoothstep(.035,.17,y);
+		c=mix(c,vec3(.39,.34,.235)+.07*streak,head*silver);
+		c=mix(c,vec3(.56,.51,.41),.26*smoothstep(.03,.16,-y));
+		c*=1.-.54*smoothstep(.026,.158,y);
+		float pigment_edge=.5+.5*cos(42.*x+2.3*sin(y*44.));
+		if(pattern==2||pattern==11){
+			float wedge=abs(y+.04-.055*x);
+			c=mix(c,ink,.83*flank*(1.-smoothstep(.002,.021+.044*smoothstep(-.39,-.11,x),wedge)));
+			c+=accent*.48*flank*streak;
+		}
+		if(pattern==15||pattern==0||pattern==8){
+			float fleck=dots(18.*p+.26*sin(40.*p.yx),.185);
+			c=mix(c,vec3(.003,.019,.044),fleck*flank*pigment_edge);
+			c+=vec3(.008,.31,.23)*flank*pow(pigment_edge,5.)*smoothstep(.02,.08,y);
+		}
+		if(pattern==10)c=mix(c,vec3(.81,.009,.003),.58);
+		if(pattern==7)c=mix(c,vec3(.01,.03,.014),flank*.65*smoothstep(.61,.84,lace(p*24.)));
+		if(pattern==14||pattern==1)c*=.22+.78*smoothstep(-.118,-.06,x+.011*sin(y*85.));
 		vec2 scale=p*vec2(27.,39.);
 		scale.x+=.5*mod(floor(scale.y),2.);
 		float lip=length((fract(scale)-.5)*vec2(.85,1.));
@@ -75,6 +89,9 @@ void fragment(){
 		c+=resolved*vec3(.6,.87,1.)*(.032+.09*grain_id(floor(scale)))*sheen*(1.-head);
 		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
 	}
+	float socket=length(p-vec2(.34,.052));
+	c*=.45+.55*smoothstep(.039,.071,socket);
+	c*=.82+.18*smoothstep(-.149,-.045,y);
 	ALBEDO=mix(COLOR.rgb,c,intensity);
 	float gill=length((p-vec2(.224,-.008))*vec2(1.,.76));
 	float blush=(1.-smoothstep(.036,.092,gill))*.23;
@@ -114,10 +131,17 @@ void fragment(){
 		mask=.38*cool*(saddle+streak*flank);
 	}
 	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
-	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.075);
+	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.26);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.89;
-	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity,glints*bright*(pattern==10?.1:.37));
+	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity*1.12,glints*bright*(pattern==10?.1:.37));
+	if(pattern>=0){
+		float bridge=1.-smoothstep(-.52,-.398,x);
+		ALBEDO=mix(ALBEDO,caudal(p),bridge);
+		ALBEDO/=1.+.32*ALBEDO;
+		NORMAL=normalize(mix(NORMAL,VIEW,.81*bridge));
+		EMISSION*=1.-bridge;
+	}
 	ROUGHNESS=.32;
 	SPECULAR=.26;
 }

@@ -40,15 +40,27 @@ static func hoop(parent,p,r,t,color):
 static func kit(w,e,portrait):
 	var b=w.body
 	if portrait:
+		oval(b,Vector3(0,1.505,-.132),Vector3(.034,.04,.026),"da926c")
+		for i in 7:
+			var x=(i-3)*.031
+			oval(b,Vector3(x,1.623+.009*cos(i),-.079+.031*absf(x)/.093),Vector3(.078,.088,.103),"583728" if i%2 else "4a3026").rotation.z=.42
 		for m in b.get_children():
 			if m is MeshInstance3D: m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for side in [-1.,1.]:
 			oval(b,Vector3(side*.054,1.534,-.13),Vector3(.019,.028,.018),"362f2b")
+			bar(b,Vector3(side*.031,1.559,-.132),Vector3(side*.074,1.563,-.118),.005,"643c2d")
+			oval(b,Vector3(side*.053,1.54,-.138),Vector3(.007,.007,.006),"ffefd5")
 			oval(b,Vector3(side*.129,1.523,0),Vector3(.044,.069,.052),"d39670")
 		oval(b,Vector3(0,1.473,-.127),Vector3(.039,.008,.008),"894b3b")
 	if e[1]:
 		var h=[0.,.38,.46,.54][e[1]]
-		bar(b,Vector3(0,.94,.207),Vector3(0,.94+h,.207),.102,"bbc7c8")
+		var cylinder=bar(b,Vector3(0,.94,.207),Vector3(0,.94+h,.207),.102,"bbc7c8")
+		cylinder.mesh.radial_segments=40
+		cylinder.material_override.metallic=.56
+		for y in [.975,.93+h]:
+			hoop(b,Vector3(0,y,.207),.102,.006,"e3b14f")
+		for i in 4:
+			bar(b,Vector3(-.045,1.12+i*.014,.303),Vector3(.045,1.12+i*.014,.303),.003,"38505a")
 		for y in [.94,.94+h]: oval(b,Vector3(0,y,.207),Vector3(.203,.13,.203),"bcc9ce",.38)
 		for y in [1.,.87+h]: bar(b,Vector3(0,y,.207),Vector3(0,y+.045,.207),.106,"24383f")
 		bar(b,Vector3(0,.97+h,.207),Vector3(0,1.06+h,.207),.029,"cea151")

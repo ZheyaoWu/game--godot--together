@@ -27,6 +27,7 @@ void vertex(){
 	float force=(.12+.81*fold)*min(1.,power*2.);
 	if(part==1){
 		VERTEX.y*=1.-.23*fold*UV.x;
+		VERTEX.z+=.018*UV.x*UV.x*sin(phase*1.7-UV.x*4.+UV.y*3.);
 		VERTEX.x+=.034*fold*UV.x;
 	}
 	if(part!=4){
@@ -55,7 +56,7 @@ void fragment(){
 	vec3 glancing=vec3(.38,.57,.81);
 	float shine=.24;
 	if(part==0){
-		float band=y-.23+.44*x*x+.023*sin(12.*x);
+		float band=y-.23+.44*x*x+.023*sin(12.*x)+.014*sin(72.*x+3.*y);
 		float scale_glow=pow(max(0.,1.-abs(y-.46)),4.);
 		float side=1.-smoothstep(.28,.37,x);
 		float footprint=min(.31,fwidth(band)*.32);
@@ -79,7 +80,7 @@ void fragment(){
 			col=mix(col,mix(glancing,direct,.5)*(.36+.18*core),line);
 			// Narrow directional lobe on the iridescent stripe as the flank rolls.
 			float sweep=1.-smoothstep(.0,.24,abs(abs(dot(NORMAL,VIEW))-.79));
-			spark=line*(.65+.7*core+1.45*core*sweep);
+			spark=line*(.49+.56*core+1.05*core*sweep);
 			shine=.18*(1.-patch)+.26*line;
 		}else if(kind==3){
 			spark=.095*side*(1.-smoothstep(.05,.46,abs(band)))*smoothstep(-.46,-.28,x);
@@ -184,12 +185,22 @@ void fragment(){
 			col=mix(col,vec3(.57,.17,.165),.53*(1.-smoothstep(.03,.16,length(vec2(x-.22,p.y+.05)))));
 			col+=vec3(.15,.034,.01)*stripe;
 		}
-		vec2 grid=p*vec2(19.,23.);
+		vec2 grid=p*vec2(28.,37.)+.075*sin(p.yx*45.);
 		grid.x+=.5*mod(floor(grid.y),2.);
 		float s=fract(sin(dot(floor(grid),vec2(12.3,71.4)))*3581.);
 		float flake=pow(max(0.,1.-length(fract(grid)-.5)*1.8),2.);
 		float resolved=1.-smoothstep(.4,1.22,length(fwidth(p)*vec2(19.,23.)));
-		col*=mix(.93,.8+.18*s+.19*flake,resolved);
+		col*=mix(.89,.74+.25*s+.21*flake,resolved);
+		if(kind<14){
+			float orbit=length(p-vec2(.396,.023));
+			col*=.5+.5*smoothstep(.039,.084,orbit);
+			float shoulder=smoothstep(.26,.31,x);
+			float belly=1.-smoothstep(-.88,-.28,y);
+			col*=1.-.23*belly;
+			col+=vec3(.034,.068,.09)*smoothstep(.07,.39,y)*shoulder;
+			col=mix(vec3(dot(col,vec3(.21,.72,.07))),col,1.18);
+			col=max(col,vec3(.002));
+		}
 		col+=vec3(.053,.085,.116)*scale_glow;
 		if(kind==10){
 			float gem=smoothstep(.36,.91,s)*flake;
@@ -201,17 +212,19 @@ void fragment(){
 		shine=0.;
 		float r=UV.x;
 		float v=UV.y;
-		float lines=pow(abs(cos(v*37.7)),9.);
-		alpha=.21+.27*lines+.24*(1.-r);
+		float bone=v*(part==1?18.:part==3?15.:10.)+.093*sin(7.*r+11.*v);
+		float lines=1.-smoothstep(.0,.114,abs(abs(fract(bone+.5)-.5)-.26*smoothstep(.39,.94,r)));
+		alpha=.14+.19*lines+.25*(1.-r);
 		float rib=pow(abs(cos(v*62.83+sin(r*3.14)*.65)),8.);
-		alpha+=.14*rib;
+		alpha+=.08*rib;
+		col*=.78+.17*sin(6.283*bone)+.06*cos(25.1*bone);
 		col+=vec3(.08,.14,.14)*rib;
 		if(part==1) alpha*=1.-.37*smoothstep(.85,1.,r);
 		if(kind==3 && part==1){
 			col=mix(vec3(.92),black,smoothstep(.21,.53,cos((v-.5)*(16.9+.93*r))));
 			alpha=.9;
 		}
-		if(kind==3 && part==1) alpha=.97;
+		if(kind==3 && part==1) alpha=.94;
 		if(kind<=2 && part==1 && kind!=2) col=mix(red,col,smoothstep(.0,.41,r));
 		if(kind==5 || (kind==11 && part==1)){ col=red+vec3(0.,kind==5?.15:.01,0.); alpha+=.31; }
 		if(kind==6 && part<=3){col=black+vec3(.09*lines);alpha+=.37;}
@@ -288,9 +301,27 @@ void fragment(){
 		}
 		direct=gold; glancing=mix(vec3(.9,.22,.61),gold,.25);
 	}
-	ALBEDO=mix(silver,col,pale)*.84;
+	if(part==1 && kind<14){
+		float base=1.-smoothstep(.039,.254,UV.x);
+		alpha=mix(alpha,1.,base);
+		vec3 root=kind<=1?red:kind==3?black:kind==5?vec3(.93,.13,.01):col*.79;
+		col=mix(col,root,base*.73);
+	}
+	if(kind<14 && (part==1 || part==0)){
+		float trunk=part==1?x-.59:x;
+		float merge=1.-smoothstep(.012,.108,abs(trunk+.613));
+		vec3 joint=kind==3?black:kind==5||kind==13||kind==11?red:kind==6?black:kind==7?vec3(.67,.53,.08):silver*.53;
+		if(kind<=1)joint=mix(red,silver*.41,smoothstep(-.06,.16,y));
+		if(kind==12)joint=vec3(.25,.06,.014);
+		if(kind==9)joint=mix(vec3(.22,.32,.54),vec3(.98,.52,.09),1.-smoothstep(.02,.19,abs(y)));
+		col=mix(col,joint,merge*.9);
+		spark*=1.-.8*merge;
+		NORMAL=normalize(mix(faceforward(NORMAL,-VIEW,NORMAL),VIEW,merge*.86));
+	}
+	ALBEDO=mix(silver,col,pale)*.83;
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,direct,glancing,spark*pale,shine);
+	EMISSION+=ALBEDO*.065*radiance;
 	SPECULAR=part==0?.22:.12;
 	ALPHA=min(1.,alpha);
 	ROUGHNESS=.32;

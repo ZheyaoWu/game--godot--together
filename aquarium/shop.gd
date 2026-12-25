@@ -64,6 +64,7 @@ var gear=preload("res://equipment.gd").new()
 var page := -1
 var hud := Label.new()
 var action := Button.new()
+var skip_water=Button.new()
 var modal := ColorRect.new()
 var grid := GridContainer.new()
 var hint := Label.new()
@@ -84,6 +85,8 @@ func level():
 
 var preview=false
 var creek_button=Button.new()
+var drawer
+var day_clock
 var room_button=Button.new()
 var walking=false
 var storage
@@ -319,6 +322,14 @@ func _ready():
 	action.offset_top=-80
 	action.offset_bottom=-26
 	btn(action,"",fill)
+	add_child(skip_water)
+	skip_water.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	skip_water.offset_left=-82
+	skip_water.offset_right=82
+	skip_water.offset_top=-136
+	skip_water.offset_bottom=-93
+	btn(skip_water,"跳过换水动画",skip_exchange,true)
+	skip_water.hide()
 	add_child(slots)
 	slots.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	slots.offset_left=-426
@@ -350,7 +361,8 @@ func _ready():
 	add_child(hatch)
 	if preview: soundscape.free()
 	elif not staged: add_child(soundscape)
-	add_child(preload("res://dayclock.gd").new())
+	day_clock=preload("res://dayclock.gd").new()
+	add_child(day_clock)
 	add_child(clearance)
 	var spawning=preload("res://spawning.gd").new()
 	spawning.name="SpawnSite"
@@ -401,6 +413,14 @@ func _ready():
 		add_child(storage)
 		if staged: await get_tree().process_frame
 	if staged: add_child(soundscape)
+	if not preview:
+		creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+		creek_button.offset_left=-240
+		creek_button.offset_right=-91
+		creek_button.offset_top=176
+		creek_button.offset_bottom=218
+		drawer=preload("res://tank_drawer.gd").new()
+		add_child(drawer)
 	assembled.emit()
 
 func fish_scale(fish):
@@ -546,6 +566,7 @@ func fill():
 	gear.sync()
 	guide.update()
 	action.disabled=true
+	skip_water.show()
 	icons.hide()
 	var tank=get_parent()
 	tank.hose.show()
@@ -561,6 +582,10 @@ func fill():
 		f.react(Vector3(x,.81+j*.23,.26),j<curious)
 	cycle+=1
 	service(0)
+
+func skip_exchange():
+	if elapsed<0.: return
+	service(20.-elapsed)
 
 func service(dt):
 	var previous=elapsed
@@ -588,6 +613,7 @@ func service(dt):
 	action.text=("抽水中" if elapsed<7.4 else ("添加稳定剂" if elapsed<11.8 else "补水中"))+"   %d%%"%roundi(ratio*100)
 	if elapsed>=19.8:
 		elapsed=-1
+		skip_water.hide()
 		for f in residents():
 			f.servicing=false
 			f.approach=false

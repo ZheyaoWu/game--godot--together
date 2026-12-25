@@ -252,11 +252,14 @@ func summary():
 	var s=shop.state
 	title.text="金币 %d    ·    仓库 %d / %d    ·    检疫 %d / %d"%[s.coins,s.holding.size(),db.capacity(),shop.quarantine_count(),s.bays]
 	ponds.visible=src in [Stock.POND,Stock.LOTUS]
-	expand.size.x=168 if ponds.visible else 358
 	ponds.text="切换到圆池" if src==Stock.LOTUS else ("切换到听荷池" if s.lotus_open else "解锁听荷池 %d"%Stock.LOTUS_PRICE)
 	if src==Stock.LOTUS: expand.text="听荷池 %d/%d"%[s.lotus_pool.size(),Stock.LOTUS_LIMIT]
 	elif src==Stock.POND: expand.text="参观圆池 %d/%d"%[s.outdoor.size(),Stock.LIMIT]
 	else: expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
+	# Apply the new label before resizing, so the warehouse price cannot set the pond button minimum.
+	expand.add_theme_font_size_override("font_size",16 if ponds.visible else 18)
+	ponds.add_theme_font_size_override("font_size",16)
+	expand.size.x=165 if ponds.visible else 358
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
 	transfer.disabled=target.selected<0
 	if not transfer.disabled:

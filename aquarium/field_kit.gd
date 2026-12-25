@@ -66,6 +66,7 @@ func _ready():
 	viewer.gui_input.connect(rotate_model)
 	var view=SubViewport.new()
 	view.own_world_3d=true
+	view.msaa_3d=Viewport.MSAA_4X
 	view.transparent_bg=true
 	viewer.add_child(view)
 	pivot=Node3D.new()

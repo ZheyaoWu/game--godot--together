@@ -1,6 +1,16 @@
 uniform int pattern=-1;
 uniform vec3 ink;
 uniform vec3 accent;
+uniform vec3 root_color;
+vec3 caudal(vec2 q){
+	float v=q.y-.025;
+	float angle=atan(v,max(.031,-q.x-.372));
+	float rays=.5+.5*cos(angle*32.+sin(q.x*37.));
+	vec3 tint=mix(root_color,accent,.25+.32*rays);
+	if(pattern==1||pattern==14||pattern==11) tint*=.24;
+	if(pattern==8||pattern==15) tint=mix(tint,vec3(.009,.135,.22),.74);
+	return tint*(.66+.28*rays);
+}
 uniform float intensity=1.;
 varying vec2 pigment;
 float grain_id(vec2 p){

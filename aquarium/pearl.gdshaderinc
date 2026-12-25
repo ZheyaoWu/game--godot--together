@@ -39,7 +39,8 @@ vec3 pearl_flash(vec2 uv,vec3 n,vec3 eye,vec3 view_pos,mat4 camera,
 }
 
 vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){
-	vec2 cells=uv*vec2(23.,29.);
+	vec2 cells=uv*vec2(29.,36.);
+	cells+=.072*sin(uv.yx*51.+uv*23.);
 	cells.x+=.5*mod(floor(cells.y),2.);
 	vec2 f=fract(cells)-.5;
 	float arc=f.x+.38-f.y*f.y;
@@ -48,8 +49,10 @@ vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){
 	float aa=1.-smoothstep(.4,1.1,length(fwidth(uv)*vec2(23.,29.)));
 	float edge=abs(dot(n,eye));
 	float roundness=.55+.45*pow(edge,1.4);
-	vec3 c=lacquer_tint*roundness*(1.-zone*.29*aa*(1.-border));
-	c+=vec3(.052,.095,.124)*zone*aa*ridge*(1.-smoothstep(.27,.96,abs(y)));
-	c+=vec3(.08,.14,.16)*zone*pow(max(0.,1.-abs(y-.57)),15.);
+	vec3 c=lacquer_tint*roundness*(1.-zone*.21*aa*(1.-border));
+	c+=vec3(.023,.043,.065)*zone*aa*ridge*(1.-smoothstep(.27,.96,abs(y)));
+	float scale_seed=fract(sin(dot(floor(cells),vec2(42.,17.)))*3125.);
+	c*=1.+aa*zone*(.23*(scale_seed-.5)+.076*f.x);
+	c+=vec3(.057,.11,.13)*zone*pow(max(0.,1.-abs(y-.57)),15.);
 	return c;
 }

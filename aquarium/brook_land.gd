@@ -96,6 +96,13 @@ func rand(a,b): return rng.randf_range(a,b)
 func piece(kind,p,scale_v,tint,rot=Vector3.ZERO):
 	if not batches.has(kind): batches[kind]=[]
 	batches[kind].append([Transform3D(Basis.from_euler(rot).scaled_local(scale_v),p),Color(tint)])
+	# Break the skyline up without drawing from the world-generation RNG.
+	if kind=="leaf" and scale_v.x>1. and absf(p.x)<22.:
+		for j in 6:
+			var a=j*2.4+p.x
+			var q=p+Vector3(.81*cos(a),.52*sin(a*2.),.82*sin(a))*scale_v
+			var shade=Color(tint).lightened(.09*maxf(0.,sin(a*2.)))
+			batches[kind].append([Transform3D(Basis.from_euler(Vector3(.2,a,.23)).scaled_local(scale_v*(.33+.14*cos(a*3.))),q),shade])
 
 func limb(a,b,r,tint):
 	var y=(b-a).normalized()
@@ -116,8 +123,8 @@ func flush():
 			mesh=SphereMesh.new()
 			mesh.radius=1.
 			mesh.height=2.
-			mesh.radial_segments=7 if key=="boulder" else 5
-			mesh.rings=4 if key=="boulder" else 2
+			mesh.radial_segments=10 if key=="boulder" else 6
+			mesh.rings=5 if key=="boulder" else 3
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.94
@@ -137,6 +144,10 @@ func flush():
 				mm.set_instance_custom_data(j,Color(v.x,v.z,1.,0.))
 		var patch=MultiMeshInstance3D.new()
 		patch.multimesh=mm
+		if key in ["boulder","stem","leaf","fir","litter","bamboo"]:
+			patch.material_override=ShaderMaterial.new()
+			patch.material_override.shader=preload("res://bank_surface.gdshader")
+			patch.material_override.set_shader_parameter("surface",0 if key=="boulder" else 1 if key=="stem" else 2)
 		if key=="petal":
 			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			patch.material_override=ShaderMaterial.new()
@@ -165,7 +176,7 @@ func tree_at(x,z):
 			var tip=base.lerp(top,rand(.66,.99))+axis*rand(.55,2.6)
 			limb(base.lerp(top,.44+.07*j),tip,r*.45,wood)
 			var s=rand(1.9,3.6)
-			piece("boulder",tip,Vector3(s,s*.63,s*.93),["508346","357250","95b640","638f3d","78aa4a"][rng.randi()%5],Vector3(.1,j,.14))
+			piece("leaf",tip,Vector3(s,s*.63,s*.93),["508346","357250","95b640","638f3d","78aa4a"][rng.randi()%5],Vector3(.1,j,.14))
 
 func stone(x,z,size):
 	var p=Vector3(x,ground(x,z),z)
@@ -307,12 +318,15 @@ func finish_scene(cam):
 	var plane=stream_plane
 	var a=plane.mesh.get_mesh_arrays()
 	var motion=PackedVector2Array()
+	var shore=PackedFloat32Array()
 	for point in a[Mesh.ARRAY_VERTEX]:
 		var v=current(point)
 		motion.append(Vector2(v.x,v.z))
+		shore.append(ground(point.x,point.z))
 	a[Mesh.ARRAY_TEX_UV2]=motion
+	a[Mesh.ARRAY_CUSTOM0]=shore
 	var water_mesh=ArrayMesh.new()
-	water_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	water_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{},Mesh.ARRAY_CUSTOM_R_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	plane.mesh=water_mesh
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-49,-38,0)
@@ -328,7 +342,10 @@ func finish_scene(cam):
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure=.86
+	env.tonemap_exposure=.83
+	env.adjustment_enabled=true
+	env.adjustment_contrast=1.09
+	env.adjustment_saturation=1.13
 	env.fog_light_energy=.62
 	env.fog_enabled=true
 	env.fog_sky_affect=.08

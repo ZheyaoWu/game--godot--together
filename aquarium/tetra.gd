@@ -15,7 +15,8 @@ var surge=0.
 var elite=false
 var lips=[]
 var jaw=Node3D.new()
-var body=SurfaceTool.new()
+# Share only immutable vertex buffers. Each fish has its own animated material.
+static var shapes={}
 
 func _ready():
 	rng.randomize()
@@ -27,22 +28,28 @@ func _ready():
 	kick=rng.randf()
 	phase=rng.randf()*TAU
 	rhythm=phase
-	body.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 36:
-		for j in 24:
-			for corner in [0,1,2,1,3,2]:
-				var x=lerpf(-.6,.55,(i+(corner>>1))/36.)
-				var a=(j+corner%2)*TAU/24.
-				var h=profile(x)
-				var slope=(profile(x+.001)-profile(x-.001))*500.
+	var key=[kind,depth,0]
+	if not shapes.has(key):
+		var body=SurfaceTool.new()
+		body.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 49:
+			var x=lerpf(-.63,.55,i/48.)
+			var h=profile(x)
+			var slope=(profile(x+.001)-profile(x-.001))*500.
+			var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
+			for j in 29:
+				var a=j*TAU/28.
 				body.set_normal(Vector3(-slope,cos(a),sin(a)/breadth).normalized())
-				var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
 				body.set_uv(Vector2(cos(a),sin(a)))
 				body.add_vertex(Vector3(x,h*cos(a)+snout,h*.64*sin(a)))
-	attach(body,0,self)
+				if i*j:
+					var k=i*29+j
+					for index in [k-30,k-29,k-1,k-29,k,k-1]: body.add_index(index)
+		shapes[key]=body.commit()
+	attach(shapes[key],0,self)
 	add_child(jaw)
 	jaw.position=Vector3(.45,.047 if kind==18 else -.025 if kind==17 else 0.,0.)
-	oval(jaw,Vector3(.062,-.013,0),Vector3(.133,.033,.087),"cfab75" if kind==17 else "a5b5bd").rotation.z=.28 if kind==18 else 0.
+	oval(jaw,Vector3(.062,-.013,0),Vector3(.096,.021,.067),"cfab75" if kind==17 else "a5b5bd").rotation.z=.28 if kind==18 else 0.
 	for side in [-1,1]:
 		if kind==17:
 			for j in 2:
@@ -50,9 +57,9 @@ func _ready():
 		lips.append(oval(self,jaw.position+Vector3(.07,0,side*.021),Vector3(.078,.009,.038),"4d4441"))
 		var iris="ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
 		var pos=Vector3(.391,.013,side*profile(.391)*.63) if kind==12 else Vector3(.354,.081,side*profile(.354)*.82) if goby else Vector3(.398,.022,side*profile(.398)*.62)
-		for part in [[.135,iris,0.],[.097,"091424",.014],[.031,"ffffff",.032]]:
+		for part in [[.123,"22242c",-.005],[.113,iris,.002],[.089,"05101b",.013],[.016,"d8e5ec",.029]]:
 			var p=pos+Vector3(0,0,side*part[2])
-			if part[0]<.05: p+=Vector3(.018,.021,0)
+			if part[0]<.05: p+=Vector3(.012,.018,0)
 			var eye=oval(self,p,Vector3(1,1,.36)*part[0]*(.69 if kind>=17 else 1.),part[1])
 			if elite:
 				eye.mesh.radial_segments=28
@@ -79,12 +86,12 @@ func profile(x):
 	var u=clampf((x+.6)/1.15,0.,1.)
 	var peak=(spec[2]+.6)/1.15
 	if u<peak:
-		return .048+(depth-.048)*smoothstep(.005,peak,u)
+		return (.046+(depth-.046)*smoothstep(.005,peak,u))*sqrt(maxf(0.,1.-pow(maxf(0.,(-x-.57)/.06),2.)))
 	return .012+(depth-.012)*pow(maxf(0.,cos(PI*.5*(u-peak)/(1.-peak))),.74)
 
 func attach(st,part,parent):
 	var mesh=MeshInstance3D.new()
-	mesh.mesh=st.commit()
+	mesh.mesh=st
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://tetra.gdshader")
 	mat.set_shader_parameter("kind",kind)
@@ -98,28 +105,34 @@ func attach(st,part,parent):
 	skins.append(mat)
 
 func fan(parent,part,root,span,h):
+	var veil=kind==9 and not female and not subadult
+	var key=[kind,depth,part,root,span,h,veil]
+	if shapes.has(key):
+		attach(shapes[key],part,parent)
+		return
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var veil=kind==9 and not female and not subadult
-	for i in 24:
+	var lanes=40 if part==1 else 24
+	for i in lanes:
 		for j in 8:
 			for k in [0,1,2,1,3,2]:
-				var v=(i+k%2)/24.
+				var v=float(i+k%2)/lanes
 				var u=(j+(k>>1))/8.
 				var t=2.*v-1.
 				var p=Vector3.ZERO
 				if part==1:
-					var fork=.52+.57*pow(absf(t),1.28)-.12*pow(t*t,8.)
+					var fork=.48+.65*pow(t*t,.82)-.19*pow(t*t,9.)
 					if goby: fork=.86-.34*t*t
 					if kind==3: fork+=.095*exp(-t*t*62.)
 					if kind in [5,6,10]: fork+=.13*(1.-absf(t))
 					if veil: fork+=.59*exp(-t*t*21.)+.044*sin(17.*t)
-					p=Vector3(span*u*fork,t*lerpf(.044,h,u),.015*u*sin(t*12.))
+					p=Vector3(.058*(1.-u)+span*u*fork,t*lerpf(.033,h,.68*u+.32*u*u),.012*u*sin(t*12.)+.003*u*sin(t*53.))
 				elif part==4:
 					p=Vector3(span*u*(1.-.35*t*t),u*(h*t-.046),0)
 				else:
 					var x=root+span*v*(.8 if part!=3 else .69)
-					var lift=pow(maxf(0.,sin(PI*v)),.62)*h*(1.26-.79*v)
+					var lift=pow(maxf(0.,sin(PI*v)),.68)*h*(1.48-1.02*v)
+					if part==2 and kind<14: lift*=1.2-.59*v
 					var trail=.146 if part==2 else .085
 					if veil and part in [2,3]:
 						trail+=.43*(1.-v)
@@ -127,11 +140,13 @@ func fan(parent,part,root,span,h):
 					if part==5: trail=.036
 					if part==3 and kind==6: trail=.175
 					trail*=pow(sin(PI*v) if v<1. else 0.,.52)
-					p=Vector3(x-u*trail,sign(h)*(profile(x)-.012)+u*lift,0)
+					p=Vector3(x-u*trail,sign(h)*(profile(x)-.012)+u*lift,.004*u*sin(v*42.))
 				st.set_uv(Vector2(u,v))
 				st.set_normal(Vector3.BACK)
 				st.add_vertex(p)
-	attach(st,part,parent)
+	st.index()
+	shapes[key]=st.commit()
+	attach(shapes[key],part,parent)
 
 func pregnancy(_t): pass
 
