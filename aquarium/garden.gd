@@ -253,6 +253,11 @@ var terrain=preload("res://bed.gd").new()
 var stroke={}
 var divider=preload("res://divider.gd").new()
 
+const LAYERS=[12,12,14,16,18,20,22]
+
+func layer_limit():
+	return LAYERS[int(shop.state.tier)]
+
 func height_at(p):
 	return terrain.height(p)
 
@@ -357,8 +362,8 @@ func apply(p):
 	if tool<2:
 		if stroke.has(key): return
 		stroke[key]=true
-		if tool==0 and state.strata.get(key,[]).size()>=5:
-			tell("这里已堆满六层")
+		if tool==0 and state.strata.get(key,[]).size()+1>=layer_limit():
+			tell("这里已堆满 %d 层"%layer_limit())
 			return
 	var before=state.duplicate(true)
 	if tool<2:
@@ -526,7 +531,7 @@ func _process(_dt):
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
-	if tool==0: tip=SANDS[brush][0]+"   ·   左拖叠砂，每笔一层   ·   当前 %d / 6 层"%[shop.state.strata.get(cell(p),[]).size()+int(beds.has(cell(p)))]
+	if tool==0: tip=SANDS[brush][0]+"   ·   左拖叠砂，每笔一层   ·   当前 %d / %d 层"%[shop.state.strata.get(cell(p),[]).size()+int(beds.has(cell(p))),layer_limit()]
 	elif tool==1: tip="左拖逐层擦除底砂   ·   打开「底砂」可整缸清砂"
 	elif sprig: tip=PLANTS[species]+"   ·   "+habitat(species)+"   ·   右拖旋转   ·   Esc 取消"
 	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
@@ -734,7 +739,7 @@ func dialog(title,h):
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",377)
 	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线铺砂   ·   画线选一侧，空地铺砂、已有砂面换色",divider.start,true).disabled=confirm
-	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每次拖动叠一层，最多六层。擦除逐层退回，水草泥加速扎根草生长 15%。",16)
+	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每笔一层，本缸最多 %d 层。逐层擦除，水草泥加速扎根草生长 15%%。"%layer_limit(),16)
 	for i in SANDS.size():
 		var data=SANDS[i]
 		var x=18+i*113

@@ -92,9 +92,11 @@ func floor_hit(screen):
 	var p=ray(screen)
 	if shop.state.strata.is_empty(): return p
 	# Find the first surface facing the editor camera, including steep banks.
-	var step=ray(screen,.79)-p
-	for i in range(32,-1,-1):
-		var q=p+step*(i/32.)
+	var top=maxf(.79,g.terrain.peak)
+	var step=ray(screen,top)-p
+	var samples=ceili((top-.15)/.02)
+	for i in range(samples,-1,-1):
+		var q=p+step*(float(i)/samples)
 		if absf(q.x)<=4.14 and absf(q.z)<=1.467 and q.y<=g.height_at(q)+.001: return q
 	return p
 

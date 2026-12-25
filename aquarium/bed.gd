@@ -3,6 +3,7 @@ extends RefCounted
 # Each cell has a central sample and four shared vertices. Collision uses
 # the very same four triangles as the visible surface.
 var corners=PackedFloat32Array()
+var peak=.15
 var centers=PackedFloat32Array()
 var width=0
 var rows=0
@@ -31,12 +32,20 @@ func sync(g):
 		var a=g.shop.state.dividers[i]
 		if a.size()>8:
 			for key in a[8]: origins[key]=i+1
+	peak=.15
+	var edge_limit=.15+.56*minf(dx,dz)
+	var edge_caps=PackedFloat32Array()
+	edge_caps.resize(centers.size())
 	for key in g.beds:
 		var ij=key.split(",")
 		var x=int(ij[0])
 		var z=int(ij[1])
 		if x>=width or z>=rows: continue
-		var h=.275+.09*g.shop.state.strata.get(key,[]).size()
+		var layers=g.shop.state.strata.get(key,[]).size()+1
+		var h=.275+.09*(layers-1)
+		peak=maxf(peak,h+.03)
+		# Preserve existing slopes while giving taller banks a rising shoulder.
+		edge_caps[x+width*z]=edge_limit+.035*maxi(0,layers-6)
 		centers[x+width*z]=h
 	# Redistribute steep steps between neighbours, preserving layer history.
 	# Unconfined edges taper into the bare bottom. The glass supports a bank.
@@ -52,7 +61,7 @@ func sync(g):
 			for x in width:
 				var i=x+z*width
 				if centers[i]<.2: continue
-				if exposed[i]: centers[i]=minf(centers[i],.15+.56*minf(dx,dz))
+				if exposed[i]: centers[i]=minf(centers[i],edge_caps[i])
 				if x+1<width: relax(i,i+1,dx)
 				if z+1<rows: relax(i,i+width,dz)
 	for i in centers.size():
