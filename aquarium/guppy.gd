@@ -289,6 +289,93 @@ var activity=""
 var partner
 var destination=Vector3.ZERO
 var remaining=0.
+var social_side=1.
+var guppy_flare=0.
+var display_sign=0.
+var rest_until=0.
+var leading_until=0.
+
+# Short encounters never reserve a breeding slot or force the other fish to stop.
+func mingle(peers):
+	idle_wait=rng.randf_range(4.8,9.2)
+	peers=peers.filter(func(other): return other.time>=other.leading_until)
+	if peers.is_empty(): return false
+	if not female and not subadult and time>=rest_until and rng.randf()<.76:
+		for other in peers:
+			if not other.female or other.subadult or other.time<other.rest_until: continue
+			if position.distance_to(other.position)>2.55: continue
+			partner=other
+			social_side=1. if position.z>=other.position.z else -1.
+			activity="追随母鱼"
+			remaining=4.3
+			destination=other.position
+			rest_until=time+rng.randf_range(10.,16.)
+			other.rest_until=other.time+8.
+			other.leading_until=other.time+6.
+			other.idle_wait=maxf(other.idle_wait,6.)
+			return true
+	if rng.randf()>(.69 if female else .49): return false
+	for other in peers:
+		if position.distance_to(other.position)>1.95: continue
+		partner=other
+		activity="结伴巡游"
+		remaining=rng.randf_range(3.6,6.4)
+		social_side=1. if position.z>=other.position.z else -1.
+		destination=other.position
+		other.leading_until=other.time+remaining
+		other.idle_wait=maxf(other.idle_wait,remaining+.3)
+		for third in peers:
+			if third==partner or third.position.distance_to(other.position)>1.38: continue
+			if rng.randf()<.52:
+				third.partner=other
+				third.social_side=-social_side
+				third.activity=activity
+				third.remaining=remaining*.86
+				third.destination=other.position
+				third.idle_wait=remaining+3.
+			break
+		return true
+	return false
+
+func follow_guppy(dt):
+	if not is_instance_valid(partner) or partner.is_queued_for_deletion() or not partner.free_to_play() or partner.activity!="":
+		finish_activity()
+		return
+	var forward=Vector3(cos(partner.heading),0,-sin(partner.heading))
+	var side=Vector3(-forward.z,0,forward.x)*social_side
+	var gap=clampf((scale.x+partner.scale.x)*.63,.27,.78)
+	var pair=activity=="结伴巡游"
+	var show=activity=="展鳍示爱"
+	var offset=forward*(-.63 if pair else .77)*gap+side*gap
+	offset.y=gap*(.32*sin(time*1.85+rhythm_offset*TAU) if pair else -.56)
+	destination=(partner.position+offset).clamp(Vector3(-3.08,.83,-1.19),Vector3(3.08,ceiling-.45,1.19))
+	var delta=destination-position
+	if not pair and not show and delta.length()<.25 and bypass.is_zero_approx():
+		activity="展鳍示爱"
+		remaining=1.65
+		show=true
+	if show and delta.length()>.8:
+		finish_activity()
+		return
+	var travel=delta if bypass.is_zero_approx() else bypass
+	var track=atan2(-travel.z,travel.x)
+	var facing=partner.heading+(.53*social_side if show else 0.)
+	var aim=lerp_angle(facing,track,smoothstep(.13,.62,travel.length())) if bypass.is_zero_approx() else track
+	var yaw=angle_difference(heading,aim)
+	turn_velocity=lerpf(turn_velocity,clampf(yaw*6.,-5.6,5.6),1.-exp(-dt*11.))
+	heading+=turn_velocity*dt
+	steering=turn_velocity/5.6
+	var push=1. if pair else 1.52
+	var velocity=travel.limit_length(.62)*2.6
+	if bypass.is_zero_approx(): velocity+=forward*partner.speed
+	velocity=velocity.limit_length(push*stride*comfort_speed)
+	speed=lerpf(speed,velocity.length(),1.-exp(-dt*7.))
+	position+=velocity.normalized()*minf(speed,velocity.length())*dt*maxf(.16,cos(yaw))
+	position=position.clamp(Vector3(-3.1,.8,-1.22),Vector3(3.1,ceiling-.43,1.22))
+	pitch=lerpf(pitch,clampf(travel.y,-.38,.38),1.-exp(-dt*6.))
+	if show and bypass.is_zero_approx():
+		display_sign=social_side*smoothstep(0.,.26,1.65-remaining)*smoothstep(0.,.34,remaining)
+
 
 func temperament(id,modifier):
 	nature=id
@@ -315,6 +402,9 @@ func explore(dt):
 		else:
 			finish_activity()
 			return
+	if activity in ["追随母鱼","展鳍示爱","结伴巡游"]:
+		follow_guppy(dt)
+		return
 	if activity=="归群":
 		var n=0
 		destination=Vector3.ZERO
@@ -362,7 +452,7 @@ func explore(dt):
 		peak=.81*stride
 		var tap=pow(maxf(0.,sin(time*11.)),3.)
 		aim-=Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.55+.14*(1.-tap),.035,0)*scale.x
-		if mouth().distance_to(destination)<.28:
+		if mouth().distance_to(destination)<(.28 if "kind" in self else .31):
 			remaining=minf(remaining,1.65)
 			chewing=.19*tap
 			peak=1.1
@@ -430,6 +520,7 @@ func react(tip:Vector3, curious:bool):
 
 func _process(delta):
 	var dt := minf(delta,.05)
+	display_sign=0.
 	time += dt
 	if cover or activity!="": retreat_floor=.38
 	else: retreat_floor=move_toward(retreat_floor,.8,dt*.38)
@@ -444,19 +535,26 @@ func _process(delta):
 	var resting=(fanning or activity in ["夜间休息","守石"]) and speed<.12
 	if resting: effort=.19+.07*sin(time*2.+rhythm_offset*TAU)
 	phase += dt*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
-	rotation.y = heading+.026*effort*sin(phase)+lean*.26
+	if strain()>=0:
+		if courting: display_sign=lean
+		guppy_flare=lerpf(guppy_flare,display_sign,1.-exp(-dt*16.))
+		effort*=1.-.63*absf(guppy_flare)
+	rotation.y = heading+.026*effort*sin(phase)+lean*.26+guppy_flare*.075*sin(phase*2.8)
 	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
 	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))
 	rotation.x = lean*.49+bank+.035*effort*sin(phase-.7)
 	if anal_fin!=null:
 		anal_fin.rotation.z=.38+absf(lean)*1.96
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
-	rotation.z = pitch+.012*sin(time*3)
+	rotation.z = pitch+.012*sin(time*3)+.14*absf(guppy_flare)
+	if activity=="啄食" and strain()>=0: rotation.z+=signf(destination.y-position.y)*.58*chewing
 	for skin in skins:
 		skin.set_shader_parameter("phase",phase)
 		skin.set_shader_parameter("power",effort)
 		skin.set_shader_parameter("steering",steering)
-		if strain()>=0: skin.set_shader_parameter("trail_turn",trail_turn)
+		if strain()>=0:
+			skin.set_shader_parameter("trail_turn",trail_turn)
+			skin.set_shader_parameter("display_bend",guppy_flare)
 	for i in 2:
 		var beat := phase+.38*i+.22*sin(phase*2.)
 		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat)+.18*steering*(2*i-1)-.27*smoothstep(.3,1.2,speed))
@@ -518,6 +616,9 @@ func swim(dt):
 		speed=lerpf(speed,target,1-exp(-dt*5.4))
 		position=position.move_toward(position+offset,speed*dt)
 	else:
+		if strain()>=0 and bay<0:
+			var beat=.5+.5*sin(time*(5.7 if female else 7.3)+rhythm_offset*TAU)
+			target*=.74+.69*beat*beat
 		if not bypass.is_zero_approx(): target*=.88
 		speed = lerpf(speed,target,1-exp(-3*dt))
 		position += Vector3(cos(heading),clampf(offset.y*.85,-.68,.68),-sin(heading))*speed*dt

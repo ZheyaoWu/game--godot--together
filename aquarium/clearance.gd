@@ -269,7 +269,7 @@ func _process(dt):
 					f.cover=true
 					f.route.clear()
 					f.goal=shelter
-			if not shop.preview and f.rock_no<0 and habits(f,fish,shop.garden.models): shop.family.play(f,f.partner)
+			if not shop.preview and f.rock_no<0 and habits(f,fish,shop.garden.models,shop.garden): shop.family.play(f,f.partner)
 			plan(f)
 	for pass_id in 3:
 		for i in fish.size():
@@ -297,7 +297,7 @@ func _process(dt):
 						box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
 			bounds(f)
 
-static func habits(f,fish,models):
+static func habits(f,fish,models,garden=null):
 	if f.has_method("gulp") or not f.free_to_play() or f.activity!="": return
 	f.idle_wait-=.12
 	if f.idle_wait>0: return
@@ -324,6 +324,10 @@ static func habits(f,fish,models):
 		if grouped and b.search_left>0.: continue
 		peers.append(b)
 	peers.sort_custom(func(a,b):return a.position.distance_squared_to(f.position)<b.position.distance_squared_to(f.position))
+	if not "kind" in f and f.strain()>=0 and f.rng.randf()<.9:
+		if f.mingle(peers): return f.activity=="结伴巡游"
+		# Explore nearby surfaces instead of starting a generic chase.
+		peers.clear()
 	if peers and f.nature in [3,4] and f.position.distance_to(peers[0].position)<1.15:
 		f.activity="避让"
 		f.remaining=1.1
@@ -349,13 +353,19 @@ static func habits(f,fish,models):
 	var target=Vector3(p.x,p.y,1.44 if p.z>0 else -1.44)
 	if absf(p.x)>2.8: target=Vector3(signf(p.x)*4.13,p.y,p.z)
 	var best=3.8 if f.nature==5 else 2.7
-	if f.rng.randf()<.74:
+	var guppy=not "kind" in f and f.strain()>=0
+	if guppy:
+		f.remaining=4.6
+		target=Vector3(clampf(p.x+cos(f.heading)*.53,-3.,3.),.54,p.z)
+		if garden: target.y=maxf(.39,garden.height_at(target)+.06)
+	if f.rng.randf()<(.73 if guppy else .74):
 		for obj in models:
 			var q=obj.position+Vector3.UP*.22
 			if obj.has_meta("points"):
 				var pts=obj.get_meta("points")
 				q=obj.transform*pts[f.rng.randi_range(0,pts.size()-1)]
 			else: q.y+=minf(.8,obj.scale.y*.5)
+			if guppy and (q.y<.38 or q.y>f.ceiling-.18): continue
 			if q.distance_to(p)<best:
 				target=q
 				best=q.distance_to(p)

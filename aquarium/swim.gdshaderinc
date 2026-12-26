@@ -1,3 +1,4 @@
+uniform float display_bend=0.;
 uniform int pattern=-1;
 uniform vec3 ink;
 uniform vec3 accent;
@@ -37,6 +38,14 @@ void vertex(){
 	pigment=VERTEX.xy;
 #ifdef FIN
 	fan=VERTEX.xy;
+	float display_amount=abs(display_bend);
+	// Rotate each caudal ray about the peduncle without lengthening it.
+	if(flex==0. && display_amount>0.){
+		float a=atan(fan.y,max(.001,-fan.x))*.31*display_amount*smoothstep(0.,.34,UV.x);
+		VERTEX.xy=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)))*fan;
+	}else if(flex>0. && fan.y>0.){
+		VERTEX.y+=display_amount*UV.x*.087;
+	}
 	float reach=UV.x*flex;
 	float lag=phase*.34-reach*7.35-UV.y*1.36+VERTEX.z*9.;
 	float drift=reach*UV.x*(.62+power*.48);
@@ -63,6 +72,8 @@ void vertex(){
 	}
 #endif
 	float amp = power*(0.145*u*u+0.34*r);
+	float curve=clamp((.24-x)/.71,0.,1.);
+	VERTEX.z+=display_bend*(.106*sin(curve*5.4)*curve+.37*r+.043*sin(phase*3.6-curve*2.)*(curve+r));
 	VERTEX.z += amp*sin(wave)-mix(steering,trail_turn,smoothstep(.0,.52,r))*(0.075*u*u+0.24*r);
 	VERTEX.x += amp*0.37*sin(wave)*sin(wave);
 	VERTEX.y += r*0.052*sin(wave+VERTEX.y*5.);
