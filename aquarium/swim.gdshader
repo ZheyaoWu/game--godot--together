@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "swim.gdshaderinc"
 #include "pearl.gdshaderinc"
+uniform bool adult_dam=false;
 float clay_grain(vec2 coord){
  vec2 g=coord*147.;
  vec3 h=fract(floor(g).xyx*vec3(.1031,.11369,.13787));
@@ -87,12 +88,6 @@ void fragment(){
 		if(pattern==10)c=mix(c,vec3(.81,.009,.003),.58);
 		if(pattern==7)c=mix(c,vec3(.01,.03,.014),flank*.65*smoothstep(.61,.84,lace(p*24.)));
 		if(pattern==14||pattern==1)c*=.22+.78*smoothstep(-.118,-.06,x+.011*sin(y*85.));
-		vec2 scale=p*vec2(27.,39.);
-		scale.x+=.5*mod(floor(scale.y),2.);
-		float lip=length((fract(scale)-.5)*vec2(.85,1.));
-		float sheen=smoothstep(.27,.41,lip)*(1.-smoothstep(.41,.51,lip));
-		float resolved=1.-smoothstep(.48,1.36,length(fwidth(p)*vec2(27.,39.)));
-		c+=resolved*vec3(.6,.87,1.)*(.032+.09*grain_id(floor(scale)))*sheen*(1.-head);
 		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
 	}
 	float socket=length(p-vec2(.34,.052));
@@ -139,7 +134,35 @@ void fragment(){
 	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
 	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.26);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
-	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,glints)*.89;
+	// The arc follows the same staggered surface coordinates as the mesh.
+	// Fade the fine groove and its bevel together below pixel resolution.
+	float resolved=1.-smoothstep(.21,.85,length(fwidth(UV)));
+	float scutes=glints*resolved;
+	vec2 cell=UV;
+	cell.x+=.5*mod(floor(cell.y),2.);
+	float across=fract(cell.y)-.5;
+	cell.x+=.2-1.32*across*across;
+	float arc=fract(cell.x);
+	float cover=1.-smoothstep(.30,.5,abs(across));
+	float seam=(1.-smoothstep(.012,.105,min(arc,1.-arc)))*cover;
+	float bevel=(1.-smoothstep(.018,.128,abs(arc-.166)))*cover;
+	float grain=grain_id(floor(cell))-.5;
+	float height=(.24*bevel-.15*seam)*scutes;
+	vec3 pu=dFdx(VERTEX);
+	vec3 pv=dFdy(VERTEX);
+	vec3 u=cross(pv,NORMAL);
+	vec3 v=cross(NORMAL,pu);
+	float area=dot(pu,u);
+	vec3 gradient=u*dFdx(height)+v*dFdy(height);
+	NORMAL=normalize(NORMAL-.0028*sign(area)*gradient/max(abs(area),.00000001));
+	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,0.)*.89;
+	ALBEDO*=1.+scutes*(.17*grain-.34*seam-.12*abs(across)+.13*bevel);
+	ALBEDO+=vec3(.026,.048,.061)*bevel*scutes*(.74+grain);
+	if(adult_dam){
+		vec2 mark=(p-vec2(-.164,-.086))/mix(vec2(.051,.034),vec2(.088,.058),gravid);
+		float patch_edge=length(mark)+.11*sin(119.*p.y)+.1*cos(144.*p.x);
+		ALBEDO=mix(ALBEDO,vec3(.046,.016,.018),(.44+.48*gravid)*(1.-smoothstep(.58,1.25,patch_edge)));
+	}
 	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity*1.12,glints*bright*(pattern==10?.1:.37));
 	if(pattern>=0){
 		float zone=glints*bright;
@@ -178,6 +201,6 @@ void fragment(){
 		NORMAL=normalize(mix(NORMAL,VIEW,.81*bridge));
 		EMISSION*=1.-bridge;
 	}
-	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.76;
-	SPECULAR=.13;
+	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.71-scutes*(.13*bevel+.09*grain);
+	SPECULAR=.17+.13*scutes;
 }

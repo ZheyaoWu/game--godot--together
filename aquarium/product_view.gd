@@ -65,22 +65,25 @@ static func insert(gear,panel):
 	icon.texture=view.get_texture()
 	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var hit=gear.shop.put(panel,Button.new(),12,40,254,87)
+	decorate(hit,title,"查看设备模型")
+	hit.pressed.connect(func():
+		var popup=preload("res://equipment_inspector.gd").new()
+		panel.add_child(popup)
+		popup.open(gear.shop,title,scene,cam))
+
+static func decorate(hit,title,tip):
 	hit.name="Enlarge"
 	hit.flat=true
 	hit.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	hit.tooltip_text="查看设备模型"
+	hit.tooltip_text=tip
 	hit.accessibility_name=title+" · "+hit.tooltip_text
 	hit.draw.connect(func():
-		var c=Vector2(235,17)
+		var c=Vector2(hit.size.x-19,17)
 		hit.draw_circle(c,13.,Color("23605a" if hit.is_hovered() else "3b6a64cc"))
 		hit.draw_arc(c-Vector2.ONE,5.,0.,TAU,24,Color.WHITE,1.6,true)
 		hit.draw_line(c+Vector2(2,2),c+Vector2(6,6),Color.WHITE,2.,true)
 		for d in [Vector2.RIGHT,Vector2.UP]:
 			hit.draw_line(c-Vector2.ONE-d*2.5,c-Vector2.ONE+d*2.5,Color.WHITE,1.,true))
-	hit.pressed.connect(func():
-		var popup=preload("res://equipment_inspector.gd").new()
-		panel.add_child(popup)
-		popup.open(gear.shop,title,scene,cam))
 
 # Share immutable mesh resources only. Never run the installed controllers here.
 static func copy_meshes(gear,node,parent,pose,id,model):

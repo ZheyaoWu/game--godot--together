@@ -811,6 +811,7 @@ func show_page(p,msg=""):
 	shop_footer.size.x=666 if equip_btn.visible else 902
 	shop_footer.visible=p<5
 	shop_footer.text="点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
+	if p in [0,1]: shop_footer.text="点击鱼图欣赏游姿   ·   右键旋转   ·   新鱼需检疫 5 分钟"
 	for i in 8: paint(tabs[i],i==p)
 	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
 	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
@@ -881,6 +882,13 @@ func card(id,index):
 			btn(b,tr("Lv. %d 解锁")%item[1],func(): pass)
 			b.disabled=true
 		else:
+			var hit=put(panel,Button.new(),7,28,264,83)
+			preload("res://product_view.gd").decorate(hit,Models.title(item[0]),"查看游动模型")
+			if panel.tooltip_text!="": hit.tooltip_text+="\n"+panel.tooltip_text
+			hit.pressed.connect(func():
+				var popup=preload("res://fish_inspector.gd").new()
+				panel.add_child(popup)
+				popup.inspect(self,art.palette,art.female))
 			b.size.x=118
 			btn(b,tr("公鱼  %d 金币")%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
 			var mother=btn(put(panel,Button.new(),142,112,118,42),tr("母鱼  %d 金币")%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)

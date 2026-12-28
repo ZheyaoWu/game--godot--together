@@ -1,5 +1,8 @@
 extends RefCounted
 const ROWS="""
+查看游动模型|查看游動模型|Watch fish swim|泳ぐ姿を見る|헤엄치는 모습 보기|Ver al pez nadar
+继续游动|繼續游動|Resume|再開|계속|Reanudar
+点击鱼图欣赏游姿   ·   右键旋转   ·   新鱼需检疫 5 分钟|點擊魚圖欣賞泳姿   ·   右鍵旋轉   ·   新魚需檢疫 5 分鐘|Click a fish to preview   ·   Right-drag to rotate   ·   5 min quarantine|魚をクリックして観察   ·   右ドラッグで回転   ·   新入りは5分間検疫|물고기 클릭으로 미리 보기   ·   우클릭 드래그로 회전   ·   새 물고기는 5분간 검역|Clic para ver el pez   ·   Botón derecho para girar   ·   Cuarentena de 5 min
 查看设备模型|查看設備模型|Inspect model|機器のモデルを見る|장비 모델 보기|Ver modelo
 还原视角|還原視角|Reset view|視点を戻す|시점 초기화|Restablecer
 点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放|點擊設備圖放大   ·   右鍵拖曳旋轉   ·   滾輪縮放|Click image to inspect   ·   Right-drag to rotate   ·   Scroll to zoom|画像をクリックで拡大   ·   右ドラッグで回転   ·   ホイールでズーム|이미지 클릭으로 확대   ·   우클릭 드래그로 회전   ·   휠로 확대/축소|Clic para ampliar   ·   Arrastra con el botón derecho para girar   ·   Rueda para acercar

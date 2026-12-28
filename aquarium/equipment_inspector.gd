@@ -1,5 +1,6 @@
 extends PopupPanel
 
+var stage=TextureRect.new()
 var view=SubViewport.new()
 var camera=Camera3D.new()
 var model
@@ -9,7 +10,7 @@ var zoom=1.
 var offset=Vector2.ZERO
 var span=0.
 
-func open(shop,product,source,preview_camera):
+func build_panel(shop,product):
 	name="Inspector"
 	var shade=ColorRect.new()
 	shop.modal.add_child(shade)
@@ -29,7 +30,7 @@ func open(shop,product,source,preview_camera):
 	close_button.shortcut.events=[escape]
 	var frame=shop.put(body,Panel.new(),9,51,730,378)
 	frame.add_theme_stylebox_override("panel",shop.style("d7ece2","9dbfab",14))
-	var stage=shop.put(body,TextureRect.new(),16,58,716,364)
+	shop.put(body,stage,16,58,716,364)
 	stage.name="Turntable"
 	stage.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	stage.mouse_default_cursor_shape=Control.CURSOR_DRAG
@@ -44,6 +45,10 @@ func open(shop,product,source,preview_camera):
 	view.msaa_3d=Viewport.MSAA_2X
 	add_child(view)
 	stage.texture=view.get_texture()
+	return body
+
+func open(shop,product,source,preview_camera):
+	build_panel(shop,product)
 	model=source.duplicate(0)
 	view.add_child(model)
 	view.add_child(camera)
