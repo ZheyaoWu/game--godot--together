@@ -27,6 +27,17 @@ const ROWS="""
 按键重复时自动互换|按鍵重複時自動互換|Assigned keys swap automatically|重複するキーは自動で入れ替わります|중복 키는 자동으로 교환됩니다|Las teclas repetidas se intercambian
 按下任意按钮开始游戏|按任意鍵開始遊戲|Press any key to start|キーを押してスタート|아무 키나 눌러 시작|Pulsa una tecla para empezar
 鱼缸房间|魚缸房間|Fish room|水槽の部屋|수조실|Sala
+去小院|去小院|Garden|庭へ|정원|Patio
+左侧玻璃推拉门或按 G|左側玻璃推拉門或按 G|Sliding doors on the left or G|左のガラス引き戸または G キー|왼쪽 유리문 또는 G 키|Puerta corredera a la izquierda o G
+切换鱼缸|切換魚缸|Switch tanks|水槽を切り替える|수조 전환|Cambiar acuario
+育苗室|育苗室|Nursery|育苗室|치어실|Criadero
+走进育苗室|走進育苗室|Nursery|育苗室へ|치어실로|Ir al vivero
+走进检疫室|走進檢疫室|Quarantine|検疫室へ|검역실로|Cuarentena
+检疫室|檢疫室|Quarantine|検疫室|검역실|Cuarentena
+开窗|開窗|Open|窓を開く|열기|Abrir
+关窗|關窗|Close|窓を閉じる|닫기|Cerrar
+回屋|回屋|Home|室内へ|집으로|Volver
+走进鱼房|走進魚房|Walk in|入室|입장|Entrar
 庭院鱼池|庭院魚池|Pond|庭の池|정원 연못|Estanque
 管理鱼池|管理魚池|Manage pond|池の管理|연못 관리|Gestionar
 回鱼缸房间|回魚缸房間|Fish room|水槽の部屋へ|수조실로|Volver a la sala

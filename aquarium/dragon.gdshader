@@ -6,6 +6,7 @@ uniform bool royal;
 uniform float phase;
 uniform float power;
 uniform float steering;
+uniform vec3 spine;
 uniform float fold;
 #include "res://pearl.gdshaderinc"
 uniform float flare;
@@ -62,13 +63,25 @@ void vertex(){
  VERTEX.x-=.033*lip*gape;
  }
  if(part<4){
- float flex=smoothstep(.0,1.25,-p.x+.14);
- float wave=phase*.78+p.x*5.6;
- float amp=.016+.208*power;
- wave+=.17*sin(stroke*.65)*flex;
- VERTEX.z+=flex*(amp*sin(wave)+.23*steering+.074*flare*sin(stroke*.66+p.x*4.));
- NORMAL.x-=NORMAL.z*flex*amp*5.6*cos(wave);
- NORMAL=normalize(NORMAL);
+ // Integrate tangent angles, preserving arc length through the peduncle.
+ // Use the same curve for the trunk and all three median fins.
+ float reach=max(0.,.15-VERTEX.x);
+ if(reach>0.){
+  vec2 path=vec2(.15,0.);
+  vec2 tangent=vec2(1.,0.);
+  for(int j=0;j<6;j++){
+   float s=reach*(float(j)+.5)/6.;
+   float lag=spine.x*smoothstep(.0,.34,s)
+     +(spine.y-spine.x)*smoothstep(.28,.79,s)
+     +(spine.z-spine.y)*smoothstep(.7,1.16,s);
+   float wave=phase*.78+(.15-s)*5.6;
+   float angle=lag+(.046+.74*power)*s*cos(wave)+.19*flare*s*cos(stroke*.66-s*4.);
+   tangent=vec2(cos(angle),sin(angle));
+   path-=tangent*(reach/6.);
+  }
+  VERTEX.xz=path+vec2(-tangent.y,tangent.x)*VERTEX.z;
+  NORMAL.xz=mat2(tangent,vec2(-tangent.y,tangent.x))*NORMAL.xz;
+ }
  }
 }
 float tissue(vec2 uv){

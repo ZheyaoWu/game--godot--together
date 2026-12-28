@@ -6,6 +6,8 @@ var climate=preload("res://console.gd").new()
 var bars={}
 var editor=preload("res://interior.gd").new()
 var row=HBoxContainer.new()
+var shortcuts=Control.new()
+var gate=Button.new()
 var shop
 var focus
 var cam=Camera3D.new()
@@ -123,10 +125,13 @@ func _ready():
 	row.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	row.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	row.offset_bottom=-23
-	row.add_theme_constant_override("separation",9)
+	row.add_theme_constant_override("separation",4 if shop.state.order.size()>5 else 9)
 	for tier in shop.state.order:
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
 	editor.setup(self)
+	add_child(annex)
+	annex.setup(self)
+	shell.append(annex)
 	climate.setup(self)
 	meter.setup(self)
 	button(row,"布置",editor.begin,true)
@@ -134,11 +139,17 @@ func _ready():
 	button(row,"环绕 / 行走",toggle)
 	button(row,"管理选中缸",manage,true)
 	button(row,"返回",back)
-	if has_node("/root/Preferences"): shop.btn(shop.put(ui,Button.new(),514,68,116,40),"设置  F10",get_node("/root/Preferences").toggle)
-	var gate=shop.btn(shop.put(ui,Button.new(),389,68,114,40),"庭院鱼池",enter_yard)
-	gate.tooltip_text="也可以走到窗边的庭院门"
-	var tip=shop.caption(shop.put(ui,Label.new(),640,68,257,40),"Tab 切换光标 · 按住 Alt 临时操作",13,"fff9dd")
-	tip.add_theme_stylebox_override("normal",shop.style("1438379b","699a87"))
+	ui.add_child(shortcuts)
+	shortcuts.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	shop.btn(shop.put(shortcuts,gate,385,68,110,40),"",enter_yard,true)
+	gate.tooltip_text="左侧玻璃推拉门或按 G"
+	shop.btn(shop.put(shortcuts,ward_button,500,68,94,40),"",visit_ward)
+	shop.btn(shop.put(shortcuts,brood_button,599,68,94,40),"",visit_nursery)
+	shop.btn(shop.put(shortcuts,window_button,698,68,81,40),"开窗",toggle_window)
+	if has_node("/root/Preferences"): shop.gear_button(shortcuts,851,67)
+	var tip=shop.caption(shop.put(shortcuts,Label.new(),783,68,64,40),"Tab 切换\nAlt 按住",12,"25473c")
+	tip.tooltip_text="Tab 切换光标 · 按住 Alt 临时操作"
+	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
 	look(focus)
 	overview()
 
@@ -188,23 +199,16 @@ func bench(mid,seats):
 
 var shell=[]
 var rear_wall=[]
+func back_z(): return 16.+deeper
+
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
 	var panorama=int(sky_time.vista)!=0
-	var city=int(sky_time.vista)==1
 	for j in range(7 if panorama else 0,33+ceili(deeper)):
 		receivers.append(preload("res://floor_finish.gd").finish(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),"ba8558")))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for side in [-1,1]:
-		if city and side==1:
-			block(Vector3(mid+w*.5,3+taller*.5,11+deeper*.5),Vector3(.24,16.5+taller,11+deeper),"aebbc9")
-		else: block(Vector3(mid+side*w*.5,3+taller*.5,1+deeper*.5),Vector3(.24,16.5+taller,33+deeper),"b8cabb")
-		if side<0 and panorama: continue
-		var wall=block(Vector3(mid,2.96+taller*.5,(16+deeper if side>0 else -8)),Vector3(w,16.5+taller,.2),"e7d8b9")
-		if side>0: rear_wall.append(wall)
-		block(Vector3(mid,-4.68,(15.8+deeper if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
 	if panorama:
 		coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 		coast.position.x=mid
@@ -212,11 +216,9 @@ func build_room():
 		var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
 		sky.material_override=shop.get_parent().sky_mat
 		sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for y in [-1,4,9]:
-			block(Vector3(mid,y,-7.59),Vector3(w-2.5,.21,.36),"8b5434")
-		for i in range(-9,int(extent)+11,4):
-			block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
-		block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
+		block(Vector3(mid,-3.,-8),Vector3(w,4.,.23),"e7d8b9")
+		block(Vector3(mid,10.,-8),Vector3(w,2.,.23),"e7d8b9")
+		for s in [-1,1]: block(Vector3(mid+s*(w*.5-.8),4.,-8),Vector3(1.7,10.,.23),"e7d8b9")
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
 		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
@@ -228,30 +230,91 @@ func build_room():
 		plant.scale=Vector3.ONE*.92
 	if taller>0.:
 		block(Vector3(mid,10.95+taller*.5,-8),Vector3(w,taller+.2,.32),"f5e1c0")
-		for k in bases:
-			for a in [-1,1]:
-				var pt=editor.fixtures[k].to_local(Vector3(bases[k]+a*shop.gear.LENGTH[k]*.032,10.8+taller*.5,0))
-				shop.get_parent().box(editor.fixtures[k],pt,Vector3(.028,taller,.028),"423f32")
-	if panorama:
-		for j in ceili(w/9.):
-			var pane=block(Vector3(mid-w*.5+4.5+j*9,2.93,-7.33),Vector3(8.97,15.8,.02),"b2e7ff0c")
-			pane.material_override.roughness=.12
-			block(pane.position+Vector3.LEFT*4.49,Vector3(.045,15.8,.05),"94b5bc")
-	door=Vector3(-2.,0.,-6.38)
-	for a in [-1,1]:
-		block(door+Vector3(a*2.05,.6,-.58),Vector3(.14,11.4,.14),"775640")
-	block(door+Vector3(0,6.29,-.58),Vector3(4.26,.18,.15),"775640")
-	block(door+Vector3(1.62,-.12,-.41),Vector3(.105,1.84,.13),"c28c51")
-	var signboard=Label3D.new()
-	add_child(signboard)
-	signboard.position=door+Vector3(0,4.68,-.36)
-	signboard.text=tr("庭院鱼池")
-	signboard.pixel_size=.017
+	windows(mid,w)
 	shell=get_children().slice(start_shell)
+
+func windows(mid,w):
+	# One low timber rail, with top-hung lights above. Keep the centre free of mullions.
+	var rail=-.92
+	var z=-7.28
+	block(Vector3(mid,rail,z),Vector3(w,.31,.38),"a37246")
+	block(Vector3(mid,rail+.17,z),Vector3(w,.045,.42),"efc28a")
+	hinge=Node3D.new()
+	add_child(hinge)
+	hinge.position=Vector3(mid,9.88,z)
+	var count=ceili(w/18.)
+	var span=w/count
+	for i in count:
+		var x=(i+.5-count*.5)*span
+		var glass=get_parent().box(hinge,Vector3(x,-5.39,0),Vector3(span-.04,10.75,.015),"cbefff03")
+		glass.material_override.roughness=.12
+		get_parent().box(hinge,Vector3(x,-10.69,0),Vector3(span,.085,.107),"b0875b")
+		if i>0:
+			get_parent().box(hinge,Vector3(x-span*.5,-5.35,0),Vector3(.04,10.69,.055),"b2ccc791")
+		block(Vector3(mid+x,-2.59,z),Vector3(span-.04,3.22,.015),"cbefff04")
+
+var hinge
+var opened=false
+var window_button=Button.new()
+var ward_button=Button.new()
+var brood_button=Button.new()
+
+func in_nursery():
+	return not orbit and feet.x>annex.right_edge and feet.z<back_z()
+
+func visit_nursery():
+	if in_nursery():
+		destination="nursery"
+		back()
+		return
+	walk_from(Vector3(annex.right_edge+3.,5.46,annex.brood.DOOR),Vector3(annex.right_edge+annex.brood.length,2.8,5.))
+var annex=preload("res://annex.gd").new()
+
+func toggle_window():
+	if feet.x< -11. and not orbit:
+		destination="pond"
+		back()
+		return
+	opened=not opened
+	window_button.text="关窗" if opened else "开窗"
+
+func gate_direction(destination):
+	var d=(destination-cam.position).rotated(Vector3.UP,-cam.rotation.y)
+	var sector=roundi(atan2(d.x,-d.z)*4./PI)
+	return ["↑","↗","→","↘","↓","↙","←","↖"][posmod(sector,8)]
+
+func direction_buttons():
+	var outside=feet.x< -11. and not orbit
+	var in_ward=feet.z>back_z() and not orbit and not outside
+	gate.text="%s %s G"%[gate_direction(door),tr("回屋" if outside else "去小院")]
+	window_button.text="管理鱼池" if outside else ("关窗" if opened else "开窗")
+	brood_button.text=tr("育苗区") if in_nursery() else gate_direction(Vector3(annex.right_edge,0,annex.brood.DOOR))+" "+tr("育苗室")
+	ward_button.text=tr("检疫池") if in_ward else gate_direction(Vector3(annex.opening,0,back_z()))+" "+tr("检疫室")
+
+func visit_ward():
+	if feet.z>back_z() and feet.x> -11. and not orbit:
+		destination="ward"
+		back()
+		return
+	walk_from(Vector3(annex.opening,5.46,back_z()+3.),annex.rack.position+Vector3.UP*7.)
+
+func walk_from(pos,target):
+	orbit=false
+	walker.reset()
+	feet=pos
+	cam.position=feet
+	cam.fov=55.
+	cam.look_at(target)
+	climate.hide()
+	meter.hide()
+	follow(true)
 
 func button(row,title,cb,on=false):
 	var b=shop.btn(Button.new(),title,cb,on)
 	b.custom_minimum_size=Vector2(68 if title.ends_with("cm") else 106,49)
+	if shop.state.order.size()>5:
+		b.add_theme_font_size_override("font_size",15)
+		b.custom_minimum_size.x=60 if title.ends_with("cm") else 95
 	row.add_child(b)
 	return b
 
@@ -259,14 +322,16 @@ var alt_return=false
 var following=false
 var deeper=0.
 var taller=0.
-var yard=false
-var door=Vector3.ZERO
+var destination=""
+var door=Vector3(-11.,0.,8.)
 
 func enter_yard():
 	if leaving: return
-	yard=true
-	back()
-
+	if feet.x< -11. and not orbit:
+		overview()
+	else:
+		walk_from(Vector3(-16.,5.46,8.),annex.pond.position)
+		annex.slide=1.
 
 func follow(on):
 	following=on
@@ -293,12 +358,12 @@ func overview():
 	walker.reset()
 	orbit=false
 	cam.fov=55
-	var target=tanks[focus].global_position+Vector3.UP*centers[focus].y
+	var target=centers[focus]
 	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+10.+shop.gear.LENGTH[focus]*.066))
 	feet=cam.position
 	feet.y=-5.08+1.55*walker.scale.x
 	if editor.obstructs(feet,true):
-		for z in range(15,-7,-1):
+		for z in range(floori(back_z()-1.),-7,-1):
 			for x in range(-9,int(extent)+10):
 				var spot=Vector3(x,feet.y,z)
 				if not editor.obstructs(spot,true):
@@ -318,7 +383,7 @@ func toggle():
 
 func frame():
 	cam.position=origin+Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))*radius
-	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-6.5),Vector3(extent+9.6,9.9,15.3))
+	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-6.5),Vector3(extent+9.6,9.9+taller,back_z()-.7))
 	cam.look_at(origin)
 
 func _process(dt):
@@ -326,9 +391,9 @@ func _process(dt):
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
 		if not orbit and not editor.visible and not climate.visible and not meter.visible: follow(true)
-	if not orbit and not editor.visible and not meter.visible and not climate.visible and Vector2(feet.x-door.x,feet.z-door.z).length()<1.33:
-		enter_yard()
-		return
+	direction_buttons()
+	annex.tick(dt,feet)
+	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
@@ -377,14 +442,17 @@ func _process(dt):
 		for axis in [0,2]:
 			var p=feet
 			p[axis]+=motion[axis]
-			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15+deeper))
-			if not editor.obstructs(p,true): feet=p
+			if annex.can_walk(p): feet=p
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
 	const P=preload("res://preferences.gd")
 	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]
 
 func _input(e):
 	if leaving: return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_G and not editor.visible and not climate.visible and not meter.visible:
+		get_viewport().set_input_as_handled()
+		enter_yard()
+		return
 	if not orbit and not editor.visible and not climate.visible and not meter.visible:
 		if e is InputEventKey and e.keycode==KEY_ALT and not e.echo:
 			if e.pressed:
@@ -443,6 +511,19 @@ func _unhandled_input(e):
 			if pt!=null and pt.distance_to(cam.position)<near:
 				hit=k
 				near=pt.distance_to(cam.position)
+		if in_nursery():
+			if e.double_click and (ray.x>0. or ray.z<0.): visit_nursery()
+			return
+		if not orbit and feet.z>back_z() and feet.x> -11. and ray.z>0. and e.double_click:
+			visit_ward()
+			return
+		if not orbit and feet.x< -11. and e.double_click and ray.y<-.001:
+			var point=cam.position+ray*((annex.pond.position.y-cam.position.y)/ray.y)
+			if point.distance_to(annex.pond.position)>18.: return
+			destination="pond"
+			back()
+			return
+		if not orbit and (feet.x< -11. or feet.z>back_z()): return
 		if hit>=0:
 			look(hit)
 			if e.double_click: manage()
@@ -464,21 +545,4 @@ func manage():
 		return
 	follow(false)
 	leaving=true
-	reopen.call_deferred()
-
-func reopen():
-	var old=get_parent()
-	var host=old.get_parent()
-	var scene=get_tree()
-	var replace=scene.current_scene==old
-	host.remove_child(old)
-	old.queue_free()
-	var game=load("res://Main.tscn").instantiate()
-	host.add_child(game)
-	if replace: scene.current_scene=game
-	for node in game.get_children():
-		if node is CanvasLayer and "journal" in node:
-			node.journal.shade.hide()
-			if yard:
-				node.storage.open(node.storage.Stock.POND)
-				node.storage.upgrade()
+	shop.reload_view.call_deferred(destination)

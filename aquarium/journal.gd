@@ -175,9 +175,9 @@ func update_stats():
 	var space=family.capacity()-s.fry.size()-family.reserved()
 	summary.text="育苗 %d/%d   ·   预留 %d   ·   金币 %d"%[s.fry.size(),family.capacity(),family.reserved(),s.coins]
 	if family.error!="": summary.text=family.error
-	var n=int(s.pools)
-	expand.disabled=n>=family.COST.size() or s.coins<family.COST[n]
-	expand.text="已达最大容量" if n>=family.COST.size() else "扩容 +6   ·   %d 金币"%family.COST[n]
+	var price=family.expansion_price()
+	expand.disabled=price==0 or s.coins<price
+	expand.text="已达最大容量" if price==0 else "扩容 +6   ·   %d 金币"%price
 	for row in stats:
 		for e in s.owned:
 			if e.uid!=row[0]: continue

@@ -46,6 +46,8 @@ func expand(k):
 func box(p,d,c):
 	return shop.get_parent().box(self,p,d,c)
 
+var linked=false
+var rack_height=0.
 func rebuild():
 	for node in get_children():
 		if node!=cam and node!=menu and not node.has_meta("persistent"): node.queue_free()
@@ -53,21 +55,26 @@ func rebuild():
 	swimmers.clear()
 	var racks=shop.med.layout
 	var selected=shop.quarantine_page
-	var columns=ceili(racks.size()/3.)
+	var columns=ceili(racks.size()/(2. if linked else 3.))
 	var span=columns*16.
-	box(Vector3(0,-.21,4),Vector3(span+20,.4,45),"718588")
-	box(Vector3(0,10,-4.8),Vector3(span+20,24,.3),"b2ceca")
-	for side in [-1,1]:
-		box(Vector3(side*(span*.5+6),10,4),Vector3(.3,24,44),"789191")
+	if not linked:
+		box(Vector3(0,-.21,4),Vector3(span+20,.4,45),"718588")
+		box(Vector3(0,10,-4.8),Vector3(span+20,24,.3),"b2ceca")
+		for side in [-1,1]:
+			box(Vector3(side*(span*.5+6),10,4),Vector3(.3,24,44),"789191")
 	var heights=[]
 	var widest=[]
 	for n in columns:
 		heights.append(.66)
 		widest.append(Vector2.ZERO)
-	for page in racks.size():
+	var pages=range(racks.size())
+	if linked: pages.sort_custom(func(a,b): return int(racks[a])>int(racks[b]))
+	for index in pages.size():
+		var page=pages[index]
 		var k=int(racks[page])
-		var col=page%columns
+		var col=index%columns
 		var x=(col-(columns-1)*.5)*16.
+		if linked and index<columns: heights[col]+=[1.95,1.42,.42][k]
 		var y=heights[col]
 		var length_cm=WIDTH[k]
 		for j in COUNT[k]:
@@ -79,6 +86,10 @@ func rebuild():
 		var span_x=(w+.18)*COUNT[k]
 		widest[col]=widest[col].max(Vector2(span_x,d))
 		heights[col]+=h+1.4
+		if linked and index<columns:
+			box(Vector3(x,y*.5-.14,0),Vector3(span_x+.2,y-.28,d+.21),"3c5c63")
+			for sign_x in [-1,1]:
+				box(Vector3(x+sign_x*span_x*.246,y*.5-.14,d*.5+.13),Vector3(span_x*.48,y-.37,.084),"557981")
 		box(Vector3(x,y-.16,0),Vector3(span_x+.49,.28,d+.54),"25404b")
 		box(Vector3(x,y+h+.42,0),Vector3(span_x+.49,.19,d+.54),"29444d")
 		box(Vector3(x,y+h+.29,.12),Vector3(span_x,.065,.25),"ffeed4")
@@ -106,7 +117,8 @@ func rebuild():
 			add_child(f)
 			f.scale=Vector3.ONE*e.cm*UNIT/shop.Models.span(f)
 			f.position=center
-			shop.Models.light_skin(f,Vector4((center+Vector3(1,h*.61,d*.39)).x,position.y+center.y+h*.61,d*.39,1.),shop.Models.saved_glow(shop.state))
+			var key=to_global(center+Vector3(1,h*.61,d*.39))
+			shop.Models.light_skin(f,Vector4(key.x,key.y,key.z,1.),shop.Models.saved_glow(shop.state))
 			swimmers.append([f,center,w,id])
 		if page==selected:
 			focus=Vector3(x,y+h*.5,0)
@@ -114,6 +126,7 @@ func rebuild():
 	for col in columns:
 		var x=(col-(columns-1)*.5)*16.
 		var h=heights[col]-.36
+		rack_height=maxf(rack_height,h)
 		var width=widest[col].x+.82
 		for side in [-1,1]:
 			for sign_z in [-1,1]:
@@ -122,9 +135,10 @@ func rebuild():
 		var fill=OmniLight3D.new()
 		add_child(fill)
 		fill.position=Vector3(x,h*.64,5.)
-		fill.omni_range=14.
+		fill.omni_range=22. if linked else 14.
 		fill.light_energy=3.
 		fill.light_color=Color("d4f6ff")
+	if linked: return
 	var light=OmniLight3D.new()
 	add_child(light)
 	light.position=focus+Vector3(0,3,4)
@@ -140,7 +154,7 @@ func frame():
 	cam.look_at(to_global(center))
 
 func _unhandled_input(e):
-	if not visible or not is_visible_in_tree() or shop.page>=0 or not e is InputEventMouseButton or not e.pressed: return
+	if linked or not visible or not is_visible_in_tree() or shop.page>=0 or not e is InputEventMouseButton or not e.pressed: return
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		zoom=clampf(zoom*(.89 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.12),.52,1.65)
 		frame()

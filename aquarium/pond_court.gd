@@ -5,6 +5,7 @@ var rng=RandomNumberGenerator.new()
 var large
 var depth
 var terrace_mode=false
+var linked=false
 var leaf_count=0
 var petal_count=0
 var leaves=SurfaceTool.new()
@@ -40,7 +41,10 @@ func basin():
 		triangle(water,Vector3.ZERO,a,b,Vector3.UP)
 		var u=a.normalized()*15.
 		var v=b.normalized()*15.
-		if terrace_mode:
+		if linked:
+			u/=maxf(absf(u.x)/5.,absf(u.z)/3.5)
+			v/=maxf(absf(v.x)/5.,absf(v.z)/3.5)
+		elif terrace_mode:
 			var edge=5.8 if large else 4.
 			if u.z< -edge: u*=edge/-u.z
 			if v.z< -edge: v*=edge/-v.z
@@ -285,6 +289,7 @@ func build(parent,big,theme=0):
 	basin()
 	rim()
 	plant()
+	if linked: return
 	if theme!=0:
 		terrace(theme)
 		return

@@ -89,13 +89,40 @@ var creek_button=Button.new()
 var drawer
 var day_clock
 var settings_button
+var tank_picker
+var tank_list
 var room_button=Button.new()
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+
+# Active owned holds all patients plus the active tank residents. Inactive
+# racks contain residents only. Remove old per-tank fields before snapshot().
+func share_pools():
+	state.merge({"fry":[],"pools":0})
+	var known={}
+	for e in state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[]):
+		if e.has("uid"): known[e.uid]=true
+	for rack in state.racks.values():
+		for e in rack.owned:
+			if e.inside and e.has("uid"): known[e.uid]=true
+	for tank in [state]+state.racks.values():
+		for e in tank.get("fry",[]):
+			e.merge({"home_tier":int(tank.tier)})
+		if is_same(tank,state): continue
+		state.pools+=int(tank.get("pools",0))
+		for key in ["fry","owned"]:
+			for e in tank.get(key,[]):
+				if key=="owned" and e.inside: continue
+				if e.has("uid"):
+					if known.has(e.uid): continue
+					known[e.uid]=true
+				state[key].append(e)
+		tank.owned=tank.owned.filter(func(e): return e.inside)
+		for key in ["fry","pools","wards","bays"]: tank.erase(key)
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -125,6 +152,83 @@ func switch_to(tier):
 	next.racks.erase(str(tier))
 	next.racks[str(int(state.tier))]=local
 	return write_state(next)
+
+func setup_picker():
+	tank_picker=Button.new()
+	put(hud,tank_picker,2,5,129,47)
+	tank_picker.flat=true
+	tank_picker.focus_mode=Control.FOCUS_NONE
+	tank_picker.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	tank_picker.tooltip_text="切换鱼缸"
+	tank_picker.pressed.connect(open_picker)
+	tank_list=PanelContainer.new()
+	add_child(tank_list)
+	tank_list.add_theme_stylebox_override("panel",style("163e39fa","86b592"))
+	tank_list.hide()
+
+func fill_picker():
+	if tank_list.get_child_count():
+		var previous=tank_list.get_child(0)
+		tank_list.remove_child(previous)
+		previous.queue_free()
+	var choices=VBoxContainer.new()
+	tank_list.add_child(choices)
+	for i in state.order.size():
+		var k=int(state.order[i])
+		var active=k==int(state.tier)
+		var b=btn(Button.new(),("✓ " if active else "   ")+"#%d    %s cm"%[i+1,gear.SIZE[k]],select_tank.bind(k),active)
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		choices.add_child(b)
+		b.custom_minimum_size=Vector2(344,56)
+		put(b,preload("res://tank_plan.gd").new(),242,5,95,44).setup(self,state if active else state.racks[str(k)])
+
+func open_picker():
+	if tank_list.visible:
+		tank_list.hide()
+		return
+	fill_picker()
+	tank_list.position=hud.position+Vector2(0,hud.size.y+4)
+	tank_list.show()
+	tank_list.move_to_front()
+	gear.display.hide()
+
+func _input(e):
+	if not tank_list or not tank_list.visible: return
+	if e.is_action_pressed("ui_cancel"):
+		tank_list.hide()
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and e.pressed and not tank_list.get_global_rect().has_point(e.position) and not tank_picker.get_global_rect().has_point(e.position):
+		tank_list.hide()
+
+func select_tank(k):
+	k=int(k)
+	tank_list.hide()
+	if k==int(state.tier) or walking or viewing or page>=0 or elapsed>=0 or garden.editing or feeding.selected>=0: return
+	if not save_game() or not switch_to(k):
+		show_page(3,"保存失败，原缸已保留")
+		return
+	walking=true
+	get_parent().process_mode=Node.PROCESS_MODE_DISABLED
+	reload_view.call_deferred()
+
+func reload_view(destination=""):
+	var old=get_parent()
+	var host=old.get_parent()
+	var scene=get_tree()
+	var replace=scene.current_scene==old
+	host.remove_child(old)
+	old.queue_free()
+	var game=load("res://Main.tscn").instantiate()
+	host.add_child(game)
+	if replace: scene.current_scene=game
+	for node in game.get_children():
+		if node is CanvasLayer and "journal" in node:
+			node.journal.shade.hide()
+			if destination=="pond":
+				node.storage.open(node.storage.Stock.POND)
+				node.storage.upgrade()
+			elif destination=="ward": node.toggle_pool()
+			elif destination=="nursery": node.toggle_nursery()
 
 func depart(local):
 	show_page(-1)
@@ -238,6 +342,22 @@ func btn(b,s,cb,on=false):
 	b.pressed.connect(cb)
 	return b
 
+func gear_button(host,x,y):
+	var b=btn(put(host,Button.new(),x,y,46,42),"",get_node("/root/Preferences").toggle)
+	b.tooltip_text="设置  F10"
+	b.accessibility_name="设置  F10"
+	b.focus_mode=Control.FOCUS_NONE
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.draw.connect(func():
+		var c=b.size*.5+Vector2(0,-1)
+		var ink=Color("28524b")
+		b.draw_arc(c,8.,0,TAU,32,ink,4.,true)
+		for j in 8:
+			var v=Vector2.RIGHT.rotated(j*TAU/8)
+			b.draw_line(c+v*9.,c+v*12.,ink,4.,true)
+		b.draw_circle(c,2.7,ink,true,-1.,true))
+	return b
+
 signal assembled
 func _ready():
 	var staged=get_parent().has_meta("staged")
@@ -262,7 +382,8 @@ func _ready():
 	state.merge({"racks":{},"order":[int(state.tier)]})
 	for idx in state.order.size(): state.order[idx]=int(state.order[idx])
 	CAP=gear.LIMIT[int(state.tier)]
-	state.merge({"fry":[],"due":0,"duration":180})
+	share_pools()
+	state.merge({"due":0,"duration":180})
 	for e in state.fry:
 		e.merge({"sub_at":int(e.until)-45})
 	for entry in state.owned:
@@ -409,9 +530,10 @@ func _ready():
 	add_child(diary)
 	if staged: await get_tree().process_frame
 	if not preview and has_node("/root/Preferences"):
-		settings_button=Button.new()
 		add_to_group("localized_hud")
-		btn(put(self,settings_button,978,228,149,40),"设置  F10",get_node("/root/Preferences").toggle)
+		settings_button=gear_button(self,0,176)
+		settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+		settings_button.position=Vector2(get_viewport().get_visible_rect().size.x-126,176)
 	btn(put(self,room_button,708,90,115,46),"鱼缸房间",enter_room,true)
 	move_child(room_button,journal.inbox.get_index())
 	btn(put(self,creek_button,978,176,149,42),"寻鱼之旅",show_page.bind(8),true)
@@ -427,11 +549,12 @@ func _ready():
 	if not preview:
 		creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
 		creek_button.offset_left=-240
-		creek_button.offset_right=-91
+		creek_button.offset_right=-134 if settings_button else -91
 		creek_button.offset_top=176
 		creek_button.offset_bottom=218
 		drawer=preload("res://tank_drawer.gd").new()
 		add_child(drawer)
+		setup_picker()
 	assembled.emit()
 
 func fish_scale(fish):
@@ -532,13 +655,9 @@ func update_pool():
 		if not b.has_meta("slot"): continue
 		var entry=state.owned[b.get_meta("slot")]
 		var left=maxi(0,ceili(entry.until-now()))
-		if lid_lock(b,entry): continue
-		if main_full() and not left:
-			b.disabled=true
-			b.text=STOCK[int(entry.id)][0]+sex(entry)+" · 暂养中，主缸满"
-			continue
-		b.disabled=left>0 or not state.wet
-		b.text=tr(Models.title(STOCK[int(entry.id)][0]))+sex(entry)+"  ·  "+(tr("检疫")+" %02d:%02d"%[int(left/60.0),left%60] if left else (tr("移入主缸") if state.wet else tr("请先给主缸注水")))
+		b.tooltip_text="出售单价 %d 金币"%SalePrice.quote(self,entry).total
+		b.disabled=left>0
+		b.text=tr(Models.title(STOCK[int(entry.id)][0]))+sex(entry)+"  ·  "+(tr("检疫")+" %02d:%02d"%[int(left/60.0),left%60] if left else "选择鱼缸")
 
 func quarantine_count():
 	return state.owned.size()-previews.size()
@@ -649,7 +768,7 @@ func refresh():
 	garden.sync()
 	gear.sync()
 	if garden.editing: water.hide()
-	caption(hud,"#%d   %dcm Lv.%d"%[state.order.find(int(state.tier))+1,gear.LENGTH[int(state.tier)],level()],15,"fff2c8")
+	caption(hud,"#%d  %dcm ▾ Lv.%d"%[state.order.find(int(state.tier))+1,gear.LENGTH[int(state.tier)],level()],14,"fff2c8")
 	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if not hud.has_node("Totals"):
 		var totals=put(hud,Label.new(),241,0,326,57)
@@ -878,39 +997,14 @@ func admit(i):
 		previews=remaining
 		show_page(2,"卖回成功，获得 %d 金币。"%price)
 		return
-	if needs_lid(entry,state.tier):
-		notice.text=LID_NOTE
-		return
-	if too_large(entry,state.tier):
-		notice.text="体长超出缸长的 32%，请换更大的缸。雷龙还需要防跳网"
-		return
-	if not state.wet:
-		notice.text="请先回到主缸注入清水。"
-		return
-	if state.burden>=100:
-		notice.text="污染已达极限，请先使用活性炭"
-		return
-	if main_full():
-		notice.text="主缸暂无空位，请先腾出位置。"
-		return
-	if now()<entry.until or elapsed>=0: return
-	var xp_gain=0 if entry.get("admitted",false) else 15
-	entry.inside=true
-	state.xp+=xp_gain
-	if not save_game():
-		entry.inside=false
-		state.xp-=xp_gain
-		notice.text="无法保存，请稍后再试。"
-		return
-	spawn(i)
-	if viewing and page<0:
-		show_page(-1)
-		return
-	show_page(2,"已移入主缸，关闭窗口即可观察。")
+	if now()>=entry.until and elapsed<0: storage.choose_home(SalePrice.CHECK,[entry.uid])
 
 func _process(_dt):
 	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
 	if settings_button: settings_button.visible=room_button.visible and feeding.selected<0
+	if tank_picker:
+		tank_picker.visible=room_button.visible and feeding.selected<0 and not drawer.closed
+		if not tank_picker.visible or not hud.visible: tank_list.hide()
 	creek_button.visible=room_button.visible and feeding.selected<0
 	state.playtime+=_dt
 	if not preview:
@@ -973,11 +1067,13 @@ func setup_breeding():
 	next_group.hide()
 	add_child(choice)
 	choice.title="育苗区 · 成鱼去向"
-	choice.ok_button_text="移入主缸"
+	choice.ok_button_text="选择鱼缸"
 	choice.cancel_button_text="取消"
 	choice.add_button("出售",true,"sell")
-	choice.confirmed.connect(move_fry.bind(false))
-	choice.custom_action.connect(func(_key): move_fry(true))
+	choice.confirmed.connect(func():
+		if selected>=0 and selected<state.fry.size(): storage.choose_home(SalePrice.FRY,[state.fry[selected].uid])
+		selected=-1)
+	choice.custom_action.connect(func(_key): sell_fry())
 
 func toggle_nursery():
 	if elapsed>=0: return
@@ -1007,7 +1103,7 @@ func new_fry(id,birth):
 	var factor=[1.0,1.25,1.6,2.0][stock[3]]
 	factor/=state.fish_rate
 	var sub_at=birth+roundi(span[0]*factor)
-	return {"id":id,"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
+	return {"id":id,"home_tier":int(state.tier),"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
 
 func switch_group():
 	last_group=-1
@@ -1015,7 +1111,7 @@ func switch_group():
 	else: quarantine_page+=1
 	rebuild_pool()
 
-func build_fry(pool):
+func fry_groups():
 	var groups={}
 	for i in state.fry.size():
 		var id=int(state.fry[i].id)
@@ -1025,12 +1121,16 @@ func build_fry(pool):
 	for indices_group in groups.values():
 		for start in range(0,indices_group.size(),6):
 			bays.append(indices_group.slice(start,start+6))
+	return bays
+
+func build_fry(pool):
+	var bays=fry_groups()
 	var pages=maxi(1,ceili(bays.size()/3.0))
 	group_page=group_page%pages
 	next_group.visible=pages>1
 	next_group.text="换组 %d/%d"%[group_page+1,pages]
 	slots.offset_top=-163
-	note.text="同品种合养   ·   倒计时至下一阶段   ·   点击成体入缸或出售"
+	note.text="同品种合养   ·   倒计时至下一阶段   ·   点击成体选缸或出售"
 	for bay in 3:
 		var scroll=ScrollContainer.new()
 		slots.add_child(scroll)
@@ -1056,7 +1156,7 @@ func build_fry(pool):
 			btn(b,"",pick_fry.bind(i),true)
 			b.add_theme_font_size_override("font_size",16)
 			babies.append([i,null,b,bay,row,-1])
-		if indices.size()>2: note.text="同品种合养   ·   滚轮查看更多   ·   点击成体入缸或出售"
+		if indices.size()>2: note.text="同品种合养   ·   滚轮查看更多   ·   点击成体选缸或出售"
 	update_fry()
 
 func update_fry():
@@ -1096,18 +1196,18 @@ func update_fry():
 			pair[5]=stage
 		var left=int(e.sub_at if stage==0 else e.until)-stamp
 		pair[2].disabled=stage<2
-		pair[2].text=family.label(e.uid)+" · "+["幼苗 ","亚成 ","成体"][stage]+(clock_text(left) if stage<2 else "")
+		pair[2].text=family.label(e.uid)+" · "+["幼苗 ","亚成 ","成体"][stage]+(clock_text(left) if stage<2 else " · %d 金"%fry_price(e))
+		pair[2].clip_text=true
+		pair[2].tooltip_text=pair[2].text
 
 func pick_fry(i):
 	if i>=state.fry.size() or state.fry[i].until>now(): return
 	selected=i
 	var e=state.fry[i]
-	choice.get_ok_button().disabled=main_full() or needs_lid(e,state.tier)
+	choice.get_ok_button().disabled=false
 	choice.dialog_text=STOCK[int(e.id)][0]+sex(e)+"已长成，可出售获得 %d 金币。\n出售将删除该鱼日记，想保留请送入仓库。"%fry_price(e)
 	var offer=SalePrice.quote(self,e,true)
 	if offer.bonus: choice.dialog_text+="\n"+offer.detail+" · 已含加价 %d 金币"%offer.bonus
-	if needs_lid(e,state.tier): choice.dialog_text+="\n"+LID_NOTE
-	if main_full(): choice.dialog_text+="主缸暂无空位。"
 	choice.popup_centered()
 
 func fry_price(e):
@@ -1120,38 +1220,13 @@ func clear_sold(e):
 	for field in ["playmates","pairings","arrived","born_at","sub_at","adult_at"]:
 		record.erase(field)
 
-func move_fry(sell):
-	if not state.wet and not sell:
-		note.text="请先给主缸注水"
-		return
+func sell_fry():
 	if selected<0 or selected>=state.fry.size(): return
-	if not sell and state.burden>=100:
-		note.text="污染已达极限，请先使用活性炭"
-		return
 	var e=state.fry[selected]
-	if not sell and needs_lid(e,state.tier):
-		note.text=LID_NOTE
-		return
-	if not sell and too_large(e,state.tier):
-		note.text="体长超过缸长的 32%，请换更大的缸"
-		return
-	if sell and e.get("protected_sale",false): return
-	if e.until>now() or (not sell and main_full()): return
-	var before=state.duplicate(true)
-	family.growth(e)
-	state.fry.remove_at(selected)
-	if sell:
-		clear_sold(e)
-		state.coins+=fry_price(e)
-	else: state.owned.append(e)
 	selected=-1
 	choice.hide()
-	if not save_game():
-		state=before
-		note.text="未能保存，请重试"
-		return
-	if not sell: spawn(state.owned.size()-1)
-	refresh()
+	var problem=storage.db.move(SalePrice.FRY,[e.uid],SalePrice.SALE)
+	if problem: note.text=problem
 
 func game_day():
 	return 1+floori(state.playtime/1200.)

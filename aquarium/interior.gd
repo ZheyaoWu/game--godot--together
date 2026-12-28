@@ -121,9 +121,12 @@ func setup(host):
 				data.merge({id:[n.position.x,n.position.z,0.]})
 	kinds["Frame"]=16
 	if not shop.state.get("movable_views",[]).has(vista):
-		data.merge({"Frame":[room.extent*.5,15.63,180.,1.4]})
+		data.merge({"Frame":[room.extent*.5,wall_z(16),180.,1.4]})
 	for j in shop.state.furnishings.size():
 		kinds["F"+str(j)]=int(shop.state.furnishings[j])
+	# Wall anchors are derived from the room even for pre-expansion saves.
+	for id in kinds:
+		if kinds[id] in WALL and id in data: data[id][1]=wall_z(kinds[id])
 	if data.has("X") and valid("X"):
 		# A fourth tank widens the room. Leave prior placements untouched.
 		for z in range(0,13):
@@ -201,10 +204,13 @@ func anchor(id):
 	var desk=data[id][0]
 	return point(desk)+Vector2((data[id][1]-1)*10. if desk=="B" else 0.,0.).rotated(-angle(desk))
 
+func wall_z(kind):
+	return room.back_z()-.1-ITEMS[kind][3]*.5
+
 func bottom(id):
 	var i=kinds[id]
 	if i in WALL: return data[id][3]
-	if i in HANG: return 10.86-ITEMS[i][4]
+	if i in HANG: return 10.86+room.taller-ITEMS[i][4]
 	return -5.08
 
 func top(id):
@@ -227,13 +233,13 @@ func apply():
 		var pivot=fixtures[k]
 		pivot.position=Vector3(p.x,lift,p.y)
 		pivot.rotation.y=angle(desk)
-		var cable=(10.8-room.tanks[k].scale.y*3.9-1.48)
+		var cable=(10.8+room.taller-room.tanks[k].scale.y*3.9-1.48)
 		for pair in room.lamps:
 			if pair[0]!=k: continue
 			pair[1].set_meta("shelved",rack)
 			if pair[1].mesh.size.x<.04:
 				pair[1].mesh.size.y=cable-lift
-				pair[1].position.y=10.8-(cable+lift)*.5
+				pair[1].position.y=10.8+room.taller-(cable+lift)*.5
 		room.centers[k]=pivot.position+Vector3.UP*(room.tanks[k].scale.y*1.95)
 	update_wall()
 	queue_redraw()
@@ -275,8 +281,13 @@ func valid(id):
 	var poly=corners(id)
 	var i=kinds[id]
 	for p in poly:
-		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>(15.91 if i in WALL else 15.2): return "请留在房间内，避开窗台与墙壁"
+		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>room.back_z()-(.09 if i in WALL else .8): return "请留在房间内，避开窗台与墙壁"
 
+	if room.annex.is_inside_tree() and i not in HANG and id!="Rug" and data[id]!=original.get(id):
+		var x=room.annex.opening
+		for path in [Rect2(x-5.35,room.back_z()-4.,10.7,4.2),Rect2(-11.,4.2,5.,7.6),Rect2(room.extent+6.,8.,5.,6.9)]:
+			var passage=PackedVector2Array([path.position,Vector2(path.end.x,path.position.y),path.end,Vector2(path.position.x,path.end.y)])
+			if not Geometry2D.intersect_polygons(poly,passage).is_empty(): return "请留出房门通道"
 	for other in kinds:
 		if other==id or not other in data or id=="Rug" or other=="Rug": continue
 		if not Geometry2D.intersect_polygons(poly,corners(other)).size(): continue
@@ -293,14 +304,14 @@ func cycle_level():
 	info.text="将鱼缸拖到架子上  ·  目标为"+["下","中","上"][level]+"层"
 
 func reset_camera():
-	pan=Vector3(room.extent*.5,0,5.)
+	pan=Vector3(room.extent*.5,0,4.+room.deeper*.5)
 	yaw=0.
 	pitch=PI*.5
-	zoom=maxf(32.,(room.extent+23.)/get_viewport_rect().size.aspect())
+	zoom=maxf(32.+room.deeper,(room.extent+23.)/get_viewport_rect().size.aspect())
 	frame()
 
 func frame():
-	room.cam.set_orthogonal(zoom,.05,500.)
+	room.cam.set_orthogonal(zoom,.05,4000.)
 	room.cam.rotation=Vector3(-pitch,yaw,0)
 	room.cam.position=pan+room.cam.basis.z*65.
 	update_wall()
@@ -318,7 +329,7 @@ func face_wall():
 	yaw=PI
 	pitch=.22
 	zoom=23.
-	pan=Vector3(point(active).x,3.,14.)
+	pan=Vector3(point(active).x,3.,room.back_z()-2.)
 	frame()
 
 func toggle_overhead():
@@ -348,6 +359,7 @@ func begin():
 	room.orbit=false
 	room.row.hide()
 	room.label.hide()
+	room.shortcuts.hide()
 	show()
 	for node in room.shell: node.hide()
 	reset_camera()
@@ -386,6 +398,7 @@ func finish(save):
 	room.meter.tab.show()
 	room.row.show()
 	room.label.show()
+	room.shortcuts.show()
 	room.cam.projection=Camera3D.PROJECTION_PERSPECTIVE
 	room.overview()
 
@@ -413,7 +426,7 @@ func choose(id):
 		for z in range(10,-4,-1):
 			for x in range(-8,int(room.extent)+9):
 				var i=kinds[id]
-				data[id]=[float(x),15.89-ITEMS[i][3]*.5,180.,5.8 if i==17 else 1.] if i in WALL else [float(x),float(z),0.]
+				data[id]=[float(x),wall_z(i),180.,5.8 if i==17 else 1.] if i in WALL else [float(x),float(z),0.]
 				if not valid(id):
 					apply()
 					describe()
@@ -485,7 +498,7 @@ func move_to(p):
 	else:
 		var q=(p-offset).snapped(Vector2(.1,.1))
 		if kinds[active] in WALL:
-			data[active]=[q.x,old[1],180.,clampf(start_y-q.y,-4.2,10.15-ITEMS[kinds[active]][4])]
+			data[active]=[q.x,old[1],180.,clampf(start_y-q.y,-4.2,10.15+room.taller-ITEMS[kinds[active]][4])]
 		else: data[active]=[q.x,q.y,old[2]]
 	var problem=valid(active)
 	if problem:
@@ -536,7 +549,7 @@ func _gui_input(e):
 			frame()
 		elif e.button_mask&MOUSE_BUTTON_MASK_MIDDLE:
 			pan+=(-room.cam.basis.x*e.relative.x+room.cam.basis.y*e.relative.y)*zoom/size.y
-			pan=pan.clamp(Vector3(-10,-5,-8),Vector3(room.extent+10,11,16))
+			pan=pan.clamp(Vector3(-10,-5,-8),Vector3(room.extent+10,11+room.taller,room.back_z()))
 			frame()
 		elif dragging and e.button_mask&MOUSE_BUTTON_MASK_LEFT:
 			var p=local_point(e.position)
@@ -580,7 +593,7 @@ func _gui_input(e):
 		else:
 			var delta=(e.position-size*.5)/size.y
 			var old=zoom
-			zoom=clampf(zoom*(.87 if up else 1./.87),5.,52.)
+			zoom=clampf(zoom*(.87 if up else 1./.87),5.,maxf(52.,room.extent+23.))
 			pan+=(room.cam.basis.x*delta.x-room.cam.basis.y*delta.y)*(old-zoom)
 			frame()
 

@@ -7,8 +7,11 @@ uniform vec3 star;
 uniform bool inland=false;
 uniform bool water=false;
 uniform bool quiet=false;
+uniform float swell;
+uniform vec4 fleet[3];
 varying vec3 world;
 varying vec2 shore_pos;
+varying vec3 eye;
 float hash(vec2 v){return fract(sin(dot(v,vec2(61.91,22.41)))*12451.43);}
 float noise(vec2 v){
 	vec2 i=floor(v),f=fract(v);
@@ -16,8 +19,10 @@ float noise(vec2 v){
 	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
 }
 void vertex(){
-	shore_pos=VERTEX.xz+vec2(0.,-180.);
+	eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+	shore_pos=VERTEX.xz+vec2(0.,-1075.);
 	if(water){
+		VERTEX.y+=.72*sin(dot(shore_pos,vec2(.024,.049))+swell)+.35*sin(dot(shore_pos,vec2(-.058,.034))+1.5*swell);
 		VERTEX.y+=.17*sin(VERTEX.z*.84+TIME*1.35+sin(VERTEX.x*.25))+.1*sin(dot(VERTEX.xz,vec2(.35,.63))+TIME);
 	}
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -43,26 +48,39 @@ void fragment(){
 	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day));
 	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);
 	if(!inland && (water || d.y<-.009)){
-		vec2 q=d.xz*(CAMERA_POSITION_WORLD.y+10.)/max(.005,-d.y);
-		if(water){q=world.xz-CAMERA_POSITION_WORLD.xz;}
-		float nearest=1.-smoothstep(15.,145.,length(q));
-		vec2 v=q+CAMERA_POSITION_WORLD.xz;
+		vec2 q=d.xz*(eye.y+57.)/max(.005,-d.y);
+		if(water){q=shore_pos-eye.xz+vec2(0.,1075.);}
+		float nearest=1.-smoothstep(148.,520.,length(q));
+		vec2 v=(water?shore_pos:q+eye.xz)*.17;
 		float t=TIME*.63;
 		float deep=noise(v*.061+vec2(.1*t,.23*t));
 		float roll=sin(v.y*1.8+deep*7.+v.x*.27+t*2.);
 		float fine=noise(v*vec2(.54,2.8)+vec2(.36*t,t)+deep*3.);
 		float crest=roll*.19+fine*.72+.22*deep;
-		float ripple=1.-smoothstep(90.,440.,length(q));
+		float ripple=1.-smoothstep(250.,1400.,length(q));
 		float path=exp(-pow(abs(d.x-star.x)*10./(1.+1.7*abs(d.y)),2.));
 		sea+=vec3(.004,.209,.139)*nearest*(.53+deep*.74)*(.1+.9*day);
 		sea=mix(sea,vec3(.27,.192,.207),gold*.56);
-		sea*=.86+.29*deep+.26*(crest-.5)*ripple;
+		sea*=.94+(.29*deep-.08+.26*(crest-.5))*ripple;
 		sea=mix(sea,horizon,.43*(1.-smoothstep(.0,.075,-d.y)));
 		if(quiet){sea*=.62; ripple*=.22; path*=.24;}
-		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple);
+		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple) * (.3+.7*ripple);
 		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.86,.99,crest)*ripple;
 		if(water){
-			float surf=shore_pos.y+24.8-1.22*sin(shore_pos.x*.32)+sin(t*1.4+deep*2.);
+			for(int i=0;i<3;i++){
+				vec4 boat=fleet[i];
+				vec2 delta=shore_pos-boat.xy;
+				if(dot(delta,delta)<24000.){
+					vec2 bow=vec2(cos(boat.z),-sin(boat.z));
+					float x=dot(delta,bow)/max(boat.w,.1);
+					float y=abs(dot(delta,vec2(-bow.y,bow.x)))/max(boat.w,.1);
+					float edge=(1.-smoothstep(.05,.58,abs(y-1.14+pow(max(x,0.)*.29,3.)-.19*max(-x-1.,0.)+.27*(fine-.5))));
+					float bank=smoothstep(-10.,-2.,x)*(1.-smoothstep(3.,3.8,x));
+					sea*=1.-.34*bank*(1.-smoothstep(.9,2.6,y));
+					sea+=vec3(.53,.71,.72)*bank*edge*(.24+.76*fine)*day;
+				}
+			}
+			float surf=(shore_pos.y+147.-9.*sin(shore_pos.x*.047)-3.*sin(shore_pos.x*.107))*.17+sin(t*1.4+deep*2.);
 			float inlet=1.-smoothstep(0.,7.,abs(surf));
 			sea=mix(sea,vec3(.071,.58,.53),inlet*.32*day);
 			float lace=abs(sin(3.1*surf+fine*4.-t*2.));

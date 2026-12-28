@@ -203,26 +203,55 @@ func _ready():
 
 func regroup(_members,_g): pass
 
+var yaw_speed=0.
+var tilt_speed=0.
+var wake=Vector3.ZERO
+var drive=0.
+var pulse=0.
+var previous_speed=0.
+var fin_turn=0.
+var recoil=0.
+
 func aim_at(target,dt,rate):
 	var gap=target-position
-	var delta_yaw=angle_difference(heading,atan2(-gap.z,gap.x))
-	steering=lerpf(steering,clampf(delta_yaw,-1.,1.),minf(dt*8.,1.))
-	heading+=clampf(delta_yaw,-rate*dt,rate*dt)
-	pitch=move_toward(pitch,clampf(atan2(gap.y,Vector2(gap.x,gap.z).length()),-1.,1.19),dt*rate*.72)
+	var planar=Vector2(gap.x,gap.z).length()
+	var turn=angle_difference(heading,atan2(-gap.z,gap.x)) if planar>.035 else 0.
+	# Keep the chosen side of a U-turn when a moving target crosses directly behind.
+	if absf(turn)>2.85 and yaw_speed*turn<-.35: turn=signf(yaw_speed)*absf(turn)
+	var urgency=smoothstep(3.,8.,rate)
+	var limit=rate*lerpf(.8,1.08,clampf(HABIT[variant][1]/6.,0.,1.))
+	var response=lerpf(9.,17.,urgency)
+	var desired=limit*tanh(turn*(1.8+urgency))
+	yaw_speed=lerpf(yaw_speed,desired,1.-exp(-dt*response))
+	heading+=yaw_speed*dt
+	steering=clampf(yaw_speed/3.5,-1.,1.)
+	var slope=atan2(gap.y,maxf(planar,.035))
 	if station!="上浮换气" and display_time<=0. and not is_instance_valid(meal_target):
-		pitch=clampf(pitch,-.4,.45)
-	return maxf(.03,cos(delta_yaw))
+		slope=clampf(slope,-.4,.45)
+	tilt_speed=lerpf(tilt_speed,clampf((clampf(slope,-1.,1.19)-pitch)*5.,-rate*.72,rate*.72),1.-exp(-dt*10.))
+	pitch+=tilt_speed*dt
+	return .08+.92*smoothstep(-.41,.93,cos(turn))
+
+func advance_to(dest,dt):
+	var delta=dest-position
+	var travel=minf(speed*dt,delta.length())
+	if travel<.00001: return
+	var nose=Vector3(cos(heading)*cos(pitch),sin(pitch),-sin(heading)*cos(pitch))
+	var course=delta.normalized()
+	# Round the arc while the nose leads. Settle precisely on a nearby waypoint.
+	var weight=.63*smoothstep(.12,.62,delta.length())*smoothstep(-.8,.6,nose.dot(course))
+	position+=travel*course.lerp(nose,weight).normalized()
 
 func chase_food(dt):
 	if station=="沉木伏击":
 		flare=.7
-		speed=maxf(speed,BURST[variant]*.52)
+		pulse=1.
 		station="突袭"
 	var target=meal_target.position
 	var alignment=aim_at(target,dt,8.)
 	speed=move_toward(speed,BURST[variant],dt*14.)
 	var center=target-Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.52,.035,0)*scale.x
-	position=position.move_toward(center,alignment*speed*dt)
+	advance_to(center,dt*alignment)
 	if mouth().distance_to(target)<.46: bite=.16
 
 func gulp(special):
@@ -269,7 +298,7 @@ func breathe(dt):
 		goal=Vector3(clampf(position.x+.55*cos(heading),-2.85,2.85),ceiling-.32*scale.x,position.z*.8)
 	var dest=goal if bypass.is_zero_approx() else position+bypass
 	speed=move_toward(speed,1.16*aim_at(dest,dt,4.),dt*2.5)
-	position=position.move_toward(dest,speed*dt)
+	advance_to(dest,dt)
 	if mouth().y>=ceiling-.066 or time>air_limit:
 		var reached=mouth().y>=ceiling-.066
 		if reached:
@@ -289,7 +318,7 @@ func swim(dt):
 		domain=Vector3(clampf(position.x,-2.5,2.5),1.14,position.z)
 	if retreat>0.:
 		retreat-=dt
-		speed=3.4*aim_at(goal,dt,9.)
+		speed=move_toward(speed,3.4*aim_at(goal,dt,9.),dt*12.)
 	elif display_time>0.:
 		var bond=get_meta("record",{}).get("bond",0.)
 		var contact=mouth().distance_to(lure)
@@ -309,6 +338,7 @@ func swim(dt):
 	else:
 		if time<air_pause:
 			speed=0.
+			yaw_speed=0.
 			return
 		if time>=breath_at:
 			breathe(dt)
@@ -361,13 +391,35 @@ func swim(dt):
 			if station=="巡游": station="悬停"
 			position.y+=.023*dt*cos(time*1.84+variant)
 			pitch=move_toward(pitch,0.,dt*1.8)
-			steering=move_toward(steering,0.,dt*2.)
+			yaw_speed*=exp(-dt*9.)
+			tilt_speed*=exp(-dt*9.)
+			steering=yaw_speed/3.5
 		speed=move_toward(speed,0. if settled else (HABIT[variant][0]+flare*2.)*stride*comfort_speed*aim_at(dest,dt,3.),dt*2.)
-	position=position.move_toward(goal if bypass.is_zero_approx() or retreat>0 else position+bypass,dt*speed)
+	advance_to(goal if bypass.is_zero_approx() or retreat>0 else position+bypass,dt)
 	position.y=clampf(position.y,.65,ceiling-.18)
 
 func _process(delta):
+	var before=heading
 	super._process(delta)
+	var dt=clampf(delta,.0001,.05)
+	# Cascaded yaw response along the spine; larger, slower forms carry more lag.
+	var angular=clampf(angle_difference(before,heading)/dt,-7.,7.)
+	if courting: angular=clampf(steering*2.6,-4.,4.)
+	var delay=lerpf(.136,.084,smoothstep(3.,6.,HABIT[variant][1]))
+	var blend=1.-exp(-dt/delay)
+	wake.x=lerpf(wake.x,angular,blend)
+	wake.y=lerpf(wake.y,wake.x,blend)
+	wake.z=lerpf(wake.z,wake.y,blend)
+	fin_turn=lerpf(fin_turn,clampf(angular*.34,-1.,1.),1.-exp(-dt*12.))
+	var accel=(speed-previous_speed)/dt
+	previous_speed=speed
+	recoil=lerpf(recoil,clampf(-accel*.24,0.,1.),1.-exp(-dt*7.))
+	pulse=maxf(pulse-dt*2.8,clampf(accel*.13,0.,1.))
+	var bend=Vector3(wake.x*.82,wake.x*.67+wake.y*1.34,wake.y*.9+wake.z*2.5)*delay
+	bend=bend.clamp(Vector3.ONE*-1.48,Vector3.ONE*1.48)
+	var propulsion=.075+.56*smoothstep(.02,.96,speed)+.25*absf(fin_turn)+.51*pulse
+	drive=lerpf(drive,minf(1.16,propulsion),1.-exp(-dt*(13. if propulsion>drive else 5.)))
+	rotation.x=lean*.46+fin_turn*.105+.018*drive*sin(phase-.7)
 	display_time=maxf(0.,display_time-delta)
 	spread=move_toward(spread,flare,delta*(5. if variant==6 else 8.))
 	flare=maxf(0.,flare-delta*(.78 if variant>=4 else 1.35))
@@ -383,13 +435,17 @@ func _process(delta):
 		plates[i].rotation.y=(2*i-1)*(.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
 		var beat=stroke+.22*sin(stroke)+(.16+.78*(1.-smoothstep(.09,.52,speed)))*i+steering*(2*i-1)*.6
 		var scull=1.-.65*smoothstep(.42,2.,speed)
-		fins[i].rotation.y=(2*i-1)*(.27+scull*(.36+.32*sin(beat))+.34*show_fin)
-		fins[i].rotation.z=.38+.29*cos(beat)*scull
+		var side=2*i-1
+		var pivot=-side*fin_turn
+		fins[i].rotation.y=side*(.27+scull*(.36+.32*sin(beat))+.34*show_fin+.26*recoil+.24*pivot)
+		fins[i].rotation.z=.38+.29*cos(beat)*scull+.15*pivot
 		fins[i].rotation.x=(2*i-1)*.43*sin(beat+.81)
 		fins[i].scale.y=.71+.29*cos(beat+.92)
 	if not courting or bite>0.: jaw.rotation.z=-.34*smoothstep(0.,.13,bite)-.08*show_fin
 	gape_pose(smoothstep(0.,.15,bite))
 	for mat in skins:
+		mat.set_shader_parameter("spine",bend)
+		mat.set_shader_parameter("power",drive)
 		mat.set_shader_parameter("flare",show_fin)
 		mat.set_shader_parameter("belly",fullness)
 		mat.set_shader_parameter("stroke",stroke)

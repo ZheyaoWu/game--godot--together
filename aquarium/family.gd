@@ -7,7 +7,12 @@ const FIN={10:"小C",11:"大C",12:"粗C",13:"缎带",14:"长鳍",15:"长鳍"}
 const COST=[80,160,260,400]
 
 func capacity():
-	return 6+6*int(shop.state.pools)
+	return 6*(shop.state.order.size()+int(shop.state.pools))
+
+func expansion_price():
+	var n=int(shop.state.pools)
+	if n>=COST.size()*shop.state.order.size(): return 0
+	return COST[mini(n,COST.size()-1)]
 
 const TRAITS=["内向","活泼","社交大师","社恐","胆小","勇敢"]
 var personality_rng=RandomNumberGenerator.new()
@@ -125,17 +130,19 @@ func persist(old):
 
 func expand():
 	var s=shop.state
-	var n=int(s.pools)
-	if n>=COST.size() or s.coins<COST[n]: return
+	var price=expansion_price()
+	if price==0 or s.coins<price: return
 	var old=s.duplicate(true)
-	s.coins-=COST[n]
+	s.coins-=price
 	s.pools+=1
 	if persist(old): shop.refresh()
 
 func reserved():
-	var count=2 if shop.state.clutch else 0
-	for e in shop.state.owned:
-		if e.due>0: count+=2
+	var count=0
+	for tank in [shop.state]+shop.state.racks.values():
+		if tank.get("clutch",{}): count+=2
+		for e in tank.owned:
+			if e.inside and e.get("due",0)>0: count+=2
 	for pair in pairs:
 		if pair.stage!="rest": count+=2
 	return count
@@ -253,6 +260,7 @@ func retime(at=-1):
 			e.due=stamp+maxi(1,roundi((e.due-stamp)*ratio))
 			e.span=maxi(1,roundi(e.span*ratio))
 	for e in s.fry:
+		if e.get("home_tier",s.tier)!=s.tier: continue
 		for key in ["sub_at","until"]:
 			if e[key]>stamp: e[key]=stamp+maxi(1,roundi((e[key]-stamp)*ratio))
 	return true

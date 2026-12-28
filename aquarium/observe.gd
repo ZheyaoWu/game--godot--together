@@ -3,6 +3,10 @@ extends CanvasLayer
 var shop
 var camera:Camera3D
 var home:Transform3D
+var straight:Transform3D
+var orbiting=false
+var azimuth=0.
+var elevation=0.
 var base_fov:float
 var enter=Button.new()
 var bar=HBoxContainer.new()
@@ -20,6 +24,8 @@ var origin=Vector2.ZERO
 func _ready():
 	camera=get_parent().get_child(0)
 	home=camera.transform
+	straight=home
+	elevation=atan2(2.78,12.)
 	base_fov=camera.fov
 	layer=shop.layer+1
 	add_child(enter)
@@ -128,7 +134,27 @@ func _process(dt):
 			if slot!=null: state="与 #"+shop.state.owned[slot].uid+" 嬉游 · "+state
 		ratio_label.text=" %.2f×   /   随游笔记   ·   %s "%[zoom,state]
 
+func can_orbit():
+	return not observing and shop.tank_list!=null and shop.visible and not shop.walking and not shop.viewing and shop.page<0 and not shop.garden.editing and shop.feeding.selected<0 and shop.elapsed<0 and camera.current and not shop.journal.shade.visible and not shop.diary.shade.visible and not shop.feeding.death_layer.visible and not shop.tank_list.visible
+
+func rotate_view(delta):
+	azimuth=clampf(azimuth-delta.x*.0055,-1.19,1.19)
+	elevation=clampf(elevation+delta.y*.005,.016,1.19)
+	var aim=Vector3(0,1.7,0)
+	var radius=straight.origin.distance_to(aim)
+	camera.position=aim+Vector3(0,0,radius).rotated(Vector3.RIGHT,-elevation).rotated(Vector3.UP,azimuth)
+	camera.look_at(aim)
+	home=camera.transform
+
 func _input(event):
+	if orbiting:
+		if (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed) or not can_orbit():
+			orbiting=false
+		elif event is InputEventMouseMotion:
+			if event.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+				rotate_view(event.relative)
+				get_viewport().set_input_as_handled()
+			else: orbiting=false
 	if not observing: return
 	if event.is_action_pressed("ui_cancel"):
 		if picker.get_popup().visible: return
@@ -158,6 +184,15 @@ func _input(event):
 		pick(index)
 
 func _unhandled_input(event):
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and can_orbit():
+		orbiting=not event.double_click
+		if event.double_click:
+			azimuth=0.
+			elevation=atan2(2.78,12.)
+			home=straight
+			camera.transform=home
+		get_viewport().set_input_as_handled()
+		return
 	if not observing or not event is InputEventMouseButton or not event.pressed: return
 	match event.button_index:
 		MOUSE_BUTTON_LEFT:

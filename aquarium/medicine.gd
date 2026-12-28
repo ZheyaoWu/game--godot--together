@@ -6,6 +6,7 @@ var buttons=[]
 var room=preload("res://ward.gd").new()
 var layout=[]
 var overview=Button.new()
+var walk=Button.new()
 var splashed={}
 func _ready():
 	shop=get_parent()
@@ -14,6 +15,14 @@ func _ready():
 	room.hide()
 	shop.btn(shop.put(shop,overview,18,172,118,40),"鱼房全景",toggle)
 	overview.hide()
+	shop.btn(shop.put(shop,walk,18,223,118,40),"走进鱼房",func():
+		var fry=shop.nursery
+		shop.enter_room()
+		if shop.walking:
+			var gallery=shop.get_parent().get_child(-1)
+			if fry: gallery.visit_nursery()
+			else: gallery.visit_ward())
+	walk.hide()
 	for i in 3:
 		var film=MeshInstance3D.new()
 		film.mesh=QuadMesh.new()
@@ -130,6 +139,8 @@ func dose(i):
 
 func _process(_dt):
 	var visible=shop.viewing and not shop.nursery and shop.page<0
+	walk.visible=shop.viewing and shop.page<0
+	walk.text="走进育苗室" if shop.nursery else "走进检疫室"
 	var now=Time.get_unix_time_from_system()
 	for i in 3:
 		overview.visible=visible

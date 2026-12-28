@@ -3,6 +3,7 @@ const NAMES=["挂壁循环过滤器","恒温加热棒","水草灯"]
 const FISH_BONUS=[20,15]
 const COST=[50,30,30]
 const DESC=["持续减少水中污物","可调恒温 · 18～30°C","满亮度时分株加快 50%"]
+var guard
 var shop
 var tank
 var display=Label.new()
@@ -49,7 +50,7 @@ signal built
 func _ready():
 	shop=get_parent()
 	tank=shop.get_parent()
-	var guard=preload("res://lid.gd").new()
+	guard=preload("res://lid.gd").new()
 	guard.shop=shop
 	tank.add_child(guard)
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
@@ -317,6 +318,7 @@ func offer(title,desc,price,locked,callback):
 	var p=Panel.new()
 	p.custom_minimum_size=Vector2(278,157)
 	shop.grid.add_child(p)
+	p.set_meta("product",title)
 	p.add_theme_stylebox_override("panel",shop.style("f4ffdf","98d56b",16))
 	shop.caption(shop.put(p,Label.new(),4,8,270,32),title,19)
 	shop.caption(shop.put(p,Label.new(),4,40,270,54),desc,15)
@@ -591,6 +593,8 @@ func cards():
 		var lock="当前鱼缸" if i==t else ("前往鱼缸" if str(i) in s.racks else "")
 		var b=offer(SIZE[i]+" cm", "独立新缸  ·  容量 %d 尾\n造景网格 %d × %d"%[LIMIT[i],12*(i+1),ROWS_Z[i]],PRICE[i],lock,upgrade.bind(i))
 		if i!=t: b.disabled=false
+	for panel in shop.grid.get_children():
+		preload("res://product_view.gd").insert(self,panel)
 
 func upgrade(i):
 	var s=shop.state

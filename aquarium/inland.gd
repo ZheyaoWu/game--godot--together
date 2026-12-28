@@ -141,11 +141,6 @@ func cabin(half):
 	for part in receivers: part.material_override.next_pass=flecks
 	for side in [-1,1]:
 		bar(self,Vector3(side*half*.59,3,-7.78),Vector3(.35,14.42,.42),"854e31")
-		if quiet: continue
-		for i in 18:
-			bar(self,Vector3(side*(half-.23),-4.72+i*.9,4.),Vector3(.37,.88,24.),["a0643d","a66b45","a87047"][i%3])
-		for i in 5:
-			bar(self,Vector3(side*(half-.52),2.86,-7.+i*5.4),Vector3(.52,15.82,.48),"603721")
 	bar(self,Vector3(0,-2.8,-7.99),Vector3(half*2.,2.6,.48),"925936")
 	bar(self,Vector3(0,-1.45,-7.84),Vector3(half*2.,.26,1.12),"ca935f")
 
@@ -208,7 +203,7 @@ func woods():
 				piece(canopy,b,Vector3(3.,rng.randf_range(1.,3.5),2.8),Color(rng.randf(),1,0,0))
 	for i in 1500:
 		var p=Vector3(rng.randf_range(-38.,38.),-5.45,rng.randf_range(-32.,-9.))
-		if absf(p.x-3.*sin(p.z*.18))<2.: continue
+		if absf(p.x-3.*sin(p.z*.18))<2. or (not quiet and p.z> -17.): continue
 		var rot=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.BACK,rng.randf_range(.1,1.))
 		piece(blades,p,Vector3(.42,rng.randf_range(.8,2.6),.13),Color(rng.randf(),1,0,0),rot)
 	# Distances, half-width, fireflies, leaves, perspective compensation.

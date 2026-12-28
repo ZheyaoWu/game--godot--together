@@ -17,6 +17,7 @@ var expand=Button.new()
 var transfer=Button.new()
 var store_button=Button.new()
 var confirm=ConfirmationDialog.new()
+var receipt=RichTextLabel.new()
 var detail=Panel.new()
 var tabs=[]
 var picks={}
@@ -87,9 +88,12 @@ func _ready():
 	detail.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	detail.add_theme_stylebox_override("panel",shop.style("fffaeb","79b69c",20))
 	detail.hide()
-	add_child(admit)
-	admit.confirmed.connect(admit_one)
+	add_child(homes)
+	homes.add_theme_stylebox_override("panel",shop.style("fff9e9","87ab91",20))
 	add_child(confirm)
+	confirm.add_child(receipt)
+	receipt.add_theme_font_size_override("normal_font_size",17)
+	receipt.hide()
 	confirm.confirmed.connect(execute)
 	shop.btn(shop.put(shop,net_button,831,90,73,46),"捞鱼",begin_net,true)
 	shop.btn(shop.put(shop,quick,1013,100,123,42),"批量管理",manage_pool,true)
@@ -151,7 +155,6 @@ func open(group=Stock.MAIN,draw_now=true):
 			add_target("听荷池 · 余 %d"%(Stock.LOTUS_LIMIT-shop.state.lotus_pool.size()),Stock.LOTUS)
 		if src!=Stock.POND:
 			add_target("庭院圆池 · 余 %d"%(Stock.LIMIT-shop.state.outdoor.size()),Stock.POND)
-			if src==Stock.CHECK and db.records(src).all(func(e):return shop.too_large(e,shop.state.tier)): target.select(target.item_count-1)
 	if src in [Stock.LOTUS,Stock.POND] and shop.state.lotus_open: target.select(target.item_count-1)
 	transfer.disabled=target.item_count==0
 	transfer.text="送检疫池" if src==Stock.STORE else ("转缸" if src==Stock.MAIN else "一键入缸")
@@ -211,7 +214,7 @@ func render(scroll=0):
 		var b=shop.put(cell,Button.new(),4,4,173,148)
 		b.flat=true
 		b.pressed.connect(show_detail.bind(e))
-		var name_label=shop.caption(shop.put(cell,Label.new(),9,5,120,28),name_for(e),15)
+		var name_label=shop.caption(shop.put(cell,Label.new(),9,5,78,28),name_for(e),15)
 		name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		portrait(cell,e,9,31,163,65)
@@ -220,6 +223,8 @@ func render(scroll=0):
 			var gem=shop.caption(shop.put(cell,Label.new(),10,37,34,26),"✦",21,"f22b98")
 			sparkles.append(gem)
 		var state_label=shop.caption(shop.put(cell,Label.new(),5,120,171,26),"",14,"577159")
+		var price=shop.caption(shop.put(cell,Label.new(),88,5,51,27),"%d 金"%db.value(e,src),13,"995319")
+		price.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		var tick=shop.put(cell,CheckBox.new(),137,3,40,35)
 		tick.button_pressed=picks.has(e.uid)
 		tick.toggled.connect(mark.bind(e.uid))
@@ -261,8 +266,10 @@ func summary():
 	ponds.add_theme_font_size_override("font_size",16)
 	expand.size.x=165 if ponds.visible else 358
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
+	if src in [Stock.CHECK,Stock.FRY] and target.selected>=0:
+		transfer.text="选缸放入" if target.get_selected_metadata()>=0 else "移入鱼池"
 	transfer.disabled=target.selected<0
-	if not transfer.disabled:
+	if not transfer.disabled and target.get_selected_metadata()<0:
 		for e in shown:
 			if (picks.has(e.uid) or picks.is_empty()) and shop.needs_lid(e,target.get_selected_metadata()):
 				transfer.disabled=true
@@ -307,12 +314,25 @@ func upgrade():
 		shade.add_child(garden)
 		return
 	pending=[]
+	receipt.hide()
+	receipt.custom_minimum_size=Vector2.ZERO
+	confirm.get_label().show()
+	confirm.ok_button_text="确认扩容"
 	confirm.title="扩容仓库鱼池"
 	confirm.dialog_text="花费 %d 金币，容量从 %d 格增加到 %d 格？"%[db.price(),db.capacity(),db.capacity()+25]
 	confirm.popup_centered()
 
 func request_target():
-	if target.selected>=0: request(target.get_selected_metadata())
+	if target.selected<0: return
+	if target.get_selected_metadata()>=0:
+		var ids=[]
+		for e in shown:
+			if picks.has(e.uid) or (picks.is_empty() and db.locked(e,src)==""): ids.append(e.uid)
+		if ids.is_empty():
+			status.text="没有可以入缸的小鱼"
+			return
+		choose_home(src,ids,true)
+	else: request(target.get_selected_metadata())
 
 func request(dest):
 	var explicit=not picks.is_empty()
@@ -320,6 +340,7 @@ func request(dest):
 	var total=0
 	var extra=0
 	var premium=[]
+	var rows=PackedStringArray()
 	var shiny=0
 	var skipped=0
 	for e in shown:
@@ -330,6 +351,9 @@ func request(dest):
 			continue
 		ids[e.uid]=true
 		var offer=Stock.quote(shop,e,src==Stock.FRY)
+		if dest==Stock.SALE:
+			var who=shop.state.book[e.uid].get("nickname","").strip_edges().left(10)
+			rows.append("#%s  %s %s%s    ·    %d 金币"%[e.uid,who,shop.STOCK[int(e.id)][0],shop.sex(e),offer.total])
 		total+=offer.total
 		extra+=offer.bonus
 		if offer.bonus: premium.append(offer.detail)
@@ -345,14 +369,24 @@ func request(dest):
 	if dest==Stock.SALE:
 		for e in shown: boxes[e.uid][0].button_pressed=ids.has(e.uid)
 	pending=ids.keys()
-	var label="出售" if dest==Stock.SALE else ("送入仓库" if dest==Stock.STORE else target.text)
+	var label="出售" if dest==Stock.SALE else ("送入仓库" if dest==Stock.STORE else "移入"+target.text.get_slice(" · ",0))
 	confirm.title=label
+	confirm.ok_button_text="确认出售" if dest==Stock.SALE else "确认转移"
+	confirm.cancel_button_text="取消"
 	confirm.dialog_text=("勾选" if explicit else "全部符合条件的")+" %d 尾，确定%s？"%[pending.size(),label]
 	if dest==Stock.SALE: confirm.dialog_text+="\n出售将永久删除这 %d 条鱼的日记，共获得 %d 金币。\n想保留日记请取消并放入仓库。已跳过 %d 条锁定鱼。"%[pending.size(),total,skipped]
 	if dest==Stock.SALE and ids.keys().any(func(uid):return shop.state.book[uid].origin.begins_with("野采")): confirm.dialog_text+="\n钓获纪录和对应的纪录照会保留。"
 	if extra and dest==Stock.SALE:
 		confirm.dialog_text+="\n"+(premium[0] if premium.size()==1 else "%d 尾优质孔雀鱼"%premium.size())+" · 已含加价 %d 金币"%extra
 	if shiny: confirm.dialog_text+="\n其中有 %d 尾闪光鱼。"%shiny
+	receipt.visible=dest==Stock.SALE
+	confirm.get_label().visible=not receipt.visible
+	receipt.custom_minimum_size=Vector2.ZERO
+	if receipt.visible:
+		receipt.custom_minimum_size=Vector2(540,mini(384,206+rows.size()*28))
+		receipt.text=confirm.dialog_text+"\n\n逐尾售价  ·  已含品质加价\n"+"\n".join(rows)
+		receipt.scroll_to_line(0)
+		confirm.dialog_text=""
 	confirm.reset_size()
 	confirm.popup_centered()
 
@@ -470,9 +504,8 @@ func show_detail(e):
 	var why=db.locked(e,src)
 	if e.get("protected_sale",false): why="已锁定 · 禁止出售"
 	var desc="%s    ·    %s    ·    %s    ·    F%d    ·    %s\n词条   %s   /   %s    ·    %s\n%s    ·    %s"%[Stock.QUALITY[g],shop.sex(e),bio.get("nature",""),bio.gen,"#"+e.uid,("精英 / " if e.get("elite",false) else "")+e.fin,bio.origin,"变异色" if g==5 else "常规色",place,why if why else "可管理"]
-	if int(e.id)<16 and not why:
-		var offer=Stock.quote(shop,e,src==Stock.FRY)
-		desc+=" · 售 %d 金币"%offer.total+("（含加价 %d）"%offer.bonus if offer.bonus else "")
+	var offer=Stock.quote(shop,e,src==Stock.FRY)
+	desc+=" · 售 %d 金币"%offer.total+("（含加价 %d）"%offer.bonus if offer.bonus else "")
 	if int(e.id) in preload("res://lineage.gd").DRAGONS: desc+="   ·   熟悉度 %d/100"%e.get("bond",0)
 	if e.has("plumage"):
 		shop.btn(shop.put(detail,Button.new(),365,54,106,38),"选育家谱",ancestry.bind(e.uid,e),true)
@@ -593,7 +626,7 @@ func _process(_dt):
 		update_labels()
 
 func _unhandled_input(e):
-	if shop.walking or purchase.visible or confirm.visible or admit.visible: return
+	if shop.walking or purchase.visible or confirm.visible or homes.visible: return
 	if e.is_action_pressed("ui_cancel") and (net or shade.visible):
 		if is_instance_valid(garden): garden.finish()
 		elif detail.visible: hide_detail()
@@ -609,26 +642,65 @@ func _unhandled_input(e):
 			if floori(item[3]/3.)==shop.quarantine_page: stock[item[0]]=item[0].get_meta("patient_uid")
 	var uid=nearest(e.position,stock)
 	if not uid: return
-	if shop.nursery:
-		get_viewport().set_input_as_handled()
-		var problem=db.check(Stock.FRY,[uid],int(shop.state.tier))
-		if problem:
-			shop.note.text=problem
-			return
-		juvenile=uid
-		admit.title="育苗区 · 确认入缸"
-		admit.dialog_text="将 %s 放入%s吗？"%[shop.family.label(uid),shop.tank_name()]
-		admit.ok_button_text="确认入缸"
-		admit.cancel_button_text="取消"
-		admit.popup_centered()
-		return
-	var why=db.move(Stock.CHECK,[uid],int(shop.state.tier))
-	shop.note.text=why if why else "已移入主缸  ·  "+shop.family.label(uid)
 	get_viewport().set_input_as_handled()
+	choose_home(Stock.FRY if shop.nursery else Stock.CHECK,[uid])
 
-var juvenile=""
-var admit=ConfirmationDialog.new()
+var homes=PopupPanel.new()
+var home_cards
 
-func admit_one():
-	var why=db.move(Stock.FRY,[juvenile],int(shop.state.tier))
-	shop.note.text=why if why else "已移入主缸  ·  "+shop.family.label(juvenile)
+func choose_home(source,ids,batch=false):
+	if ids.is_empty(): return
+	if is_instance_valid(home_cards):
+		homes.remove_child(home_cards)
+		home_cards.queue_free()
+	home_cards=VBoxContainer.new()
+	homes.add_child(home_cards)
+	var heading=Label.new()
+	home_cards.add_child(heading)
+	shop.caption(heading,"选择目标鱼缸   ·   %d 尾    /    造景俯视图"%ids.size(),21)
+	var scroller=ScrollContainer.new()
+	scroller.custom_minimum_size=Vector2(852,mini(424,ceili(shop.state.order.size()/3.)*208))
+	home_cards.add_child(scroller)
+	var cards=GridContainer.new()
+	cards.columns=3
+	scroller.add_child(cards)
+	for tier in shop.state.order:
+		var active=tier==shop.state.tier
+		var tank=shop.state if active else shop.state.racks[str(tier)]
+		var why=db.check(source,ids,tier)
+		var free=shop.gear.LIMIT[tier]-(shop.previews.size() if active else tank.owned.size())
+		var b=Button.new()
+		cards.add_child(b)
+		b.custom_minimum_size=Vector2(273,202)
+		shop.paint(b,why=="" and active)
+		b.disabled=why!=""
+		b.tooltip_text=why
+		var title_text="%d 号缸%s  ·  %s cm"%[shop.state.order.find(tier)+1,"  当前" if active else "",shop.gear.SIZE[tier]]
+		shop.caption(shop.put(b,Label.new(),4,4,265,34),title_text,16)
+		shop.put(b,preload("res://tank_plan.gd").new(),9,40,255,94).setup(shop,tank)
+		var species_list=[]
+		for entry in tank.owned:
+			var name_text=shop.STOCK[int(entry.id)][0]
+			if entry.inside and not name_text in species_list: species_list.append(name_text)
+		var tags="、".join(species_list.slice(0,2))+(" 等" if species_list.size()>2 else "")
+		var summary_label=shop.caption(shop.put(b,Label.new(),5,134,263,27),"余 %d 位  ·  "%free+(tags if tags else "空缸"),14)
+		summary_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		var line=shop.caption(shop.put(b,Label.new(),6,159,261,32),why if why else "放入这口缸",15,"ae4124" if why else "28683e")
+		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.pressed.connect(move_home.bind(source,ids,tier,batch))
+	var cancel=Button.new()
+	home_cards.add_child(cancel)
+	shop.btn(cancel,"取消",homes.hide)
+	homes.reset_size()
+	homes.popup_centered()
+
+func move_home(source,ids,tier,batch):
+	homes.hide()
+	if batch:
+		for i in target.item_count:
+			if target.get_item_metadata(i)==tier: target.select(i)
+		for uid in ids: boxes[uid][0].button_pressed=true
+		request(tier)
+		return
+	var result=db.move(source,ids,tier)
+	shop.note.text=result if result else "已移入 %d 号缸    ·    "%(shop.state.order.find(tier)+1)+shop.family.label(ids[0])

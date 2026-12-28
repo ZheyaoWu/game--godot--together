@@ -13,6 +13,7 @@ var width=0.
 func _ready():
 	shop=get_parent()
 	panels=[shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button]
+	if shop.settings_button: panels.append(shop.settings_button)
 	for panel in panels: offsets.append(panel.offset_left)
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	offset_left=-72
