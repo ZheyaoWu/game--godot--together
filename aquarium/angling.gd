@@ -114,7 +114,7 @@ func choose(index):
 	status.visible=mode!=0
 	for m in gear.get_children(): m.free()
 	for m in hook.get_children(): m.free()
-	r.tip.text=NET_HELP
+	r.tip.text=preload("res://preferences.gd").hints(NET_HELP)
 	if mode==0: return
 	level=wear[mode+5]
 	bait=wear[5 if mode==2 else 4]
@@ -234,7 +234,7 @@ func press(button,down):
 		phase="fight"
 		duel=preload("res://fish_fight.gd").new(selected)
 		cork.hide()
-		r.tip.text="滚轮调泄力   Shift 追鱼   左键收线   松开卸力   疲惫后右键抄鱼   R 放生"
+		r.tip.text=preload("res://preferences.gd").hints("滚轮调泄力   Shift 追鱼   左键收线   松开卸力   疲惫后右键抄鱼   R 放生")
 		timer=0.
 		tension=.32
 		holding=true
@@ -473,7 +473,7 @@ func update(dt):
 			var side=r.cam.to_local(selected.model.position)
 			hint=("右转" if side.x>0. else "左转") if absf(side.x)>absf(side.y) or side.z>=0. else ("抬头" if side.y>0. else "低头")
 		status.text="体力 %d%% · 张力 %d%% · %s"%[ceili(duel.stamina*100.),roundi(tension*100.),hint]
-		r.tip.text="滚轮调泄力 %d%%   余线 %.1f m   Shift 追鱼   左键收线   松开卸力   右键抄鱼   R 放生"%[drag,duel.capacity-duel.line_out]
+		r.tip.text=preload("res://preferences.gd").hints("滚轮调泄力 %d%%   余线 %.1f m   Shift 追鱼   左键收线   松开卸力   右键抄鱼   R 放生"%[drag,duel.capacity-duel.line_out])
 	elif phase=="bite":
 		status.text="左键提竿 · 咬口 %.1f 秒"%maxf(0.,(4. if selected.e.get("elite",false) else 3.)+level*.22-timer)
 		status.modulate=Color("bdff94")

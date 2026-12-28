@@ -79,6 +79,7 @@ func _ready():
 	bgm.stream=preload("res://soundscape.gd").recording("res://view0.ogg")
 	if bgm.stream:
 		bgm.stream.loop=true
+		bgm.bus="Music"
 		bgm.volume_db=-12
 		bgm.play()
 	orbit()
@@ -107,6 +108,7 @@ func orbit():
 	prompt.modulate.a=.72+.28*cos(clock*1.75)
 
 func _input(event):
+	if event is InputEventKey and event.keycode==KEY_F10: return
 	if dive<0 and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
 		dive=0.
 		start=camera.position
@@ -150,6 +152,9 @@ func _process(dt):
 		if book: foam.reveal+=minf(dt,.04)
 		if book and foam.reveal>=1.46 and dive>=3.05:
 			book.shade.show()
+			book.shade.visibility_changed.connect(func():
+				if not book.shade.visible: book.shop.enter_room.call_deferred()
+			,CONNECT_ONE_SHOT)
 			book.paper.pivot_offset=book.paper.size*.5
 			book.paper.scale=Vector2.ONE*.55
 			book.shade.modulate.a=0.

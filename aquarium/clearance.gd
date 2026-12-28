@@ -26,6 +26,7 @@ func obstacles():
 		if k in [2,3]:
 			for c in obj.get_meta("swim_caps",[]):
 				solids.append([obj.transform*c[0],obj.transform*c[1],c[2]*obj.scale.x])
+				if k==3: timber.append(solids.back())
 		elif k>=4 and k not in [15,16]:
 			if not obj.has_meta("canopy"):
 				var box=AABB()
@@ -37,7 +38,6 @@ func obstacles():
 				var point=foliage.get_center()
 				point.y=maxf(.42,point.y+foliage.size.y*.11)
 				plants.append([point,minf(.42,foliage.size.x*.48),0])
-	timber=solids.duplicate()
 	for d in shop.gear.devices:
 		if not d.visible: continue
 		for m in d.get_children():
@@ -84,7 +84,7 @@ func bounds(f):
 		var floor_y=maxf(g.height_at(f.position),maxf(g.height_at(f.position+tail),g.height_at(f.position+head)))
 		a.y=maxf(a.y,floor_y+rim.y-minf(0.,minf(tail.y,head.y)))
 	var b=high-(tail+rim).max(head+Vector3.ONE*.14*f.scale.x)
-	if f.has_method("gulp") and is_instance_valid(f.meal_target):
+	if f.has_method("gulp") and (is_instance_valid(f.meal_target) or f.get("station")=="上浮换气" or f.time<f.air_pause):
 		b.y=minf(high.y-.04,high.y-head.y+.048)
 	f.position=f.position.clamp(a,b)
 
@@ -168,7 +168,7 @@ func plan(f):
 	if cruise and not f.corridor.is_zero_approx():
 		travel=f.corridor
 		f.bypass=travel
-	if travel.length_squared()<.006: return
+	if travel.length_squared()<.006 or (f.get("station")=="沉木伏击" and travel.length()<.32*f.scale.x): return
 	var reach=1.1+.58*f.scale.x+.21*f.speed
 	if not cruise: reach=minf(reach,travel.length())
 	var ahead=travel.normalized()*reach
@@ -270,6 +270,16 @@ func _process(dt):
 					f.route.clear()
 					f.goal=shelter
 			if not shop.preview and f.rock_no<0 and habits(f,fish,shop.garden.models,shop.garden): shop.family.play(f,f.partner)
+			if f.has_method("notice_player") and not f.servicing:
+				f.shelter=null
+				var best_gap=INF
+				for c in timber:
+					var spot=(c[0]+c[1])*.5-Vector3.UP*(c[2]+.34*f.scale.x+.09)
+					if spot.y<.77 or spot.y>2.15 or absf(spot.z)>.96 or absf(spot.x)>2.82: continue
+					var dist=spot.distance_squared_to(f.domain)
+					if dist<best_gap and not blocked(spot,spot+Vector3.UP*.02,.21*f.scale.x,solids):
+						best_gap=dist
+						f.shelter=spot
 			plan(f)
 	for pass_id in 3:
 		for i in fish.size():

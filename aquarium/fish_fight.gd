@@ -120,7 +120,16 @@ func step(h,dt):
 		if runs==1 and running: surge=maxf(surge,.93-.39*brake)
 	var desired=sprint*style[3]*surge+right*(control*1.04*engaged*force+.19*sin(h.timer*5.)*force)
 	desired+=world.current(p)*.21*force
-	if safe and delta.length()<1.3:
+	if stamina>0.:
+		# Keep a fighting radius even as the rod pulls the fish in.
+		var span=delta.length()
+		var pressure=clampf((4.8-span)*.95,-.55,2.2)
+		var pull=(.45+.32*brake if h.holding else 0.)*smoothstep(4.1,7.,span)
+		desired+=away*(maxf(.38,pressure)-pull)
+		desired+=right*side*(.42+.52*stamina)
+		desired+=away*maxf(0.,pressure-desired.dot(away))
+		if span>capacity*.72: desired-=away*maxf(0.,desired.dot(away))*.86
+	elif safe and delta.length()<1.3:
 		velocity=Vector3.ZERO
 	elif h.holding:
 		desired-=away*((2.1+1.94*brake)*(.16 if running else 1.) if big else 1.45+.23*h.level-.92*force)*smoothstep(.81,1.42,delta.length())
@@ -136,6 +145,14 @@ func step(h,dt):
 	if bed>-.22:
 		q=p
 		velocity=Vector3.ZERO
+		if stamina>0.:
+			for sign_side in [side,-side]:
+				var escape=(right*sign_side+away*.21).normalized()
+				var test=p+escape*.36
+				if world.ground(test.x,test.z)<-.32:
+					velocity=escape*1.26
+					q=p+velocity*dt
+					break
 		side*=-1.
 		burst=0.
 		bed=world.ground(p.x,p.z)

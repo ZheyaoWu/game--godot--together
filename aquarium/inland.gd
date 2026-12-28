@@ -18,6 +18,10 @@ func install(span,seed_value):
 	atmosphere(seed_value)
 	sky.set_shader_parameter("inland",true)
 	var half=span*.5
+	if terrace:
+		if forest: woods()
+		else: city()
+		return
 	if forest:
 		window(span)
 		cabin(half)

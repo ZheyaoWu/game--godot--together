@@ -215,12 +215,12 @@ func reset():
 	rise=0.
 	offset=0.
 	weight=0.
-	held=Input.is_key_pressed(KEY_SPACE)
+	held=preload("res://preferences.gd").held(KEY_SPACE)
 	hide()
 
 func pose(dt,eye,heading,distance,wet,fast):
 	var unit=scale.x
-	var down=Input.is_key_pressed(KEY_SPACE)
+	var down=preload("res://preferences.gd").held(KEY_SPACE)
 	if wet:
 		rise=0.
 		speed=0.
@@ -238,7 +238,7 @@ func pose(dt,eye,heading,distance,wet,fast):
 	beat+=distance/unit*PI/(.91 if fast else .63)
 	if not wet and rise==0. and floori(beat/PI)!=old: step(fast)
 	var bob=-.013*cos(beat*2.)*weight if not wet and rise==0. else 0.
-	var target=1. if not wet and not down and rise==0. and Input.is_key_pressed(KEY_CTRL) else 0.
+	var target=1. if not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
 	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
 	var bend=1.28*crouch
 	var drop=.751*(1.-cos(bend)) if not wet else 0.

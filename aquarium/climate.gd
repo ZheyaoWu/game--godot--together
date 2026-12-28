@@ -71,7 +71,15 @@ static func tank_lamp(s):
 
 static func intensity(s):
 	var cfg=tank_lamp(s)
-	return cfg.power*.01 if cfg.on else 0.
+	return cfg.power*.01*output(s) if cfg.on else 0.
+
+static func output(s,stamp=-1.):
+	var model=int(s.get("lamp_type",0)) if s.get("devices",[false,false,false])[2] else 0
+	if model>0 and s.get("timer",false):
+		var phase=fmod(stamp if stamp>=0. else s.get("playtime",0.),1200.)
+		var hour=floori((1080.+(phase-720.)*1.5 if phase>=720. else 360.+phase)/60.)%24
+		if posmod(hour-int(s.sunrise),24)>=posmod(int(s.sunset)-int(s.sunrise),24): return 0.
+	return [1.,1.12,1.4][model]
 
 static func goal(tank):
 	return clampf(tank.get("water_goal",25.),18.,30.)
@@ -142,7 +150,7 @@ static func advance(s,t,online=true):
 		for tank in tanks:
 			var group=str(int(tank.tier))
 			if not tank.get("wet",false):
-				if online: loads[group]=Power.aquarium(tank,r.controls,0.,0.,hours)
+				if online: loads[group]=Power.aquarium(tank,r.controls,0.,0.,hours,t-left+dt*.5)
 				continue
 			var water=tank.get("temp",22.)
 			var tau=110.+60.*int(tank.tier)
@@ -166,7 +174,7 @@ static func advance(s,t,online=true):
 				# Partial duty at the setpoint pays only for the heat actually moved.
 				var capacity=.075 if tank.thermal_mode=="heat" else .095
 				var duty=clampf(absf(next-passive)/(capacity*dt),0.,1.)
-				loads[group]=Power.aquarium(tank,r.controls,duty,added,hours)
+				loads[group]=Power.aquarium(tank,r.controls,duty,added,hours,t-left+dt*.5)
 		if online: Power.record(s,day+1,loads,hours)
 		r.rh=clampf(r.rh+vapour*24.,25.,95.)
 		left-=dt

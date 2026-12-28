@@ -111,6 +111,8 @@ func _ready():
 		extent+=width+4.
 	bench(14.,3)
 	if tanks.size()>3: bench(34.,1)
+	deeper=clampf((extent-38.)*.29,0.,26.)
+	taller=deeper*.22
 	build_room()
 	add_child(ui)
 	ui.layer=30
@@ -132,6 +134,11 @@ func _ready():
 	button(row,"环绕 / 行走",toggle)
 	button(row,"管理选中缸",manage,true)
 	button(row,"返回",back)
+	if has_node("/root/Preferences"): shop.btn(shop.put(ui,Button.new(),514,68,116,40),"设置  F10",get_node("/root/Preferences").toggle)
+	var gate=shop.btn(shop.put(ui,Button.new(),389,68,114,40),"庭院鱼池",enter_yard)
+	gate.tooltip_text="也可以走到窗边的庭院门"
+	var tip=shop.caption(shop.put(ui,Label.new(),640,68,257,40),"Tab 切换光标 · 按住 Alt 临时操作",13,"fff9dd")
+	tip.add_theme_stylebox_override("normal",shop.style("1438379b","699a87"))
 	look(focus)
 	overview()
 
@@ -186,18 +193,18 @@ func build_room():
 	var w=extent+22
 	var panorama=int(sky_time.vista)!=0
 	var city=int(sky_time.vista)==1
-	for j in range(7 if panorama else 0,33):
+	for j in range(7 if panorama else 0,33+ceili(deeper)):
 		receivers.append(preload("res://floor_finish.gd").finish(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),"ba8558")))
 	var start_shell=get_child_count()
-	block(Vector3(mid,11,4),Vector3(w,.25,24.2),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		if city and side==1:
-			block(Vector3(mid+w*.5,3,11),Vector3(.24,16.5,11),"aebbc9")
-		else: block(Vector3(mid+side*w*.5,3,1),Vector3(.24,16.5,33),"b8cabb")
+			block(Vector3(mid+w*.5,3+taller*.5,11+deeper*.5),Vector3(.24,16.5+taller,11+deeper),"aebbc9")
+		else: block(Vector3(mid+side*w*.5,3+taller*.5,1+deeper*.5),Vector3(.24,16.5+taller,33+deeper),"b8cabb")
 		if side<0 and panorama: continue
-		var wall=block(Vector3(mid,2.96,(16 if side>0 else -8)),Vector3(w,16.5,.2),"e7d8b9")
+		var wall=block(Vector3(mid,2.96+taller*.5,(16+deeper if side>0 else -8)),Vector3(w,16.5+taller,.2),"e7d8b9")
 		if side>0: rear_wall.append(wall)
-		block(Vector3(mid,-4.68,(15.8 if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
+		block(Vector3(mid,-4.68,(15.8+deeper if side>0 else -7.8)),Vector3(w,.66,.21),"73472c")
 	if panorama:
 		coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 		coast.position.x=mid
@@ -211,14 +218,35 @@ func build_room():
 			block(Vector3(i,4,-7.58),Vector3(.17,10,.35),"98613f")
 		block(Vector3(mid,-1.26,-7.23),Vector3(w-2,.28,1.32),"cb9057")
 	for i in range(-6,int(extent)+8,5):
-		block(Vector3(i,10.7,4),Vector3(.24,.42,24.),"674632")
-		block(Vector3(i,10.46,1),Vector3(.12,.05,7),"fff6cb")
+		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
+		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
 		if panorama and absf(i-mid)<w*.29: continue
 		var plant=shop.get_parent().plants[0].duplicate()
 		add_child(plant)
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)
 		plant.scale=Vector3.ONE*.92
+	if taller>0.:
+		block(Vector3(mid,10.95+taller*.5,-8),Vector3(w,taller+.2,.32),"f5e1c0")
+		for k in bases:
+			for a in [-1,1]:
+				var pt=editor.fixtures[k].to_local(Vector3(bases[k]+a*shop.gear.LENGTH[k]*.032,10.8+taller*.5,0))
+				shop.get_parent().box(editor.fixtures[k],pt,Vector3(.028,taller,.028),"423f32")
+	if panorama:
+		for j in ceili(w/9.):
+			var pane=block(Vector3(mid-w*.5+4.5+j*9,2.93,-7.33),Vector3(8.97,15.8,.02),"b2e7ff0c")
+			pane.material_override.roughness=.12
+			block(pane.position+Vector3.LEFT*4.49,Vector3(.045,15.8,.05),"94b5bc")
+	door=Vector3(-2.,0.,-6.38)
+	for a in [-1,1]:
+		block(door+Vector3(a*2.05,.6,-.58),Vector3(.14,11.4,.14),"775640")
+	block(door+Vector3(0,6.29,-.58),Vector3(4.26,.18,.15),"775640")
+	block(door+Vector3(1.62,-.12,-.41),Vector3(.105,1.84,.13),"c28c51")
+	var signboard=Label3D.new()
+	add_child(signboard)
+	signboard.position=door+Vector3(0,4.68,-.36)
+	signboard.text=tr("庭院鱼池")
+	signboard.pixel_size=.017
 	shell=get_children().slice(start_shell)
 
 func button(row,title,cb,on=false):
@@ -227,7 +255,18 @@ func button(row,title,cb,on=false):
 	row.add_child(b)
 	return b
 
+var alt_return=false
 var following=false
+var deeper=0.
+var taller=0.
+var yard=false
+var door=Vector3.ZERO
+
+func enter_yard():
+	if leaving: return
+	yard=true
+	back()
+
 
 func follow(on):
 	following=on
@@ -239,7 +278,7 @@ func _exit_tree():
 func look(tier):
 	follow(false)
 	focus=tier
-	cam.fov=79 if tier==6 else (64 if tier==5 else 55)
+	cam.fov=55
 	for k in buttons: shop.paint(buttons[k],k==focus)
 	origin=centers[tier]
 	radius=shop.gear.LENGTH[tier]*.067+1.6
@@ -253,8 +292,9 @@ func overview():
 	follow(true)
 	walker.reset()
 	orbit=false
-	cam.fov=maxf(62.,rad_to_deg(2.*atan((extent*.5+1.)/(12.6*cam.get_viewport().get_visible_rect().size.aspect()))))
-	cam.position=Vector3(extent*.5,5.5,minf(14.8,extent*.59+3.3))
+	cam.fov=55
+	var target=tanks[focus].global_position+Vector3.UP*centers[focus].y
+	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+10.+shop.gear.LENGTH[focus]*.066))
 	feet=cam.position
 	feet.y=-5.08+1.55*walker.scale.x
 	if editor.obstructs(feet,true):
@@ -266,7 +306,7 @@ func overview():
 					break
 			if not editor.obstructs(feet,true): break
 	cam.position=feet
-	cam.look_at(Vector3(extent*.5,2.54 if coast else 1.05,0))
+	cam.look_at(target)
 
 func toggle():
 	if orbit:
@@ -283,6 +323,12 @@ func frame():
 
 func _process(dt):
 	if leaving: return
+	if alt_return and not Input.is_key_pressed(KEY_ALT):
+		alt_return=false
+		if not orbit and not editor.visible and not climate.visible and not meter.visible: follow(true)
+	if not orbit and not editor.visible and not meter.visible and not climate.visible and Vector2(feet.x-door.x,feet.z-door.z).length()<1.33:
+		enter_yard()
+		return
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
@@ -293,6 +339,10 @@ func _process(dt):
 		var sky=get_parent().sky_mat
 		coast.tide(fmod(sky_time.playtime,1200.),sky.get_shader_parameter("lightness"),sky.get_shader_parameter("dusk"),sky.get_shader_parameter("rainfall"))
 	for tier in bars:
+		var data=tanks[tier].display_data
+		if data.get("hide_gear",false) or 2 in data.get("concealed",[]):
+			for part in lamps:
+				if part[0]==tier: part[1].hide()
 		var lamp=bars[tier][0]
 		var light_pos=lamp.global_position
 		var key=Vector4(light_pos.x,light_pos.y,light_pos.z,lamp.light_energy*.49 if lamp.is_visible_in_tree() else 0.)
@@ -302,6 +352,12 @@ func _process(dt):
 		for fish in tanks[tier].water.get_children():
 			if "skins" in fish: shop.Models.light_skin(fish,key,shop.Models.saved_glow(shop.state),tint)
 	for pair in schools:
+		if not orbit and pair[0].has_method("notice_player"):
+			var water=pair[0].get_parent()
+			var observer=water.to_local(cam.global_position)
+			# Test distance to the front pane in room units, even for a nano tank.
+			observer.z=1.5+(observer.z-1.5)*water.global_basis.z.length()*.5
+			pair[0].notice_player(observer)
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
 	if following and (editor.visible or climate.visible or meter.visible): follow(false)
@@ -309,25 +365,36 @@ func _process(dt):
 		get_parent().beams.hide()
 		for lamp in lamps: lamp[1].hide()
 		return
-	var v=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	var v=Vector3(int(preload("res://preferences.gd").held(KEY_D))-int(preload("res://preferences.gd").held(KEY_A)),0,int(preload("res://preferences.gd").held(KEY_S))-int(preload("res://preferences.gd").held(KEY_W)))
+	if alt_return or climate.visible or meter.visible: v=Vector3.ZERO
 	if v.length_squared()>0 and orbit: toggle()
 	if not orbit:
-		var fast=Input.is_key_pressed(KEY_SHIFT)
+		var fast=preload("res://preferences.gd").held(KEY_SHIFT)
 		var start=feet
-		if Input.is_key_pressed(KEY_CTRL): fast=false
+		if preload("res://preferences.gd").held(KEY_CTRL): fast=false
 		dt=minf(.06,dt)
 		var motion=Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*(15. if fast else 7.8-4.*walker.crouch)
 		for axis in [0,2]:
 			var p=feet
 			p[axis]+=motion[axis]
-			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15))
+			p=p.clamp(Vector3(-9,-2,-6.5),Vector3(extent+9,8.5,15+deeper))
 			if not editor.obstructs(p,true): feet=p
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
-	label.text=error if error else "%d 号缸 · %s cm  |  %s  ·  WASD  Ctrl 蹲  Shift 跑  空格跳   %s   滚轮缩放   双击管理"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],"环绕" if orbit else "行走","右拖转向" if orbit else ("Tab 释放鼠标" if following else "Tab 跟随视角")]
+	const P=preload("res://preferences.gd")
+	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]
 
 func _input(e):
 	if leaving: return
 	if not orbit and not editor.visible and not climate.visible and not meter.visible:
+		if e is InputEventKey and e.keycode==KEY_ALT and not e.echo:
+			if e.pressed:
+				alt_return=following
+				follow(false)
+			elif alt_return:
+				alt_return=false
+				follow(true)
+			get_viewport().set_input_as_handled()
+			return
 		if e is InputEventKey and e.keycode==KEY_TAB and e.pressed and not e.echo:
 			follow(not following)
 			get_viewport().set_input_as_handled()
@@ -337,7 +404,7 @@ func _input(e):
 			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/65.,-1.52,1.52)
 			get_viewport().set_input_as_handled()
 			return
-	if not editor.visible and e is InputEventKey and e.keycode==KEY_SPACE:
+	if not editor.visible and e is InputEventKey and e.keycode==preload("res://preferences.gd").keys.get(KEY_SPACE,KEY_SPACE):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
@@ -410,4 +477,8 @@ func reopen():
 	host.add_child(game)
 	if replace: scene.current_scene=game
 	for node in game.get_children():
-		if node is CanvasLayer and "journal" in node: node.journal.shade.hide()
+		if node is CanvasLayer and "journal" in node:
+			node.journal.shade.hide()
+			if yard:
+				node.storage.open(node.storage.Stock.POND)
+				node.storage.upgrade()

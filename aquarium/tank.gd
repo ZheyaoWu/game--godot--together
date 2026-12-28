@@ -35,7 +35,7 @@ var beams=ColorRect.new()
 var display_data={}
 var sediment
 func _ready():
-	get_viewport().msaa_3d=Viewport.MSAA_4X
+	if not has_node("/root/Preferences"): get_viewport().msaa_3d=Viewport.MSAA_4X
 	var camera := Camera3D.new()
 	add_child(camera)
 	camera.position = Vector3(0,4.48,12)
@@ -282,7 +282,9 @@ func equipment():
 		drop.hide()
 		drops.append(drop)
 
+var last_drop=-1
 func exchange(t):
+	if t<8.: last_drop=-1
 	hose.visible=t<7.4
 	hose.position.y=5.7-4.93*(smoothstep(0.,1.4,t)-smoothstep(6.,7.4,t))
 	bottle.visible=t>=7.4 and t<11.8
@@ -291,7 +293,11 @@ func exchange(t):
 	for i in 3:
 		var a=(t-9.1-i*.29)/.49
 		drops[i].visible=a>=0 and a<1
-		drops[i].position=bottle.position+bottle.basis.y*.69-Vector3.UP*.95*a*a
+		if a>=1. and i>last_drop and t<11.8:
+			last_drop=i
+			preload("res://splash.gd").at(self,Vector3(drops[i].position.x,surface[1].position.y+.022,.6),.44)
+		var start=bottle.position+bottle.basis.y*.69
+		drops[i].position=start.lerp(Vector3(start.x,surface[1].position.y,start.z),clampf(a,0.,1.)**2)
 	refill.visible=t>=11.8 and t<19.8
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
 
@@ -354,13 +360,14 @@ func pane(mesh):
 	mat.render_priority=6
 	mesh.material_override=mat
 
-func outlook(id,host,span,seed_value,surfaces):
+func outlook(id,host,span,seed_value,surfaces,terrace=false):
 	var scene
 	if id==2: scene=preload("res://coast.gd").new()
 	else:
 		scene=preload("res://inland.gd").new()
 		scene.forest=id==3
 		scene.receivers=surfaces
+	scene.terrace=terrace
 	host.add_child(scene)
 	scene.install(span,seed_value)
 	return scene

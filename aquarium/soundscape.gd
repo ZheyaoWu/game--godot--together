@@ -21,6 +21,7 @@ func voice(file,volume,repeat=false):
 	stream.loop=repeat
 	var player=AudioStreamPlayer.new()
 	player.stream=stream
+	if repeat and AudioServer.get_bus_index("Music")>=0: player.bus="Music"
 	player.set_meta("track",file)
 	player.volume_db=volume
 	add_child(player)

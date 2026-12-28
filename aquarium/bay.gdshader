@@ -8,6 +8,7 @@ uniform bool inland=false;
 uniform bool water=false;
 uniform bool quiet=false;
 varying vec3 world;
+varying vec2 shore_pos;
 float hash(vec2 v){return fract(sin(dot(v,vec2(61.91,22.41)))*12451.43);}
 float noise(vec2 v){
 	vec2 i=floor(v),f=fract(v);
@@ -15,6 +16,7 @@ float noise(vec2 v){
 	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
 }
 void vertex(){
+	shore_pos=VERTEX.xz+vec2(0.,-180.);
 	if(water){
 		VERTEX.y+=.17*sin(VERTEX.z*.84+TIME*1.35+sin(VERTEX.x*.25))+.1*sin(dot(VERTEX.xz,vec2(.35,.63))+TIME);
 	}
@@ -59,14 +61,14 @@ void fragment(){
 		if(quiet){sea*=.62; ripple*=.22; path*=.24;}
 		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple);
 		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.86,.99,crest)*ripple;
+		if(water){
+			float surf=shore_pos.y+24.8-1.22*sin(shore_pos.x*.32)+sin(t*1.4+deep*2.);
+			float inlet=1.-smoothstep(0.,7.,abs(surf));
+			sea=mix(sea,vec3(.071,.58,.53),inlet*.32*day);
+			float lace=abs(sin(3.1*surf+fine*4.-t*2.));
+			sea+=vec3(.52,.75,.68)*inlet*inlet*(1.-smoothstep(.1,.36,lace))*smoothstep(.4,.8,fine)*day;
+		}
 		sky=mix(sky,sea,smoothstep(.009,.016,-d.y));
-	}
-	if(rain>.5){
-		vec2 drops=d.xy*vec2(180.,9.);
-		drops.x-=drops.y*.96;
-		drops.y+=TIME*3.8;
-		float hit=step(.81,hash(floor(drops)))*(1.-smoothstep(.02,.13,abs(fract(drops.x)-.5)));
-		sky+=.25*hit*rain*smoothstep(.29,.99,fract(drops.y));
 	}
 	ALBEDO=mix(sky,vec3(dot(sky,vec3(.23,.62,.15)))*vec3(.54,.73,.92),rain*.76);
 }

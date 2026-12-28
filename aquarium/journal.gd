@@ -198,7 +198,7 @@ func _process(_dt):
 	inbox.visible=heart.visible and not shop.viewing
 	if inbox.visible:
 		var pending=remaining()+gift_count()+shop.state.letters.filter(func(e):return not e.claimed).size()
-		inbox.text="生涯邮箱"+("  ·  %d"%pending if pending else "")
+		inbox.text=tr("生涯邮箱")+("  ·  %d"%pending if pending else "")
 	if shade.visible and mode in [3,5] and swimmers.size()==2 and (shop.state.suite.size()==2 or mode==5 and not shop.state.clutch):
 		var t=Time.get_ticks_msec()*.001
 		for i in 2:

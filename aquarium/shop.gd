@@ -88,13 +88,14 @@ var preview=false
 var creek_button=Button.new()
 var drawer
 var day_clock
+var settings_button
 var room_button=Button.new()
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
@@ -269,6 +270,11 @@ func _ready():
 	state.merge({"playtime":0.,"vista":0,"views":[0],"cloud_seed":RandomNumberGenerator.new().randf_range(0.,850.)})
 	for i in state.views.size(): state.views[i]=int(state.views[i])
 	state.merge({"bays":3,"furnishings":[],"layouts":{}})
+	if not state.has("wards"):
+		state.wards=[]
+		for j in maxi(1,ceili(state.bays/3.)): state.wards.append(0)
+		state.wards.append_array([1,2])
+		state.bays=state.wards.size()*3-3
 	for i in state.furnishings.size(): state.furnishings[i]=int(state.furnishings[i])
 	var away=maxi(0,now()-int(state.get("saved_at",now())))
 	state.merge({"climates":{},"thermal_time":state.playtime})
@@ -402,6 +408,10 @@ func _ready():
 	if staged: await get_tree().process_frame
 	add_child(diary)
 	if staged: await get_tree().process_frame
+	if not preview and has_node("/root/Preferences"):
+		settings_button=Button.new()
+		add_to_group("localized_hud")
+		btn(put(self,settings_button,978,228,149,40),"设置  F10",get_node("/root/Preferences").toggle)
 	btn(put(self,room_button,708,90,115,46),"鱼缸房间",enter_room,true)
 	move_child(room_button,journal.inbox.get_index())
 	btn(put(self,creek_button,978,176,149,42),"寻鱼之旅",show_page.bind(8),true)
@@ -452,23 +462,18 @@ var elapsed := -1.0
 var cycle := 0
 
 func unlock_bays():
-	if state.bays>=12: return
-	var price=int(state.bays/3.)*100
-	if state.coins<price:
-		note.text="金币不足，还差 %d 金币"%(price-state.coins)
-		return
-	var old=state.duplicate(true)
-	state.coins-=price
-	state.bays+=3
-	if family.persist(old):
-		quarantine_page=int(state.bays/3.)-1
-		show_page(-1)
-	else: note.text=family.error
+	med.room.open_menu()
 
 func toggle_pool():
 	if elapsed>=0: return
 	viewing=not viewing or nursery
-	if viewing: quarantine_page=0
+	if viewing:
+		med.assign()
+		quarantine_page=0
+		for patient in state.owned:
+			if not patient.inside:
+				quarantine_page=floori(patient.bay_id/3.)
+				break
 	nursery=false
 	show_page(-1)
 
@@ -490,32 +495,25 @@ func rebuild_pool():
 		last_group=group_page
 		return
 	med.assign()
-	var pages=int(state.bays/3.)
+	var pages=med.layout.size()
 	quarantine_page%=pages
-	next_group.visible=pages>1
-	next_group.text="换组 %d/%d"%[quarantine_page+1,pages]
-	upgrade_pool.text="已扩满" if pages==4 else "+3 格  %d 金币"%(100*pages)
-	upgrade_pool.disabled=pages==4
-	for bay in 3:
+	next_group.show()
+	next_group.text=tr("换组")+" %d/%d"%[quarantine_page+1,pages]
+	upgrade_pool.text="检疫区扩容"
+	upgrade_pool.disabled=false
+	var k=int(med.layout[quarantine_page])
+	note.text=("%s  %d cm · "+tr("体长")+" %s · "+tr("滚轮缩放"))%[tr(med.room.LABEL[k]),med.room.WIDTH[k],["≤12 cm","12–32 cm","＞32 cm"][k]]
+	med.room.rebuild()
+	for bay in med.room.COUNT[k]:
 		var b=Button.new()
 		slots.add_child(b)
 		b.custom_minimum_size=Vector2(276,59)
 		var entry=med.patient(bay)
 		if not entry:
-			btn(b,"空位  %02d"%(quarantine_page*3+bay+1),func(): pass)
+			btn(b,tr("空位")+"  %02d"%(quarantine_page*3+bay+1),func(): pass)
 			b.disabled=true
 			continue
 		var i=state.owned.find(entry)
-		var fish=Models.make(STOCK[int(state.owned[i].id)][0])
-		fish.palette=family.palette(state.owned[i])
-		fish.female=state.owned[i].female
-		fish.set_meta("patient",true)
-		fish.set_meta("patient_uid",entry.uid)
-		pool.add_child(fish)
-		fish.scale=Models.size_for(fish,40.)
-		fish.bay=bay
-		fish.position=Vector3((bay-1)*2.78,1.8,.2)
-		fish.choose_goal()
 		b.set_meta("slot",i)
 		btn(b,"",admit.bind(i),true)
 	update_pool()
@@ -540,7 +538,7 @@ func update_pool():
 			b.text=STOCK[int(entry.id)][0]+sex(entry)+" · 暂养中，主缸满"
 			continue
 		b.disabled=left>0 or not state.wet
-		b.text=STOCK[int(entry.id)][0]+sex(entry)+"  ·  "+("检疫 %02d:%02d"%[int(left/60.0),left%60] if left else ("移入主缸" if state.wet else "请先给主缸注水"))
+		b.text=tr(Models.title(STOCK[int(entry.id)][0]))+sex(entry)+"  ·  "+(tr("检疫")+" %02d:%02d"%[int(left/60.0),left%60] if left else (tr("移入主缸") if state.wet else tr("请先给主缸注水")))
 
 func quarantine_count():
 	return state.owned.size()-previews.size()
@@ -626,11 +624,19 @@ func service(dt):
 		icons.show()
 		refresh()
 
+func translate_hud():
+	if walking: return
+	if page>=0 and modal.visible: show_page(page)
+	else: refresh()
+
 func refresh():
 	get_parent().room_size(20 if viewing else gear.LENGTH[int(state.tier)])
 	water.visible = state.wet and not viewing
-	get_parent().pool.visible=viewing
-	switcher.text="回主缸" if viewing and not nursery else "检疫池  %d"%(quarantine_count())
+	get_parent().pool.visible=viewing and nursery
+	if med.room.is_inside_tree():
+		med.room.visible=viewing and not nursery
+		if not med.room.visible and med.room.cam.current: get_parent().get_child(0).make_current()
+	switcher.text="回主缸" if viewing and not nursery else tr("检疫池")+"  "+str(quarantine_count())
 	slots.visible=viewing and page<0
 	note.visible=slots.visible
 	upgrade_pool.visible=slots.visible and not nursery
@@ -643,18 +649,21 @@ func refresh():
 	garden.sync()
 	gear.sync()
 	if garden.editing: water.hide()
-	caption(hud,"%d缸 %dcm Lv.%d"%[state.order.find(int(state.tier))+1,gear.LENGTH[int(state.tier)],level()],15,"fff2c8")
+	caption(hud,"#%d   %dcm Lv.%d"%[state.order.find(int(state.tier))+1,gear.LENGTH[int(state.tier)],level()],15,"fff2c8")
 	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if not hud.has_node("Totals"):
 		var totals=put(hud,Label.new(),241,0,326,57)
 		totals.name="Totals"
 	hud.get_node("Totals").visible=not viewing
-	caption(hud.get_node("Totals"),"金币 %d    主缸 %d/%d    检疫 %d/%d"%[state.coins,previews.size(),CAP,quarantine_count(),state.bays],17)
+	caption(hud.get_node("Totals"),tr("金币 %d    主缸 %d/%d    检疫 %d/%d")%[state.coins,previews.size(),CAP,quarantine_count(),state.bays],17)
 	hud.get_node("Totals").add_theme_color_override("font_color",Color.WHITE)
 	guide.update()
-	if viewing: hud.text="检疫池     |     暂养 %d/%d     |     金币 %d"%[quarantine_count(),state.bays,state.coins]
-	if nursery: hud.text="育苗区     |     在育 %d/%d     |     金币 %d"%[state.fry.size(),family.capacity(),state.coins]
+	if viewing: hud.text=(tr("检疫池")+"    %d/%d    ·    "+tr("金币")+" %d")%[quarantine_count(),state.bays,state.coins]
+	if nursery: hud.text=(tr("育苗区")+"   %d/%d   ·   "+tr("金币")+" %d")%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
+	if TranslationServer.get_locale() not in ["zh_CN","zh_TW"]:
+		caption(hint,"Lv. %d   ·   XP %d/50      "%[level(),int(state.xp)%50]+hud.get_node("Totals").text,16)
+		return
 	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","卵生鱼繁殖缸专用","在鱼缸房间布置家具","寻鱼之旅 · 选择流域"][maxi(page,0)],16)
 
 func open_outfit():
@@ -707,8 +716,8 @@ func show_page(p,msg=""):
 		return
 	if p==3:
 
-		notice.text="当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格"%gear.LENGTH[int(state.tier)] if msg=="" else msg
-		notice.text+="    ·    成长与繁育 ×%.2f"%state.fish_rate
+		notice.text=tr("当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格")%gear.LENGTH[int(state.tier)] if msg=="" else msg
+		notice.text+="    ·    "+tr("成长与繁育")+" ×%.2f"%state.fish_rate
 		med.offer()
 		gear.cards()
 		grid.get_parent().scroll_vertical=0
@@ -733,7 +742,7 @@ func card(id,index):
 	art.palette = item
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
-	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else Models.title(item[0])+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else item[7])),16)
+	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else tr(Models.title(item[0]))+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else tr(item[7]))),15)
 	if id in preload("res://lineage.gd").DRAGONS and not locked:
 		panel.tooltip_text=(["Channa bleheri · 七彩雷龙 · 阿萨姆\n无腹鳍，双亲守护浮卵","Channa asiatica · 月鳢（珍珠赤雷龙）\n尾柄眼斑，双亲巡护","Channa aurantimaculata · 黄金眼镜蛇雷龙\n雄鱼口孵，领地性强","Channa argus · 乌鳢（黑鱼）\n草岸伏击，双亲护幼"]+preload("res://lineage.gd").CARDS)[id-35]+("\n防跳网必备 · 留足游动空间 · 体长不能超过缸长的 32%" if id==42 else "\n防跳网必备 · 建议单养 · 体长不能超过缸长的 32%")
 		if page==2: panel.tooltip_text+="\n熟悉度 %d / 100"%state.owned[index].get("bond",0)
@@ -747,12 +756,12 @@ func card(id,index):
 		update_slot(b)
 	else:
 		if locked:
-			btn(b,"Lv. %d 解锁"%item[1],func(): pass)
+			btn(b,tr("Lv. %d 解锁")%item[1],func(): pass)
 			b.disabled=true
 		else:
 			b.size.x=118
-			btn(b,"公鱼  %d 金币"%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
-			var mother=btn(put(panel,Button.new(),142,112,118,42),"母鱼  %d 金币"%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)
+			btn(b,tr("公鱼  %d 金币")%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
+			var mother=btn(put(panel,Button.new(),142,112,118,42),tr("母鱼  %d 金币")%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)
 			if id in range(39,44):
 				var pick=put(panel,Button.new(),6,31,63,29)
 				paint(pick,false)
@@ -797,6 +806,9 @@ func buy(id,female=false,royal=false):
 		return
 	if not ((page==0 and level()>=item[1]) or (page==1 and id in state.daily)): return
 
+	if not med.fits(id,female,royal):
+		notice.text="缺少合适尺寸的空缸，请到检疫区扩容"
+		return
 	if quarantine_count()>=state.bays:
 		notice.text="检疫池已满，请先腾出检疫位或扩容。"
 		return
@@ -898,6 +910,7 @@ func admit(i):
 
 func _process(_dt):
 	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
+	if settings_button: settings_button.visible=room_button.visible and feeding.selected<0
 	creek_button.visible=room_button.visible and feeding.selected<0
 	state.playtime+=_dt
 	if not preview:
@@ -907,6 +920,7 @@ func _process(_dt):
 		for panel in grid.get_children():
 			panel.get_node("View").material.set_shader_parameter("motion",state.playtime)
 	get_parent().illuminate(state)
+	if viewing: get_parent().beams.hide()
 	if elapsed>=0: service(_dt)
 	if last==now(): return
 	last=now()
@@ -938,7 +952,7 @@ var choice := ConfirmationDialog.new()
 var selected := -1
 
 func sex(entry):
-	return "母鱼" if entry.female else "公鱼"
+	return tr("母鱼") if entry.female else tr("公鱼")
 
 func setup_breeding():
 
@@ -977,7 +991,7 @@ func clock_text(seconds):
 
 func tick_breeding():
 	if journal.is_inside_tree(): family.tick()
-	nursery_btn.text="回主缸" if nursery else "育苗区  %d"%state.fry.size()
+	nursery_btn.text="回主缸" if nursery else tr("育苗区")+"  "+str(state.fry.size())
 
 var next_group=Button.new()
 var group_page=0

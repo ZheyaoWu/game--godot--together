@@ -604,6 +604,9 @@ func _unhandled_input(e):
 	var stock={}
 	for f in shop.get_parent().pool.get_children():
 		if f.has_meta("patient_uid"): stock[f]=f.get_meta("patient_uid")
+	if not shop.nursery and shop.viewing and not shop.med.room.wide:
+		for item in shop.med.room.swimmers:
+			if floori(item[3]/3.)==shop.quarantine_page: stock[item[0]]=item[0].get_meta("patient_uid")
 	var uid=nearest(e.position,stock)
 	if not uid: return
 	if shop.nursery:

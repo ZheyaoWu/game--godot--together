@@ -15,6 +15,11 @@ var info=Label.new()
 var court=preload("res://pond_court.gd").new()
 var large
 var stock
+var strolling=false
+var eye=Vector3.ZERO
+var angle_y=0.
+var angle_x=-.28
+var vista
 
 func _ready():
 	shop=room.shop
@@ -53,7 +58,16 @@ func _ready():
 	sun.directional_shadow_max_distance=14.
 	large=room.src==room.Stock.LOTUS
 	stock=room.db.records(room.src)
-	court.build(world,large)
+	var view_id=int(shop.state.vista)
+	court.build(world,large,view_id)
+	if view_id!=0:
+		vista=shop.get_parent().outlook(view_id,world,24.,shop.state.cloud_seed,[],true)
+		vista.position=Vector3(0,2.8,-1.45 if large else .34)
+		vista.scale=Vector3.ONE*.55
+		vista.tide(240.,1.,0.,0.)
+		var title=["庭院","天台花园","海景小院","林中小院"][view_id]
+		shop.caption(shop.put(self,Label.new(),27,86,160,42),title,18,"fff4d2")
+	shop.btn(shop.put(self,Button.new(),963,82,167,43),"回鱼缸房间",go_home)
 	for e in stock:
 		var f=shop.Models.make(shop.STOCK[int(e.id)][0])
 		f.palette=shop.family.palette(e)
@@ -77,10 +91,21 @@ func _ready():
 	menu.disabled=swimmers.is_empty()
 	menu.item_selected.connect(select)
 	menu.item_selected.connect(func(_i): menu.selected=-1;menu.text="跟随一条鱼")
+	shop.btn(shop.put(self,Button.new(),224,578,140,48),"庭院漫步",stroll)
 	select(-1)
+	if view_id: stroll()
 	_process(0.)
 
+func stroll():
+	strolling=true
+	follow=-1
+	eye=Vector3(0.,1.64,5.6 if large else 3.63)
+	angle_x=-.23
+	angle_y=0.
+	info.text="方向键或 WASD 移动  ·  按住右键环顾  ·  全景回到池边"
+
 func select(i):
+	strolling=false
 	follow=i
 	if i<0:
 		distance=9.42 if large else 4.95
@@ -92,11 +117,21 @@ func select(i):
 		distance=maxf(.14,e.cm*.014)
 		elevation=.76
 
+func go_home():
+	room.close()
+	queue_free()
+	shop.enter_room.call_deferred()
+
 func finish():
 	room.board.show()
 	queue_free()
 
 func _gui_input(event):
+	if strolling:
+		if event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+			angle_y-=event.relative.x*.005
+			angle_x=clampf(angle_x-event.relative.y*.005,-1.49,1.22)
+		return
 	if event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_RIGHT:
 		azimuth-=event.relative.x*.006
 		elevation=clampf(elevation+event.relative.y*.005,.31,1.53)
@@ -128,6 +163,21 @@ func _process(delta):
 			f.heading=atan2(-dir.z,dir.x)+(PI if i%3==1 else 0.)
 			continue
 		f.heading=atan2(-b*cos(t),-a*sin(t))+(PI if i%3==1 else 0.)
+	if vista: vista.tide(246.+elapsed,1.,0.,0.)
+	if strolling:
+		const P=preload("res://preferences.gd")
+		var dir=Vector3(float(P.held(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(P.held(KEY_A) or Input.is_key_pressed(KEY_LEFT)),0,float(P.held(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(P.held(KEY_W) or Input.is_key_pressed(KEY_UP)))
+		dir=dir.normalized().rotated(Vector3.UP,angle_y)*minf(.05,delta)*2.34
+		for axis in [0,2]:
+			var q=eye
+			q[axis]+=dir[axis]
+			q=q.clamp(Vector3(-5.31,0,-5.3 if large else -3.15),Vector3(5.31,2.,6.35))
+			var a=atan2(q.z/(2.67 if large else 1.6),q.x/(4.43 if large else 2.5))
+			if Vector2(q.x,q.z).length()>court.bank(a).length()+.36: eye=q
+		eye.y=move_toward(eye.y,.86 if P.held(KEY_CTRL) else 1.64,delta*2.6)
+		lens.position=eye
+		lens.rotation=Vector3(angle_x,angle_y,0.)
+		return
 	var center=Vector3(0,.13 if large else -.15,0) if follow<0 else swimmers[follow].position
 	# Keep the entire sightline above the rim whenever it crosses the bank.
 	var bearing=Vector3(sin(azimuth),0,cos(azimuth))

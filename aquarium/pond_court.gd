@@ -4,6 +4,7 @@ var host
 var rng=RandomNumberGenerator.new()
 var large
 var depth
+var terrace_mode=false
 var leaf_count=0
 var petal_count=0
 var leaves=SurfaceTool.new()
@@ -39,6 +40,10 @@ func basin():
 		triangle(water,Vector3.ZERO,a,b,Vector3.UP)
 		var u=a.normalized()*15.
 		var v=b.normalized()*15.
+		if terrace_mode:
+			var edge=5.8 if large else 4.
+			if u.z< -edge: u*=edge/-u.z
+			if v.z< -edge: v*=edge/-v.z
 		triangle(deck,a,u,v,Vector3.UP)
 		triangle(deck,a,v,b,Vector3.UP)
 		var drop=Vector3.DOWN*depth
@@ -53,7 +58,7 @@ func basin():
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://garden_water.gdshader")
 	surface(water,mat).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var bottom=Art.shape(host,BoxMesh.new(),Vector3(0,-depth-.05,0),Vector3(30,.1,30),"184748")
+	var bottom=Art.shape(host,BoxMesh.new(),Vector3(0,-depth-.05,0),Vector3(12,.1,7),"184748")
 	bottom.material_override.roughness=.98
 
 func stone(p,size,c):
@@ -239,7 +244,40 @@ func bamboo(z):
 		slab.rotation.y=.14*cos(i*2.)
 		slab.material_override.roughness=.95
 
-func build(parent,big):
+func terrace(theme):
+	var edge=5.8 if large else 4.
+	var rail=["","344851","e3d2a7","8b603b"][theme]
+	for j in range(-8,9):
+		block(Vector3(j,.45,-edge),Vector3(.054,.96,.05),rail)
+		if theme==2 and j<8:
+			for k in 4: block(Vector3(j+.2*(k+1),.44,-edge),Vector3(.021,.88,.021),"77614c")
+	for y in [.12,.93]: block(Vector3(0,y,-edge),Vector3(16.1,.055,.072),rail)
+	for side in [-1,1]:
+		block(Vector3(side*7.6,.52,1.),Vector3(.36,1.,15.),rail)
+		for j in 5:
+			var p=Vector3(side*(5.9+.6*sin(j*1.6)),0,-edge+.55+j*2.)
+			block(p+Vector3.UP*.27,Vector3(1.1,.55,1.54),["","65777d","d7855d","996338"][theme])
+			block(p+Vector3.UP*.55,Vector3(1.23,.1,1.62),rail)
+			for n in 19:
+				var q=p+Vector3(rng.randf_range(-.46,.46),rng.randf_range(.68,1.26),rng.randf_range(-.72,.72))
+				stone(q,Vector3(.46,.58,.39),["678946","427653","89b34a"][n%3])
+				if theme==2:
+					stone(q+Vector3.UP*.27,Vector3(.14,.15,.13),["fff5dc","f96868","bc78cf"][j%3])
+			if theme==3:
+				for n in 4:
+					var q=p+Vector3(.52*sin(n),rng.randf_range(2.6,4.4),.48*cos(n))
+					Art.bar(host,p,q,.06,"665436",.03)
+					for a in 7: stone(q+Vector3(.46*sin(a),-.12*a,.55*cos(a)),Vector3(1.03,.78,1.),["678949","496937","8bad5b"][a%3])
+		for j in 2:
+			lantern(Vector3(side*(4.25 if large else 3.25),0.,(-1.+j*2)*edge*.71))
+	block(Vector3(0,1.6,7.),Vector3(16,3.2,.2),"e4d4ae")
+	for j in range(-4,5):
+		block(Vector3(j*1.6,1.47,6.87),Vector3(1.49,2.78,.06),"346069")
+		block(Vector3(j*1.6,1.47,6.81),Vector3(.048,2.78,.07),rail)
+	block(Vector3(0,3.08,6.41),Vector3(16,.19,1.87),rail)
+
+func build(parent,big,theme=0):
+	terrace_mode=theme!=0
 	host=parent
 	rng.seed=4810
 	large=big
@@ -247,5 +285,8 @@ func build(parent,big):
 	basin()
 	rim()
 	plant()
+	if theme!=0:
+		terrace(theme)
+		return
 	court()
 	if large: bamboo(-4.75)

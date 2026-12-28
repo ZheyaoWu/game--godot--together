@@ -109,7 +109,7 @@ func _process(_dt):
 		else: flush_in-=_dt
 	var s=shop.state
 	open.visible=shop.page<0 and not shop.viewing and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible
-	open.text="喂食 %d 次   ·   负担 %d%%"%[today(),s.burden]
+	open.text=tr("喂食 %d 次   ·   负担 %d%%")%[today(),s.burden]
 	open.add_theme_color_override("font_color",Color("ac3128" if s.burden>=75 else "294731"))
 	hud.visible=open.visible and Time.get_ticks_msec()<busy_until
 	if shop.page==5: describe()
@@ -156,7 +156,7 @@ func cards(msg):
 		else: shop.caption(shop.put(p,Label.new(),18,44,50,26),"★".repeat(i+1),11,"975424")
 		shop.caption(shop.put(p,Label.new(),74,8,196,32),info[0]+"  ·  "+info[4],17)
 		shop.caption(shop.put(p,Label.new(),74,39,196,56),"成长 / 孕期 +%d 秒\n剩余 %d 次"%[info[2],shop.state.food[i]],16)
-		shop.btn(shop.put(p,Button.new(),10,105,143,43),"购买 %d 金币"%info[1],buy.bind(i))
+		shop.btn(shop.put(p,Button.new(),10,105,143,43),tr("购买 %d 金币")%info[1],buy.bind(i))
 		var b=shop.btn(shop.put(p,Button.new(),158,105,108,43),"续喂" if shop.state.sprinkles[i]>0 else "投喂",feed.bind(i),true)
 		b.disabled=shop.state.food[i]<1 and shop.state.sprinkles[i]<=0
 	for note in ["每瓶 60 次  ·  全缸投喂\n推进育苗与已有孕期\n每天前两次不增加负担\n之后每次增加 18 点\n活性炭可立即减 30 点","负担  /  成长与繁育减速\n1 – 24     减慢 10%\n25 – 49     减慢 25%\n50 – 74     减慢 50%\n75 以上     减慢 75%"]:

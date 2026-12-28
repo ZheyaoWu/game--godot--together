@@ -22,9 +22,15 @@ void fragment(){
 		float radius=.012+min(.35,t*.034)*(1.+.25*curl+.45*wave);
 		a+=exp(-r*r/(radius*radius))*.46;
 	}
-	float ink=mix(clamp(a,0.,1.),.56,smoothstep(1.,11.,t));
-	ink*=smoothstep(0.,.12,t)*(1.-smoothstep(16.,89.5,t));
-	float ring=1.-smoothstep(.004,.015,abs(length(vec2(p.x,UV.y*4.))-t*.39));
-	ALBEDO=mix(vec3(.003,.34,.96),vec3(.006,.022,.5),ink)+ring*(1.-smoothstep(.1,1.,t))*.32;
-	ALPHA=ink*.61;
+	float veil=0.;
+	for(int i=0;i<4;i++){
+		float u=float(i);
+		float width=.008+.03*head+.016*t;
+		float trail=p.x+.09*head*sin(15.*p.y+u*1.8-t*.8)+.06*(wave-.7);
+		veil+=exp(-trail*trail/(width*width))*(1.-smoothstep(head*.68,head+.06,p.y))*.25;
+	}
+	float ink=(.34*min(a,1.)+.54*veil)*(.38+.65*wave);
+	ink*=smoothstep(0.,.18,t)*(1.-smoothstep(3.,13.,t));
+	ALBEDO=mix(vec3(.06,.47,.96),vec3(.028,.075,.56),min(ink*2.,1.));
+	ALPHA=min(.46,ink);
 }

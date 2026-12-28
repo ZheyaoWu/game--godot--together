@@ -1,0 +1,213 @@
+extends CanvasLayer
+const PATH="user://preferences.cfg"
+const LANG=["zh_CN","zh_TW","en","ja","ko","es"]
+const SIZES=[Vector2i(1152,648),Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440)]
+const ACTIONS={KEY_CTRL:"下蹲",KEY_SHIFT:"快跑",KEY_SPACE:"跳跃",KEY_W:"前进",KEY_S:"后退",KEY_A:"左移",KEY_D:"右移",KEY_Q:"下潜",KEY_E:"上浮"}
+static var keys={}
+var cfg=ConfigFile.new()
+var shade=ColorRect.new()
+var pending=0
+var bus
+var paused=false
+var mouse
+var buttons={}
+var quality
+var language
+var resolution
+var volume
+var percentage
+
+static func held(k):
+	return Input.is_key_pressed(keys.get(k,k))
+
+static func key_name(k):
+	return OS.get_keycode_string(keys.get(k,k))
+
+static func movement():
+	return "".join([key_name(KEY_W),key_name(KEY_A),key_name(KEY_S),key_name(KEY_D)])
+
+static func hints(line):
+	return line.replace("Ctrl","{c}").replace("Shift","{s}").replace("空格","{j}").replace("WASD","{m}").replace("Q/E","{q}/{e}").format({"c":key_name(KEY_CTRL),"s":key_name(KEY_SHIFT),"j":key_name(KEY_SPACE),"m":movement(),"q":key_name(KEY_Q),"e":key_name(KEY_E)})
+
+func option(k,d):
+	return cfg.get_value("options",k,d)
+
+func save(k,v):
+	cfg.set_value("options",k,v)
+	if cfg.save(PATH)!=OK: push_warning("无法保存设置")
+
+func _ready():
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	layer=110
+	cfg.load(PATH)
+	for k in ACTIONS: keys[k]=option(str(k),k)
+	var catalogs=[]
+	for i in LANG.size():
+		var t=Translation.new()
+		t.locale=LANG[i]
+		catalogs.append(t)
+	for line in preload("res://locales.gd").ROWS.strip_edges().split("\n"):
+		var row=line.split("|")
+		assert(row.size()==6,line)
+		for j in LANG.size(): catalogs[j].add_message(row[0],row[j])
+	for t in catalogs: TranslationServer.add_translation(t)
+	TranslationServer.set_locale(LANG[option("language",0)])
+	AudioServer.add_bus()
+	bus=AudioServer.bus_count-1
+	AudioServer.set_bus_name(bus,"Music")
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color=Color("071f29aa")
+	shade.hide()
+	var panel=Panel.new()
+	shade.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.size=Vector2(816,518)
+	panel.position=(shade.size-panel.size)*.5
+	panel.add_theme_stylebox_override("panel",box("f9efd9",23))
+	label(panel,"设置",34,20,530,28)
+	add_button(panel,"关闭",648,19,132,close)
+	label(panel,"语言",35,84,144)
+	language=options(panel,84,["简体中文","繁體中文","English","日本語","한국어","Español"],option("language",0),set_language)
+	label(panel,"音乐",35,149,144)
+	volume=HSlider.new()
+	place(panel,volume,172,149,143)
+	percentage=label(panel,"",323,149,67)
+	volume.value=option("volume",100)
+	volume.value_changed.connect(set_volume)
+	set_volume(volume.value,false)
+	label(panel,"画质",35,214,144)
+	quality=options(panel,214,["流畅","均衡","精细"],option("quality",2),set_quality)
+	set_quality(quality.selected,false)
+	label(panel,"分辨率",35,279,144)
+	var modes=[]
+	for v in SIZES: modes.append("%d × %d"%[v.x,v.y])
+	modes.append("全屏")
+	resolution=options(panel,279,modes,option("window",SIZES.find(get_window().size)),set_window)
+	if resolution.selected>=0 and cfg.has_section_key("options","window"): set_window(resolution.selected,false)
+	label(panel,"自定义按键",430,20,204,21)
+	var index=0
+	for k in ACTIONS:
+		var y=75+index*42
+		label(panel,ACTIONS[k],432,y,172)
+		buttons[k]=add_button(panel,key_name(k),603,y,176,bind_key.bind(k))
+		index+=1
+	label(panel,"按键重复时自动互换",430,458,358,15)
+	add_button(panel,"恢复默认按键",35,365,342,reset_keys)
+	label(panel,"F10   ·   Esc",35,458,320,16)
+
+func box(c,r):
+	var b=StyleBoxFlat.new()
+	b.bg_color=Color(c)
+	b.set_corner_radius_all(r)
+	b.content_margin_left=10
+	b.content_margin_right=10
+	return b
+
+func place(p,n,x,y,w):
+	p.add_child(n)
+	n.position=Vector2(x,y)
+	n.size=Vector2(w,36)
+	n.add_theme_font_size_override("font_size",17)
+	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]: n.add_theme_color_override(k,Color("164439"))
+	for k in ["normal","pressed","hover","focus"]: n.add_theme_stylebox_override(k,box("d2e6d5" if k=="normal" else "b7e88c",10))
+	return n
+
+func label(p,t,x,y,w,size=17):
+	var n=Label.new()
+	n.text=t
+	n.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	place(p,n,x,y,w)
+	n.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	n.add_theme_font_size_override("font_size",size)
+	return n
+
+func add_button(p,t,x,y,w,fn):
+	var n=place(p,Button.new(),x,y,w)
+	n.text=t
+	n.pressed.connect(fn)
+	return n
+
+func options(p,y,items,i,fn):
+	var n=place(p,OptionButton.new(),172,y,205)
+	for item in items: n.add_item(item)
+	n.select(i)
+	n.item_selected.connect(fn)
+	return n
+
+func set_volume(v,persist=true):
+	AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(.0001,v*.01)))
+	AudioServer.set_bus_mute(bus,v==0)
+	percentage.text="%d%%"%v
+	if persist: save("volume",v)
+
+func set_quality(i,persist=true):
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][i]
+	get_viewport().scaling_3d_scale=[.72,.9,1.][i]
+	if persist: save("quality",i)
+
+func set_language(i):
+	TranslationServer.set_locale(LANG[i])
+	language.select(i)
+	get_tree().call_group("localized_hud","translate_hud")
+	save("language",i)
+
+func set_window(i,persist=true):
+	var w=get_window()
+	if i==SIZES.size(): w.mode=Window.MODE_FULLSCREEN
+	else:
+		var rect=DisplayServer.screen_get_usable_rect(w.current_screen)
+		w.mode=Window.MODE_WINDOWED
+		w.size=SIZES[i].min(rect.size-Vector2i(16,44))
+		w.position=rect.position+(rect.size-w.size)/2
+	if persist: save("window",i)
+
+func bind_key(k):
+	if pending: buttons[pending].text=key_name(pending)
+	pending=k
+	if pending: buttons[k].text="请按键"
+
+func reset_keys():
+	bind_key(0)
+	for k in ACTIONS:
+		keys[k]=k
+		save(str(k),k)
+		buttons[k].text=key_name(k)
+
+func toggle():
+	if shade.visible: close()
+	else:
+		mouse=Input.mouse_mode
+		paused=get_tree().paused
+		get_tree().paused=true
+		shade.show()
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func close():
+	bind_key(0)
+	shade.hide()
+	get_tree().paused=paused
+	Input.mouse_mode=mouse
+
+func _input(e):
+	if not e is InputEventKey or not e.pressed or e.echo: return
+	if e.keycode==KEY_F10: toggle()
+	elif not shade.visible: return
+	elif e.keycode==KEY_ESCAPE:
+		if pending: bind_key(0)
+		else: close()
+	elif pending:
+		var key=e.keycode
+		if key in [KEY_TAB,KEY_ALT,KEY_B,KEY_C,KEY_R,KEY_L,KEY_G,KEY_N,KEY_T,KEY_H,KEY_F,KEY_1,KEY_2,KEY_3,KEY_4,KEY_NONE]:
+			buttons[pending].text="保留键"
+		else:
+			var other=keys.find_key(key)
+			if other:
+				keys[other]=keys[pending]
+				buttons[other].text=key_name(other)
+				save(str(other),keys[other])
+			keys[pending]=key
+			save(str(pending),key)
+			bind_key(0)
+	else: return
+	get_viewport().set_input_as_handled()

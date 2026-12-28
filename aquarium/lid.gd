@@ -9,7 +9,7 @@ func _ready():
 	add_child(rim)
 	add_child(stick)
 	stick.hide()
-	rim.visible=shop.state.get("lid",false)
+	rim.visible=shop.state.get("lid",false) and not shop.state.get("hide_gear",false) and 9 not in shop.state.get("concealed",[])
 	rim.position.y=3.95
 	Art.oval(stick,Vector3.ZERO,Vector3.ONE*.125,"ff4623")
 	Art.bar(stick,Vector3.ZERO,Vector3(.67,-.72,.55),.017,"daae6c")
@@ -37,7 +37,7 @@ func _ready():
 	grid.material_override=mat
 
 func _process(dt):
-	rim.visible=not shop.viewing and not shop.garden.editing and shop.state.get("lid",false)
+	rim.visible=not shop.state.get("hide_gear",false) and 9 not in shop.state.get("concealed",[]) and not shop.viewing and not shop.garden.editing and shop.state.get("lid",false)
 	var feeding=shop.feeding.selected>=0
 	slide=move_toward(slide,1. if feeding else 0.,dt*1.85)
 	var t=smoothstep(0.,1.,slide)

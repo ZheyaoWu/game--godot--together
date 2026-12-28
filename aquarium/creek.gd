@@ -209,7 +209,7 @@ func build_ui():
 	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	reticle.add_theme_color_override("font_outline_color",Color("164643"))
 	reticle.add_theme_constant_override("outline_size",4)
-	tip.text="WASD 移动 Ctrl 下蹲   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标"
+	tip.text=preload("res://preferences.gd").hints("WASD 移动 Ctrl 下蹲   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标")
 
 func switch_tool():
 	if taking or swing>0: return
@@ -218,7 +218,7 @@ func switch_tool():
 	tool.text="相机  ·  切抄网" if camera_mode else "抄网  ·  切相机"
 	highlight(null)
 	net.visible=not camera_mode
-	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    Q 下潜 / E 上浮" if camera_mode else fishing.NET_HELP
+	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    %s 下潜 / %s 上浮"%[preload("res://preferences.gd").key_name(KEY_Q),preload("res://preferences.gd").key_name(KEY_E)] if camera_mode else preload("res://preferences.gd").hints(fishing.NET_HELP)
 
 func say(msg,duration=2.6):
 	note=msg
@@ -281,9 +281,9 @@ func footing(p):
 	return h
 
 func walk(dt):
-	var input=Vector3(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),0,float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+	var input=Vector3(float(preload("res://preferences.gd").held(KEY_D))-float(preload("res://preferences.gd").held(KEY_A)),0,float(preload("res://preferences.gd").held(KEY_S))-float(preload("res://preferences.gd").held(KEY_W)))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: input=Vector3.ZERO
-	fast=Input.is_key_pressed(KEY_SHIFT) and input.length_squared()>0.
+	fast=preload("res://preferences.gd").held(KEY_SHIFT) and input.length_squared()>0.
 	var v=input.normalized().rotated(Vector3.UP,cam.rotation.y)
 	if world.submerged:
 		v=cam.basis*input.normalized()
@@ -304,7 +304,7 @@ func walk(dt):
 			p.x=tree[0].x+d.x
 			p.z=tree[0].z+d.y
 	var h=footing(p)
-	var vertical=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
+	var vertical=float(preload("res://preferences.gd").held(KEY_E))-float(preload("res://preferences.gd").held(KEY_Q))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.
 	motion.rise=lerpf(motion.rise,vertical*1.48,1.-exp(-dt*4.8))
 	if dive.return_up:
@@ -596,7 +596,7 @@ func _input(e):
 		else: fishing.press(e.button_index,e.pressed)
 		get_viewport().set_input_as_handled()
 		return
-	if e is InputEventKey and e.keycode==KEY_SPACE:
+	if e is InputEventKey and e.keycode==preload("res://preferences.gd").keys.get(KEY_SPACE,KEY_SPACE):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):

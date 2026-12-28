@@ -114,6 +114,7 @@ func _process(dt):
 		frame()
 		var state=fish.activity
 		if state=="": state="贴底巡游" if fish.get("goby")==true else ("结伴巡游" if "kind" in fish else "自在巡游")
+		if fish.has_method("notice_player") and fish.activity=="": state=fish.station
 		if fish.courting: state="求偶中"
 		elif fish.spawning: state=fish.activity
 		elif fish.cover: state="水草间躲藏"

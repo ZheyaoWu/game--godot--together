@@ -75,7 +75,7 @@ func tick(force=false):
 	var today=1+floori(t/1200.)
 	var total=0.
 	for loads in shop.state.get("meter_live",{}).values(): total+=Power.sum_values(loads)
-	tab.text="用电账单    ·    %.1f W"%total
+	tab.text=tr("用电账单")+"    ·    %.1f W"%total
 	if not visible: return
 	if today!=last_day:
 		last_day=today

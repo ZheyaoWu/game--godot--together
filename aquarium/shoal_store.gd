@@ -103,6 +103,7 @@ func check(src,ids,dest):
 	if dest==SALE: return ""
 	if src==STORE:
 		if dest!=CHECK: return "仓库鱼只须先检疫"
+		if not shop.med.fits_batch(records(src).filter(func(f):return ids.has(f.uid))): return "没有合适尺寸的检疫位，请扩容后再试"
 		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
 		return ""
 	if dest==LOTUS:

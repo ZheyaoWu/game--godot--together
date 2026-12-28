@@ -57,7 +57,7 @@ func refresh():
 				for j in 3: register(id+"s"+str(j),title+"  ·  "+["左","中","右"][j],"spot",model.heads[j],(j-1)*18)
 			12,20,21: register(id,"茶几烛光" if k==20 else title,"lamp",model)
 	for tier in shop.state.order:
-		register("L"+str(tier),"%d 号缸 · 缸顶照明"%(shop.state.order.find(tier)+1),"tank",tier)
+		register("L"+str(tier),"#%d · "%(shop.state.order.find(tier)+1)+tr("缸顶照明"),"tank",tier)
 	choose(0)
 	last=-1
 	tick()
@@ -144,7 +144,7 @@ func update_text():
 		if field[1].visible:
 			var key=field[1].get_meta("key")
 			var spec=RANGES[key]
-			field[0].text="%s      %d%s"%[spec[0],u.cfg[key],spec[4]]
+			field[0].text="%s      %d%s"%[tr(spec[0]),u.cfg[key],spec[4]]
 	hint.text={"air":"多台开启时取平均目标温度","fan":"加快空气流动与缸水换热","spot":"以灯轨为准，分别调整三个灯头","tank":"缸顶灯与已安装的水草灯同步"}.get(u.kind,"仅调节这盏灯 · 各窗景独立保存")
 	if units.size()==shop.state.order.size(): hint.text="在「布置」中放置空调、扇或灯"
 
@@ -178,6 +178,18 @@ func tick():
 	for tier in displays:
 		var data=s if tier==int(s.tier) else s.racks[str(tier)]
 		var preview=displays[tier]
+		preview.state.playtime=t
+		var gain=Climate.intensity(preview.state)
+		gallery.bars[tier][0].light_energy=2.4*gain
+		gallery.bars[tier][1].material_override.albedo_color=Color("384441").lerp(gallery.bars[tier][0].light_color,gain)
+		if preview.state.devices[2]:
+			preview.gear.diode.material_override.albedo_color=Color("454b48").lerp(preview.gear.lamp.light_color,gain)
+			preview.gear.lamp.light_energy=1.25*gain*preview.gear.WATT[int(preview.state.light_size)]/preview.gear.WATT[int(tier)]
+		if preview.state.wet:
+			var ps=preview.state
+			var light=Climate.intensity(ps)*preview.gear.WATT[int(ps.light_size)]/preview.gear.WATT[int(tier)] if ps.devices[2] else 0.
+			preview.garden.films.step(preview.garden,1.,light,clampf((ps.co2-3.)/17.,0.,1.))
+			data.film=ps.film
 		preview.state.temp=data.get("temp",22.)
 		preview.state.thermal_mode=data.get("thermal_mode","idle")
 		preview.gear.cooling.sync(preview.state,preview.gear.instruments)
@@ -189,6 +201,9 @@ func tick():
 				preview.garden.models[i].position.y=preview.garden.waterline()
 		preview.gear.instruments.refresh(preview.state)
 	var w=Climate.weather(s,t,shop.now())
-	tab.text="温控与灯光   ·   %s  %s   %.1f°C   湿度 %.0f%%"%[["春","夏","秋","冬"][w[0]],["晴","多云","雨"][w[1]],Climate.room(s).air,Climate.moisture(s)]
+	var season=tr(["春","夏","秋","冬"][w[0]])
+	var weather=tr(["晴","多云","雨"][w[1]])
+	tab.text=tr("温控与灯光")+" · %s %s  %.1f°C  %.0f%%"%[season,weather,Climate.room(s).air,Climate.moisture(s)]
+	tab.add_theme_font_size_override("font_size",14 if tab.text.length()>31 else 16)
 	var tank=s if gallery.focus==int(s.tier) else s.racks[str(gallery.focus)]
 	status.text="室外 %.1f°C    ·    室内 %.1f°C\n%d 号缸    %s"%[w[2],Climate.room(s).air,s.order.find(gallery.focus)+1,"%.1f°C  ·  水位 %.1f%%\n%s"%[tank.get("temp",22.),tank.get("level",1.)*100.,Climate.community(tank)] if tank.get("wet",false) else "未注水"]

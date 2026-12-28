@@ -209,9 +209,15 @@ func aim_at(target,dt,rate):
 	steering=lerpf(steering,clampf(delta_yaw,-1.,1.),minf(dt*8.,1.))
 	heading+=clampf(delta_yaw,-rate*dt,rate*dt)
 	pitch=move_toward(pitch,clampf(atan2(gap.y,Vector2(gap.x,gap.z).length()),-1.,1.19),dt*rate*.72)
+	if station!="上浮换气" and display_time<=0. and not is_instance_valid(meal_target):
+		pitch=clampf(pitch,-.4,.45)
 	return maxf(.03,cos(delta_yaw))
 
 func chase_food(dt):
+	if station=="沉木伏击":
+		flare=.7
+		speed=maxf(speed,BURST[variant]*.52)
+		station="突袭"
 	var target=meal_target.position
 	var alignment=aim_at(target,dt,8.)
 	speed=move_toward(speed,BURST[variant],dt*14.)
@@ -227,6 +233,53 @@ func gulp(special):
 	chewing=1.38
 	retreat=.82
 	goal=Vector3(clampf(position.x-2.3*cos(heading),-3.,3.),1.24,0.)
+
+# Patrol speed, sculling cadence, shelter preference, boldness, air interval.
+const HABIT=[
+	[.49,5.7,.44,.67,19.],[.38,4.8,.73,.4,22.],[.68,4.1,.41,.8,17.],
+	[.41,3.3,.82,.36,21.],[.56,5.9,.54,.81,18.],[.52,5.2,.58,.65,20.],
+	[.31,3.5,.93,.29,24.],[.92,4.7,.11,.86,16.],[.44,4.3,.69,.51,21.]]
+var shelter=null
+var station=""
+var air_limit=0.
+var air_pause=0.
+var visitor=0.
+var watching=false
+var pause_until=0.
+var visitor_point=Vector3.ZERO
+
+func notice_player(point):
+	var near=absf(position.x-point.x)<2. and point.z>1.4 and point.z<4.3
+	if near and not watching and time>pause_until and free_to_play() and activity=="":
+		visitor=time+2.8
+		pause_until=time+8.
+		var bold=HABIT[variant][3]+get_meta("record",{}).get("bond",0.)*.009
+		if bold>.53:
+			visitor_point=Vector3(clampf(point.x,-2.8,2.8),clampf(point.y,.9,ceiling-.56),.91)
+			flare=.68
+		else:
+			visitor_point=shelter if shelter!=null else Vector3(domain.x,1.,-.72)
+		watching=true
+	if not near: watching=false
+
+func breathe(dt):
+	if station!="上浮换气":
+		station="上浮换气"
+		air_limit=time+6.
+		goal=Vector3(clampf(position.x+.55*cos(heading),-2.85,2.85),ceiling-.32*scale.x,position.z*.8)
+	var dest=goal if bypass.is_zero_approx() else position+bypass
+	speed=move_toward(speed,1.16*aim_at(dest,dt,4.),dt*2.5)
+	position=position.move_toward(dest,speed*dt)
+	if mouth().y>=ceiling-.066 or time>air_limit:
+		var reached=mouth().y>=ceiling-.066
+		if reached:
+			bite=.28
+			air_pause=time+.28
+			preload("res://splash.gd").at(get_parent(),Vector3(mouth().x,ceiling,mouth().z),.46)
+		breath_at=time+(HABIT[variant][4]*rng.randf_range(.81,1.23) if reached else 3.)
+		station="回潜"
+		goal=domain
+		patrol=2.7
 
 func swim(dt):
 	if servicing or bay>=0:
@@ -254,6 +307,16 @@ func swim(dt):
 		position=position.move_toward(lure-basis*Vector3(.52,.035,0),dt*speed)
 		return
 	else:
+		if time<air_pause:
+			speed=0.
+			return
+		if time>=breath_at:
+			breathe(dt)
+			return
+		if visitor>time:
+			goal=visitor_point
+			station="观察来客" if goal.z>.8 else "隐蔽观察"
+			patrol=.24
 		patrol-=dt
 		if patrol<=0.:
 			patrol=rng.randf_range(2.6,5.3)
@@ -274,12 +337,11 @@ func swim(dt):
 				goal=domain.lerp(goal,.65 if variant==4 else .51)
 				patrol*=.69 if variant==4 else 1.18
 			goal.x=clampf(goal.x,-2.95,2.95)
-			if time>breath_at:
-				goal=position+Vector3(.72*cos(heading),0.,-.72*sin(heading))
-				goal.y=ceiling-.42*scale.x
-				goal.x=clampf(goal.x,-2.98,2.98)
-				patrol=5.
-				breath_at=time+rng.randf_range(14.,26.)
+			station="巡游"
+			if shelter!=null and rng.randf()<HABIT[variant][2]:
+				goal=shelter
+				station="沉木伏击"
+				patrol+=3.
 			else:
 				for other in get_parent().get_children():
 					if other==self or not other.has_method("mouth") or other.position.distance_to(domain)>(1.42 if variant==5 else .95): continue
@@ -294,10 +356,13 @@ func swim(dt):
 					break
 		var dest=goal if bypass.is_zero_approx() else position+bypass
 		var gap=position.distance_to(dest)
-		if gap<.13:
+		var settled=gap<.13 or (station=="沉木伏击" and position.distance_to(goal)<.32*scale.x)
+		if settled:
+			if station=="巡游": station="悬停"
+			position.y+=.023*dt*cos(time*1.84+variant)
 			pitch=move_toward(pitch,0.,dt*1.8)
 			steering=move_toward(steering,0.,dt*2.)
-		speed=move_toward(speed,0. if gap<.13 else ((.88 if variant==7 else .55)+flare*2.)*stride*comfort_speed*aim_at(dest,dt,3.),dt*2.)
+		speed=move_toward(speed,0. if settled else (HABIT[variant][0]+flare*2.)*stride*comfort_speed*aim_at(dest,dt,3.),dt*2.)
 	position=position.move_toward(goal if bypass.is_zero_approx() or retreat>0 else position+bypass,dt*speed)
 	position.y=clampf(position.y,.65,ceiling-.18)
 
@@ -309,14 +374,14 @@ func _process(delta):
 	var show_fin=spread
 	if speed<.12 and not courting: effort*=.48
 	fullness=move_toward(fullness,0.,delta/110.)
-	stroke+=delta*(4.5+minf(speed,2.)*2.7+show_fin*1.4)
+	stroke+=delta*(HABIT[variant][1]+minf(speed,2.)*2.7+show_fin*1.4)
 	rotation.y+=.13*show_fin*sin(stroke*.66)+.046*effort*sin(phase*.78)
 	rotation.z+=.038*show_fin*cos(stroke*.66)
 	if bite>0. and courting and bite<=delta: jaw.rotation.z=0.
 	bite=maxf(0.,bite-delta)
 	for i in 2:
 		plates[i].rotation.y=(2*i-1)*(.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
-		var beat=stroke+(.16+.78*(1.-smoothstep(.09,.52,speed)))*i+steering*(2*i-1)*.6
+		var beat=stroke+.22*sin(stroke)+(.16+.78*(1.-smoothstep(.09,.52,speed)))*i+steering*(2*i-1)*.6
 		var scull=1.-.65*smoothstep(.42,2.,speed)
 		fins[i].rotation.y=(2*i-1)*(.27+scull*(.36+.32*sin(beat))+.34*show_fin)
 		fins[i].rotation.z=.38+.29*cos(beat)*scull

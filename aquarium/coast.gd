@@ -50,11 +50,12 @@ func atmosphere(seed_value):
 			var h=(1.22-.65*absf(k))*rng.randf_range(.55,1.43)
 			shape(bank,orb,Vector3(k,h*.24,rng.randf_range(-.25,.25))*r,Vector3(.82,h,.86)*r,cloud)
 
+var terrace=false
 func install(span,seed_value):
 	atmosphere(seed_value)
 	ocean.shader=sky.shader
 	ocean.set_shader_parameter("water",true)
-	ocean.set_shader_parameter("quiet",span<30.)
+	ocean.set_shader_parameter("quiet",span<30. and not terrace)
 	var waves=PlaneMesh.new()
 	waves.size=Vector2(600,360)
 	waves.subdivide_width=380
@@ -65,7 +66,111 @@ func install(span,seed_value):
 		headland(side,32.,25.,6)
 		sail(side*(36. if span<30. else 17.),-81.-side*18.,.78 if side>0 else .54)
 	if span>30.: sail(3.,-133.,.57)
-	window(span)
+	shore(span)
+	if not terrace: window(span)
+
+var shower
+var clusters={}
+func dot_shape(pos,dims,color,angles=Vector3.ZERO):
+	if not clusters.has(color): clusters[color]=[]
+	clusters[color].append(Transform3D(Basis.from_euler(angles).scaled_local(dims),pos))
+
+func shore(span):
+	# A sloping bluff, tide line and rock pools below the villa.
+	var half=maxf(21.,span*.6)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(-ceili(half),ceili(half)):
+		for j in 21:
+			for uv in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(0,1)]:
+				var x=i+uv.x
+				var t=j+uv.y
+				var z=-8.-t+1.22*sin(x*.32)*smoothstep(0.,14.,t)
+				var y=-5.19-.37*minf(t,11.)-.112*maxf(0.,t-11.)+.11*sin(x*.62+t*.5)
+				var color=Color("72945a").lerp(Color("eec98b"),smoothstep(8.,12.,t)).lerp(Color("b99f72"),smoothstep(14.,19.,t))
+				st.set_color(color.srgb_to_linear())
+				st.add_vertex(Vector3(x,y,z))
+	st.generate_normals()
+	var sand=paint("ffffff")
+	sand.vertex_color_use_as_albedo=true
+	sand.cull_mode=BaseMaterial3D.CULL_DISABLED
+	shape(self,st.commit(),Vector3.ZERO,Vector3.ONE,sand)
+	for i in int(half*5):
+		var x=rng.randf_range(-half,half)
+		var t=rng.randf_range(.7,9.)
+		var p=Vector3(x,-5.17-t*.37,-8.-t)
+		var h=rng.randf_range(.36,1.54)
+		for j in 11:
+			var a=j*2.4
+			dot_shape(p+Vector3(sin(a),.86,cos(a))*h*.35,Vector3(.18,.99,.36)*h,["246747","689944","95af55","407558"][j%4],Vector3(.83,a,0))
+		if i%3: continue
+		for j in 5:
+			var flower=p+Vector3(rng.randf_range(-.43,.43),h*.7,rng.randf_range(-.42,.42))
+			for k in 6:
+				var a=k*TAU/6.
+				dot_shape(flower+Vector3(sin(a),cos(a),0)*.071,Vector3(.086,.132,.058),"fff9dc" if i%2 else "ec8f99",Vector3(0,0,-a))
+			dot_shape(flower+Vector3.BACK*.037,Vector3.ONE*.071,"ffb538")
+	for j in int(half*4):
+		var x=rng.randf_range(-half,half)
+		var t=rng.randf_range(11.,16.)
+		var p=Vector3(x,-9.19-.112*(t-11.)+.11*sin(x*.62+t*.5),-8.-t+1.22*sin(x*.32))
+		for k in range(-3,4): dot_shape(p+Vector3(k*.019,0,0),Vector3(.033,.059,.17),"ffdfc6" if j%2 else "fff7db",Vector3(.18,k*.21,0))
+		if j%4==0:
+			dot_shape(Vector3(x,-10.,-rng.randf_range(23.,34.)),Vector3(2.3,1.37,1.75)*rng.randf_range(.4,1.9),"716c65",Vector3(.2,x,.38))
+	for i in 62:
+		var x=rng.randf_range(-53.,-24.)
+		var t=clampf((-x-24.)/27.,0.,1.)
+		var z=-31.+rng.randf_range(-2.,2.5)+t*4.
+		var y=-10.+(3.+9.*t)*rng.randf_range(.12,.45)
+		var h=2.*(y+10.)+1.5
+		dot_shape(Vector3(x,y,z),Vector3(5.,h,4.),["887d72","9d907d","686e6a","767674"][i%4],Vector3(.21,.13,.27))
+		for j in 5:
+			dot_shape(Vector3(x+sin(j),y+.4*h,z+cos(j)),Vector3(2.,1.6,1.8),["466647","85964e","616d35"][j%3])
+	for c in clusters:
+		var item=MultiMeshInstance3D.new()
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=orb
+		mm.instance_count=clusters[c].size()
+		for j in mm.instance_count: mm.set_instance_transform(j,clusters[c][j])
+		item.multimesh=mm
+		item.material_override=paint(c)
+		item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(item)
+	clusters.clear()
+	for i in 23:
+		var row=floori(i/8.)
+		var base=Vector3(-26-(i%8)*3.4+row*1.2,-7+row*3.+(i%8)*.86,-34.-row*4.)
+		bar(self,base+Vector3.DOWN*4,Vector3(3.3,11.,4.),"817469")
+		bar(self,base+Vector3.UP*2.9,Vector3(3.16,4.7,3.5),["ec9268","f0c773","ffdca5","dc725c"][i%4])
+		for sign_x in [-1,1]:
+			bar(self,base+Vector3(sign_x*.84,5.5,0),Vector3(1.89,.16,3.91),"b65842").rotation.z=-sign_x*.28
+		bar(self,base+Vector3.UP*5.28,Vector3(3.38,.27,3.73),"9c4e3b")
+		for a in [-.79,.79]:
+			for h in [2.4,4.12]:
+				bar(self,base+Vector3(a,h,1.76),Vector3(.62,1.,.08),"27545d")
+				bar(self,base+Vector3(a,h-.54,1.9),Vector3(.9,.08,.39),"ffecbd")
+				for off in [-.35,.35]: bar(self,base+Vector3(a+off,h,1.81),Vector3(.11,1.,.08),"366964")
+	shower=GPUParticles3D.new()
+	var pm=ParticleProcessMaterial.new()
+	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents=Vector3(half,.3,6.)
+	pm.direction=Vector3(.07,-1.,0)
+	pm.spread=2.
+	pm.initial_velocity_min=16.
+	pm.initial_velocity_max=22.
+	shower.process_material=pm
+	shower.amount=2600
+	shower.lifetime=1.38
+	shower.position=Vector3(0,14,-18)
+	shower.visibility_aabb=AABB(Vector3(-half,-36,-7),Vector3(half*2,38,14))
+	var drop=BoxMesh.new()
+	drop.size=Vector3(.013,.43,.013)
+	drop.material=paint("c9e8ff56")
+	drop.material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	shower.draw_pass_1=drop
+	shower.emitting=false
+	add_child(shower)
 
 func headland(side,z,x,count):
 	var rock=paint("877f76")
@@ -200,6 +305,7 @@ func furnish(half):
 	furniture_group("Light",first,Vector3(lx,-5.08,1))
 
 func tide(phase,day,gold,rain):
+	if shower: shower.emitting=rain>.5
 	var u=phase/720. if phase<720. else (phase-720.)/480.
 	var dir=Vector3(.43*cos(PI*u),.049+.102*sin(PI*u),-1.).normalized()
 	for mat in [sky,cloud,ocean]:

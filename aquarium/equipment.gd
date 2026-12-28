@@ -20,6 +20,10 @@ var report=AcceptDialog.new()
 var refill_button
 const ATO_PRICE=120
 var strip
+var diode
+var filter_heads=[]
+var filter_box=[]
+var lamp_caps=[]
 var lamp=OmniLight3D.new()
 var instruments=preload("res://instruments.gd").new()
 
@@ -51,6 +55,9 @@ func _ready():
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
 	var s=shop.state
+	s.merge({"stored":[],"concealed":[],"hide_gear":false,"lamp_type":0,"filter_type":0,"programs":[],"timer":false,"sunrise":8,"sunset":16})
+	for list in [s.stored,s.concealed]:
+		for n in list.size(): list[n]=int(list[n])
 	s.merge({"yellow":0.,"reward_date":"","media":[0,0],"doses":[]})
 	if not s.has("reward_day"):
 		s.reward_day=0
@@ -98,6 +105,24 @@ func _ready():
 		instruments.rod(f,Vector3(x,low,.24),.096,.24,"234451")
 		instruments.rod(f,Vector3(x,low+.155,.24),.083,.054,"9bb2b6",.42)
 	tank.box(f,Vector3(.19,3.13,.38),Vector3(.37,.1,.31),"38585a")
+	for m in f.get_children():
+		if m is MeshInstance3D and m.position.z<-.3: filter_box.append(m)
+	# Replace the hang-on housing while retaining the inlet and return tubes.
+	for model_id in 2:
+		var head=Node3D.new()
+		filter_heads.append(head)
+		f.add_child(head)
+		for a in [-1,1]:
+			instruments.rod(head,Vector3(.19*a,3.58,-.28),.065,.72,"6e999a")
+		if model_id==0:
+			instruments.rod(head,Vector3(0,2.59,-.49),.41,1.54,"2d5159",.34)
+			for y in [1.94,2.89,3.24,3.4]:
+				instruments.rod(head,Vector3(0,y,-.49),.43,.091,"acc4b7",.6)
+			instruments.rod(head,Vector3(0,3.48,-.49),.42,.18,"144146",.21,.34)
+		else:
+			tank.box(head,Vector3(0,1.87,-.35),Vector3(.71,2.9,.5),"263841")
+			for j in 9: tank.box(head,Vector3((j-4)*.078,3.43,-.16),Vector3(.04,.24,.12),"3c5a62")
+			tank.box(head,Vector3(0,.71,-.36),Vector3(.79,.65,.57),"83afa6")
 	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
 	if tank.has_meta("staged"): await get_tree().process_frame
 	instruments.setup(tank,devices)
@@ -106,7 +131,9 @@ func _ready():
 	for x in [-3.36,3.36]:
 		tank.box(devices[2],Vector3(x,4.05,.05),Vector3(.08,.46,.14),"273f46")
 	strip=tank.box(devices[2],Vector3(0,4.28,.05),Vector3(7.1,.16,.35),"263f44")
-	tank.box(devices[2],Vector3(0,4.2,.18),Vector3(6.94,.058,.1),"fffad3")
+	for side in [-1,1]:
+		lamp_caps.append(tank.box(devices[2],Vector3(3.49*side,4.28,.05),Vector3(.15,.188,.38),"23404b"))
+	diode=tank.box(devices[2],Vector3(0,4.2,.18),Vector3(6.94,.058,.1),"fffad3")
 	for j in 24:
 		tank.box(devices[2],Vector3(-3.34+j*.29,4.372,.05),Vector3(.034,.035,.31),"51676b")
 	devices[2].add_child(lamp)
@@ -182,12 +209,17 @@ func refill():
 
 func toggle_ato():
 	var s=shop.state
+	if 10 in s.stored: return mount_part(10)
 	var cost=0 if s.has("ato") else ATO_PRICE
 	if s.coins<cost:
 		shop.notice.text="金币不足"
 		return
 	var old=s.duplicate(true)
 	s.coins-=cost
+	if cost:
+		s.stored.append(10)
+		refresh_cards(old)
+		return
 	s.ato=not s.get("ato",false)
 	if s.ato and s.get("level",1.)<=.99: s.level=1.
 	if not shop.save_game():
@@ -250,7 +282,12 @@ func sync():
 	tank.surface[0].material_override.set_shader_parameter("blue",3 in s.extras and not s.get("back_removed",false))
 	tank.surface[0].visible=3 in s.extras and not s.get("back_removed",false)
 	lamp.light_color=shop.Climate.color(shop.Climate.tank_lamp(s).kelvin)
-	strip.material_override.albedo_color=Color("454b48").lerp(lamp.light_color,shop.Climate.intensity(s))
+	for m in filter_box: m.visible=int(s.filter_type)==0
+	for i in 2:
+		filter_heads[i].visible=int(s.filter_type)==i+1
+		lamp_caps[i].material_override.albedo_color=Color(["23404b","bd8449","65b8bd"][int(s.lamp_type)])
+	diode.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	diode.material_override.albedo_color=Color("454b48").lerp(lamp.light_color,shop.Climate.intensity(s))
 	lamp.light_energy=1.25*shop.Climate.intensity(s)*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
 	for i in devices.size():
 		devices[i].visible=not shop.viewing and owned(i)
@@ -258,6 +295,14 @@ func sync():
 	var outlet=devices[0].transform*Vector3(.19,3.13,.38)
 	tank.surface[1].material_override.set_shader_parameter("flow_source",Vector2(outlet.x,outlet.z) if s.devices[0] else Vector2(20,20))
 	shop.garden.terrain.material.set_shader_parameter("wet",float(s.wet and not shop.garden.editing))
+	for i in devices.size():
+		var hide_mesh=s.hide_gear or i in s.concealed
+		if i==2:
+			for part in devices[i].get_children():
+				if part is MeshInstance3D: part.visible=not hide_mesh
+		elif hide_mesh: devices[i].hide()
+	if s.hide_gear or 10 in s.concealed: pump.hide()
+	if s.hide_gear or 11 in s.concealed: tank.surface[0].hide()
 	if not s.wet:
 		lamp.visible=false
 		return
@@ -275,7 +320,7 @@ func offer(title,desc,price,locked,callback):
 	p.add_theme_stylebox_override("panel",shop.style("f4ffdf","98d56b",16))
 	shop.caption(shop.put(p,Label.new(),4,8,270,32),title,19)
 	shop.caption(shop.put(p,Label.new(),4,40,270,54),desc,15)
-	var b=shop.btn(shop.put(p,Button.new(),14,100,250,43),locked if locked!="" else "购买   %d 金币"%price,callback,true)
+	var b=shop.btn(shop.put(p,Button.new(),14,100,250,43),locked if locked!="" else tr("购买   %d 金币")%price,callback,true)
 	b.disabled=locked!=""
 	return b
 
@@ -332,9 +377,11 @@ func thermal_switch(i):
 		if s.coins<item[2]:
 			shop.notice.text="金币不足"
 			return
-		if not find_space(i): return
+		if i in s.stored: return
 		s.coins-=item[2]
-		s[key]=true
+		s.stored.append(i)
+		refresh_cards(old)
+		return
 	else:
 		s[key]=not s.get(key,true)
 	s.thermal_mode="idle"
@@ -351,7 +398,9 @@ func thermal_cards():
 		var item=HVAC[i]
 		var desc={1:"低于目标时加热 · 成长繁育 +15%",7:"蒸发降温 · 潮湿时效果减弱",8:"精准制冷 · 优先于风扇运行"}[i]
 		var b=offer(item[0],desc+"\n"+("加快水分蒸发" if i==7 else "目标可调 18–30°C"),item[2],"",thermal_switch.bind(i))
-		if not owned(i): continue
+		if not owned(i):
+			if i in s.stored: b.text="已收纳"; b.disabled=true
+			continue
 		placement(b,i)
 		b.text="暂停" if s.get(item[1],true) else "开启"
 		var panel=b.get_parent()
@@ -366,21 +415,138 @@ func thermal_cards():
 	update_thermal()
 
 func accessory(key,cost):
+	if key=="lid" and 9 in shop.state.stored: return mount_part(9)
 	if shop.state.get(key,false): return
 	if shop.state.coins<cost:
 		shop.notice.text="金币不足"
 		return
 	var old=shop.state.duplicate(true)
 	shop.state.coins-=cost
+	if key=="lid":
+		shop.state.stored.append(9)
+		refresh_cards(old)
+		return
 	shop.state[key]=true
 	if shop.family.persist(old):
 		shop.show_page(3,"防跳网已安装，投喂时自动移开" if key=="lid" else "回到主缸，按住 T 移动鼠标逗鱼")
 	else: shop.notice.text=shop.family.error
 
+const FIT=["挂壁循环过滤器","恒温加热棒","水草灯","电子温度计","水质监测","CO₂ 监测","CO₂ 供气","夹式降温风扇","挂壁冷水机","磁吸防跳网","自动补水器","背景板"]
+func mounted(i):
+	if i==9: return shop.state.get("lid",false)
+	if i==10: return shop.state.has("ato")
+	if i==11: return 3 in shop.state.extras and not shop.state.get("back_removed",false)
+	return owned(i)
+
+func refresh_cards(old):
+	var scroll=shop.grid.get_parent()
+	var y=scroll.scroll_vertical
+	if not shop.family.persist(old):
+		shop.notice.text=shop.family.error
+		sync()
+		return
+	shop.show_page(3)
+	scroll.set_deferred("scroll_vertical",y)
+
+func hide_part(i):
+	var s=shop.state
+	var old=s.duplicate(true)
+	if i<0: s.hide_gear=not s.hide_gear
+	elif i in s.concealed: s.concealed.erase(i)
+	else: s.concealed.append(i)
+	refresh_cards(old)
+
+func mount_part(i):
+	var s=shop.state
+	var old=s.duplicate(true)
+	var install=i in s.stored
+	if install and i<9 and not find_space(i): return
+	if i==9 and not install and shop.residents().any(func(f):return f.has_method("gulp")):
+		shop.notice.text="缸内有雷龙，请保留防跳网，可选择隐藏"
+		return
+	if install: s.stored.erase(i)
+	else: s.stored.append(i)
+	if i<3: s.devices[i]=install
+	elif i<7:
+		var j=[0,1,2,5][i-3]
+		if install: s.extras.append(j)
+		else: s.extras.erase(j)
+	elif i<9:
+		if install: s[HVAC[i][1]]=true
+		else: s.erase(HVAC[i][1])
+	elif i==9: s.lid=install
+	elif i==10:
+		if install: s.ato=true
+		else: s.erase("ato")
+	if i==1: s.heat_on=install
+	shop.family.retime()
+	refresh_cards(old)
+
+func configure(key,value):
+	var s=shop.state
+	var old=s.duplicate(true)
+	if key in ["kelvin","power"]:
+		var controls=shop.Climate.room(s).controls
+		var id="L"+str(int(s.tier))
+		var cfg=shop.Climate.tank_lamp(s)
+		cfg[key]=value
+		cfg.on=true
+		controls[id]=cfg
+	else: s[key]=value
+	refresh_cards(old)
+
+func model(key,index,cost):
+	var s=shop.state
+	var old=s.duplicate(true)
+	var code=key+str(index)
+	if index>0 and code not in s.programs:
+		if s.coins<cost:
+			shop.notice.text="金币不足"
+			return
+		s.coins-=cost
+		s.programs.append(code)
+	else: s[key]=index
+	refresh_cards(old)
+
+func management():
+	var s=shop.state
+	var b=offer("设备管理","仅隐藏外观 · 设备继续运转",0,"",hide_part.bind(-1))
+	b.text="恢复单件显示设置" if s.hide_gear else "一键隐藏设备"
+	for i in FIT.size():
+		if not mounted(i) and i not in s.stored and not (i==11 and 3 in s.extras): continue
+		var part=offer(FIT[i],"已安装" if mounted(i) else "已收纳",0,"",mount_part.bind(i))
+		part.text="拆卸" if mounted(i) else "安装"
+		if i==11: part.pressed.disconnect(mount_part.bind(i)); part.pressed.connect(toggle_back)
+		if mounted(i):
+			part.size.x=110
+			shop.btn(shop.put(part.get_parent(),Button.new(),136,100,128,43),"显示" if i in s.concealed else "隐藏",hide_part.bind(i))
+	for key in ["lamp_type","filter_type"]:
+		var lights=key=="lamp_type"
+		if not s.devices[2 if lights else 0]: continue
+		for i in 3:
+			var price=[0,85,180][i]
+			var installed=int(s[key])==i
+			var title=(["标准水草灯","晨昏定时灯","全光谱调光灯"] if lights else ["挂壁过滤","静音外置桶","大流量底滤"])[i]
+			var flow=roundi(FLOW[int(s.filter_size)]*[1.,1.35,1.72][i])
+			var desc=["常规照明","每日定时 · 功率 +12%","定时 / 亮度 / 色温 · 功率 +40%"][i] if lights else "%d L/h · 循环净化"%flow
+			var switcher=offer(title,desc,price,"已启用" if installed else "",model.bind(key,i,price))
+			if not installed and (i==0 or key+str(i) in s.programs): switcher.text="切换型号"
+	if not s.devices[2] or s.lamp_type<1: return
+	b=offer("光照计划","游戏时间 · 支持跨午夜",0,"",configure.bind("timer",not s.timer))
+	b.text="关闭定时" if s.timer else "开启定时"
+	var cfg=shop.Climate.tank_lamp(s)
+	for item in [["sunrise","开灯时间",s.sunrise,1,0,23,"时"],["sunset","关灯时间",s.sunset,1,0,23,"时"],["kelvin","色温",cfg.kelvin,300,2200,6500," K"],["power","亮度",cfg.power,10,0,100,"%"]]:
+		if s.lamp_type<2 and item[0] in ["kelvin","power"]: continue
+		var down=offer(item[1],str(int(item[2]))+tr(item[6]),0,"",configure.bind(item[0],maxi(item[4],item[2]-item[3])))
+		down.text="−"
+		down.size.x=112
+		shop.btn(shop.put(down.get_parent(),Button.new(),142,100,122,43),"+",configure.bind(item[0],mini(item[5],item[2]+item[3])))
+
 func cards():
+	management()
 	var s=shop.state
 	var t=int(s.tier)
-	offer("磁吸防跳网","雷龙入缸必备 · 本缸专用\n喂食时自动移开，结束后合盖",65,"已安装" if s.get("lid",false) else "",accessory.bind("lid",65))
+	offer("磁吸防跳网","雷龙入缸必备 · 本缸专用\n喂食时自动移开，结束后合盖",65,"已安装" if s.get("lid",false) else ("已收纳" if 9 in s.stored else ""),accessory.bind("lid",65))
 	offer("赤珠 · 逗鱼棒","本缸按住 T 移动鼠标\n喂熟后可见展鳃、咬缸",45,"已配备 · 按住 T" if s.get("wand",false) else "",accessory.bind("wand",45))
 	refill_button=offer("水位与适温","",0,"",refill)
 	refill_button.size.x=132
@@ -389,6 +555,7 @@ func cards():
 	gauge=refill_button.get_parent().get_child(1)
 	water_status()
 	var automatic=offer("自动补水器","水位降至 99% 时自动补满\n仅当前缸 · 离线有效",ATO_PRICE,"",toggle_ato)
+	if 10 in s.stored: automatic.text="安装"
 	if s.has("ato"): automatic.text="暂停自动补水" if s.ato else "开启自动补水"
 	thermal_cards()
 	for i in [0,2]:
@@ -398,6 +565,7 @@ func cards():
 		if i==0:
 			desc="%d L/h  ·  适配 %d cm 缸"%[FLOW[t],LENGTH[t]]+"\n成长与繁育速度 +%d%%"%FISH_BONUS[i]
 		var btn=offer(NAMES[i],desc,price,"已安装" if installed else "",purchase.bind(i))
+		if i in s.stored: btn.text="已收纳"; btn.disabled=true
 		if s.devices[i]: placement(btn,i)
 	for i in 2:
 		var effect="3 分钟内减黄 20 个百分点" if i==0 else "吸附有害物质，立即减负 30 点"
@@ -417,6 +585,7 @@ func cards():
 			mud.text="去铺设" if 5 in s.sands else "去底砂工坊"
 			continue
 		var btn=offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
+		if i in [0,1,2,5] and (6 if i==5 else i+3) in s.stored: btn.disabled=true; btn.text="已收纳"
 		if i in s.extras and i in [0,1,2,5]: placement(btn,6 if i==5 else i+3)
 	for i in SIZE.size():
 		var lock="当前鱼缸" if i==t else ("前往鱼缸" if str(i) in s.racks else "")
@@ -462,9 +631,13 @@ func extra(i):
 		shop.notice.text="金币不足"
 		return
 	var prior=s.duplicate(true)
-	if i in [0,1,2,5] and not find_space(6 if i==5 else i+3): return
+	var idx=6 if i==5 else i+3
+	if i in [0,1,2,5] and idx in s.stored: return
 	s.coins-=EXTRA[i][1]
-	s.extras.append(i)
+	if i in [0,1,2,5]: s.stored.append(idx)
+	else:
+		s.extras.append(i)
+		if i==3: s.back_removed=true
 	if not shop.save_game():
 		shop.state=prior
 		sync()
@@ -472,7 +645,7 @@ func extra(i):
 		return
 	var scroll=shop.grid.get_parent()
 	var y=scroll.scroll_vertical
-	shop.show_page(3,EXTRA[i][0]+"已安装")
+	shop.show_page(3,EXTRA[i][0]+"已购入")
 	scroll.set_deferred("scroll_vertical",y)
 
 func purchase(i):
@@ -484,9 +657,10 @@ func purchase(i):
 		shop.notice.text="金币不足"
 		return
 	var old=s.duplicate(true)
-	if not find_space(i): return
+	if i in s.stored: return
 	s.coins-=price
-	s.devices[i]=true
+	s.stored.append(i)
+	s.devices[i]=false
 	shop.family.retime()
 	if i==0: s.filter_size=t
 	if i==2: s.light_size=t
@@ -495,7 +669,7 @@ func purchase(i):
 		sync()
 		shop.notice.text="保存失败，已取消购买"
 		return
-	shop.show_page(3,NAMES[i]+"已安装在"+shop.tank_name())
+	shop.show_page(3,NAMES[i]+"已收纳，请在设备管理选择安装")
 
 func exchange(previous,t):
 	var s=shop.state
@@ -530,12 +704,13 @@ func _process(dt):
 	var step=clock
 	clock=0
 	var s=shop.state
+	if s.devices[2]: lamp.light_energy=1.25*shop.Climate.intensity(s)*float(WATT[int(s.light_size)])/WATT[int(s.tier)]
 	if s.wet:
 		settle(shop.now())
 		age_water(step)
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
 		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
-		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
+		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*[1.,1.35,1.72][int(s.filter_type)]*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
 		var light=shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.
 		var carbon=clampf((s.co2-3)/17,0,1)
 		if not shop.preview and not shop.walking and shop.elapsed<0: shop.garden.films.step(shop.garden,step,light,carbon)
