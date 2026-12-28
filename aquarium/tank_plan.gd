@@ -1,56 +1,118 @@
-extends Control
+extends Node
 
-var data
-var gear
-var stock
-const SAND=["dcb788","90634a","eba34b","443b37","eee3c8","564739"]
+# One transient world at a time. Buttons share the finished image, never a live tank.
+static var cache={}
+var pending=[]
+var busy=false
 
-func setup(host,tank):
-	gear=host.gear
-	stock=host.STOCK
-	data=tank
-	mouse_filter=Control.MOUSE_FILTER_IGNORE
-	clip_contents=true
+func insert(button,tank,x,y,w,h):
+	var shop=get_parent()
+	var frame=shop.put(button,Panel.new(),x,y,w,h)
+	frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var border=shop.style("163d40","81ada0",7)
+	border.shadow_size=0
+	frame.add_theme_stylebox_override("panel",border)
+	var photo=shop.put(frame,TextureRect.new(),3,2,w-6,h-4)
+	photo.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	photo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var tier=int(tank.tier)
+	var key=signature(tank)
+	if cache.has(tier):
+		photo.texture=cache[tier][1]
+		if cache[tier][0]==key: return
+	if DisplayServer.get_name()!="headless":
+		pending.append([tier,key,photo])
+		if not busy:
+			busy=true
+			render_next.call_deferred()
 
-func _draw():
-	var tier=int(data.tier)
-	var dims=gear.SIZE[tier].split("×")
-	var rect=Vector2(float(dims[0]),float(dims[1]))
-	rect*=minf((size.x-8.)/rect.x,(size.y-8.)/rect.y)
-	var corner=(size-rect)*.5
-	draw_rect(Rect2(corner,rect).grow(3),Color("386464"))
-	draw_rect(Rect2(corner,rect),Color("83cbc6" if data.wet else "d6d5be"))
-	var tile=rect/Vector2(12*(tier+1),gear.ROWS_Z[tier])
-	for key in data.get("sand",{}):
-		var p=key.split(",")
-		if p.size()!=2: continue
-		var pos=corner+tile*Vector2(float(p[0]),float(p[1]))
-		var shade=Color(SAND[clampi(int(data.sand[key]),0,SAND.size()-1)])
-		draw_rect(Rect2(pos,tile+Vector2.ONE*.3),shade.lightened(.04*data.get("strata",{}).get(key,[]).size()))
-	for e in data.get("decor",[]):
-		var p=corner+rect*(Vector2(.5,.5)+Vector2(e.x/8.36,e.z/3.))
-		var radius=clampf(rect.x*.06*e.get("unit",1.),2.,rect.y*.24)
-		var axis=Vector2.from_angle(-e.rot)
-		match int(e.kind):
-			2:
-				draw_circle(p,radius,Color("616d70"))
-				draw_circle(p-axis*radius*.19,radius*.7,Color("93a3a2"))
-			3:
-				draw_line(p-axis*radius,p+axis*radius,Color("794b30"),radius*.62,true)
-				draw_line(p,p+axis.rotated(.74)*radius,Color("95603e"),radius*.3,true)
-			_:
-				for j in 5: draw_circle(p+axis.rotated(j*TAU/5.)*radius*.44,radius*.42,Color("317045"))
-				draw_circle(p,radius*.44,Color("e5875f" if int(e.kind) in [11,16,25] else "97ce50"))
-	if data.wet: draw_rect(Rect2(corner,rect),Color("74cee82d"))
-	var number=0
-	for e in data.owned:
-		if not e.inside: continue
-		if number>=12: break
-		var p=corner+rect*Vector2(.13+.74*fmod(.31+number*.618,1.),.18+.64*fmod(.52+number*.431,1.))
-		var tone=Color(e.get("colors",stock[int(e.id)].slice(4))[0])
-		var d=Vector2.from_angle(number*1.9)*clampf(rect.x*.032,1.6,6.3)
-		draw_line(p-d*.45,p+d*.6,Color("1f443f"),d.length()*.85,true)
-		draw_line(p-d*.45,p+d*.6,tone.lightened(.23),d.length()*.55,true)
-		draw_colored_polygon(PackedVector2Array([p-d*.35,p-d+d.orthogonal()*.43,p-d-d.orthogonal()*.43]),tone)
-		number+=1
-	draw_rect(Rect2(corner,rect),Color("d7fff8"),false,1.4)
+func signature(tank):
+	var details=[]
+	for field in ["decor","sand","strata","wet","devices","extras","back_removed","mounts","concealed","hide_gear","filter_type","lamp_type","programs","lid","ato","dividers"]:
+		details.append(tank.get(field))
+	details.append(roundi(tank.get("level",1.)*100.))
+	for mass in tank.get("film",{}).get("mass",[]): details.append(roundi(mass*10.))
+	var now=get_parent().now()
+	for entry in tank.get("decor",[]):
+		if entry.get("ready",0)>now:
+			details.append(floori(now/60.))
+			break
+	for fish in tank.owned:
+		if fish.inside: details.append([fish.get("uid"),fish.id,fish.get("female"),fish.get("palette")])
+	# Racks cross a JSON save/load boundary when leaving the room.
+	return hash(JSON.stringify(details))
+
+func photograph(tank,tier,key):
+	var view=SubViewport.new()
+	view.size=Vector2i(496,224)
+	view.gui_disable_input=true
+	view.msaa_3d=Viewport.MSAA_2X
+	view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	view.own_world_3d=tank==null
+	add_child(view)
+	var cam
+	if tank==null:
+		# An unseen rack (e.g. entering quarantine directly) needs an isolated copy.
+		tank=load("res://Main.tscn").instantiate()
+		view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		tank.process_mode=Node.PROCESS_MODE_DISABLED
+		tank.set_meta("portrait",true)
+		tank.set_meta("staged",true)
+		tank.display_data=get_parent().snapshot(tier)
+		tank.display_data.racks={}
+		view.add_child(tank)
+		await tank.portrait_ready
+		if not is_inside_tree(): return
+		view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		tank.sun.show()
+		tank.sun.shadow_enabled=false
+		cam=tank.get_child(0)
+	else:
+		# Use the already rendered models. Clip the surrounding room and other tanks.
+		view.world_3d=tank.get_world_3d()
+		cam=Camera3D.new()
+		view.add_child(cam)
+	var scale3=tank.global_basis.get_scale()
+	var distance=32.*maxf(scale3.x,scale3.y)
+	cam.basis=tank.global_basis.orthonormalized()
+	cam.position=tank.to_global(Vector3(0,2.05,0))+cam.basis.z*distance
+	cam.near=distance-2.25*scale3.z
+	cam.far=distance+2.25*scale3.z
+	cam.fov=8.3
+	cam.environment=tank.env.duplicate()
+	cam.environment.background_mode=Environment.BG_COLOR
+	cam.environment.background_color=Color("29595c")
+	cam.environment.ambient_light_energy=maxf(.68,cam.environment.ambient_light_energy)
+	cam.make_current()
+	await RenderingServer.frame_post_draw
+	if not is_inside_tree(): return
+	var image=view.get_texture().get_image()
+	view.queue_free()
+	if image and not image.is_empty():
+		image.generate_mipmaps()
+		cache[tier]=[key,ImageTexture.create_from_image(image)]
+
+func capture_room(room):
+	if DisplayServer.get_name()=="headless": return
+	var shop=get_parent()
+	for tier in shop.state.order:
+		await get_tree().process_frame
+		if not is_instance_valid(room) or room.leaving or not room.is_inside_tree(): return
+		var data=shop.state if tier==shop.state.tier else shop.state.racks[str(tier)]
+		await photograph(room.tanks[tier],tier,signature(data))
+
+func render_next():
+	var shop=get_parent()
+	while not pending.is_empty():
+		var job=pending.pop_front()
+		var tier=job[0]
+		if not is_instance_valid(job[2]) or not job[2].is_visible_in_tree(): continue
+		if not cache.has(tier) or cache[tier][0]!=job[1]:
+			var live=tier==shop.state.tier and not shop.viewing and not shop.walking
+			await photograph(shop.get_parent() if live else null,tier,job[1])
+			if not is_inside_tree(): return
+			await get_tree().process_frame
+		if is_instance_valid(job[2]) and cache.has(tier):
+			job[2].texture=cache[tier][1]
+	busy=false

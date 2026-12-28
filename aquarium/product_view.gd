@@ -33,10 +33,12 @@ static func insert(gear,panel):
 	var scene=Node3D.new()
 	view.add_child(scene)
 	var source=gear.devices[id] if id<9 else [gear.guard.rim,gear.pump,gear.tank.surface[0],gear.guard.stick][id-9]
+	copy_meshes(gear,source,scene,Transform3D.IDENTITY,id,model)
 	if id==11:
-		gear.tank.box(scene,Vector3.ZERO,Vector3(8.4,3.7,.1),"13476d")
-	else:
-		copy_meshes(gear,source,scene,Transform3D.IDENTITY,id,model)
+		var plate=scene.get_child(0)
+		plate.material_override=plate.material_override.duplicate()
+		plate.material_override.set_shader_parameter("blue",true)
+		plate.material_override.set_shader_parameter("daylight",1.)
 	var cam=Camera3D.new()
 	view.add_child(cam)
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -62,11 +64,32 @@ static func insert(gear,panel):
 	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	icon.texture=view.get_texture()
 	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var hit=gear.shop.put(panel,Button.new(),12,40,254,87)
+	hit.name="Enlarge"
+	hit.flat=true
+	hit.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	hit.tooltip_text="查看设备模型"
+	hit.accessibility_name=title+" · "+hit.tooltip_text
+	hit.draw.connect(func():
+		var c=Vector2(235,17)
+		hit.draw_circle(c,13.,Color("23605a" if hit.is_hovered() else "3b6a64cc"))
+		hit.draw_arc(c-Vector2.ONE,5.,0.,TAU,24,Color.WHITE,1.6,true)
+		hit.draw_line(c+Vector2(2,2),c+Vector2(6,6),Color.WHITE,2.,true)
+		for d in [Vector2.RIGHT,Vector2.UP]:
+			hit.draw_line(c-Vector2.ONE-d*2.5,c-Vector2.ONE+d*2.5,Color.WHITE,1.,true))
+	hit.pressed.connect(func():
+		var popup=preload("res://equipment_inspector.gd").new()
+		panel.add_child(popup)
+		popup.open(gear.shop,title,scene,cam))
 
 # Share immutable mesh resources only. Never run the installed controllers here.
 static func copy_meshes(gear,node,parent,pose,id,model):
 	if id==0 and node in gear.filter_box and model!=0: return
 	if id==0 and node in gear.filter_heads and gear.filter_heads.find(node)+1!=model: return
+	if node is Label3D:
+		var label=node.duplicate(0)
+		label.transform=pose
+		parent.add_child(label)
 	if node is MeshInstance3D and node.mesh:
 		var m=MeshInstance3D.new()
 		m.mesh=node.mesh

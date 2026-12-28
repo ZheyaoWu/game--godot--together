@@ -91,6 +91,7 @@ var day_clock
 var settings_button
 var tank_picker
 var tank_list
+var photos
 var room_button=Button.new()
 var walking=false
 var storage
@@ -154,6 +155,8 @@ func switch_to(tier):
 	return write_state(next)
 
 func setup_picker():
+	photos=preload("res://tank_plan.gd").new()
+	add_child(photos)
 	tank_picker=Button.new()
 	put(hud,tank_picker,2,5,129,47)
 	tank_picker.flat=true
@@ -179,8 +182,8 @@ func fill_picker():
 		var b=btn(Button.new(),("✓ " if active else "   ")+"#%d    %s cm"%[i+1,gear.SIZE[k]],select_tank.bind(k),active)
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		choices.add_child(b)
-		b.custom_minimum_size=Vector2(344,56)
-		put(b,preload("res://tank_plan.gd").new(),242,5,95,44).setup(self,state if active else state.racks[str(k)])
+		b.custom_minimum_size=Vector2(371,65)
+		photos.insert(b,state if active else state.racks[str(k)],229,3,134,59)
 
 func open_picker():
 	if tank_list.visible:
@@ -521,7 +524,7 @@ func _ready():
 	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
 	btn(put(board,equip_btn,704,517,201,43),"野采装备室",open_outfit,true)
 	if staged: await get_tree().process_frame
-	hatch.resume_game()
+	if not get_parent().has_meta("portrait"): hatch.resume_game()
 	if catches>0 or away>0 or not state.has("saved_at"): save_game()
 	rotate_stock(day_key())
 	show_page(-1)
@@ -545,7 +548,7 @@ func _ready():
 		storage=preload("res://stockroom.gd").new()
 		add_child(storage)
 		if staged: await get_tree().process_frame
-	if staged: add_child(soundscape)
+	if staged and not preview: add_child(soundscape)
 	if not preview:
 		creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
 		creek_button.offset_left=-240
@@ -807,7 +810,7 @@ func show_page(p,msg=""):
 	equip_btn.visible=p in [0,1,3,8]
 	shop_footer.size.x=666 if equip_btn.visible else 902
 	shop_footer.visible=p<5
-	shop_footer.text="补水只补蒸发量，不替代换水。水位最低 90%，偏离适温不会导致死亡。" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
+	shop_footer.text="点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
 	for i in 8: paint(tabs[i],i==p)
 	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
 	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"

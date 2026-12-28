@@ -152,6 +152,7 @@ func _ready():
 	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
 	look(focus)
 	overview()
+	shop.photos.capture_room(self)
 
 var lamps=[]
 

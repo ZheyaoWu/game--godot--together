@@ -1,5 +1,10 @@
 extends RefCounted
 const ROWS="""
+查看设备模型|查看設備模型|Inspect model|機器のモデルを見る|장비 모델 보기|Ver modelo
+还原视角|還原視角|Reset view|視点を戻す|시점 초기화|Restablecer
+点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放|點擊設備圖放大   ·   右鍵拖曳旋轉   ·   滾輪縮放|Click image to inspect   ·   Right-drag to rotate   ·   Scroll to zoom|画像をクリックで拡大   ·   右ドラッグで回転   ·   ホイールでズーム|이미지 클릭으로 확대   ·   우클릭 드래그로 회전   ·   휠로 확대/축소|Clic para ampliar   ·   Arrastra con el botón derecho para girar   ·   Rueda para acercar
+右键拖动旋转   ·   滚轮缩放   ·   左键平移|右鍵拖曳旋轉   ·   滾輪縮放   ·   左鍵平移|Right-drag to rotate   ·   Scroll to zoom   ·   Left-drag to pan|右ドラッグで回転   ·   ホイールでズーム   ·   左ドラッグで移動|우클릭 드래그로 회전   ·   휠로 확대/축소   ·   좌클릭 드래그로 이동|Botón derecho para girar   ·   Rueda para acercar   ·   Izquierdo para mover
+选择目标鱼缸   ·   %d 尾    /    鱼缸正面实景|選擇目標魚缸   ·   %d 尾    /    魚缸正面實景|Choose a tank   ·   %d fish    /    Front view|移動先を選択   ·   %d 匹    /    水槽の正面|목적지 수조 선택   ·   %d마리    /    정면 보기|Elegir acuario   ·   %d ejemplares    /    Vista frontal
 设置|設定|Settings|設定|설정|Ajustes
 设置  F10|設定  F10|Settings  F10|設定  F10|설정  F10|Ajustes  F10
 关闭|關閉|Close|閉じる|닫기|Cerrar

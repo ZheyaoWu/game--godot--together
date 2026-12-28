@@ -657,9 +657,9 @@ func choose_home(source,ids,batch=false):
 	homes.add_child(home_cards)
 	var heading=Label.new()
 	home_cards.add_child(heading)
-	shop.caption(heading,"选择目标鱼缸   ·   %d 尾    /    造景俯视图"%ids.size(),21)
+	shop.caption(heading,tr("选择目标鱼缸   ·   %d 尾    /    鱼缸正面实景")%ids.size(),21)
 	var scroller=ScrollContainer.new()
-	scroller.custom_minimum_size=Vector2(852,mini(424,ceili(shop.state.order.size()/3.)*208))
+	scroller.custom_minimum_size=Vector2(852,mini(444,ceili(shop.state.order.size()/3.)*222))
 	home_cards.add_child(scroller)
 	var cards=GridContainer.new()
 	cards.columns=3
@@ -671,21 +671,21 @@ func choose_home(source,ids,batch=false):
 		var free=shop.gear.LIMIT[tier]-(shop.previews.size() if active else tank.owned.size())
 		var b=Button.new()
 		cards.add_child(b)
-		b.custom_minimum_size=Vector2(273,202)
+		b.custom_minimum_size=Vector2(273,217)
 		shop.paint(b,why=="" and active)
 		b.disabled=why!=""
 		b.tooltip_text=why
 		var title_text="%d 号缸%s  ·  %s cm"%[shop.state.order.find(tier)+1,"  当前" if active else "",shop.gear.SIZE[tier]]
 		shop.caption(shop.put(b,Label.new(),4,4,265,34),title_text,16)
-		shop.put(b,preload("res://tank_plan.gd").new(),9,40,255,94).setup(shop,tank)
+		shop.photos.insert(b,tank,9,40,255,111)
 		var species_list=[]
 		for entry in tank.owned:
 			var name_text=shop.STOCK[int(entry.id)][0]
 			if entry.inside and not name_text in species_list: species_list.append(name_text)
 		var tags="、".join(species_list.slice(0,2))+(" 等" if species_list.size()>2 else "")
-		var summary_label=shop.caption(shop.put(b,Label.new(),5,134,263,27),"余 %d 位  ·  "%free+(tags if tags else "空缸"),14)
+		var summary_label=shop.caption(shop.put(b,Label.new(),5,151,263,27),"余 %d 位  ·  "%free+(tags if tags else "空缸"),14)
 		summary_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		var line=shop.caption(shop.put(b,Label.new(),6,159,261,32),why if why else "放入这口缸",15,"ae4124" if why else "28683e")
+		var line=shop.caption(shop.put(b,Label.new(),6,176,261,32),why if why else "放入这口缸",15,"ae4124" if why else "28683e")
 		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.pressed.connect(move_home.bind(source,ids,tier,batch))
 	var cancel=Button.new()
