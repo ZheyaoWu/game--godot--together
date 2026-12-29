@@ -5,6 +5,7 @@ uniform float gold;
 uniform float rain;
 uniform float quiet;
 varying vec3 pos;
+varying vec3 local;
 varying vec3 norm;
 varying flat vec4 info;
 float hash(vec2 p){return fract(sin(dot(p,vec2(27.34,74.56)))*13754.17);}
@@ -12,6 +13,7 @@ void vertex(){
 	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz*.2+vec3(0.,4.368,0.);
 	norm=MODEL_NORMAL_MATRIX*NORMAL;
 	info=INSTANCE_CUSTOM;
+	local=VERTEX;
 }
 void fragment(){
 	vec3 n=normalize(norm);
@@ -44,16 +46,30 @@ void fragment(){
 	c=mix(c,sunlit*(.79+.24*n.z),day*.89);
 	c+=gold*window*vec3(.56,.21,.06)*info.b*max(0.,n.z);
 	float lit=smoothstep(.65,.72,fac*.79+strip*.45+.041*sin(TIME*.11+fac*98.));
-	c+=warm*window*lit*lights*(.33+.59*info.b)*(1.-.76*quiet);
+	vec3 led=info.g<.28?vec3(.025,.71,1.):info.g<.52?vec3(.32,.14,1.):info.g<.78?vec3(.035,.99,.8):vec3(1.,.1,.37);
+	warm=mix(warm,vec3(.11,.49,.98),step(.55,info.r)*.67);
+	c+=warm*window*lit*lights*(.22+.43*info.b)*(1.-.76*quiet);
+	float led_level=lights*(1.-.69*quiet);
+	float line=abs(n.z)>.5?local.x:local.z;
+	float vertical=pow(abs(2.*line),12.);
+	float scroll=pos.y*.17+line*3.9+info.b*17.-TIME*.32;
+	float pulse=.55+.45*cos(scroll);
+	if(info.g>.35 && abs(n.y)<.5){
+		float band=pow(max(0.,cos(scroll*1.6)),6.);
+		float matrix=smoothstep(.17,.94,band)*window*step(.47,info.b);
+		c+=led*led_level*(.06+.22*vertical+.48*matrix+.13*pulse*window);
+	}
 	if(abs(n.y)>.5) c=wall*.55+day*vec3(.095,.092,.085);
 	if(abs(n.x)>.5) c*=.69;
 	if(info.b>.69 && abs(n.y)<.5){
 		c+=window*day*vec3(.045,.09,.126)*(.6+.4*sin(pos.y*.22+pos.x*.05));
 	}
+	if(info.a>.24 && info.a<.45) c=mix(vec3(.4,.53,.65),led*(1.08+.96*pulse),led_level);
+	if(info.a>.45 && info.a<.5) c=info.rgb*(.048+.52*day);
 	if(info.a>.5) c=mix(vec3(.93,.46,.102),vec3(.24,.68,1.),step(.61,info.g))*(.22+lights);
 	if(info.a>.9) c=vec3(1.,.025,.013)*(.68+.32*sin(TIME*2.7+info.r*10.));
 	float fog=smoothstep(68.,485.,length(VERTEX)*.2);
-	vec3 haze=mix(vec3(.052,.058,.125),vec3(.54,.685,.78),day);
+	vec3 haze=mix(vec3(.055,.078,.19),vec3(.54,.685,.78),day);
 	haze=mix(haze,vec3(.68,.34,.27),gold);
 	ALBEDO=mix(c,haze,clamp(.76*fog+.19*rain+.014*quiet,0.,.96));
 }

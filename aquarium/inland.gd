@@ -2,6 +2,9 @@ extends "res://coast.gd"
 
 var forest=false
 var meadow=false
+var ferry
+var river
+const BRIDGE_LIFT=5.6
 var rotors=[]
 var receivers=[]
 var materials=[]
@@ -19,6 +22,7 @@ func install(span,seed_value):
 	quiet=span<30.
 	atmosphere(seed_value,false)
 	sky.set_shader_parameter("inland",true)
+	sky.set_shader_parameter("metro",not meadow and not forest)
 	sky.set_shader_parameter("cloud_seed",fmod(seed_value,39.))
 	var half=span*.5
 	if not quiet and not terrace:
@@ -53,6 +57,7 @@ func install(span,seed_value):
 
 func tide(phase,day,gold,rain):
 	super.tide(phase,day,gold,rain)
+	if ferry: ferry.sail(phase,river)
 	for rotor in rotors: rotor.rotate_z(-get_process_delta_time()*.34)
 	if flecks: flecks.set_shader_parameter("sun",day*(1.-rain*.89))
 	for mat in materials:
@@ -85,6 +90,10 @@ func strip(mode,p,size):
 	mat.set_shader_parameter("mode",mode)
 	var plane=PlaneMesh.new()
 	plane.size=size
+	if mode==1:
+		plane.subdivide_depth=171
+		mat.set_shader_parameter("lift",BRIDGE_LIFT)
+	if mode==2: river=mat
 	shape(self,plane,p,Vector3.ONE,mat)
 
 func city():
@@ -93,6 +102,9 @@ func city():
 	add_child(district)
 	var first=get_child_count()
 	build_city()
+	ferry=preload("res://river_cruise.gd").new()
+	add_child(ferry)
+	ferry.build(self)
 	for i in range(first,get_child_count()):
 		get_child(first).reparent(district,false)
 	district.scale=Vector3.ONE*5.
@@ -101,15 +113,24 @@ func city():
 func build_city():
 	var blocks=[]
 	var facade=material(preload("res://blocks.gdshader"))
-	bar(self,Vector3(0,-44,-210),Vector3(1000,1,610),"263045")
+	bar(self,Vector3(0,-44,-70),Vector3(1000,1,890),"263045")
 	strip(2,Vector3(0,-43.2,-106),Vector2(970,53))
 	for z in [-68.,-140.,-224.]:
 		strip(0,Vector3(0,-42.8,z),Vector2(980,6.))
 	for x in [-81.,9.,99.]:
-		bar(self,Vector3(x,-41.86,-158),Vector3(5.58,.65,344),"343847")
 		strip(1,Vector3(x,-41.5,-158),Vector2(6.,344))
-		for z in range(-126,-78,10):
-			piece(blocks,Vector3(x,-42.8,z),Vector3(4,2.5,1.4),Color(.4,.2,.1,0))
+		for z in [-127.,-85.]:
+			piece(blocks,Vector3(x,-40.,z),Vector3(4.8,8.,1.55),Color(.4,.2,.1,.48))
+		for side in [-1.,1.]:
+			var last
+			for i in 53:
+				var z=-158.+2.*i
+				var y=-41.51+BRIDGE_LIFT*(1.-smoothstep(23.,51.,absf(z+106.)))
+				var end=Vector3(x+side*2.96,y-.25,z)
+				if i>0:
+					beam(blocks,last,end,.6,Color(.3,.27,.2,0))
+					beam(blocks,last+Vector3.UP*.34,end+Vector3.UP*.34,.145,Color(.1,.86,.9,.65))
+				last=end
 	for row in 27:
 		var z=29.-row*18.
 		if z==-61.: z=-57.
@@ -124,10 +145,22 @@ func build_city():
 			if z==-151. and col in [-3,2]: h=66. if col==-3 else 58.
 			if z==-187. and col==5: h=78.
 			if z==-151. and col==-1: h=8.
+			if col< -4 and z> -67.:
+				h+=31.+11.*sin(col*1.45+row*2.14)
 			var d=rng.randf_range(8.,13.)
 			var data=Color(rng.randf(),rng.randf(),rng.randf(),0.)
 			piece(blocks,Vector3(x,h*.5-44,z),Vector3(w,h,d),data)
 			var roof=h-44.
+			if h>24. and z< -100. and z>=-265. and absf(x)<240.:
+				crown(blocks,x,z,w,d,roof,data)
+			elif z> -67.:
+				var silver=Color(.37,.5,.7,.48)
+				piece(blocks,Vector3(x,roof+.41,z),Vector3(.31*w,.8,.56*d),silver)
+				for k in 3:
+					piece(blocks,Vector3(x+(k-1)*.09*w,roof+.87,z),Vector3(.054*w,.15,.38*d),Color(.2,.24,.27,.48))
+			if z> -67. and data.r>.51:
+				for side in [-1,1]:
+					piece(blocks,Vector3(x+side*w*.39,roof+.23,z),Vector3(.28,.51,d*.88),Color(.34,.68,.9,.61))
 			if h>52. and (data.g>.57 or (z==-151. and col==-3)):
 				for j in 3:
 					var width=w*(.83-.23*j)
@@ -143,6 +176,28 @@ func build_city():
 				piece(blocks,Vector3(x,roof+1.,z),Vector3(w*.65,2.,d*.62),data)
 			elif data.g>.42:
 				piece(blocks,Vector3(x,roof+.58,z),Vector3(w*.48,1.2,d*.47),data)
+	# Wrap the skyline around the open garden side. A separate seed keeps
+	# promenade trees and the original waterfront unchanged.
+	var west=RandomNumberGenerator.new()
+	west.seed=337
+	for col in 13:
+		for row in 17:
+			var x=-74.-col*19.+west.randf_range(-2.,2.)
+			var z=46.+row*18.
+			var height=west.randf_range(18.,46.)+minf(16.,col*3.)
+			if west.randf()<.17: height+=west.randf_range(7.,22.)
+			var w=west.randf_range(8.,13.)
+			var d=west.randf_range(9.,14.)
+			var data=Color(west.randf(),west.randf(),west.randf(),0.)
+			piece(blocks,Vector3(x,height*.5-44.,z),Vector3(w,height,d),data)
+			if data.g>.35:
+				var trim=Color(data.r,data.g,.56,.32)
+				for k in 3:
+					piece(blocks,Vector3(x,height-44.-k*1.41,z),Vector3(w+.27,.32,d+.27),trim)
+				piece(blocks,Vector3(x,height-42.,z),Vector3(w*.66,4.,d*.67),data)
+			for side in [-1.,1.]:
+				if data.b>.48:
+					piece(blocks,Vector3(x+w*.5,height*.5-44.,z+side*d*.49),Vector3(.39,height,.34),Color(.2,data.r,.85,.32))
 	# A low observation deck and a lit lattice mast break up the roofline.
 	var spire=[]
 	var steel=Color(.3,.33,.54,0.)
@@ -155,6 +210,21 @@ func build_city():
 		var y=7.+i*15.
 		piece(spire,Vector3(-18.,y,-151.),Vector3(radius,radius*.85,radius),steel)
 		piece(spire,Vector3(-18.,y,-151.),Vector3(radius*1.02,.85,radius*1.02),Color(.3,.23,.6,.73))
+	# Observation rings and the trussed needle share the facade light batch.
+	for i in 2:
+		var r=5.14-2.51*i
+		var y=7.+i*15.
+		for j in 32:
+			var a=TAU*j/32.
+			var b=TAU*(j+1)/32.
+			var p=Vector3(-18.,y,-151.)
+			var edge=Vector3(cos(a),0.,sin(a))
+			var next=Vector3(cos(b),0.,sin(b))
+			for s in [-1.,1.]:
+				beam(blocks,p+edge*r+Vector3.UP*s*.62,p+next*r+Vector3.UP*s*.62,.25,Color(.4,.2+.45*i,.9,.32))
+			beam(blocks,p+edge*r+Vector3.DOWN*.63,p+edge*r+Vector3.UP*.63,.09,Color(.4,.4,.4,.48))
+	for s in [-1.,1.]:
+		beam(blocks,Vector3(-18.+s*2.4,-41.,-150.),Vector3(-18.+s*.91,9.,-150.),.29,Color(.7,.14,.3,.32))
 	waterfront(blocks)
 	batch(orb,facade,spire)
 	batch(BoxMesh.new(),facade,blocks)
@@ -163,6 +233,30 @@ func beam(group,a,b,width,c):
 	var d=b-a
 	var rot=Basis(Quaternion(Vector3.UP,d.normalized()))
 	piece(group,(a+b)*.5,Vector3(width,d.length()+width*.32,width),c,rot)
+
+# Double fins, stepped penthouses and light rails break up the office grid.
+func crown(blocks,x,z,w,d,roof,data):
+	var trim=Color(data.r,data.g,data.b,.32)
+	var face=z+d*.5+.09
+	if data.r<.34:
+		for s in [-1,1]:
+			var foot=Vector3(x+s*(w*.5-.28),-42.,face)
+			var tip=Vector3(foot.x,roof+2.7+s*1.48,face)
+			beam(blocks,foot,tip,.36,trim)
+			beam(blocks,tip,tip-Vector3.BACK*d,.34,trim)
+		for k in 3:
+			piece(blocks,Vector3(x,roof-k*1.04,face),Vector3(w,.23,.29),trim)
+	elif data.r<.65:
+		for j in 5:
+			var y=roof-j*(roof+43.)*.187
+			piece(blocks,Vector3(x,y,z),Vector3(w+.36,.38,d+.36),trim)
+		piece(blocks,Vector3(x,roof+1.25,z),Vector3(w*.72,2.52,d*.71),data)
+	else:
+		for s in [-1,1]:
+			for j in 5:
+				var a=Vector3(x+s*.47*w,lerpf(-43.,roof,j/5.),face)
+				var b=Vector3(x-s*.47*w,lerpf(-43.,roof,(j+1)/5.),face)
+				beam(blocks,a,b,.175,trim)
 
 func waterfront(lights):
 	var paint_mat=material(preload("res://landscape.gdshader"))
@@ -185,6 +279,11 @@ func waterfront(lights):
 			var foot=p+Vector3(0,0,-2.3 if z>-100 else 2.3)
 			piece(parts,foot+Vector3.UP*.91,Vector3(.13,1.93,.13),cream)
 			piece(lights,foot+Vector3.UP*1.94,Vector3.ONE*.43,lamps)
+	for k in [-1.,1.]:
+		for z in [-120.,-92.]:
+			piece(parts,Vector3(9.+k*3.16,-40.,z),Vector3(1.39,7.7,2.37),iron)
+	var bridge_start=parts.size()
+	var light_start=lights.size()
 	for k in [-1,1]:
 		var x=9.+k*3.16
 		for z in [-120.,-92.]:
@@ -201,9 +300,15 @@ func waterfront(lights):
 			var tip=Vector3(x,-39.+h,-106.+off)
 			if j>0: beam(parts,prev,tip,.25,cream)
 			beam(parts,tip,Vector3(x,-41.5,tip.z),.116,cream)
-			piece(lights,tip,Vector3.ONE*.26,lamps)
+			piece(lights,tip,Vector3.ONE*.42,lamps)
+			if prev: beam(lights,prev,tip,.133,Color(.9,.69,.1,.32))
 			prev=tip
 		piece(parts,Vector3(x,-41.31,-106.),Vector3(.25,.52,58.),iron)
+	# Lift only the suspension span. The promenade stays at water level.
+	for item in parts.slice(bridge_start):
+		item[0].origin.y+=BRIDGE_LIFT
+	for item in lights.slice(light_start):
+		item[0].origin.y+=BRIDGE_LIFT
 	batch(BoxMesh.new(),paint_mat,parts)
 	batch(orb,paint_mat,crowns)
 

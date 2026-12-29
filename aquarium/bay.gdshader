@@ -5,6 +5,7 @@ uniform float gold;
 uniform float rain;
 uniform vec3 star;
 uniform bool inland=false;
+uniform bool metro=false;
 uniform float cloud_seed=0.;
 uniform bool water=false;
 uniform bool quiet=false;
@@ -53,6 +54,7 @@ void fragment(){
 	vec3 high=mix(vec3(.005,.012,.06),vec3(.055,.42,.85),day);
 	high=mix(high,vec3(.39,.29,.53),gold);
 	vec3 sky=mix(horizon,high,smoothstep(-.04,.44,d.y));
+	if(metro) sky=mix(sky,mix(vec3(.17,.086,.29),vec3(.006,.018,.078),smoothstep(-.03,.23,d.y)),(1.-day)*(1.-gold));
 	float dist=length(d-star);
 	float sun=1.-smoothstep(.042,.044,dist);
 	float halo=exp(-dist*8.);

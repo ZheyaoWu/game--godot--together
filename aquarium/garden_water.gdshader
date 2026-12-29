@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never;
+uniform vec2 impact;
+uniform float day=1.;
 varying vec2 p;
 void vertex(){
-	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
+	p=VERTEX.xz;
 }
 void fragment(){
 	vec2 q=p*17.;
@@ -10,6 +12,13 @@ void fragment(){
 	float wave=sin(q.y+t+sin(q.x*.48+t))+sin(q.x*.62+q.y*.87-t)+sin(q.y*2.1+cos(q.x-t));
 	float glint=smoothstep(2.44,2.97,wave);
 	float edge=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
-	ALBEDO=mix(vec3(.025,.38,.44),vec3(.89,1.,.91),glint+.42*edge);
-	ALPHA=.115+.025*wave+.29*glint+.2*edge;
+	float r=length(p-impact);
+	float ripples=sin(51.*r-TIME*7.+.35*wave);
+	float ring=smoothstep(.71,.99,ripples)*exp(-r*3.5);
+	float froth=(1.-smoothstep(.014,.092,r))*(.76+.23*sin(TIME*21.));
+	float reflection=.5+.5*sin(3.*p.x+wave*.39+1.7*p.y);
+	float arc=pow(reflection,5.)*smoothstep(-.75,.8,wave);
+	ALBEDO=mix(vec3(.021,.26,.32),vec3(.78,.96,.99),clamp(glint+.38*edge+ring*1.6+froth+.44*arc,0.,1.));
+	ALBEDO*=mix(vec3(.21,.32,.52),vec3(1.),day);
+	ALPHA=clamp(.137+.011*wave+.19*glint+.29*edge+ring*.65+.61*froth+.12*arc,.08,.91);
 }

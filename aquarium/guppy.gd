@@ -42,6 +42,21 @@ func oval(parent, p, size, color):
 	parent.add_child(node)
 	return node
 
+# One convex surface per eye. Keep the iris anchored to the skull while
+# the softbox highlight follows the view across the cornea.
+static var lenses={}
+func glass_eye(center,size,code,hue):
+	var eye=oval(self,center,size,"101722")
+	var key=[code,hue]
+	if not lenses.has(key):
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://iris.gdshader")
+		mat.set_shader_parameter("kind",code)
+		mat.set_shader_parameter("iris_color",Color(hue))
+		lenses[key]=mat
+	eye.material_override=lenses[key]
+	return eye
+
 func tri(st, a, b, c, color):
 	st.set_color(Color(color).srgb_to_linear())
 	st.set_normal((b-a).cross(c-a).normalized())
@@ -81,15 +96,20 @@ func pectoral(side):
 	pivot.position = Vector3(.14,-.036,.118*side)
 	var fan := SurfaceTool.new()
 	fan.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 12:
-		var a = -.45+j*.09
-		var b = a+.09
-		var v = Vector3(-.224*cos(a),.168*sin(a),side*.046)
-		var w = Vector3(-.224*cos(b),.168*sin(b),side*.046)
-		tri(fan,Vector3.ZERO,v,w,"b7e6eb34")
-		tri(fan,Vector3.ZERO,v.lerp(w,.14),v,"e6f5f471")
-		tri(fan,v,w,w*1.05,"fffde350")
-		tri(fan,v,w*1.05,v*1.05,"fffde350")
+	# Swept, cupped pectoral membrane with individual branching rays.
+	for j in 24:
+		for k in 6:
+			var row=[]
+			for q in 4:
+				var u=(j+q%2)/24.
+				var t=(k+(q>>1))/6.
+				var a=lerpf(-.57,.61,u)
+				var arc=1.-.19*pow(absf(u*2.-1.),3.)
+				var z=.054*t+.035*sin(t*PI)+.004*cos(24.*PI*u)*t
+				row.append(Vector3(-.21*cos(a)*arc*t,.16*sin(a)*t,side*z))
+			var color="d8f9ed73" if k==5 else "bfe7ef47" if j%2 else "add7e229"
+			tri(fan,row[0],row[1],row[2],color)
+			tri(fan,row[1],row[3],row[2],color)
 	finish(fan,pivot)
 	var surface = pivot.get_child(0)
 	surface.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -229,8 +249,7 @@ func _ready():
 				tri(gill,points[k],points[k+1],points[k+3],tint)
 				tri(gill,points[k+1],points[k+4],points[k+3],tint)
 		finish(gill,self)
-		for eye in [[.077,.099,"403c3c"],[.084,.091,"b38f57"],[.095,.073,"061221"],[.115,.011,"cce4f2"]]:
-			oval(self,Vector3(.34,.052,side*eye[0])+(Vector3(.014,.013,0) if eye[1]<.035 else Vector3.ZERO),Vector3(1,.86,.6)*eye[1],eye[2])
+		glass_eye(Vector3(.34,.052,side*.081),Vector3(.101,.091,.072),-1,"c99e61")
 		pectoral(side)
 	add_child(tail)
 	tail.position = Vector3(-.47,.025,0)
@@ -255,11 +274,13 @@ func _ready():
 				var lane=float(i+(corner>>1))/count
 				var root=Vector3(.058,.066*(lane-.5),0.)
 				var pos=root.lerp(v if corner<2 else w,amount)
-				pos.z+=.008*sin(36.*PI*lane)*amount
+				var rib=TAU*18.*lane
+				pos.z+=amount*(.008*sin(rib)+.019*sin(10.*PI*lane+amount*1.34))
+				pos.y+=.005*amount*amount*cos(rib)*signf(lane-.5)
 				tint.a=.96-.21*amount-.43*smoothstep(.935,1.,amount)
 				st.set_uv(Vector2(amount,lane))
 				st.set_color(tint.srgb_to_linear())
-				st.set_normal(Vector3.BACK)
+				st.set_normal(Vector3(.07*sin(rib),-.19*cos(rib)*amount-.13*cos(10.*PI*lane+amount*1.34),1.).normalized())
 				st.add_vertex(pos)
 	finish(st,tail)
 	rng.randomize()

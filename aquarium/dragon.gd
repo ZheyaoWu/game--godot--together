@@ -62,17 +62,19 @@ func point(part,u,v):
 		var h=spec[part+3]*(plumage.sail*(.87 if female else 1.) if upper else sqrt(plumage.fan))
 		var arc=pow(maxf(0.,sin(PI*u)),.215)
 		var rake=(.085-.109*u)*v+.039*v*v
-		var rim=1.-.009*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61)))
+		var rim=1.-.026*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61)))
 		return Vector3(x-rake*smoothstep(0.,.31,u)-.036*v,center_y(x)+(profile(x)*(.86+.14*v)+h*v*arc*rim)*(1 if upper else -1),.006*sin(PI*v)+.0035*v*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61))))
 	var a=(u-.5)*3.34
 	if part==3:
 		var span=spec[3]*plumage.fan
-		var tip=Vector2(-.818-.201*cos(a),span*sin(a))
+		var scallop=.004*cos(TAU*u*16.)
+		var tip=Vector2(-.818-(.201+scallop)*cos(a),(span+scallop)*sin(a))
 		var root=Vector2(-.607,.39*depth*sin(a))
 		var tip_pos=root.lerp(tip,v)
 		tip_pos.y+=.025*sin(a)*sin(v*PI)*smoothstep(.08,.54,v)
-		return Vector3(tip_pos.x,tip_pos.y,.004*v*sin(a*30.))
-	return Vector3(-v*(.11+.117*cos(a)),v*.107*sin(a),.016*sin(v*PI))
+		return Vector3(tip_pos.x,tip_pos.y,v*(.004*sin(TAU*u*16.)+.008*sin(4.*a+v)))
+	var edge=.003*cos(TAU*u*15.)*v
+	return Vector3(-v*(.11+.117*cos(a))+edge,v*.107*sin(a),.024*sin(v*PI)+edge)
 
 # Supraorbital canal, infraorbital arc and posterior naris. Each pit has a
 # raised annulus and a recessed dark centre on the moving head mesh.
@@ -184,7 +186,7 @@ func _ready():
 		add_child(root)
 		root.position=Vector3(.211,-.018,side*width_at(.211)*.95)
 		fins.append(root)
-		sheet(root,4,48,9)
+		sheet(root,4,60,10)
 		if variant>=2:
 			Form.oval(self,Vector3(.125,-depth,.033*side),Vector3(.11,.014,.038),"875e46").rotation.z=.5
 		var g=Node3D.new()
@@ -195,10 +197,7 @@ func _ready():
 		sheet(g,6,16,24)
 		var eye=Vector3(.463,.006,side*width_at(.463)*.882)
 		var rim="d4411a" if variant==4 else "97472f" if variant==6 else "977148"
-		Form.oval(self,eye,Vector3(.053,.048,.032),"302929")
-		Form.oval(self,eye+Vector3(0,0,.007*side),Vector3(.047,.042,.026),rim,.25)
-		Form.oval(self,eye+Vector3(.004,0,.014*side),Vector3(.035,.035,.019),"060912",.14)
-		Form.oval(self,eye+Vector3(.008,.007,.023*side),Vector3(.009,.003,.002),"9aa6b0")
+		glass_eye(eye+Vector3(.002,0,.004*side),Vector3(.054,.05,.041),kind,rim)
 		nostril(side)
 
 func regroup(_members,_g): pass

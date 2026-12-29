@@ -96,18 +96,9 @@ func build_yard():
 	for j in 6:
 		var p=Vector3(-4.43,.0,-2.76+j*1.09)
 		court.block(p+Vector3.UP*.22,Vector3(.85,.52,1.02),["b57c56","62878a","d79877","976747"][theme])
-		for i in 14:
-			var q=p+Vector3(cos(i)*.32,.75+.22*sin(i*4),sin(i)*.39)
-			court.stone(q,Vector3(.31,.73,.39),["456844","658941","9ca850"][i%3])
-			if i%3==0: court.stone(q+Vector3.UP*.31,Vector3(.17,.2,.19),["fff4ca","ff8176","b37ccd"][j%3])
-	if theme in [0,3]:
-		court.block(Vector3(-9.,-.44,0.),Vector3(8.,.23,19.),"658054")
-		for i in 15:
-			var p=Vector3(-6.5-1.4*cos(i*2.6),0.,i-7.)
-			court.block(p+Vector3.UP*1.1,Vector3(.23,3.,.23),"69513b")
-			for j in 3:
-				var q=p+Vector3(.5*cos(j*2.),2.35+.52*j+.41*sin(i*1.7),.6*sin(j*2.))
-				court.stone(q,Vector3(2.3,1.81,2.2),["456844","658941","88a850"][j])
+		court.block(p+Vector3.UP*.448,Vector3(.91,.065,1.07),"604c39")
+		for level in [.09,.36]:
+			court.block(p+Vector3.UP*level,Vector3(.88,.04,1.044),"af8a55")
 	for e in shop.state.outdoor:
 		var f=shop.Models.make(shop.STOCK[int(e.id)][0])
 		f.palette=shop.family.palette(e)

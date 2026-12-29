@@ -79,22 +79,19 @@ func _ready():
 	for side in [-1,1]:
 		if kind==17:
 			for j in 2:
-				oval(jaw,Vector3(.026+j*.048,-.05,side*.046),Vector3(.012,.118-j*.04,.013),"ac762d").rotation.z=-.67
+				var root=Vector3(.025+j*.043,-.014,side*.036)
+				for i in 5:
+					var t=(i+1.)/5.
+					var tip=Vector3(.025+j*.043-(.027+.013*j)*t*t,-.014-(.094-.037*j)*t,side*(.036+.03*sin(t*1.8)))
+					preload("res://field_models.gd").bar(jaw,root,tip,.007-.004*t,"af8344",.006-.004*t)
+					root=tip
 		lips.append(oval(self,jaw.position+Vector3(.07,0,side*.021),Vector3(.078,.009,.038),"4d4441"))
 		var iris="ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
 		var pos=Vector3(.391,.013,side*profile(.391)*.63) if kind==12 else Vector3(.354,.081,side*profile(.354)*.82) if goby else Vector3(.398,.022,side*profile(.398)*.62)
-		for part in [[.123,"22242c",-.005],[.113,iris,.002],[.089,"05101b",.013],[.016,"d8e5ec",.029]]:
-			var p=pos+Vector3(0,0,side*part[2])
-			if part[0]<.05: p+=Vector3(.012,.018,0)
-			var eye=oval(self,p,Vector3(1,1,.36)*part[0]*(.69 if kind>=17 else 1.),part[1])
-			if kind<14 and part[0]==.113:
-				var lens=ShaderMaterial.new()
-				lens.shader=preload("res://iris.gdshader")
-				lens.set_shader_parameter("kind",kind)
-				eye.material_override=lens
-			if elite:
-				eye.mesh.radial_segments=28
-				eye.mesh.rings=14
+		var eye=glass_eye(pos,Vector3(.123,.123,.069)*(.69 if kind>=17 else 1.),kind,iris)
+		if elite:
+			eye.mesh.radial_segments=28
+			eye.mesh.rings=14
 		var fin=Node3D.new()
 		add_child(fin)
 		fin.position=Vector3(.25,-depth*.23,side*depth*.59)
@@ -162,7 +159,8 @@ func fan(parent,part,root,span,h):
 					if veil: fork+=.49*exp(-t*t*15.)+.17*exp(-t*t*102.)+.024*cos(43.*t)
 					p=Vector3(.058*(1.-u)+span*u*fork,t*lerpf(.033,h,.68*u+.32*u*u),.012*u*sin(t*12.)+.003*u*sin(t*53.))
 				elif part==4:
-					p=Vector3(span*u*(1.-.35*t*t),u*(h*t-.046),0)
+					var cup=(.015+.012*float(goby))*sin(PI*u)
+					p=Vector3(span*u*(1.-.32*t*t),u*(h*t-.046),cup+.003*u*cos(v*TAU*10.))
 				else:
 					var x=root+span*v*(.8 if part!=3 else .69)
 					var lift=pow(maxf(0.,sin(PI*v)),.68)*h*(1.48-1.02*v)
@@ -185,12 +183,14 @@ func fan(parent,part,root,span,h):
 						trail*=.65+.66*smoothstep(.0,.34,v)
 						if veil: trail*=.68+.32*exp(-pow((v-.29)*9.,2.))
 					p=Vector3(x-u*trail,sign(h)*(profile(x)-.012)+u*lift,.004*u*sin(v*42.))
-				if kind<14:
-					var ray=v*(18. if part==1 else 10.)*TAU
+				if not goby or part!=1:
+					var ray=v*(18. if part==1 else 15. if part==3 else 10.)*TAU
 					p.z+=.0034*u*sin(ray)
 					p.x+=.002*u*u*cos(ray)
 				st.set_uv(Vector2(u,v))
-				st.set_normal(Vector3.BACK)
+				var rays=18. if part==1 else 15. if part==3 else 10.
+				var pleat=cos(TAU*rays*v)*u*.18
+				st.set_normal(Vector3(pleat if part!=1 else 0.,pleat if part==1 else .03,1.).normalized())
 				st.add_vertex(p)
 	st.index()
 	shapes[key]=st.commit()

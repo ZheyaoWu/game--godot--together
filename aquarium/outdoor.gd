@@ -20,6 +20,8 @@ var eye=Vector3.ZERO
 var angle_y=0.
 var angle_x=-.28
 var vista
+var yard_sun
+var yard_env
 
 func _ready():
 	shop=room.shop
@@ -50,6 +52,8 @@ func _ready():
 	env.fog_light_color=Color("ffe4ba")
 	lens.environment=env
 	var sun=DirectionalLight3D.new()
+	yard_sun=sun
+	yard_env=env
 	world.add_child(sun)
 	sun.rotation_degrees=Vector3(-51,36,0)
 	sun.light_color=Color("ffe2b5")
@@ -67,7 +71,7 @@ func _ready():
 		vista.scale=Vector3.ONE/vista.METRE
 		vista.position=Vector3(0,.76,-5. if large else -3.)
 		env.fog_density=.00018
-	vista.tide(240.,1.,0.,0.)
+	if view_id==1: env.fog_density=.000035
 	var title=["庭院","天台花园","海景小院","林中小院"][view_id]
 	shop.caption(shop.put(self,Label.new(),27,86,160,42),title,18,"fff4d2")
 	shop.btn(shop.put(self,Button.new(),963,82,167,43),"回鱼缸房间",go_home)
@@ -166,7 +170,18 @@ func _process(delta):
 			f.heading=atan2(-dir.z,dir.x)+(PI if i%3==1 else 0.)
 			continue
 		f.heading=atan2(-b*cos(t),-a*sin(t))+(PI if i%3==1 else 0.)
-	if vista: vista.tide(246.+elapsed,1.,0.,0.)
+	if vista:
+		var phase=fmod(shop.state.playtime,1200.)
+		var day=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
+		var dusk=1.-smoothstep(0.,22.,minf(absf(phase-716.),minf(phase,1200.-phase)))
+		var rain=preload("res://climate.gd").rain(shop.state)
+		vista.tide(phase,day,dusk,rain)
+		court.sunlight(day)
+		yard_sun.light_energy=.24+.73*day
+		yard_sun.light_color=Color("96baff").lerp(Color("ffe2b5"),day).lerp(Color("ff9754"),dusk*.74)
+		yard_env.ambient_light_energy=.26+.17*day
+		yard_env.ambient_light_color=Color("9bb8ff").lerp(Color("dcecff"),day)
+		yard_env.fog_light_color=Color("253a6f").lerp(Color("ffe4ba"),day)
 	if strolling:
 		const P=preload("res://preferences.gd")
 		var dir=Vector3(float(P.held(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(P.held(KEY_A) or Input.is_key_pressed(KEY_LEFT)),0,float(P.held(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(P.held(KEY_W) or Input.is_key_pressed(KEY_UP)))

@@ -6,6 +6,9 @@ var large
 var depth
 var terrace_mode=false
 var linked=false
+var detail
+var water_mat
+var lamps=[]
 var leaf_count=0
 var petal_count=0
 var leaves=SurfaceTool.new()
@@ -61,9 +64,11 @@ func basin():
 	wood.position.y=-.025
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://garden_water.gdshader")
+	water_mat=mat
 	surface(water,mat).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var bottom=Art.shape(host,BoxMesh.new(),Vector3(0,-depth-.05,0),Vector3(12,.1,7),"184748")
-	bottom.material_override.roughness=.98
+	bottom.material_override=ShaderMaterial.new()
+	bottom.material_override.shader=preload("res://pond_gravel.gdshader")
 
 func stone(p,size,c):
 	var rock=Art.oval(host,p,size,c)
@@ -84,13 +89,14 @@ func rim():
 		rock.rotation.y=atan2(-axis.z,axis.x)
 		var mat=ShaderMaterial.new()
 		mat.shader=preload("res://court_stone.gdshader")
+		mat.set_shader_parameter("unit",6.8 if linked else 1.)
 		mat.set_shader_parameter("shade",rock.material_override.albedo_color)
 		rock.material_override=mat
 		if rng.randf()<.52:
 			var chip=stone(p+a.normalized()*.23,Vector3(.32,.22,.24),"616c52")
 			chip.material_override=mat
 		for j in rng.randi_range(0,3):
-			var q=a*rng.randf_range(.54,.97)
+			var q=a*rng.randf_range(.54,.74)
 			q.y=-depth+.018
 			stone(q,Vector3(.3,.16,.18)*rng.randf_range(.32,1.65),["385959","486560","415554"][j])
 		if rng.randf()>.29 or (sin(t)>.4 and absf(cos(t))<.7): continue
@@ -170,7 +176,19 @@ func block(p,size,color):
 	m.material_override.roughness=.8
 	return m
 
+func sunlight(day):
+	for lamp in lamps:
+		lamp.visible=day<.92
+		lamp.light_energy=(1.-day)*.93*(23.12 if linked else 1.)
+	water_mat.set_shader_parameter("day",day)
+
 func lantern(p):
+	var glow=OmniLight3D.new()
+	glow.light_color=Color("ffb468")
+	glow.position=p+Vector3.UP*.52
+	glow.omni_range=1.85*(6.8 if linked else 1.)
+	host.add_child(glow)
+	lamps.append(glow)
 	block(p+Vector3.UP*.16,Vector3(.17,.41,.17),"553c2f")
 	block(p+Vector3.UP*.37,Vector3(.34,.06,.34),"432e2a")
 	var light=block(p+Vector3.UP*.51,Vector3(.22,.26,.22),"ffbd5b")
@@ -179,6 +197,11 @@ func lantern(p):
 	for a in [-.11,.11]:
 		for b in [-.11,.11]:
 			block(p+Vector3(a,.51,b),Vector3(.023,.27,.023),"532f20")
+	for y in [.404,.457,.551,.614]:
+		block(p+Vector3.UP*y,Vector3(.235,.016,.235),"61432f")
+	for side in [-1,1]:
+		for i in [-1,0,1]:
+			block(p+Vector3(i*.052,.51,side*.114),Vector3(.008,.233,.009),"704532")
 	var cap=Art.bar(host,p+Vector3.UP*.64,p+Vector3.UP*.81,.3,"343b3a",.05)
 	cap.material_override.roughness=.86
 	Art.oval(host,p+Vector3.UP*.82,Vector3.ONE*.09,"bc7e3a")
@@ -216,15 +239,25 @@ func court():
 		for j in 5:
 			var q=p+Vector3(rng.randf_range(-.8,.8),rng.randf_range(2.,4.2),rng.randf_range(-.8,.8))
 			stone(q,Vector3(2.38,1.81,2.1),["71884c","537552","385e49","b7af5d","cf7044"][i%5])
-		if absf(p.x)>1.7 or p.z>0.: stone(p*.96,Vector3(1.6,2.1,1.6),"527451")
+		if absf(p.x)>1.7 or p.z>0.: stone(p*1.04,Vector3(1.6,2.1,1.6),"527451")
 	for side in [-1,1]:
 		var base=Vector3(side*(5.38 if large else 3.41),0,-1.65)
-		for i in 6:
-			var fork=base+Vector3(side*rng.randf_range(-.9,.52),rng.randf_range(1.25,2.72),rng.randf_range(-.84,.84))
-			Art.bar(host,base,fork,.085,"4b3931",.031)
-			for j in 7:
-				var q=fork+Vector3(rng.randf_range(-.54,.54),rng.randf_range(-.22,.22),rng.randf_range(-.58,.58))
-				stone(q,Vector3(.84,.4,.74),(["c85129","db6d32","b7331a"] if side<0 else ["51853a","87a33b","547039"])[j%3])
+		detail.maple(base,1.18 if large else .96,side<0)
+		for k in 4:
+			var origin=base+Vector3(.33*cos(k*1.58),0,.37*sin(k*1.58))
+			detail.rosette(origin,.51)
+	# Slender tile ends and a ridge line along the garden wall.
+	block(Vector3(0,2.48,z),Vector3(17.91,.091,.16),"3c4148")
+	for j in range(-37,38):
+		var x=j*.23
+		Art.bar(host,Vector3(x,2.51,z),Vector3(x,2.23,z+.49),.054,"556067")
+		if j%4==0:
+			block(Vector3(x,2.14,z+.17),Vector3(.085,.12,.45),"764735")
+	for side in [-1,1]:
+		block(Vector3(4.53*side,.22,z+.125),Vector3(7.05,.31,.11),"757467")
+		for j in 3:
+			block(Vector3((1.13+j*2.95)*side,1.23,z+.1),Vector3(.106,2.09,.114),"844c32")
+
 
 func bamboo(z):
 	# Two small bamboo beds beneath the lattice windows.
@@ -257,16 +290,19 @@ func terrace(theme):
 			for k in 4: block(Vector3(j+.2*(k+1),.44,-edge),Vector3(.021,.88,.021),"77614c")
 	for y in [.12,.93]: block(Vector3(0,y,-edge),Vector3(16.1,.055,.072),rail)
 	for side in [-1,1]:
+		for j in 2:
+			var box_pos=Vector3(side*(2.47+j*1.61),.63,-edge+.18)
+			block(box_pos,Vector3(1.42,.24,.4),rail)
+			for dx in [-.51,.51]:
+				block(box_pos+Vector3(dx,-.316,0.),Vector3(.082,.64,.11),rail)
+			block(box_pos+Vector3.UP*.08,Vector3(1.48,.052,.43),"d2ad75")
+			detail.bed(box_pos+Vector3.UP*.13,Vector2(1.37,.36),theme)
 		block(Vector3(side*7.6,.52,1.),Vector3(.36,1.,15.),rail)
 		for j in 5:
 			var p=Vector3(side*(5.9+.6*sin(j*1.6)),0,-edge+.55+j*2.)
 			block(p+Vector3.UP*.27,Vector3(1.1,.55,1.54),["","65777d","d7855d","996338"][theme])
 			block(p+Vector3.UP*.55,Vector3(1.23,.1,1.62),rail)
-			for n in 19:
-				var q=p+Vector3(rng.randf_range(-.46,.46),rng.randf_range(.68,1.26),rng.randf_range(-.72,.72))
-				stone(q,Vector3(.46,.58,.39),["678946","427653","89b34a"][n%3])
-				if theme==2:
-					stone(q+Vector3.UP*.27,Vector3(.14,.15,.13),["fff5dc","f96868","bc78cf"][j%3])
+			detail.bed(p+Vector3.UP*.6,Vector2(1.1,1.54),theme)
 			if theme==3:
 				for n in 4:
 					var q=p+Vector3(.52*sin(n),rng.randf_range(2.6,4.4),.48*cos(n))
@@ -286,12 +322,20 @@ func build(parent,big,theme=0):
 	rng.seed=4810
 	large=big
 	depth=2.2 if large else .8
+	detail=preload("res://garden_detail.gd").new(host)
 	basin()
 	rim()
 	plant()
-	if linked: return
-	if theme!=0:
+	detail.shoal(self)
+	detail.spout(self)
+	if linked:
+		if theme in [0,3]: detail.orchard(self,theme)
+		for j in 6:
+			detail.bed(Vector3(-4.43,.48,-2.76+j*1.09),Vector2(.85,1.02),theme)
+		for side in [-1,1]: detail.maple(Vector3(-4.11,0,side*2.86),.92,side<0 and theme!=3)
+	elif theme!=0:
 		terrace(theme)
-		return
-	court()
-	if large: bamboo(-4.75)
+	else:
+		court()
+		bamboo(-4.75 if large else -3.55)
+	detail.finish()

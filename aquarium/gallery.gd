@@ -393,6 +393,7 @@ func _process(dt):
 	meter.tick()
 	var weather=get_parent().illuminate(sky_time,true)
 	if coast: coast.tide(weather.x,weather.y,weather.z,weather.w)
+	annex.court.sunlight(weather.y)
 	for tier in bars:
 		var data=tanks[tier].display_data
 		if data.get("hide_gear",false) or 2 in data.get("concealed",[]):
