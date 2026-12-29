@@ -1,6 +1,5 @@
 extends Node3D
 
-var panes := Node3D.new()
 var plants := []
 var amber:MeshInstance3D
 var water := Node3D.new()
@@ -26,8 +25,6 @@ func box(parent, pos, dimensions, tint):
 var coast
 var vista_id=-1
 var planks=[]
-var sky_panel
-var sky_mat=ShaderMaterial.new()
 var sun=DirectionalLight3D.new()
 var env=Environment.new()
 var beams=ColorRect.new()
@@ -55,12 +52,6 @@ func _ready():
 	env.ambient_light_color = Color("fff4e7")
 	env.ambient_light_energy = 0.64
 	camera.environment = env
-	# 店内窗格、木台和缸外盆栽
-	add_child(panes)
-	sky_panel=box(self,Vector3(0,3,-8),Vector3(42,15,.1),"ffffff")
-	sky_mat.shader=preload("res://vista.gdshader")
-	sky_panel.material_override=sky_mat
-	sky_panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(beams)
 	beams.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	beams.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -181,10 +172,6 @@ void fragment(){
 	set_meta("assembled",true)
 
 func build_interior():
-	for x in range(-30,31,3):
-		box(panes,Vector3(x,3,0),Vector3(.16,32,.2),"98522c")
-	for y in range(-4,17,4):
-		box(panes,Vector3(0,y,0),Vector3(60,.16,.2),"ad6836")
 	for i in range(9):
 		planks.append(preload("res://floor_finish.gd").finish(box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),"ba8558")))
 	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
@@ -225,8 +212,6 @@ func build_interior():
 
 func room_size(length):
 	var ratio=20.0/length
-	panes.position=Vector3(.4,0,-5.0-2.0*ratio)
-	panes.scale=Vector3.ONE*pow(ratio,.72)
 	for i in plants.size():
 		var pot=plants[i]
 		pot.scale=Vector3.ONE*ratio
@@ -319,19 +304,9 @@ func illuminate(s,in_gallery=false):
 				coast.hide()
 				coast.queue_free()
 				coast=null
-			sky_panel.visible=vista_id==0
-			panes.visible=vista_id==0
 			for plank in planks: plank.material_override.next_pass=null
-			if vista_id!=0:
-				coast=outlook(vista_id,self,20.,s.cloud_seed,planks)
+			coast=outlook(vista_id,self,20.,s.cloud_seed,planks)
 		if coast: coast.tide(phase,light,glow,rain)
-	sky_mat.set_shader_parameter("rainfall",rain)
-	sky_mat.set_shader_parameter("lightness",light)
-	sky_mat.set_shader_parameter("dusk",glow)
-	sky_mat.set_shader_parameter("sun_x",-7.4+14.8*(phase/720. if phase<720. else 1.-(phase-720.)/480.))
-	sky_mat.set_shader_parameter("vista",int(s.vista))
-	sky_mat.set_shader_parameter("motion",s.playtime)
-	sky_mat.set_shader_parameter("seed_offset",s.cloud_seed)
 	sun.light_color=Color("94abff").lerp(Color("ffeac6"),light).lerp(Color("ff9658"),glow*.83)
 	sun.light_energy=.24+1.21*light
 	sun.rotation_degrees=Vector3(-31.-25.*light,-32.*cos(PI*(phase/720. if phase<720. else 1.+(phase-720.)/480.)),0)
@@ -347,7 +322,8 @@ func illuminate(s,in_gallery=false):
 	beams.material.set_shader_parameter("roaming",roam)
 	if roam:
 		var eye=get_viewport().get_camera_3d()
-		var direction=Vector3(sky_mat.get_shader_parameter("sun_x")*.8,4.+light*2.,-13.).normalized()
+		var sun_x=-7.4+14.8*(phase/720. if phase<720. else 1.-(phase-720.)/480.)
+		var direction=Vector3(sun_x*.8,4.+light*2.,-13.).normalized()
 		var facing=-eye.global_basis.z.dot(direction)
 		var source=Vector2(.5,-.25)
 		if facing>.015:
@@ -359,6 +335,8 @@ func illuminate(s,in_gallery=false):
 	beams.visible=morning>0. and display_data.is_empty()
 	beams.material.set_shader_parameter("intensity",morning)
 	beams.material.set_shader_parameter("motion",s.playtime)
+	return Vector4(phase,light,glow,rain)
+
 func pane(mesh):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://glass.gdshader")
@@ -371,6 +349,7 @@ func outlook(id,host,span,seed_value,surfaces,terrace=false):
 	else:
 		scene=preload("res://inland.gd").new()
 		scene.forest=id==3
+		scene.meadow=id==0
 		scene.receivers=surfaces
 	scene.terrace=terrace
 	host.add_child(scene)

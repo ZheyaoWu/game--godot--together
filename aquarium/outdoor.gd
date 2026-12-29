@@ -60,17 +60,16 @@ func _ready():
 	stock=room.db.records(room.src)
 	var view_id=int(shop.state.vista)
 	court.build(world,large,view_id)
-	if view_id!=0:
-		vista=shop.get_parent().outlook(view_id,world,24.,shop.state.cloud_seed,[],true)
-		vista.position=Vector3(0,2.8,-1.45 if large else .34)
-		vista.scale=Vector3.ONE*.55
-		if view_id==2:
-			vista.scale=Vector3.ONE/vista.METRE
-			vista.position=Vector3(0,.76,-5. if large else -3.)
-			env.fog_density=.00018
-		vista.tide(240.,1.,0.,0.)
-		var title=["庭院","天台花园","海景小院","林中小院"][view_id]
-		shop.caption(shop.put(self,Label.new(),27,86,160,42),title,18,"fff4d2")
+	vista=shop.get_parent().outlook(view_id,world,24.,shop.state.cloud_seed,[],true)
+	vista.position=Vector3(0,2.8,-1.45 if large else .34)
+	vista.scale=Vector3.ONE*.55
+	if view_id==2:
+		vista.scale=Vector3.ONE/vista.METRE
+		vista.position=Vector3(0,.76,-5. if large else -3.)
+		env.fog_density=.00018
+	vista.tide(240.,1.,0.,0.)
+	var title=["庭院","天台花园","海景小院","林中小院"][view_id]
+	shop.caption(shop.put(self,Label.new(),27,86,160,42),title,18,"fff4d2")
 	shop.btn(shop.put(self,Button.new(),963,82,167,43),"回鱼缸房间",go_home)
 	for e in stock:
 		var f=shop.Models.make(shop.STOCK[int(e.id)][0])

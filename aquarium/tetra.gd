@@ -43,21 +43,34 @@ func _ready():
 	if not shapes.has(key):
 		var body=SurfaceTool.new()
 		body.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in 89:
-			var x=lerpf(-.63,.55,i/88.)
+		# Four samples per scale. Even row counts close the staggered seam.
+		var rings=112 if kind<14 else 88
+		var slices=(80 if depth>.23 else 64) if kind<14 else 48
+		for i in rings+1:
+			var x=lerpf(-.63,.55,float(i)/rings)
 			var h=profile(x)
 			var slope=(profile(x+.001)-profile(x-.001))*500.
 			var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
-			for j in 49:
-				var a=j*TAU/48.
+			for j in slices+1:
+				var a=j*TAU/slices
 				var ridge=relief(x,i,j)
 				var radius=h*(1.+.032*ridge.x)
-				body.set_normal(Vector3(-slope+ridge.y,cos(a),sin(a)/breadth).normalized())
+				var normal=Vector3(-slope+ridge.y,cos(a),sin(a)/breadth)
+				if kind<14:
+					var y=h*cos(a)/depth
+					var seam=x-.292+.052*cos(y*3.)
+					var flap=(1.-smoothstep(.46,.71,absf(y)))*smoothstep(.16,.215,x)
+					var crest=exp(-pow((seam-.013)/.017,2.))*flap
+					radius+=h*ridge.x*(.023 if kind in [9,10] else .011)+.008*crest
+					normal.x+=.36*crest*clampf((seam-.013)*90.,-1.,1.)
+					body.set_uv2(Vector2(i*.25,j*.25))
+				body.set_normal(normal.normalized())
 				body.set_uv(Vector2(cos(a),sin(a)))
 				body.add_vertex(Vector3(x,radius*cos(a)+snout,radius*.64*sin(a)))
 				if i*j:
-					var k=i*49+j
-					for index in [k-50,k-49,k-1,k-49,k,k-1]: body.add_index(index)
+					var k=i*(slices+1)+j
+					var prev=k-1-slices
+					for index in [prev-1,prev,k-1,prev,k,k-1]: body.add_index(index)
 		shapes[key]=body.commit()
 	attach(shapes[key],0,self)
 	add_child(jaw)
@@ -74,12 +87,17 @@ func _ready():
 			var p=pos+Vector3(0,0,side*part[2])
 			if part[0]<.05: p+=Vector3(.012,.018,0)
 			var eye=oval(self,p,Vector3(1,1,.36)*part[0]*(.69 if kind>=17 else 1.),part[1])
+			if kind<14 and part[0]==.113:
+				var lens=ShaderMaterial.new()
+				lens.shader=preload("res://iris.gdshader")
+				lens.set_shader_parameter("kind",kind)
+				eye.material_override=lens
 			if elite:
 				eye.mesh.radial_segments=28
 				eye.mesh.rings=14
 		var fin=Node3D.new()
 		add_child(fin)
-		fin.position=Vector3(.25,-depth*.23,side*depth*.55)
+		fin.position=Vector3(.25,-depth*.23,side*depth*.59)
 		fins.append(fin)
 		fan(fin,4,0.,-.34 if goby else -.23,.112 if goby else .068)
 	add_child(tail)
@@ -91,7 +109,7 @@ func _ready():
 	else:
 		fan(self,2,spec[2],-.62 if kind==17 else -.36,spec[4]*(1.22 if elite else 1.))
 	fan(self,3,.003 if kind!=6 else .11,-.51,-spec[5]*(1.32 if kind==14 and not female else 1.))
-	if kind<14: fan(self,5,-.392,-.096,.056)
+	if kind<14: fan(self,5,-.392,-.074,.043)
 	fan(self,6,.18,-.158,-.082)
 	choose_goal()
 
@@ -135,25 +153,42 @@ func fan(parent,part,root,span,h):
 				var p=Vector3.ZERO
 				if part==1:
 					var fork=.48+.65*pow(t*t,.82)-.19*pow(t*t,9.)
+					if kind<14:
+						var notch=.59 if kind in [5,6,10,13] else .51
+						fork=notch+(.55 if kind==3 else .48)*pow(t*t,.68)-.14*pow(t*t,7.)
 					if goby: fork=.86-.34*t*t
-					if kind==3: fork+=.095*exp(-t*t*62.)
-					if kind in [5,6,10]: fork+=.13*(1.-absf(t))
-					if veil: fork+=.59*exp(-t*t*21.)+.044*sin(17.*t)
+					if kind==3: fork+=.065*exp(-t*t*38.)
+					if kind in [5,6,10]: fork+=.049*(1.-absf(t))
+					if veil: fork+=.49*exp(-t*t*15.)+.17*exp(-t*t*102.)+.024*cos(43.*t)
 					p=Vector3(.058*(1.-u)+span*u*fork,t*lerpf(.033,h,.68*u+.32*u*u),.012*u*sin(t*12.)+.003*u*sin(t*53.))
 				elif part==4:
 					p=Vector3(span*u*(1.-.35*t*t),u*(h*t-.046),0)
 				else:
 					var x=root+span*v*(.8 if part!=3 else .69)
 					var lift=pow(maxf(0.,sin(PI*v)),.68)*h*(1.48-1.02*v)
-					if part==2 and kind<14: lift*=1.2-.59*v
+					if part==2 and kind<14:
+						# Rigid leading ray, then a scalloped, receding membrane.
+						var peak=.29 if kind in [6,9,10,13] else .36
+						var arch=pow(v/peak,.83) if v<peak else pow((1.-v)/(1.-peak),1.35)
+						lift=h*arch*(1.16 if kind in [6,13] else .95)
+					if part==3 and kind<14:
+						lift*=.87+.31*cos(v*PI)
+					if part==5: lift*=.86
 					var trail=.146 if part==2 else .085
 					if veil and part in [2,3]:
-						trail+=.43*(1.-v)
+						trail+=.42*(1.-v)
 						lift*=1.24
 					if part==5: trail=.036
 					if part==3 and kind==6: trail=.175
 					trail*=pow(sin(PI*v) if v<1. else 0.,.52)
+					if part==2 and kind<14:
+						trail*=.65+.66*smoothstep(.0,.34,v)
+						if veil: trail*=.68+.32*exp(-pow((v-.29)*9.,2.))
 					p=Vector3(x-u*trail,sign(h)*(profile(x)-.012)+u*lift,.004*u*sin(v*42.))
+				if kind<14:
+					var ray=v*(18. if part==1 else 10.)*TAU
+					p.z+=.0034*u*sin(ray)
+					p.x+=.002*u*u*cos(ray)
 				st.set_uv(Vector2(u,v))
 				st.set_normal(Vector3.BACK)
 				st.add_vertex(p)

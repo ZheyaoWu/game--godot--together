@@ -205,25 +205,16 @@ func back_z(): return 16.+deeper
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
-	var panorama=int(sky_time.vista)!=0
-	for j in range(7 if panorama else 0,33+ceili(deeper)):
+	for j in range(7,33+ceili(deeper)):
 		receivers.append(preload("res://floor_finish.gd").finish(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),"ba8558")))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if panorama:
-		coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
-		coast.position.x=mid
-	else:
-		var sky=block(Vector3(mid,4,-7.82),Vector3(w-3,10,.08),"ffffff")
-		sky.material_override=shop.get_parent().sky_mat
-		sky.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		block(Vector3(mid,-3.,-8),Vector3(w,4.,.23),"e7d8b9")
-		block(Vector3(mid,10.,-8),Vector3(w,2.,.23),"e7d8b9")
-		for s in [-1,1]: block(Vector3(mid+s*(w*.5-.8),4.,-8),Vector3(1.7,10.,.23),"e7d8b9")
+	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
+	coast.position.x=mid
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
 		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
-		if panorama and absf(i-mid)<w*.29: continue
+		if absf(i-mid)<w*.29: continue
 		var plant=shop.get_parent().plants[0].duplicate()
 		add_child(plant)
 		plant.show()
@@ -400,10 +391,8 @@ func _process(dt):
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
 	climate.tick()
 	meter.tick()
-	get_parent().illuminate(sky_time,true)
-	if coast:
-		var sky=get_parent().sky_mat
-		coast.tide(fmod(sky_time.playtime,1200.),sky.get_shader_parameter("lightness"),sky.get_shader_parameter("dusk"),sky.get_shader_parameter("rainfall"))
+	var weather=get_parent().illuminate(sky_time,true)
+	if coast: coast.tide(weather.x,weather.y,weather.z,weather.w)
 	for tier in bars:
 		var data=tanks[tier].display_data
 		if data.get("hide_gear",false) or 2 in data.get("concealed",[]):

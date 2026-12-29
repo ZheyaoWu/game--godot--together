@@ -61,6 +61,13 @@ func change(shop,female):
 	model.scale=Vector3.ONE*1.6/Models.span(model)
 	center=.8-(.56 if "kind" in model else .53)*model.scale.x
 	base_height=maxf(.965,model.tail.get_child(0).get_aabb().size.y*model.scale.x*1.3)
+	if "kind" in model and model.kind<14:
+		# A tall dorsal or a trailing anal fin can extend well beyond the tail.
+		for fin in model.get_children():
+			if fin is MeshInstance3D and fin.material_override is ShaderMaterial:
+				var bounds=fin.get_aabb()
+				var reach=maxf(absf(bounds.position.y),absf(bounds.end.y))*model.scale.x
+				base_height=maxf(base_height,reach*2.+.19)
 	Models.light_skin(model,Vector4(1.2,3.3,2.7,1.04),1.,Color("edf9ff"))
 	pose()
 	model._process(.016)

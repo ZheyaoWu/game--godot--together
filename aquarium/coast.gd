@@ -28,13 +28,14 @@ func paint(hex):
 func bar(parent,point,size,hex):
 	return shape(parent,BoxMesh.new(),point,size,paint(hex))
 
-func atmosphere(seed_value):
+func atmosphere(seed_value,cloud_meshes=true):
 	rng.seed=int(seed_value*1000.)+796
 	orb.radial_segments=16
 	orb.rings=9
 	sky.shader=preload("res://bay.gdshader")
 	cloud.shader=preload("res://puff.gdshader")
 	shape(self,BoxMesh.new(),Vector3.ZERO,Vector3.ONE*4140,sky)
+	if not cloud_meshes: return
 	for i in 17:
 		var bank=Node3D.new()
 		add_child(bank)
@@ -153,7 +154,10 @@ func shore(span):
 		item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(item)
 	clusters.clear()
-	half=span*.6
+	rain_curtain(span)
+
+func rain_curtain(span):
+	var half=span*.6
 	shower=GPUParticles3D.new()
 	var pm=ParticleProcessMaterial.new()
 	pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX

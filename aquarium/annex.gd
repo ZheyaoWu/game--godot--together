@@ -108,12 +108,6 @@ func build_yard():
 			for j in 3:
 				var q=p+Vector3(.5*cos(j*2.),2.35+.52*j+.41*sin(i*1.7),.6*sin(j*2.))
 				court.stone(q,Vector3(2.3,1.81,2.2),["456844","658941","88a850"][j])
-	if theme==0:
-		var sky=preload("res://coast.gd").new()
-		add_child(sky)
-		sky.atmosphere(shop.state.cloud_seed)
-		sky.sky.set_shader_parameter("inland",true)
-		sky.tide(240.,1.,0.,0.)
 	for e in shop.state.outdoor:
 		var f=shop.Models.make(shop.STOCK[int(e.id)][0])
 		f.palette=shop.family.palette(e)

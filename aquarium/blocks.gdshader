@@ -9,7 +9,7 @@ varying vec3 norm;
 varying flat vec4 info;
 float hash(vec2 p){return fract(sin(dot(p,vec2(27.34,74.56)))*13754.17);}
 void vertex(){
-	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz*.2+vec3(0.,4.368,0.);
 	norm=MODEL_NORMAL_MATRIX*NORMAL;
 	info=INSTANCE_CUSTOM;
 }
@@ -30,17 +30,29 @@ void fragment(){
 	wall*=.64+.39*info.r+.3*n.z;
 	float glass=.48+.3*info.b+.12*fac+.16*strip;
 	vec3 c=wall*mix(.62,glass,window);
+	float level=smoothstep(-40.,22.,pos.y);
+	vec3 sky=mix(vec3(.032,.098,.153),vec3(.53,.82,.99),level*.87);
+	sky+=vec3(.18,.134,.098)*smoothstep(.41,.75,sin(.23*pos.y+info.r*21.))*level;
+	vec3 stone=mix(vec3(.22,.32,.4),vec3(.98,.75,.5),info.r)*(.6+.31*level);
+	if(info.b>.53){
+		float mullion=1.-smoothstep(.36,.49,edge.x);
+		stone=mix(sky*.44,sky,mullion*(.74+panes.y*.26));
+	}else if(info.b<.23){
+		stone*=.79+.26*panes.y;
+	}
+	vec3 sunlit=mix(stone,sky*(.64+fac*.33),window);
+	c=mix(c,sunlit*(.79+.24*n.z),day*.89);
 	c+=gold*window*vec3(.56,.21,.06)*info.b*max(0.,n.z);
 	float lit=smoothstep(.65,.72,fac*.79+strip*.45+.041*sin(TIME*.11+fac*98.));
 	c+=warm*window*lit*lights*(.33+.59*info.b)*(1.-.76*quiet);
-	if(abs(n.y)>.5) c=wall*.55;
+	if(abs(n.y)>.5) c=wall*.55+day*vec3(.095,.092,.085);
 	if(abs(n.x)>.5) c*=.69;
 	if(info.b>.69 && abs(n.y)<.5){
 		c+=window*day*vec3(.045,.09,.126)*(.6+.4*sin(pos.y*.22+pos.x*.05));
 	}
 	if(info.a>.5) c=mix(vec3(.93,.46,.102),vec3(.24,.68,1.),step(.61,info.g))*(.22+lights);
 	if(info.a>.9) c=vec3(1.,.025,.013)*(.68+.32*sin(TIME*2.7+info.r*10.));
-	float fog=smoothstep(68.,485.,length(VERTEX));
+	float fog=smoothstep(68.,485.,length(VERTEX)*.2);
 	vec3 haze=mix(vec3(.052,.058,.125),vec3(.54,.685,.78),day);
 	haze=mix(haze,vec3(.68,.34,.27),gold);
 	ALBEDO=mix(c,haze,clamp(.76*fog+.19*rain+.014*quiet,0.,.96));

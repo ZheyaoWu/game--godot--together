@@ -5,6 +5,7 @@ uniform float gold;
 uniform float rain;
 uniform vec3 star;
 uniform bool inland=false;
+uniform float cloud_seed=0.;
 uniform bool water=false;
 uniform bool quiet=false;
 uniform float swell;
@@ -17,6 +18,23 @@ float noise(vec2 v){
 	vec2 i=floor(v),f=fract(v);
 	f=f*f*(3.-2.*f);
 	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+}
+// Integer lattice keys keep adjacent cloud cells continuous even with fast math.
+float cloud_hash(ivec2 id){
+	uint h=uint(id.x)*1597334677u+uint(id.y)*3812015801u;
+	h=(h^(h>>16u))*2246822519u;
+	return float(h^(h>>13u))*(1./4294967296.);
+}
+float cloud_noise(vec2 p){
+	ivec2 i=ivec2(floor(p));
+	vec2 f=smoothstep(vec2(0.),vec2(1.),fract(p));
+	float a=mix(cloud_hash(i),cloud_hash(i+ivec2(1,0)),f.x);
+	float b=mix(cloud_hash(i+ivec2(0,1)),cloud_hash(i+ivec2(1)),f.x);
+	return mix(a,b,f.y);
+}
+float billow(vec2 q){
+	float body=cloud_noise(q)*.54+cloud_noise(q*2.03)*.26+cloud_noise(q*4.07)*.13+cloud_noise(q*8.13)*.07;
+	return body+.043*cloud_noise(q*17.);
 }
 void vertex(){
 	eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
@@ -45,7 +63,18 @@ void fragment(){
 	float sparkle=(1.-smoothstep(.015,.19,length(fract(stars)-.5)))*step(.985,hash(floor(stars)));
 	sky+=vec3(sparkle*(1.-day)*smoothstep(.01,.17,d.y));
 	sky+=mix(vec3(.14,.19,.38),vec3(.58,.39,.12),day)*halo;
-	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day));
+	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day*float(!inland)));
+	if(inland && d.y>-.04){
+		vec2 q=d.xz/(max(d.y,.0)+.17)*1.16+vec2(cloud_seed+TIME*.009,2.);
+		q=mat2(vec2(.78,.63),vec2(-.63,.78))*q;
+		float cloud=billow(q);
+		float rim=smoothstep(-.06,.06,cloud-billow(q+vec2(.045,.065)));
+		vec3 cotton=mix(vec3(.43,.61,.81),vec3(1.,.994,.93),rim*.62+.38*smoothstep(.5,.67,cloud));
+		cotton=mix(cotton,vec3(1.,.51,.29),gold*.64)*mix(vec3(.067,.085,.157),vec3(1.),day);
+		float cover=smoothstep(.514-.09*rain,.608-.085*rain,cloud)*smoothstep(.01,.135,d.y);
+		sky=mix(sky,cotton,cover*(1.-.71*sun));
+		sky+=vec3(1.,.77,.43)*.52*exp(-dist*16.)*(day+gold);
+	}
 	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);
 	if(!inland && (water || d.y<-.009)){
 		vec2 q=d.xz*(eye.y+57.)/max(.005,-d.y);
