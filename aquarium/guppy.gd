@@ -8,6 +8,20 @@ func strain():
 const FORMS={"小C":[.42,.27,.045],"大C":[.69,.44,.056],"粗C":[.68,.46,.112],"缎带":[.92,.29,.047],"长鳍":[.88,.38,.15]}
 var form="普通"
 
+# Fitted show outlines: straightness of the delta edge, scallop, upper lobe,
+# and dorsal sweep. Colour genes alone don't determine swimming behaviour.
+const SHOW=[
+	Vector4(.18,.015,.000,.09),Vector4(.79,.008,.018,.13), # 橙斑 礼服
+	Vector4(.76,.012,.000,.12),Vector4(.48,.015,.036,.17), # 草尾 紫蓝
+	Vector4(.11,.029,-.008,.07),Vector4(.58,.009,.046,.22), # 玫瑰 金属蓝
+	Vector4(.43,.011,.014,.19),Vector4(.59,.019,-.024,.1), # 白金 蛇纹
+	Vector4(.83,.017,.009,.21),Vector4(.16,.008,.001,.04), # 马赛克 玻璃
+	Vector4(.72,.009,.002,.18),Vector4(.86,.011,.008,.16), # 全红 蓝草
+	Vector4(.46,.018,-.033,.12),Vector4(.19,.023,.005,.08), # 黄虎 樱花
+	Vector4(.91,.006,.012,.22),Vector4(.53,.021,-.019,.17) # 黑礼服 银河
+]
+var beat_scale:=1.
+var tail_load:=0.
 var female := false
 var subadult=false
 # Tail spread, radius, number of body markings, alternating ray spacing.
@@ -94,7 +108,7 @@ func finish(st,parent,flex=0.0):
 func pectoral(side):
 	var pivot := Node3D.new()
 	add_child(pivot)
-	pivot.position = Vector3(.14,-.036,.118*side)
+	pivot.position = Vector3(.14,-.036,(.115 if female else .088)*side*(.8 if subadult else 1.))
 	var fan := SurfaceTool.new()
 	fan.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Swept, cupped pectoral membrane with individual branching rays.
@@ -270,6 +284,7 @@ func _ready():
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var variant=strain()
+	var area=0.
 	var count=72 if not subadult else 36
 	var spread=profile[0]*9 if subadult else .92
 	var radius=(.39 if female else .67)*(profile[1] if subadult else 1.)
@@ -279,6 +294,7 @@ func _ready():
 	for i in count:
 		var v=ray(i,count,spread,radius)
 		var w=ray(i+1,count,spread,radius)
+		area+=absf(v.x*w.y-v.y*w.x)*.5
 		for n in 16:
 			var r=n/16.
 			var z=(n+1)/16.
@@ -297,6 +313,9 @@ func _ready():
 				st.set_normal(Vector3(.07*sin(rib),-.19*cos(rib)*amount-.13*cos(10.*PI*lane+amount*1.34),1.).normalized())
 				st.add_vertex(pos)
 	finish(st,tail)
+	tail_load=smoothstep(.13,.55,area)
+	if form in FORMS: tail_load+=FORMS[form][0]*.14
+	beat_scale=1.12-.26*tail_load
 	rng.randomize()
 	position = Vector3(0,2,.4)
 	choose_goal()
@@ -592,13 +611,13 @@ func _process(delta):
 	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
 	var resting=(fanning or activity in ["夜间休息","守石"]) and speed<.12
 	if resting: effort=.19+.07*sin(time*2.+rhythm_offset*TAU)
-	phase += dt*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
+	phase += dt*beat_scale*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
 	if strain()>=0:
 		if courting: display_sign=lean
 		guppy_flare=lerpf(guppy_flare,display_sign,1.-exp(-dt*16.))
 		effort*=1.-.63*absf(guppy_flare)
 	rotation.y = heading+.026*effort*sin(phase)+lean*.26+guppy_flare*.075*sin(phase*2.8)
-	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*3.25))
+	trail_turn=lerpf(trail_turn,steering,1.-exp(-dt*(3.8-1.21*tail_load)))
 	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))
 	rotation.x = lean*.49+bank+.035*effort*sin(phase-.7)
 	if anal_fin!=null:
@@ -667,7 +686,7 @@ func swim(dt):
 	if cover and servicing and offset.length()<.12: offset=Vector3.ZERO
 	if approach: angle=angle_difference(heading,atan2(position.z-intake.z,intake.x-position.x))
 	var turn := clampf(angle*7,-6.8,6.8) if servicing else clampf(angle*2.85,-2.65,2.65)
-	turn_velocity=lerpf(turn_velocity,turn,1.-exp(-dt*(12. if servicing else 5.6)))
+	turn_velocity=lerpf(turn_velocity,turn,1.-exp(-dt*(12. if servicing else 6.4-1.95*tail_load)))
 	turn=turn_velocity
 	heading += turn*dt
 	steering = lerpf(steering,turn/3.1,1-exp(-7*dt))
@@ -679,8 +698,9 @@ func swim(dt):
 		position=position.move_toward(position+offset,speed*dt)
 	else:
 		if strain()>=0 and bay<0:
-			var beat=.5+.5*sin(time*(5.7 if female else 7.3)+rhythm_offset*TAU)
-			target*=.74+.69*beat*beat
+			var beat=.5+.5*sin(time*(5.7 if female else 7.3)*beat_scale+rhythm_offset*TAU)
+			target*=(.74+.69*beat*beat)*(1.08-.17*tail_load)
+			target*=1.-.26*tail_load*absf(steering)
 		if not bypass.is_zero_approx(): target*=.88
 		speed = lerpf(speed,target,1-exp(-3*dt))
 		position += Vector3(cos(heading),clampf(offset.y*.85,-.68,.68),-sin(heading))*speed*dt
@@ -709,7 +729,15 @@ func ray(i,count,spread,radius):
 		9: length*=.84+.24*t*t
 		13: length*=1.-.11*exp(-t*t*27.)
 		15: length*=1.+.018*cos(t*24.)
-	return Vector3(-cos(a),sin(a),.023*sin(t*10.))*length
+	var tip=Vector3(-cos(a),sin(a),.023*sin(t*10.))*length
+	var id=strain()
+	if id<0 or subadult: return tip
+	var hem=SHOW[id]
+	var cut=hem.x*(.22 if female else 1.)
+	tip.x=lerpf(tip.x,-radius*(.948-.087*pow(t,8.)),cut)
+	tip.x-=radius*(hem.y*cos(t*PI*9.)+hem.z*t)
+	tip.z+=radius*hem.y*sin(t*PI*4.5)
+	return tip
 
 func streamer(side,z):
 	var spec=FORMS[form]
@@ -764,6 +792,10 @@ func dorsal_fan():
 		var t=i/32.
 		var base=Vector3(.048-.337*t,.114-.05*t,0)
 		var edge=Vector3(.048-length*t,base.y+height*pow(maxf(0.,sin(PI*t)),.65)*(1.16-.32*t),.019*sin(14*t))
+		if id>=0:
+			var sweep=SHOW[id].w*(.58 if female else 1.)
+			edge.x-=sweep*sin(t*PI)*(.45+.32*t)
+			edge.y+=sweep*.17*sin(TAU*t)+.006*cos(26.*PI*t)*sin(PI*t)
 		var row=[]
 		for j in 9:
 			var v=j/8.

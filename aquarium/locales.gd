@@ -280,6 +280,13 @@ Lv. %d 解锁|Lv. %d 解鎖|Unlock at Lv. %d|Lv. %d で解放|Lv. %d 해제|Nive
 红扯旗|紅扯旗|Serpae tetra|レッドテトラ|세르파에|Tetra serpa
 宽鳍鱲|寬鰭鱲|Pale chub|オイカワ|피라미|Zacco platypus
 子陵吻虾虎鱼|子陵吻鰕虎魚|R. giurinus|ゴクラクハゼ|갈문망둑|R. giurinus
+双斑吻虾虎鱼|雙斑吻鰕虎魚|Rhinogobius duospilus|Rhinogobius duospilus|Rhinogobius duospilus|Rhinogobius duospilus
+周氏吻虾虎鱼|周氏吻鰕虎魚|Rhinogobius zhoui|Rhinogobius zhoui|Rhinogobius zhoui|Rhinogobius zhoui
+紫身枝牙虾虎鱼|紫身枝牙鰕虎魚|Stiphodon atropurpureus|Stiphodon atropurpureus|Stiphodon atropurpureus|Stiphodon atropurpureus
+西蒙氏枝牙虾虎鱼|西蒙氏枝牙鰕虎魚|Stiphodon semoni|Stiphodon semoni|Stiphodon semoni|Stiphodon semoni
+线纹平鳍鳅|線紋平鳍鰍|Sewellia lineolata|Sewellia lineolata|Sewellia lineolata|Sewellia lineolata
+星点腹吸鳅|星點腹吸鰍|Gastromyzon scitulus|Gastromyzon scitulus|Gastromyzon scitulus|Gastromyzon scitulus
+大斑小精灵|大斑小精靈|Otocinclus macrospilus|Otocinclus macrospilus|Otocinclus macrospilus|Otocinclus macrospilus
 戴氏吻虾虎鱼|戴氏吻鰕虎魚|R. davidi|R. davidi|R. davidi|R. davidi
 黄河鲤|黃河鯉|Yellow River carp|黄河コイ|황허 잉어|Carpa del río Amarillo
 翘嘴鲌|翹嘴鮊|Topmouth culter|カワヒラ|강준치|Culter alburnus

@@ -46,13 +46,21 @@ const SHAPE={
 	"中华鳑鲏":[5.5,.265,.055,.235,.189,.147,.72],
 	"麦穗鱼":[7.5,.135,.042,.194,.13,.071,.62],
 	"红尾旗灯":[4.2,.182,.052,.232,.16,.123,.81],
-	"光唇鱼":[13.,.176,.055,.231,.142,.084,.52]
+	"光唇鱼":[13.,.176,.055,.231,.142,.084,.52],
+	"双斑吻虾虎鱼":[5,0.136,.22,0.142,.14,.082,0.05],
+	"周氏吻虾虎鱼":[4.6,0.124,.22,0.13,.14,.082,0.05],
+	"紫身枝牙虾虎鱼":[5,0.103,.22,0.126,.14,.082,0.05],
+	"西蒙氏枝牙虾虎鱼":[5,0.098,.22,0.119,.14,.082,0.05],
+	"线纹平鳍鳅":[6,0.093,.22,0.15,.14,.082,0.05],
+	"星点腹吸鳅":[5,0.083,.22,0.133,.14,.082,0.05],
+	"大斑小精灵":[4.6,0.123,.22,0.143,.14,.082,0.45]
 }
 static func make(kind):
 	if kind in SHAPE:
-		var f=preload("res://floodplain_fish.gd").new() if SHAPE.keys().find(kind)>=40 else preload("res://cichlid.gd").new() if SHAPE.keys().find(kind)>=28 else preload("res://dragon.gd").new() if SHAPE.keys().find(kind)>=19 else preload("res://tetra.gd").new()
+		var key=SHAPE.keys().find(kind)
+		var f=preload("res://riffle.gd").new() if key in [15,16] or key>=46 else preload("res://floodplain_fish.gd").new() if key>=40 else preload("res://cichlid.gd").new() if key>=28 else preload("res://dragon.gd").new() if key>=19 else preload("res://tetra.gd").new()
 		f.spec=SHAPE[kind]
-		f.kind=SHAPE.keys().find(kind)
+		f.kind=key
 		return f
 	return preload("res://guppy.gd").new()
 

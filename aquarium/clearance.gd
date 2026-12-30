@@ -77,6 +77,7 @@ func bounds(f):
 	if "kind" in f:
 		tail=-axis*1.06
 		rim.y=(f.depth+.22)*f.scale.x
+		if f.goby: rim.y=(f.depth+.024)*f.scale.x
 		if f.has_method("filament"): rim.y=(f.depth+f.spec[4]+.035)*f.scale.x
 	elif f.female: rim*=.73
 	var a=low-(tail-rim).min(head-Vector3.ONE*.14*f.scale.x)
@@ -164,7 +165,7 @@ func plan(f):
 	f.lane_memory=maxf(0.,f.lane_memory-.12)
 	if f.bay>=0 or f.courting or is_instance_valid(f.meal_target) or f.activity in ["守石","夜间休息"]: return
 	var p=f.position
-	var cruise="kind" in f and not f.has_method("gulp") and not f.servicing and f.activity==""
+	var cruise="kind" in f and not f.goby and not f.has_method("gulp") and not f.servicing and f.activity==""
 	var travel=f.school_dir if cruise else (f.destination if f.activity!="" else f.goal)-p
 	if cruise and not f.corridor.is_zero_approx():
 		travel=f.corridor

@@ -15,6 +15,7 @@ const DEPTH_MM=[135.,210.,252.,336.,420.,504.,630.]
 const AREA_M2=[.028,.092,.18,.32,.66,1.26,2.25]
 const MIN_LEVEL=.90
 static func band(id):
+	if id>=62: return [[19,25],[19,25],[22,27],[22,27],[20,25],[20,25],[22,27]][id-62]
 	if id==60: return [22,27]
 	if id==61: return [17,24]
 	if id>=56: return [17,26]

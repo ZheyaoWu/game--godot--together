@@ -32,6 +32,13 @@ void vertex(){
 	}
 	if(part!=4){
 		float wave=phase*1.74-u*2.42;
+		if(kind==15||kind==16){
+			force*=smoothstep(.015,.26,fold);
+			if(part==2) VERTEX.y+=UV.x*.015*sin(phase*.65-UV.y+float(kind));
+		}
+		if((kind==9||kind==10)&&display_male && (part==2||part==3)){
+			VERTEX.z+=.046*UV.x*UV.x*sin(phase*.8-4.*UV.x+2.*UV.y);
+		}
 		float bend=.071*force*sin(wave)-.094*steering;
 		VERTEX.z+=u*u*bend;
 		// Rotate the scale normals with the travelling body wave.
@@ -74,7 +81,7 @@ void fragment(){
 			float start=kind==1?.34:(kind==0?-.024:-.19);
 			float patch=(1.-smoothstep(start-.095,start+.052,x-.036*y))*(1.-smoothstep(-.13,.05,band));
 			col=mix(col,red,patch*(kind==2?.32:1.));
-			float start_band=kind==2?-.625:(kind==1?-.595:-.54);
+			float start_band=kind==2?-.625:(kind==1?-.429:-.46);
 			float fade=smoothstep(start_band-.035,start_band+.066,x)*(1.-smoothstep(.29,.37,x));
 			float core=1.-smoothstep(.018,.136+footprint,abs(band));
 			direct=kind==2?vec3(.002,.91,.41):(kind==1?vec3(.006,.38,1.):vec3(.004,.73,.97));
@@ -284,7 +291,7 @@ void fragment(){
 			col=mix(col,vec3(.95,.83,.53),smoothstep(.82,.98,r));
 			alpha+=display_male?.37:.17;
 		}
-		if(kind>=15){
+		if(kind==15 || kind==16){
 			float dots=smoothstep(.42,.85,sin(r*28.)*cos(v*44.));
 			col=mix(vec3(.63,.41,.14),black,dots);
 			if(kind==16 && part==2) col=mix(vec3(.17,.104,.068),vec3(.96,.59,.21),smoothstep(.71,.97,r));
@@ -304,6 +311,23 @@ void fragment(){
 				col=mix(col,vec3(.99,.92,.78),smoothstep(.88,.97,r));
 			}
 			alpha+=.39;
+		}
+		if(kind==7 && (part==2 || part==3)){
+			float lead=1.-smoothstep(.22,.51,v);
+			float trim=smoothstep(display_male?.78:.91,.997,r);
+			col=mix(col,black,max(lead*float(part==2),trim));
+			col=mix(col,vec3(.96,.99,.85),lead*smoothstep(.87,.98,r));
+			alpha+=.24*lead;
+		}
+		if(kind==11 && (part==3||part==6)){
+			float frost=(1.-smoothstep(.16,.39,v))*smoothstep(.45,.94,r);
+			col=mix(col,vec3(.89,1.,1.),frost);
+			alpha+=.51*frost;
+		}
+		if(kind==6 && part==3) col+=vec3(.045,.058,.083)*r*r;
+		if(part==4){
+			alpha=min(.63,.14+.2*lines+.18*(1.-r)+.09*rib);
+			col=mix(col,silver,.43);
 		}
 		if(kind==10 || kind==9){
 			direct=vec3(.54,.59,.99); glancing=vec3(.31,.77,.87);
@@ -360,7 +384,8 @@ void fragment(){
 	}
 	if(kind<14 && (part==1 || part==0)){
 		float trunk=part==1?x-.59:x;
-		float merge=1.-smoothstep(.012,.108,abs(trunk+.613));
+		float merge=1.-smoothstep(.012,.081,abs(trunk+.613));
+		if(kind==2 && part==0) merge*=.22;
 		vec3 joint=kind==3?black:kind==5||kind==13||kind==11?red:kind==6?black:kind==7?vec3(.67,.53,.08):silver*.53;
 		if(kind<=1)joint=mix(red,silver*.41,smoothstep(-.06,.16,y));
 		if(kind==12)joint=vec3(.25,.06,.014);

@@ -15,7 +15,7 @@ var warned=false
 func setup(host):
 	r=host
 	wear=r.shop.state.outfit.wear
-	preload("res://field_models.gd").kit(r.walker,wear,false)
+	r.walker.field_face(r.cam,wear)
 	capacity=[0.,96.,144.,180.][wear[1]]
 	air=capacity
 	r.cam.add_child(lamp)

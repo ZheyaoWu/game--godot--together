@@ -12,6 +12,93 @@ var samples={}
 var foot=AudioStreamPlayer.new()
 var body=Node3D.new()
 var offset=0.
+var grips=[]
+var carried=false
+var wet_pose=0.
+var action=0.
+# In tool coordinates the shaft points down -Z. The palm sits outside it,
+# four articulated fingers curl underneath and the thumb opposes them.
+func mitten(side):
+	var hand=joint(body,Vector3.ZERO)
+	var art=preload("res://field_models.gd")
+	var palm=Vector3(.039*side,.001,.006)
+	oval(hand,palm,Vector3(.048,.093,.105),"eab084")
+	var heel=Vector3(side*.041,-.009,.065)
+	oval(hand,heel,Vector3(.072,.078,.086),"e6a478")
+	for finger in 4:
+		var z=(finger-1.5)*.022
+		var start=Vector3(.045*side,-.023,z)
+		for i in 3:
+			var a=(i+1)*.87+.56
+			var end=Vector3(side*.036*cos(a),-.035*sin(a),z+.005*i)
+			if finger==3: end.y-=.006
+			art.bar(hand,start,end,.0116,"edb286",.0108)
+			oval(hand,end,Vector3.ONE*.023,"f1b98b")
+			start=end
+		oval(hand,start+Vector3(-side*.009,.001,0),Vector3(.005,.013,.012),"fbd3ae")
+	var last=Vector3(.042*side,.018,.037)
+	for p in [Vector3(.019*side,.041,.021),Vector3(-.009*side,.038,-.008),Vector3(-.027*side,.027,-.021)]:
+		art.bar(hand,last,p,.017,"e7a476",.014)
+		oval(hand,p,Vector3.ONE*.031,"f2ba8e")
+		last=p
+	oval(hand,last+Vector3(-side*.009,.009,0),Vector3(.014,.009,.019),"ffdbba")
+	hand.hide()
+	return hand
+
+# The grip pose is expressed in world space so a side camera sees the same
+# shoulder, elbow and hand as the player. Return the physically reachable pose.
+func hold(index,goal:Transform3D):
+	var pair=limbs[index]
+	var shoulder=pair[0]
+	var elbow=pair[5]
+	var side=pair[3]
+	var grip=grips[index]
+	var unit=global_basis.x.length()
+	var heel=goal.basis*Vector3(.041*side,-.009,.065)*unit
+	var diff=(goal.origin+heel-shoulder.global_position)/unit
+	var reach=clampf(diff.length(),.119,.552)
+	var axis=diff.normalized() if diff.length()>.001 else Vector3.FORWARD
+	var guide=global_basis.orthonormalized()*Vector3(.61*side,-1.,.46)
+	var plane=guide.slide(axis)
+	if plane.length_squared()<.001: plane=global_basis.x.slide(axis)
+	var along=(.29*.29-.273*.273+reach*reach)/(2.*reach)
+	var upper=axis*along+plane.normalized()*sqrt(maxf(0.,.29*.29-along*along))
+	var lower=axis*reach-upper
+	shoulder.quaternion=Quaternion(Vector3.DOWN,(body.global_basis.inverse()*upper).normalized())
+	elbow.quaternion=Quaternion(Vector3.DOWN,(shoulder.global_basis.inverse()*lower).normalized())
+	goal.origin=shoulder.global_position+axis*reach*unit-heel
+	grip.global_transform=Transform3D(goal.basis.scaled(Vector3.ONE*unit),goal.origin)
+	grip.show()
+	pair[6].hide()
+	return goal
+
+func release_grips():
+	for i in grips.size():
+		grips[i].hide()
+		limbs[i][6].show()
+		limbs[i][5].rotation=Vector3(.34,0.,0.)
+		limbs[i][0].rotation=Vector3.ZERO
+
+var neck
+var lens
+var dive_mask=false
+func field_face(cam,wear):
+	carried=true
+	lens=cam
+	dive_mask=wear[1]!=0
+	neck=joint(body,Vector3(0,1.419,0))
+	var base=body.get_child_count()
+	preload("res://field_models.gd").kit(self,wear,true)
+	# Only the local lens excludes face, mask, hoses and tank. Observers see them.
+	cam.set_cull_mask_value(18,false)
+	for part in body.get_children().slice(base):
+		if not part is MeshInstance3D: continue
+		part.layers=1<<17
+		if part.has_meta("headgear"):
+			var local=part.position
+			part.reparent(neck,false)
+			part.position=local-neck.position
+
 
 func oval(parent,p,size,color):
 	var m=MeshInstance3D.new()
@@ -162,10 +249,12 @@ func _ready():
 		garment(elbow,[[-.257,.05,.05],[-.207,.057,.059],[-.089,.067,.069],[-.018,.064,.064],[.04,.034,.034]],"28756f")
 		garment(elbow,[[-.262,.052,.054],[-.255,.061,.062],[-.222,.064,.065],[-.219,.057,.059]],"eeb658")
 		kit.hoop(elbow,Vector3(0,-.242,0),.063,.004,"604b36")
-		oval(elbow,Vector3(0,-.315,0),Vector3(.097,.119,.098),"eeb58e")
-		oval(elbow,Vector3(-side*.045,-.29,-.032),Vector3(.053,.087,.048),"e5a57b")
+		var relaxed=joint(elbow,Vector3.ZERO)
+		grips.append(mitten(side))
+		oval(relaxed,Vector3(0,-.315,0),Vector3(.097,.119,.098),"eeb58e")
+		oval(relaxed,Vector3(-side*.045,-.29,-.032),Vector3(.053,.087,.048),"e5a57b")
 		for finger in 4:
-			var tip=oval(elbow,Vector3(side*.009,-.365+.005*absf(finger-1.4),.021*(finger-1.5)),Vector3(.036,.085-.011*absf(finger-1.4),.024),"eab087")
+			var tip=oval(relaxed,Vector3(side*.009,-.365+.005*absf(finger-1.4),.021*(finger-1.5)),Vector3(.036,.085-.011*absf(finger-1.4),.024),"eab087")
 			tip.rotation.z=-side*.22
 		oval(arm,Vector3(side*.072,-.064,0),Vector3(.023,.081,.086),"165357")
 		oval(arm,Vector3(side*.081,-.064,0),Vector3(.012,.048,.052),"eeb658")
@@ -190,7 +279,7 @@ func _ready():
 		oval(shoe,Vector3(0,-.418,-.051),Vector3(.16,.063,.314),"c18a52")
 		for tread in 6:
 			kit.shape(shoe,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
-		limbs.append([arm,leg,knee,side,boot])
+		limbs.append([arm,leg,knee,side,boot,elbow,relaxed])
 	add_child(foot)
 	foot.max_polyphony=4
 	for key in ["oak","grass","grass2","wade","rock"]:
@@ -246,12 +335,24 @@ func pose(dt,eye,heading,distance,wet,fast):
 	position=eye+Vector3.UP*(rise-drop-1.55)*unit
 	rotation.y=heading
 	show()
-	body.rotation.x=-1.12 if wet else 0.
+	wet_pose=lerpf(wet_pose,1. if wet else 0.,1.-exp(-dt*7.))
+	body.rotation.x=-wet_pose*(.83 if carried else 1.12)
+	body.rotation.z=.028*sin(beat)*weight-.036*action
+	if carried:
+		var aim=clampf(lens.rotation.x-body.rotation.x,-.58,.71)
+		neck.rotation.x=lerpf(neck.rotation.x,aim*(.48 if dive_mask else .91),1.-exp(-dt*10.))
+		body.rotation.y=lerpf(body.rotation.y,-.127*action,1.-exp(-dt*11.))
+		neck.rotation.y=-body.rotation.y
 	body.position=Vector3(0.,1.55,.135)-body.basis.y*1.55
 	for pair in limbs:
 		var swing=sin(beat)*weight*pair[3]
 		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*.45+rise*1.6
-		pair[4].rotation.x=bend
+		pair[4].rotation.x=bend+.21*weight*maxf(.0,cos(beat)*pair[3])
 		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92
 		pair[2].rotation.x=-2.*bend-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2
+		if wet_pose>.01:
+			var kick=sin(beat+(.55 if pair[3]>0 else PI+.55))
+			pair[1].rotation.x=lerpf(pair[1].rotation.x,kick*.32*weight,wet_pose)
+			pair[2].rotation.x=lerpf(pair[2].rotation.x,-.21-.34*maxf(.0,kick)*weight,wet_pose)
+			pair[4].rotation.x=lerpf(pair[4].rotation.x,-.63+.21*kick*weight,wet_pose)
 	return offset

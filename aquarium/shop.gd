@@ -63,7 +63,14 @@ const STOCK = [
 	["中华鳑鲏",3,116,2,"deb85b","43ceed","423751"],
 	["麦穗鱼",2,62,1,"b4a676","ede4a9","362f28"],
 	["红尾旗灯",3,92,2,"cf966c","fcc743","38272e"],
-	["光唇鱼",3,138,2,"c89e62","ed7332","48362a"]]
+	["光唇鱼",3,138,2,"c89e62","ed7332","48362a"],
+	["双斑吻虾虎鱼",3,104,2,"b88555","df532f","483131"],
+	["周氏吻虾虎鱼",4,195,3,"d9b167","f34f30","624d36"],
+	["紫身枝牙虾虎鱼",4,164,3,"29969e","54efdf","142c48"],
+	["西蒙氏枝牙虾虎鱼",4,185,3,"387b88","37e0d4","213044"],
+	["线纹平鳍鳅",3,142,2,"ceb56d","ffe087","2a2723"],
+	["星点腹吸鳅",4,196,3,"282337","70b9eb","f2dc95"],
+	["大斑小精灵",2,95,1,"b59b69","f9e9ae","382c24"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -317,7 +324,7 @@ func write_state(data):
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".tmp"),ProjectSettings.globalize_path(file)) == OK
 
 func market_ids():
-	return range(STOCK.size()).filter(func(id): return id not in [33,34] and id<56)
+	return range(STOCK.size()).filter(func(id): return id not in [33,34] and (id<56 or id>=62))
 
 func rotate_stock(day):
 	if day == state.day: return
@@ -911,7 +918,11 @@ func card(id,index):
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else tr(Models.title(item[0]))+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else tr(item[7]))),15)
-	if id>=44 and not locked:
+	if id>=62 and not locked:
+		panel.tooltip_text=preload("res://riffle.gd").NOTES[id-60]
+	elif id in [31,32] and not locked:
+		panel.tooltip_text=preload("res://riffle.gd").NOTES[id-31]
+	elif id>=44 and id<58 and not locked:
 		panel.tooltip_text=["Pterophyllum scalare · 银底纵带","P. scalare · 金额白身","P. scalare · 深墨鳞缘","P. scalare · 碎墨斑","P. scalare · 蓝色选育型","Pterophyllum altum · 高身长鳍","Symphysodon discus · 中央粗带","Symphysodon · 红底蓝绿曲纹","Symphysodon · 通体冰蓝","Symphysodon · 橙红白色网纹","Symphysodon · 红身浅面","Symphysodon · 珍珠底红豹点","Carassius auratus · 草岸寻底","Hemiculter leucisculus · 表层巡游"][id-44]
 		if id<56: panel.tooltip_text+=("\n喜缓流和高草，留足上下空间" if id<50 else "\n同伴间松散结群，偶尔俯身觅食")
 	if id in preload("res://lineage.gd").DRAGONS and not locked:
@@ -1152,7 +1163,7 @@ var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
 const GROWTH={"神仙鱼":[660,405],"七彩":[790,480],"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"中华鳑鲏":"溪鱼","麦穗鱼":"溪鱼","光唇鱼":"溪鱼","红尾旗灯":"灯鱼","银燕神仙":"神仙鱼","金头神仙":"神仙鱼","墨燕神仙":"神仙鱼","大理石神仙":"神仙鱼","蓝神仙":"神仙鱼","埃及神仙":"神仙鱼","黑格尔七彩":"七彩","红松石七彩":"七彩","蓝钻七彩":"七彩","鸽子红七彩":"七彩","红盖七彩":"七彩","豹点七彩":"七彩","鲫鱼":"溪鱼","白条":"溪鱼","冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const FAMILY_BY_NAME={"双斑吻虾虎鱼":"溪鱼","周氏吻虾虎鱼":"溪鱼","紫身枝牙虾虎鱼":"溪鱼","西蒙氏枝牙虾虎鱼":"溪鱼","线纹平鳍鳅":"溪鱼","星点腹吸鳅":"溪鱼","大斑小精灵":"溪鱼","中华鳑鲏":"溪鱼","麦穗鱼":"溪鱼","光唇鱼":"溪鱼","红尾旗灯":"灯鱼","银燕神仙":"神仙鱼","金头神仙":"神仙鱼","墨燕神仙":"神仙鱼","大理石神仙":"神仙鱼","蓝神仙":"神仙鱼","埃及神仙":"神仙鱼","黑格尔七彩":"七彩","红松石七彩":"七彩","蓝钻七彩":"七彩","鸽子红七彩":"七彩","红盖七彩":"七彩","豹点七彩":"七彩","鲫鱼":"溪鱼","白条":"溪鱼","冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):

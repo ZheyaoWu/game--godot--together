@@ -136,3 +136,16 @@
 - [秘鲁调查附录 5](https://museohn.unmsm.edu.pe/docs/pub_ictio/RI28FishesHidalgoMaldonado-Ocampo2016.pdf#page=44)的 Bajo Algodón 栏列出 *Hyphessobrycon agulha* 56 尾。游戏称红尾旗灯，参考[辨识资料](https://www.seriouslyfish.com/species/hyphessobrycon-agulha)绘制侧带。
 - 三处河道的深度、景物组合、鱼群密度、觅食与换气间隔均为游戏调校。亲鱼沿用通用卵生玩法，未模拟鳑鲏的河蚌寄主。新野采槽位从 300 起算，旧个体的世代和手账编号保留。
 - 七彩参考前节标本图和玩家提供的侧面照片，腹鳍各由折叠鳍膜和延长鳍条构成。根部、分叉和末端弧度是美术拟合。神仙鱼保留独立背鳍、臀鳍和腹鳍。雷龙只在原有腹鳍的模型上替换鳍面。
+
+## v0.75 · 贴岩鱼和游姿
+
+保留旧鱼编号 0–61。新鱼 62–68 从商店进入，未把不同产地的鱼混入小港。中文商品名可能因地区不同，识别以学名为准。
+
+- [子陵吻虾虎](https://catalog.digitalarchives.tw/item/00/03/4c/6d.html)取颊部斜纹和胸鳍基斑。[戴氏吻虾虎重描述](https://www.sfi-cybium.fr/sites/default/files/pdfs-cybium/02-Chen%255B223%255D211-221.pdf#page=5)用于第一背鳍基斑、雄鱼暗鳍、雌鱼鳍点。两者有分开的两枚背鳍与腹鳍吸盘。
+- [双斑吻虾虎](https://www.animal.photos/fish2/goby-redch.htm)取红白颊纹。[周氏吻虾虎原始描述](https://agris.fao.org/search/en/providers/125088/records/68514b7baab9439e79fc0ea9)与[鉴别特征](https://www.fishbase.se/FieldGuide/FieldGuideSummary.php?GenusName=Rhinogobius&SpeciesName=zhoui&print=&sps=)用于成年雄鱼无斑颊、宽白缘与侧面红斑。
+- [紫身枝牙虾虎](https://www.freshwatercollective.org/species-database/stiphodon-atropurpureus)和[西蒙氏枝牙虾虎](https://fishesofaustralia.net.au/home/species/4828)分别强调蓝色面和虹彩侧带，雌鱼绘双侧纹。低位口刮食、吸附后短距离移位。
+- [线纹平鳍鳅](https://www.georgiaaquarium.org/animal/reticulated-hillstream-loach/)取头背网斑与侧条。[星点腹吸鳅](https://www.seriouslyfish.com/species/gastromyzon-scitulus)取深色体表的浅点及尾鳍蓝纹。贴底的胸、腹鳍铺向两侧。[大斑小精灵](https://www.scotcat.com/loricariidae/otocinclus_macrospilus.htm)另做口盘、侧带与独立尾斑，偶尔趋近同伴。
+- 孔雀鱼尾形参考[评审图](https://www.ccg.org.br/wp-content/uploads/World-Guppy-Association-Rules-Regulations-and-Judging-Standards.pdf#page=10)与[长尾及游速研究](https://pubmed.ncbi.nlm.nih.gov/16603819/)。保留各品系配色，按实际生成的尾幅调整摆频与刹停。
+- [红鼻剪刀游动研究](https://journals.plos.org/ploscompbiol/article?id=10.1371%2Fjournal.pcbi.1005933)用于短冲和滑行。体侧色带和鳍参考[亚马逊观赏鱼资料](https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/1177428/1/AmazonianOrnamentalFish.pdf#page=28)、[刚果灯](https://www.seriouslyfish.com/species/phenacogrammus-interruptus)、[柠檬灯](https://www.seriouslyfish.com/species/hyphessobrycon-pulchripinnis/)、[钻石灯](https://www.pierrewildlife.com/searchspecies/fishes/characins/characidae/moenkhausiapittieri/)与[黑裙鱼](https://en.bdfish.org/2011/07/black-skirt-tetra-gymnocorymbus-ternetzi-boulenger-1895/)。
+- [麦穗鱼](https://invasivespeciesni.co.uk/wp-content/uploads/2024/10/NIEA-ID-Guide-Pseudorasbora-parva-Topmouth-Gudgeon-V3-Oct24.pdf#page=1)取小而上斜的口。[神仙鱼胸鳍划水](https://www.fishbase.org/physiology/SwimTypeSummary.php?speccode=4717)与[七彩觅食研究](https://stars.library.ucf.edu/facultybib2000/241/)用于悬停和姿态设计。雷龙参考前节各物种资料。
+- 体型曲线、亮度、斑纹间隔、巡游节拍、温带和繁育计时为游戏近似。花色品系共享物种行为。繁育沿用卵生和石巢玩法，未模拟枝牙虾虎幼体入海阶段。刮藻表现为取食动作，不额外结算除藻。

@@ -127,7 +127,7 @@ func tend(nav,fish,elapsed):
 			f.finish_activity()
 			f.idle_wait=8.
 			f.next_patrol=f.time+3.+offset*6.
-		if asleep or f.rock_no<0: continue
+		if asleep or f.rock_no<0 or f.get("form_id") in [4,5,6,7,8]: continue
 		if f.activity in CONTEST: continue
 		if f.activity=="巡领地" and f.remaining>.16: continue
 		if f.time>=f.next_patrol:

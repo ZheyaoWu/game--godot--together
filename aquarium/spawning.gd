@@ -27,7 +27,7 @@ static func site(host,id,dad):
 	if id==42: return [clampf(male.position.x,-2.,2.),male.ceiling-.16,-.72]
 	if id in preload("res://lineage.gd").DRAGONS: return [clampf(male.position.x,-2.,2.),male.ceiling-.16,0.]
 	var p=Vector3.ZERO
-	if id in [31,32]:
+	if id in [31,32,62,63,64,65]:
 		if male.rock_no<0: return []
 		p=male.bed
 		var stone=nav.habitat.rocks[male.rock_no]
@@ -66,7 +66,7 @@ func oval(parent,at,dims,color):
 
 func build(c):
 	ceiling.clear()
-	var goby=c.id in [31,32]
+	var goby=c.id in [31,32,62,63,64,65]
 	var a=c.site
 	position=Vector3(a[0],a[1],a[2])
 	if c.id>=44 and c.id<56:
@@ -127,7 +127,7 @@ func _process(_dt):
 	var t=now-c.spawn
 	var dad=parent_fish(shop,c.dad)
 	var mom=parent_fish(shop,c.mom)
-	var goby=c.id in [31,32]
+	var goby=c.id in [31,32,62,63,64,65]
 	var gravel=c.id==30
 	if c.id in preload("res://lineage.gd").DRAGONS: position.y=shop.feeding.surface_y()-.16
 	if now>=c.hatch or (c.id==42 and t>=12.):

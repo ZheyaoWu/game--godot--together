@@ -19,12 +19,28 @@ const GUARD=[.37,.69,.83,.74,.91,.89,.82,.19,.73]
 const COMMIT=[54,44,36,41,41,32,52,67,38]
 const BURST=[4.7,5.3,6.5,7.,5.6,6.,7.6,6.7,6.1]
 
+# Dorsal origin, arch emphasis, pectoral reach, trunk rate. Keep the fitted
+# sail/fan multipliers inherited from lineage.gd on top of the species outline.
+const FINISH=[
+	Vector4(.243,.12,1.1,1.08), # 七彩
+	Vector4(.248,.08,.98,.92), # 月鳢
+	Vector4(.28,.17,1.04,.85), # 黄金眼镜蛇
+	Vector4(.269,-.09,.91,.81), # 乌鳢
+	Vector4(.224,.24,1.16,1.13), # 冰火
+	Vector4(.251,.19,1.09,1.04), # 蓝月光
+	Vector4(.294,.31,1.14,.74), # 巴卡
+	Vector4(.261,.03,.93,1.02), # 七彩海象
+	Vector4(.24,.17,1.03,.93) # 鬼王
+]
+const CRANIUM=[1.046,1.012,1.091,1.038,1.074,1.089,1.16,.996,1.068]
+var build_fin:Vector4
 var fullness=0.
 var stroke=0.
 
 func profile(x):
 	var barrel=.63+.37*smoothstep(-.67,.09,x)
-	var skull=(1.16 if variant==6 else 1.055)-(.09 if subadult else 0.)
+	if variant==7: barrel+=.132*exp(-pow((x+.12)*4.2,2.))
+	var skull=CRANIUM[variant]-(.09 if subadult else 0.)
 	var h=lerpf(barrel,skull,smoothstep(.19,.37,x))
 	# The last rings close around the buried bases of the caudal rays.
 	var peduncle=sqrt(maxf(0.,1.-pow(maxf(0.,(-x-.642)/.096),2.)))
@@ -57,10 +73,11 @@ func point(part,u,v):
 		var z=signf(t)*width_at(x)*sqrt(1.-local_y*local_y)*(1.-.029*pow(t,6.))
 		return Vector3(x+r*cos(TAU*v)*(1.-absf(t)),y+r*sin(TAU*v),z+t*r*(cos(TAU*v)-.36*absf(t)))
 	if part in [1,2]:
-		x=lerpf(-.654,.267 if part==1 else -.045,u)
+		x=lerpf(-.654,build_fin.x if part==1 else -.045,u)
 		var upper=part==1
 		var h=spec[part+3]*(plumage.sail*(.87 if female else 1.) if upper else sqrt(plumage.fan))
 		var arc=pow(maxf(0.,sin(PI*u)),.215)
+		arc*=1.+build_fin.y*(exp(-pow((u-.26)*3.5,2.))-.29)
 		var rake=(.085-.109*u)*v+.039*v*v
 		var rim=1.-.026*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61)))
 		return Vector3(x-rake*smoothstep(0.,.31,u)-.036*v,center_y(x)+(profile(x)*(.86+.14*v)+h*v*arc*rim)*(1 if upper else -1),.006*sin(PI*v)+.0035*v*cos(TAU*u*(RAYS[variant] if upper else round(RAYS[variant]*.61))))
@@ -68,7 +85,7 @@ func point(part,u,v):
 	if part==3:
 		var span=spec[3]*plumage.fan
 		var scallop=.004*cos(TAU*u*16.)
-		var tip=Vector2(-.818-(.201+scallop)*cos(a),(span+scallop)*sin(a))
+		var tip=Vector2(-.818-(.201+scallop)*cos(a)*(1.-build_fin.y*.56*sin(a)*sin(a)),(span+scallop)*sin(a))
 		var root=Vector2(-.607,.39*depth*sin(a))
 		var tip_pos=root.lerp(tip,v)
 		tip_pos.y+=.025*sin(a)*sin(v*PI)*smoothstep(.08,.54,v)
@@ -77,7 +94,7 @@ func point(part,u,v):
 		var span=(.149+.04*cos(a)-.04*u)*v
 		return Vector3(-span,-v*(.061+.052*sin(a)),.014*sin(PI*v)+v*(.044+.021*sin(a))+.003*v*cos(u*TAU*5.))
 	var edge=.004*cos(TAU*u*15.)*v
-	var chord=(.11+.117*cos(a)+.016*sin(a))*(.93+depth)
+	var chord=(.11+.117*cos(a)+.016*sin(a))*(.93+depth)*build_fin.z
 	var fan_height=depth*(1.06 if variant in [0,4,5,8] else .92)
 	var bowl=.034*sin(v*PI)*(1.-.44*sin(a)*sin(a))
 	return Vector3(-v*chord+edge,v*fan_height*sin(a)+.014*sin(PI*v),bowl+edge+.019*v*v*sin(a))
@@ -171,6 +188,8 @@ func _ready():
 	rhythm=phase
 	breath_at=rng.randf_range(6.,16.)
 	variant=kind-19
+	build_fin=FINISH[variant]
+	beat_scale=build_fin.w
 	var record={"id":kind+16,"elite":palette.size()>8 and palette[8]}
 	if palette.size()>10: record.plumage=palette[10]
 	preload("res://lineage.gd").complete(record)
@@ -194,7 +213,7 @@ func _ready():
 		root.position=Vector3(.211,-.018,side*width_at(.211)*.95)
 		fins.append(root)
 		sheet(root,4,60,14)
-		root.scale.z=side
+		root.get_child(0).scale.z=side
 		if variant>=2:
 			var pelvic=Node3D.new()
 			add_child(pelvic)
@@ -204,12 +223,13 @@ func _ready():
 		var g=Node3D.new()
 		add_child(g)
 		g.position=Vector3(.387,-.014,width_at(.387)*side)
-		g.scale.z=side
 		plates.append(g)
 		sheet(g,6,16,24)
-		var eye=Vector3(.463,.006,side*width_at(.463)*.882)
+		g.get_child(0).scale.z=side
+		var orbit=.458 if variant in [2,3,6] else .47 if variant in [0,4,5] else .463
+		var eye=Vector3(orbit,.006,side*width_at(orbit)*.882)
 		var rim="d4411a" if variant==4 else "97472f" if variant==6 else "977148"
-		glass_eye(eye+Vector3(.002,0,.004*side),Vector3(.054,.05,.041),kind,rim)
+		glass_eye(eye+Vector3(.002,0,.004*side),Vector3(.054,.05,.041)*[1.08,.99,.91,.84,1.12,1.04,.94,1.02,1.06][variant],kind,rim)
 		nostril(side)
 
 func regroup(_members,_g): pass
@@ -362,7 +382,26 @@ func swim(dt):
 		if patrol<=0.:
 			patrol=rng.randf_range(2.6,5.3)
 			goal=domain+Vector3(rng.randf_range(-1.3,1.3),rng.randf_range(-.16,.78),rng.randf_range(-.38,.38))
-			if variant==6:
+			if variant in [0,1,2,3,5]:
+				match variant:
+					0:
+						goal.y=lerpf(1.04,ceiling-.51,rng.randf_range(.16,.59))
+						patrol*=.87
+					1:
+						goal=domain.lerp(goal,.62)
+						goal.z=-.63
+						patrol+=.98
+					2:
+						goal.x+=signf(goal.x-position.x)*.67
+						goal.y=1.12
+					3:
+						goal=domain.lerp(goal,.73)
+						goal.y=.89
+						patrol+=1.8
+					5:
+						goal.z=.61 if position.z<.0 else -.54
+						patrol*=.84
+			elif variant==6:
 				# Short excursions from a low refuge between ambushes.
 				goal=domain.lerp(goal,.42)
 				goal.y=.84
@@ -377,7 +416,7 @@ func swim(dt):
 			elif variant==4 or variant==8:
 				goal=domain.lerp(goal,.65 if variant==4 else .51)
 				patrol*=.69 if variant==4 else 1.18
-			goal.x=clampf(goal.x,-2.95,2.95)
+			goal=goal.clamp(Vector3(-2.95,.78,-1.),Vector3(2.95,ceiling-.36,1.))
 			station="巡游"
 			if shelter!=null and rng.randf()<HABIT[variant][2]:
 				goal=shelter
@@ -405,7 +444,9 @@ func swim(dt):
 			yaw_speed*=exp(-dt*9.)
 			tilt_speed*=exp(-dt*9.)
 			steering=yaw_speed/3.5
-		var glide=.83+.17*sin(time*(1.47+.117*variant)+rhythm)
+		var cycle=.5+.5*sin(time*(1.84*beat_scale)+rhythm)
+		var glide=lerpf(.49+.69*cycle*cycle,.97+.09*cycle,.88 if variant==7 else .22)
+		if variant in [1,3,6] and gap<.41: glide*=.78
 		var brake=smoothstep(.11,.66,gap)
 		var cruise=(HABIT[variant][0]*glide+flare*2.)*stride*comfort_speed
 		speed=move_toward(speed,0. if settled else cruise*(.29+.71*brake)*aim_at(dest,dt,3.),dt*(1.52+flare*2.))
@@ -419,7 +460,7 @@ func _process(delta):
 	# Cascaded yaw response along the spine; larger, slower forms carry more lag.
 	var angular=clampf(angle_difference(before,heading)/dt,-7.,7.)
 	if courting: angular=clampf(steering*2.6,-4.,4.)
-	var delay=lerpf(.136,.084,smoothstep(3.,6.,HABIT[variant][1]))
+	var delay=lerpf(.136,.084,smoothstep(3.,6.,HABIT[variant][1]))/beat_scale
 	var blend=1.-exp(-dt/delay)
 	wake.x=lerpf(wake.x,angular,blend)
 	wake.y=lerpf(wake.y,wake.x,blend)

@@ -1,7 +1,7 @@
 extends RefCounted
 const Kit=preload("res://field_kit.gd")
 const Art=preload("res://field_models.gd")
-const NET_HELP="Ctrl 蹲  1 网 N 换  右键潜行  2 浮钓  3 路亚  4 鱼笼  Q/E 潜浮  L 灯  F 拍照  T 练习  Tab 鼠标"
+const NET_HELP="Ctrl 蹲  1 网 N 换  右键潜行  2 浮钓  3 路亚  4 鱼笼  5 夹网  6 采样筒  Q/E 潜浮  L 灯  F 拍照  T 练习  Tab 鼠标"
 const TYPES=["抄网","浮钓","路亚","鱼笼"]
 const HELP=["","左键蓄力再松开 · 黑漂时按住提竿收线","按住左键转动视角甩投 · 左键收线 · 右键抽停","左键在近水处放笼或收回 · 进笼后靠近收取"]
 const ELITE_CHANCE=.025
@@ -76,7 +76,7 @@ func clear():
 		selected.model.queue_free()
 		if r.target==selected: r.target=null
 		selected=null
-	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    T 练习    L 灯"
+	if mode: r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–6 工具    T 练习    L 灯"
 	if selected:
 		selected.alarm=.9
 		selected.hide_to=selected.home
@@ -105,7 +105,10 @@ func choose(index):
 		r.say("还没携带"+TYPES[index]+"，在寻鱼之旅的装备室购买")
 		return
 	clear()
+	grip_valid=false
 	mode=index
+	r.dip.equip(r,wear[9])
+	r.prepared=0.
 	r.camera_mode=false
 	r.highlight(null)
 	r.tool.tooltip_text="相机  ·  C"
@@ -127,7 +130,7 @@ func choose(index):
 		rest_tip=tip
 		bend=Vector2.ZERO
 	repaint()
-	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–4 工具    T 练习    L 灯"
+	r.tip.text=HELP[mode]+"   ·   B 换饵    R 收回    1–6 工具    T 练习    L 灯"
 
 func repaint():
 	var old=hook.get_node_or_null("Bait")
@@ -180,6 +183,7 @@ func net_fish():
 	status.hide()
 
 func finish_net():
+	r.net.hide()
 	var f=selected
 	selected=null
 	clear()
@@ -191,8 +195,7 @@ func rod_pose(dt):
 	if phase=="fight":
 		var toward=gear.to_local(hook.position)-tip
 		target=Vector2(toward.x,-toward.y).normalized()*(.36+tension*1.24+duel.warning*.12*sin(timer*26.)+.044*clampf(duel.payout,0.,4.))
-		gear.rotation.y-=duel.steering*.38
-		gear.rotation.z+=duel.steering*.19
+
 	bend=bend.lerp(target,1.-exp(-dt*14.))
 	if bend.length_squared()<.00001 and target==Vector2.ZERO: bend=Vector2.ZERO
 	tip=Art.flex(gear,rest_tip,bend)
@@ -411,6 +414,9 @@ func move_hook(dt):
 		hook.rotation.y=atan2(forward.z,-forward.x)+sin(r.time*17.)*(.54 if holding else .07)
 		hook.rotation.z=.47*sin(r.time*12.) if bait==1 else (.42 if twitch>0 else -.09)
 
+var last_grip=Transform3D.IDENTITY
+var grip_valid=false
+
 func update(dt):
 	if mode==0 or r.swing>0.: return
 	r.net.hide()
@@ -428,12 +434,30 @@ func update(dt):
 	rhythm=maxf(0.,rhythm-dt*.085)
 	var lift=power if charging else (twitch*2. if phase!="fight" else .38+tension*.32)
 	gear.visible=mode!=3 or phase=="idle"
-	gear.position=Vector3(.4,-.32,-.69) if mode!=3 else Vector3(.54,-.67,-1.08)
-	gear.rotation=Vector3(.065+lift*.49,.18+lift*.2,.04*sin(r.time*2.)) if mode!=3 else Vector3.ZERO
-	if fighting:
-		gear.position=Vector3(.63,-.214,-.79)
-		gear.rotation.y+=.12
-	if mode!=3: rod_pose(dt)
+	if mode==3 and gear.visible:
+		var top=r.cam.global_transform*Transform3D(Basis(Vector3.UP,PI*.5),Vector3(.15,-.19,-.39))
+		var grip=r.walker.hold(1,top)
+		gear.global_position=grip.origin-r.cam.global_basis*Vector3(.15,.45,0)
+		gear.global_basis=r.cam.global_basis
+		top.origin=gear.to_global(Vector3(-.15,.45,0))
+		r.walker.hold(0,top)
+	elif mode!=3:
+		var snap=sin(PI*minf(1.,timer/.33)) if phase=="fly" else 0.
+		var steer=duel.steering if fighting else 0.
+		var angle=Vector3(.105+lift*.61-.24*snap,.21+.15*lift-.38*steer,.042*sin(r.time*2.)+.19*steer)
+		var point=Vector3(.129+.022*sin(r.time*1.8),-.156+.037*lift,-.384+.082*lift-.084*snap)
+		var goal=Transform3D(Basis.from_euler(angle),point)
+		if grip_valid: goal=last_grip.interpolate_with(goal,1.-exp(-dt*(26. if phase=="fly" else 16.)))
+		last_grip=goal
+		grip_valid=true
+		gear.global_transform=r.walker.hold(1,r.cam.global_transform*goal)
+		rod_pose(dt)
+		var crank=gear.get_node("Crank")
+		if holding and phase in ["wait","fight"]:
+			crank.rotate_x(dt*(6.3 if fighting else 9.))
+			gear.get_node("Rotor").rotate_z(dt*12.)
+		var knob=crank.to_global(Vector3(-.115,-.066,0))
+		r.walker.hold(0,Transform3D(gear.global_basis*Basis(Vector3.UP,-PI*.5),knob))
 	if phase=="fly":
 		var u=clampf(timer/(.34+.032*start.distance_to(end)),0.,1.)
 		hook.position=start.lerp(end,u)+Vector3.UP*(4.*u*(1.-u)*(.32+power*1.24))
@@ -447,6 +471,8 @@ func update(dt):
 	if wire.visible:
 		line.clear_surfaces()
 		line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,line_skin)
+		line.surface_add_vertex(gear.to_global(Vector3(0,-.155,-.132)))
+		for guide in gear.get_meta("guides"): line.surface_add_vertex(guide.global_position)
 		var eye=gear.to_global(tip)
 		var to=cork.position if cork.visible else hook.position
 		for j in 13:

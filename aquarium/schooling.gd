@@ -12,7 +12,7 @@ static func tick(actor,dt):
 	if clock.elapsed<.085: return
 	var groups={}
 	for f in tank.get_children():
-		if f.get_script()!=actor.get_script() or f.is_queued_for_deletion() or not f.visible or not f.is_processing(): continue
+		if not f.has_method("uses_shoal") or not f.uses_shoal() or f.is_queued_for_deletion() or not f.visible or not f.is_processing(): continue
 		if not f.free_to_play() or f.activity!="":
 			f.search_left=0.
 			f.delay=0.
@@ -23,11 +23,11 @@ static func tick(actor,dt):
 		if not groups.has(k): clock.groups.erase(k)
 	for kind in groups:
 		var members=groups[kind]
-		if members.size()>=3 and not members[0].goby:
+		if members.size()>=3 and not members[0].goby and kind not in [17,18,40,45]:
 			if not clock.groups.has(kind):
 				clock.groups[kind]={"dir":1.,"age":0.,"run":5.,"side":1.,"height":0.,"lane":0.}
 			var g=clock.groups[kind]
-			if kind<14:
+			if kind<14 or kind==44:
 				cruise(members,g,clock.elapsed)
 			else:
 				guide(members,g,clock.elapsed)
@@ -71,7 +71,7 @@ const HABITS=[
 ]
 
 static func cruise(members,g,dt):
-	var habits=HABITS[members[0].kind]
+	var habits=[9.5,.49,.124] if members[0].kind==44 else HABITS[members[0].kind]
 	var rng=members[0].rng
 	var core=[]
 	var center=Vector3.ZERO
@@ -135,5 +135,5 @@ static func cruise(members,g,dt):
 			f.idle_wait=maxf(f.idle_wait,4.)
 			f.search_left=rng.randf_range(1.35,2.35)
 			f.search_point=Vector3(clampf(f.position.x+g.dir*rng.randf_range(.18,.62),-2.35,2.35),
-				maxf(.85,f.position.y-habits[1]*rng.randf_range(.56,1.16)),
+				clampf(f.position.y+(.32 if f.kind==11 else -habits[1])*rng.randf_range(.56,1.16),.85,f.ceiling-.52),
 				clampf(f.position.z+(.53 if i%2==0 else -.53),-.92,.92))

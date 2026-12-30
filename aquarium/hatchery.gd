@@ -33,7 +33,14 @@ const RULES=[
 	[4,19,24,6.5,8.,10,960,60,540],
 	[2,18,25,6.5,8.,12,720,0,480],
 	[3,23,27,5.5,7.,6,580,0,300],
-	[3,18,24,6.5,7.8,10,840,0,420]]
+	[3,18,24,6.5,7.8,10,840,0,420],
+	[4,20,24,6.5,7.5,10,810,0,420],
+	[4,20,24,6.5,7.5,10,840,0,420],
+	[5,23,26,6.5,7.5,10,1140,0,420],
+	[5,23,26,6.5,7.5,10,1140,0,420],
+	[4,21,24,6.5,7.5,10,970,0,420],
+	[4,21,24,6.5,7.5,10,990,0,420],
+	[4,23,26,6.5,7.5,10,810,0,420]]
 const GOODS=[
 	["隔卵网",60,"隔开亲鱼，提高存活率"],["人工产卵丝",40,"可替代缸中细叶水草"],
 	["遮光罩",100,"自动遮光，保护感光卵"],["榄仁叶",20,"一份降低 0.5 pH"],
@@ -63,7 +70,7 @@ func main_reason(id,dad):
 		return "主缸需 %s–%s°C"%[span[0],span[1]]
 	if s.burden>50: return "请先减负"
 	if Spawn.site(shop,id,dad).is_empty():
-		return "公鱼需要可用石巢" if id in [31,32] else ("请铺底砂" if id==30 else "请种水草并留出空间")
+		return "公鱼需要可用石巢" if id in [31,32,62,63,64,65] else ("请铺底砂" if id==30 else "请种水草并留出空间")
 	return ""
 
 func start_main(dad,mom,stamp):
@@ -84,7 +91,7 @@ func start_main(dad,mom,stamp):
 	return shop.family.persist(old)
 
 func main_chance(id):
-	return 49 if id in [31,32] else 66-7*RULES[id-16][0]
+	return 49 if id in [31,32,62,63,64,65] else 66-7*RULES[id-16][0]
 
 func watch():
 	shop.journal.shade.hide()
@@ -115,7 +122,7 @@ func main_panel(j,c):
 	elif c.id>=44 and c.id<56: j.line("亲鱼结对，在叶面排卵，轮流扇鳍护卵。")
 	elif c.id==42: j.line("亲鱼短暂结对，在缸边产卵后回到开阔水域。")
 	elif c.id in [35,36,38]: j.line("亲鱼环抱产卵，卵浮在水面附近，双亲留守。")
-	else: j.line("石下黏卵，母鱼离巢后由公鱼扇鳍护卵。" if c.id in [31,32] else ("亲鱼并排翻动底砂，卵留在砂砾中。" if c.id==30 else "追逐后并游撒卵，卵散落草间，亲鱼不留守。"))
+	else: j.line("石下黏卵，母鱼离巢后由公鱼扇鳍护卵。" if c.id in [31,32,62,63,64,65] else ("亲鱼并排翻动底砂，卵留在砂砾中。" if c.id==30 else "追逐后并游撒卵，卵散落草间，亲鱼不留守。"))
 	info=j.line("",17,"256658",65)
 	panel=info
 	action=null
@@ -246,7 +253,7 @@ func settle(stamp):
 	if not c.returned and stamp>=c.spawn+12:
 		var old=s.duplicate(true)
 		for e in s.owned:
-			if e.uid in [c.dad,c.mom]: e.rest=(c.hatch if c.get("main",false) and c.id!=42 and (c.id in preload("res://lineage.gd").DRAGONS or (c.id>=44 and c.id<56) or (c.id in [31,32] and e.uid==c.dad)) else c.spawn)+180
+			if e.uid in [c.dad,c.mom]: e.rest=(c.hatch if c.get("main",false) and c.id!=42 and (c.id in preload("res://lineage.gd").DRAGONS or (c.id>=44 and c.id<56) or (c.id in [31,32,62,63,64,65] and e.uid==c.dad)) else c.spawn)+180
 		if not c.get("main",false): s.suite=[]
 		shop.family.pair_event(c.dad,c.mom,c.spawn)
 		c.returned=true
@@ -382,7 +389,7 @@ func update_panel():
 	var c=s.clutch
 	if c:
 		if c.get("main",false):
-			var step="逐偶" if stamp<c.spawn else ("产卵中" if stamp<c.spawn+12 else ("扇鳍护卵" if c.id in [31,32] else "卵发育中"))
+			var step="逐偶" if stamp<c.spawn else ("产卵中" if stamp<c.spawn+12 else ("扇鳍护卵" if c.id in [31,32,62,63,64,65] else "卵发育中"))
 			var until=c.spawn if stamp<c.spawn else c.hatch
 			if stamp>=c.hatch:
 				step="等待起飞" if c.ok else "白卵 · 等待清理"

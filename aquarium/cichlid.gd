@@ -1,6 +1,16 @@
 extends "res://tetra.gd"
 
-# One shared mesh per silhouette. UV is fin span and ray number.
+# Body sections stay anatomical. Exhibition fin outlines are fitted to the
+# selected morph, not behavioural claims about colour genes.
+# Streamer reach, caudal height, paired filament length, pectoral sweep.
+const TRIM=[
+	Vector4(1.,1.,1.,1.),Vector4(.94,1.04,.96,.96),Vector4(1.08,.98,1.05,1.03),
+	Vector4(.98,1.03,.97,1.01),Vector4(1.06,1.02,1.04,.98),Vector4(1.11,.98,1.06,1.08),
+	Vector4(.98,.97,.994,.94),Vector4(1.,1.02,1.02,1.02),Vector4(.96,1.01,.98,.99),
+	Vector4(1.01,1.04,1.,1.04),Vector4(.99,1.,.96,1.),Vector4(1.02,.99,1.01,.98)
+]
+var trim:Vector4
+var brake=0.
 static var library={}
 var disc=false
 var tall=false
@@ -20,6 +30,8 @@ func _ready():
 	disc=kind>=34
 	tall=kind==33
 	depth=spec[1]
+	trim=TRIM[kind-28]
+	beat_scale=(.84 if disc else .79 if tall else .95)/trim.w
 	make_surface(self,0,104 if disc else 88,64)
 	add_child(tail)
 	tail.position.x=-.565
@@ -88,6 +100,7 @@ func filament(u,v,side):
 	var s=1.34 if tall else 1.08
 	var t=u*u*u*u
 	var path=Vector2(-.414*u-.155*t,-.523*u+.199*t) if disc else Vector2(-.418*u-.644*u*u,-1.01*u+.395*u*u*u)*s
+	path*=trim.z
 	var web=1.-smoothstep(.22,.51 if disc else .34,u)
 	var width=(.11 if disc else .065)*web*smoothstep(-.04,.24,u)
 	var along=Vector2(-.414-.62*u*u*u,-.523+.796*u*u*u) if disc else Vector2(-.418-1.288*u,-1.01+1.185*u*u)
@@ -113,7 +126,7 @@ func margin(top,v,start):
 			return crest.bezier_interpolate(Vector2(-.328,crest.y),Vector2(-.567,.347),fan,(v-.43)/.455)
 		return fan.bezier_interpolate(fan+Vector2(-.027,-.062),Vector2(-.565,.117),Vector2(-.552,.069),(v-.885)/.115)
 	var rise=depth+spec[4 if top else 5]
-	var peak=Vector2((-.83 if top else -.86)-(.16 if tall else .0),rise)
+	var peak=Vector2((-.83 if top else -.86)-(.16 if tall else .0)-.57*(trim.x-1.),rise)
 	if v<.375:
 		var elbow=Vector2(.02 if top else -.063,rise*(.876 if top else .79))
 		return a.bezier_interpolate(elbow,Vector2(peak.x+.56,rise-.091),peak,v/.375)
@@ -134,15 +147,15 @@ func vertex(part,u,v):
 		return Vector3(x,h*cos(TAU*v),w*sin(TAU*v))
 	if part==1:
 		if disc:
-			var span=.244-.045*a*a-.017*pow(absf(a),8.)
-			return Vector3(.024-u*span,a*lerpf(.07,.164,u)+.007*a*sin(PI*u)-.006,.008*sin(u*PI)*cos(a*PI))
-		var streamer=pow(absf(a),22.)*(.27 if tall else .169)
+			var span=.244*trim.x-.045*a*a-.017*pow(absf(a),8.)
+			return Vector3(.024-u*span,a*lerpf(.07,.164*trim.y,u)+.007*a*sin(PI*u)-.006,.008*sin(u*PI)*cos(a*PI))
+		var streamer=trim.x*pow(absf(a),22.)*(.27 if tall else .169)
 		var span=.382+.055*a*a+streamer
-		var h=spec[3]+.36*streamer
+		var h=spec[3]*trim.y+.36*streamer
 		return Vector3(-u*span+.034,a*lerpf(.069,h,u)+.018*a*sin(PI*u),.012*sin(PI*u)*cos(PI*a))
 	if disc and part==4:
-		return Vector3(-u*(.242-.043*a*a),u*(.083*a-.012)+.027*sin(PI*u),.023*sin(u*PI))
-	if part==4: return Vector3(-.30*u+.029*a*a*u,.103*a*u-.045*u,.031*sin(u*PI))
+		return Vector3(-u*trim.w*(.242-.043*a*a),u*(.083*a-.012)+.027*sin(PI*u),.023*sin(u*PI))
+	if part==4: return Vector3(-.30*trim.w*u+.029*a*a*u,.103*a*u-.045*u,.031*sin(u*PI))
 	if part>=5: return filament(u,v,1. if part==5 else -1.)
 	var top=part==2
 	var sign_y=1. if top else -1.
@@ -161,7 +174,7 @@ func vertex(part,u,v):
 	return Vector3(edge.x,sign_y*edge.y,.017*sin(u*PI)*sin(PI*v)+.006*u*cos(v*TAU*(32. if disc else 24.)))
 
 func make_surface(parent,part,m,n):
-	var key=Vector2i(2 if tall else (1 if disc else 0),part)
+	var key=Vector2i((2 if tall else (1 if disc else 0)) if part==0 else kind,part)
 	if not library.has(key):
 		var st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -218,14 +231,17 @@ func swim(dt):
 	if age>6.5 or position.distance_to(goal)<.39:
 		choose_goal()
 		resting_until=time+rng.randf_range(.27,1.55)
-		forage=disc and rng.randf()<.36
+		forage=disc and rng.randf()<.42
+		if not disc and rng.randf()<.38:
+			goal.x=clampf(position.x+.38*cos(heading),-2.76,2.76)
+			goal.y=clampf(position.y+(.71 if position.y<1.84 else -.64),1.11,ceiling-.6)
 		if forage: goal.y=retreat_floor+.41
 	var dir=(goal-position).normalized()
 	if company: dir+=(centre-position)*(.37 if disc else .14)+drift*2.
 	school_dir=dir.normalized()
 	if not bypass.is_zero_approx(): school_dir=bypass.normalized()
 	var delta=angle_difference(heading,atan2(-school_dir.z,school_dir.x))
-	var rate=2.15 if disc else 2.84
+	var rate=2.15 if disc else 2.32 if tall else 2.84
 	turn=lerpf(turn,clampf(delta*3.,-rate,rate),1.-exp(-dt*6.))
 	heading+=turn*dt
 	steering=turn/rate
@@ -237,8 +253,11 @@ func swim(dt):
 	var target=(.34 if disc else .43)*comfort_speed*stride*stroke*maxf(.09,cos(delta))
 	if time<resting_until: target=.026
 	elif peck: target*=.52
+	brake=lerpf(brake,clampf((speed-target)*4.,0.,1.),1.-exp(-dt*7.))
 	speed=lerpf(speed,target,1.-exp(-dt*4.))
-	position+=(Vector3(cos(heading),pitch,-sin(heading))*speed+drift*.15)*dt
+	var lift=clampf(school_dir.y*.36,-.24,.24) if not disc else clampf(school_dir.y*.23,-.16,.16)
+	if time<resting_until: lift*=.12
+	position+=(Vector3(cos(heading),pitch,-sin(heading))*speed+drift*.15+Vector3.UP*lift)*dt
 	position=position.clamp(Vector3(-3.24,retreat_floor,-1.19),Vector3(3.24,ceiling-.47,1.19))
 
 func _process(dt):
@@ -246,9 +265,9 @@ func _process(dt):
 	rotation.x*=.38
 	for i in 2:
 		var side=i*2-1
-		var scull=sin(phase*.83+i*.81+.37*sin(phase*.83))
+		var scull=sin(phase*.83+i*.81+.37*sin(phase*.83)+.43*brake)
 		var brace=maxf(.0,-side*steering)
-		fins[i].rotation.y=side*(.41+.41*(1.-smoothstep(.05,.65,speed))+.31*scull+.28*brace)
+		fins[i].rotation.y=side*(.41+.41*(1.-smoothstep(.05,.65,speed))+.31*scull+.28*brace+.17*brake)
 		fins[i].rotation.z=.09+.145*cos(phase*.83+i*.81)
-		fins[i].scale.y=.84+.15*scull+.14*brace
+		fins[i].scale.y=.84+.15*scull+.14*brace+.12*brake
 	lips[1].position.y=(-.051 if disc else -.016)-(.004 if disc else .008)*(.5+.5*sin(time*5.+rhythm))-.014*chewing

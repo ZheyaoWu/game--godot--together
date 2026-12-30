@@ -54,7 +54,7 @@ var landed
 var marked
 var reach=1.8
 var previous_mouse=Input.MOUSE_MODE_VISIBLE
-const SWING=.84
+const SWING=2.08
 const HIT=.44
 
 func highlight(f):
@@ -65,25 +65,60 @@ func highlight(f):
 	if marked:
 		for skin in marked.model.skins: skin.set_shader_parameter("net_ready",true)
 
+# Preserve the intercept in world space until the rim has swept past the fish.
+var intercept=Vector3.ZERO
+var entry=Vector3.ZERO
+var entry_heading=0.
+var entry_pitch=0.
+var prepared=0.
+
+func pocket(f):
+	landed=f.model
+	var axis=net.global_basis.inverse()*Vector3(cos(landed.heading),landed.pitch,-sin(landed.heading))
+	landed.reparent(net,true)
+	entry=landed.position
+	entry_heading=atan2(-axis.z,axis.x)
+	entry_pitch=axis.normalized().y
+
 func pose_net():
-	var u=1.-swing/SWING
-	if landed:
-		landed.rotation=Vector3(.11*sin(time*14.),.23,.31*sin(time*17.))
-		if swing<=0.:
-			landed.queue_free()
-			landed=null
-	var idle=Vector3(.61,-.5+.016*sin(time*2.),-1.08)
+	if not net.visible or taking: return
+	var t=SWING-swing
+	var push=smoothstep(.045,HIT+.04,t)
+	var follow=smoothstep(HIT,HIT+.38,t)
+	var lift=smoothstep(HIT+.22,HIT+.86,t)
+	var back=smoothstep(SWING-.42,SWING,t)
+	var idle=Vector3(.54,-.337+.016*sin(time*2.),-1.12)
+	var start=idle.lerp(Vector3(.13,-.094,-.94),prepared)
 	var aim_point=cam.basis.inverse()*direction*reach
-	var prep=smoothstep(0.,.14,u)
-	var push=smoothstep(.11,HIT/SWING,u)
-	var lift=smoothstep(HIT/SWING,.74,u)
-	var back=smoothstep(.66,1.,u)
-	var start=idle+Vector3(.08,-.085,.14)*prep
-	var scoop_point=aim_point+Vector3(.06,-.22,.05)*sin(PI*push)
-	var pos=start.lerp(scoop_point,push)
-	pos+=Vector3(-.11,.24,.25)*lift
+	if intended and t<HIT:
+		var current=cam.to_local(intended.model.position)
+		if current.distance_to(aim_point)<.58 or fishing.phase=="scoop":
+			aim_point=aim_point.lerp(current,smoothstep(.13,HIT,t))
+	elif t>=HIT:
+		aim_point=cam.to_local(intercept)
+	var pos=start.lerp(aim_point,push)
+	pos+=Vector3(.04,-.19,.045)*sin(PI*push)+Vector3(0,.016,.093-.347*follow)
+	pos=pos.lerp(Vector3(.068,.032,-1.079),lift)
 	net.position=pos.lerp(idle,back)
-	net.rotation=Vector3(.22-.62*push+.97*lift-.35*back,-.35+.35*push-.35*back,.24-.38*push+.21*lift+.17*back)
+	var ready=Vector3(.22,-.35,.17)*(1.-prepared)
+	net.rotation=ready.lerp(Vector3(-.06+.51*lift,-.395*lift,.07*lift),push).lerp(Vector3(.22,-.35,.17),back)
+	dip.handle(self,push*(1.-back),lift*(1.-back),smoothstep(HIT+.25,HIT+.56,t)*(1.-back))
+	if not landed: return
+	var wriggle=sin(t*20.)*(1.-.64*lift)
+	var settle=Vector3(.018*wriggle,-.008 if dip.kind==5 else -.052+.014*wriggle,.246+.014*sin(14.*t))
+	landed.position=entry.lerp(settle,follow)
+	var face=0. if cos(entry_heading)>0. else PI
+	landed.heading=lerp_angle(entry_heading,face+.24*wriggle,follow)
+	landed.pitch=lerpf(entry_pitch,.16*wriggle,follow)
+	landed.steering=wriggle*.61
+	landed.speed=.29+.38*absf(wriggle)
+	if swing<=.38:
+		var held=landed
+		landed=null
+		if fishing.phase=="scoop":
+			held.reparent(self,true)
+			fishing.finish_net()
+		else: held.queue_free()
 
 func water_step(surface,quick):
 	if surface!="wade": return
@@ -93,6 +128,7 @@ func water_step(surface,quick):
 	preload("res://lid.gd").splash(motion,point,.92 if quick else .54)
 
 func capture(on):
+	if not on: dip.charging=false
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 	if not on:
 		highlight(null)
@@ -256,6 +292,7 @@ func build_ui():
 	tip.text=preload("res://preferences.gd").hints("WASD 移动 Ctrl 下蹲   鼠标转向   Q/E 潜浮   Shift 加速   空格跳跃   左键捞鱼   F 拍照   C 换工具   Tab 鼠标")
 
 func switch_tool():
+	dip.charging=false
 	if taking or swing>0: return
 	if fishing.mode!=0: fishing.choose(0)
 	camera_mode=not camera_mode
@@ -280,6 +317,7 @@ func build_net():
 
 func train():
 	if fishing.phase!="idle" or swing>0.: return
+	dip.charging=false
 	school=preload("res://casting_school.gd").new()
 	school.start(self)
 
@@ -367,6 +405,13 @@ func walk(dt):
 	if not dive.return_up or p.y>.13: p.y=lerpf(p.y,y,1.-exp(-dt*12.))
 	p.y=maxf(p.y,h+.25)
 	walker.ground="wade" if h<-.015 else ("rock" if h>world.ground(p.x,p.z)+.01 else "grass")
+	var exertion=0.
+	if swing>0.: exertion=sin(PI*clampf((SWING-swing)/1.07,0.,1.))
+	elif fishing.phase=="charge": exertion=-fishing.power
+	elif fishing.phase=="fight": exertion=-clampf(fishing.tension,0.,1.)
+	elif fishing.phase=="fly": exertion=1.-smoothstep(.07,.43,fishing.timer)
+	walker.action=lerpf(walker.action,exertion,1.-exp(-dt*14.))
+	walker.release_grips()
 	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
 	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
 	motion.tick(self,dt)
@@ -509,6 +554,7 @@ func animate_fish(dt):
 	active.clear()
 	schools.clear()
 	for f in fish:
+		if landed==f.model: continue
 		var m=f.model
 		var near_reach=fishing.selected==f or absf(f.home.z-cam.position.z)<32.
 		if near_reach!=m.visible:
@@ -531,9 +577,9 @@ func animate_fish(dt):
 		var away=m.position-cam.position
 		if bottom:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
-			var hop=smoothstep(.63,.98,sin(time*1.84+i))
+			var hop=smoothstep(.63,.98,sin(time*(1.84 if f.e.id==31 else 2.31)+i))
 			goal=rest+Vector3(.55*hop,0.,-.24*hop)
-			goal.y=world.ground(goal.x,goal.z)+.125+.15*hop
+			goal.y=world.ground(goal.x,goal.z)+.034+(.15 if f.e.id==31 else .091)*hop
 		if f.has("brood"):
 			goal=f.home+Vector3(sin(time*.51+i)*.52,.11*sin(time),.58*cos(time*.41))
 			for k in f.brood.size():
@@ -565,7 +611,7 @@ func animate_fish(dt):
 				var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
 			bed=minf(-.48,bed)
-			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
+			p.y=clampf(p.y,bed+.024,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
 		else:
 			var clearance=.22 if f.e.id in [33,34,38] else .085
 			p.y=clampf(p.y,minf(-.21,bed+clearance),-.096 if f.intent=="浮头换气" else -.165 if f.intent=="逐流抢食" else -.28)
@@ -577,6 +623,7 @@ func animate_fish(dt):
 		m.position=p
 		var turn=0.
 		var face=f.speed-flow
+		if bottom and f.alarm<=0. and f.intent!="追饵" and f.speed.length()<.16: face=-flow
 		if f.intent=="回望": face=-away
 		if Vector2(face.x,face.z).length()>.035:
 			turn=clampf(angle_difference(m.heading,atan2(-face.z,face.x))*8.,-8.,8.)
@@ -600,6 +647,7 @@ func aim(ray):
 	var best=.23 if width>.31 else .16
 	var result=null
 	for f in fish:
+		if landed==f.model: continue
 		if not f.model.visible: continue
 		var v=f.model.position-cam.position
 		var distance=v.length()
@@ -650,16 +698,17 @@ func _process(delta):
 		target=next
 		dip.focus=0.
 		watched=0.
-	if target and not taking and swing<=0. and fishing.phase=="idle":
+	if target and not taking and not dip.charging and swing<=0. and fishing.phase=="idle":
 		watched+=dt
 		if watched>.48 and not visited.has(target.e.tag):
 			visited[target.e.tag]=true
 			if not data.seen.has(target.e.tag): photograph(target,true)
 			else: say("又见面啦！%s   初遇于%s"%[target.e.tag,data.seen[target.e.tag].spot])
-	if swing>0:
+	if swing>0 and not taking:
 		var previous=swing
-		swing=maxf(0.,swing-dt*(1.52 if dip.kind==1 and not fishing.mode else 1.))
+		swing=maxf(0.,swing-dt*(1.52 if dip.kind==1 and not fishing.mode and previous>SWING-HIT else 1.))
 		if previous>SWING-HIT and swing<=SWING-HIT: scoop()
+	if swing<=0.: prepared=move_toward(prepared,dip.charge if dip.charging else 0.,dt*4.)
 	pose_net()
 	var ready=(not river or world.submerged) and fishing.mode==0 and target and not taking and not camera_mode and swing<=0. and data.basket.size()<free_space and cam.position.distance_to(target.model.position)<=dip.REACH[dip.kind] and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	highlight(fishing.selected if fishing.phase=="fight" and fishing.duel.safe else target if ready else null)
@@ -678,6 +727,7 @@ func _process(delta):
 		if camera_mode: hint="左键拍照"
 		elif river and not world.submerged: hint="Q 潜水下网"
 		elif data.basket.size()>=free_space: hint="检疫位已满"
+		elif dip.kind>=4 and ready: hint=("松开合围" if dip.kind==4 else "松开封口") if dip.charge>=1. and dip.charging else "按住左键跟稳鱼影"
 		elif dip.quiet: hint=("预判 · 左键" if ready else "靠近下网") if dip.focus>=1. else "跟稳鱼影"
 		prompt.text="%s · %.1f m · %s · %s"%[shop.Models.title(shop.STOCK[target.e.id][0]),dist,target.intent,hint]
 	if fishing.phase in ["fight","bite","charge","fly"] and not note.begins_with("气瓶"): prompt.text=""
@@ -685,7 +735,7 @@ func _process(delta):
 	prompt.visible=prompt.text!=""
 	if not fishing.mode:
 		fishing.status.visible=not prompt.visible and not tip.visible
-		fishing.status.text="左键拍照 · C 抄网 · H 帮助" if camera_mode else "%s · 左键捞鱼 · 右键跟踪 · H 帮助"%dip.Kit.NAMES[9][dip.kind]
+		fishing.status.text="左键拍照 · C 抄网 · H 帮助" if camera_mode else dip.label()+(" · 按住左键瞄准，满环松开 · H 帮助" if dip.kind>=4 else " · 左键捞鱼 · 5 夹网 · 6 采样筒 · H 帮助")
 	elif tip.visible: fishing.status.hide()
 
 func _input(e):
@@ -719,6 +769,10 @@ func _unhandled_input(e):
 	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode>=KEY_1 and e.keycode<=KEY_4: fishing.choose(e.keycode-KEY_1)
+		if e.keycode in [KEY_5,KEY_6] and swing<=0.:
+			fishing.choose(0)
+			dip.equip(self,4 if e.keycode==KEY_5 else 5)
+			say(dip.label()+(" · 近距合围" if dip.kind==4 else " · 仅限 20 cm 以内小鱼")+" · 按住左键跟稳，满环松开")
 		if e.keycode==KEY_T: train()
 		if e.keycode==KEY_N: dip.cycle(self)
 		if e.keycode==KEY_L: dive.light()
@@ -728,12 +782,20 @@ func _unhandled_input(e):
 		if e.keycode==KEY_M: chart.flip()
 		if e.keycode==KEY_F and swing<=0. and fishing.phase=="idle": photograph(target,false)
 		if e.keycode==KEY_C: switch_tool()
+	elif e is InputEventMouseButton and not e.pressed and dip.charging and e.button_index==MOUSE_BUTTON_LEFT:
+		dip.charging=false
+		if dip.charge>=1. and dip.locked and dip.locked==aim(-cam.basis.z): cast(-cam.basis.z)
+		else: say("保持准星跟随同一条鱼，满环再松开")
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			cam.fov=clampf(cam.fov+(-5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 5),26.,84.)
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			var ray=-cam.basis.z
 			if camera_mode: photograph(aim(ray),false)
+			elif dip.kind>=4 and swing<=0.:
+				dip.charging=true
+				dip.charge=0.
+				dip.locked=aim(ray)
 			else: cast(ray)
 
 func cast(ray):
@@ -746,8 +808,14 @@ func cast(ray):
 		return
 	direction=ray
 	intended=aim(ray)
+	if dip.kind==5 and intended and intended.e.cm>20.:
+		intended=null
+		say("采样筒只适合 20 cm 以内的小鱼")
+		return
 	dip.led=intended!=null and intended==target and dip.focus>=1.
-	if dip.led:
+	if dip.kind>=4 and intended:
+		direction=(intended.model.position-cam.position).normalized()
+	elif dip.led:
 		direction=(intended.model.position+intended.speed*HIT*(.66 if dip.kind==1 else 1.)-cam.position).normalized()
 	reach=clampf(cam.position.distance_to(intended.model.position),.72,dip.REACH[dip.kind]) if intended else 1.89
 	highlight(null)
@@ -756,8 +824,11 @@ func cast(ray):
 func scoop():
 	var f=intended
 	intended=null
+	intercept=cam.position+direction*reach
 	if fishing.phase=="scoop":
-		fishing.finish_net()
+		intercept=f.model.position
+		pose_net()
+		pocket(f)
 		return
 	if not f or not cam.is_position_in_frustum(f.model.position) or f.model.position.distance_to(cam.position)>dip.REACH[dip.kind] or (f.model.position-cam.position).cross(direction).length()>dip.WIDTH[dip.kind]+(.14 if dip.led else 0.):
 		for other in fish:
@@ -765,6 +836,8 @@ func scoop():
 		dip.streak=0
 		say("扑空 · %.1f m 内按住右键跟稳鱼影"%dip.REACH[dip.kind])
 		return
+	intercept=f.model.position
+	pose_net()
 	keep_fish(f,true)
 
 func keep_fish(f,by_net,rod=false):
@@ -800,10 +873,7 @@ func keep_fish(f,by_net,rod=false):
 		caption+=(" · 预判命中" if dip.led else "")+" · 连中 %d"%dip.streak
 	fish.erase(f)
 	target=null
-	if by_net and swing>0.:
-		landed=f.model
-		landed.reparent(net,false)
-		landed.position=Vector3(0,-.09,.14)
+	if by_net and not rod and swing>0.: pocket(f)
 	else: f.model.queue_free()
 	say("%s  ·  %s   回家后进入检疫池"%[shop.STOCK[f.e.id][0],caption],4.)
 
@@ -812,8 +882,9 @@ func photograph(f,automatic):
 	taking=true
 	fishing.gear.hide()
 	highlight(null)
-	net.hide()
-	walker.hide()
+	if not automatic or swing<=0.:
+		net.hide()
+		walker.hide()
 	ui.hide()
 	var original=cam.transform
 	if automatic and f and not cam.is_position_in_frustum(f.model.position):

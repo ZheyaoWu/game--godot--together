@@ -41,7 +41,9 @@ static func hoop(parent,p,r,t,color):
 static func kit(w,e,portrait):
 	var b=w.body
 	if portrait:
+		var first=b.get_child_count()
 		w.portrait()
+		for part in b.get_children().slice(first): part.set_meta("headgear",true)
 	if e[1]:
 		var h=[0.,.38,.46,.54][e[1]]
 		var cylinder=bar(b,Vector3(0,.94,.207),Vector3(0,.94+h,.207),.102,"bbc7c8")
@@ -62,7 +64,7 @@ static func kit(w,e,portrait):
 			for y in [1.12,1.28]:
 				shape(b,BoxMesh.new(),Vector3(.118*side,y,-.145),Vector3(.065,.038,.018),"e3b349")
 		oval(b,Vector3(0,1.,-.115),Vector3(.36,.13,.114),"25343d")
-		# Face hardware crosses the first-person near plane. Keep it in the studio only.
+		# Face hardware crosses the first-person near plane. Show it only on a clothed portrait or an observer layer.
 		if portrait:
 			var last=Vector3(0,1.+h,.207)
 			var hose=Curve3D.new()
@@ -79,6 +81,7 @@ static func kit(w,e,portrait):
 			oval(b,last,Vector3(.087,.072,.046),"29343e")
 			oval(b,last+Vector3.FORWARD*.02,Vector3(.048,.048,.017),"b0c5c2")
 		oval(b,Vector3(-.15,1.083,-.165),Vector3(.061,.061,.022),"e5edce")
+	var headgear=b.get_child_count()
 	if portrait and e[0]:
 		hoop(b,Vector3(0,1.54,0),.138,.014,"22323a")
 		for side in [-1.,1.]:
@@ -90,6 +93,7 @@ static func kit(w,e,portrait):
 		var p=Vector3(-.157,1.59,-.05)
 		bar(b,p,p+Vector3.FORWARD*.107,.036,COLORS[e[3]],.045)
 		oval(b,p+Vector3.FORWARD*.11,Vector3(.071,.071,.012),"fff1ba")
+	for part in b.get_children().slice(headgear): part.set_meta("headgear",true)
 	if e[2]:
 		for pair in w.limbs:
 			var fin=oval(pair[2],Vector3(0,-.405,-.243),Vector3(.2,.063,.39+.08*e[2]),COLORS[e[2]])
@@ -111,6 +115,12 @@ static func rod(parent,spin,level):
 	var tint=COLORS[level]
 	var end=Vector3(.03,.16,-1.34-.16*level)
 	bar(parent,Vector3(0,0,.24),Vector3(0,0,-.25),.028,"c49758" if level<3 else "262d33")
+	for j in 18:
+		var z=.215-j*.011
+		bar(parent,Vector3.BACK*z,Vector3.BACK*(z-.002),.0285,"917048" if level<3 else "434749")
+	for z in [.238,.135,-.154,-.226]:
+		bar(parent,Vector3.BACK*z,Vector3.BACK*(z-.009),.0305,"e3b868")
+	var guides=[]
 	var sections=[]
 	for i in 18:
 		var part=Node3D.new()
@@ -121,7 +131,14 @@ static func rod(parent,spin,level):
 		if i%2 and i>=3:
 			var p=end*(.049 if i==17 else .016)
 			bar(part,p,p+end*.008,radius+.0014,"f6c266" if level>1 else "253d48")
-			if spin: hoop(part,p+Vector3.DOWN*radius,radius+.004,.0025,"becbd0").rotation.x=PI*.5
+			var width=.007+.019*(17.-i)/14.
+			var center=p+Vector3.DOWN*(radius+width+.004)
+			for side in [-1,1]:
+				bar(part,p+end*.013,center+Vector3(side*width,0.,0.),.002,"a5afb8")
+			var guide=hoop(part,center,width,.002,"d5dfe0")
+			guide.rotation.x=PI*.5
+			guides.append(guide)
+	parent.set_meta("guides",guides)
 	parent.set_meta("sections",sections)
 	flex(parent,end,Vector2.ZERO)
 	for i in 4:
@@ -138,8 +155,20 @@ static func rod(parent,spin,level):
 	for j in 6:
 		var p=Vector3(0,-.105,-.056-.009*j)
 		bar(parent,p,p+Vector3.FORWARD*.007,.054,"d6e2c1")
-	bar(rotor,Vector3.ZERO,Vector3(.068,0,0),.009,"e6ad40")
-	oval(rotor,Vector3(.068,0,0),Vector3.ONE*.023,"ef6542")
+	for i in 12:
+		var a=PI*i/12.
+		var b=PI*(i+1)/12.
+		bar(rotor,Vector3(.07*cos(a),.07*sin(a),-.088-.077*sin(a)),Vector3(.07*cos(b),.07*sin(b),-.088-.077*sin(b)),.003,"e6e5d0")
+	for side in [-1,1]:
+		bar(rotor,Vector3(side*.041,0,0),Vector3(side*.07,0,-.088),.007,tint)
+	var crank=Node3D.new()
+	crank.name="Crank"
+	parent.add_child(crank)
+	crank.position=Vector3(-.069,-.105,.001)
+	bar(parent,Vector3(0,-.105,.001),crank.position,.018,"ddae61")
+	bar(crank,Vector3.ZERO,Vector3(-.031,-.066,0),.008,"ecd596")
+	bar(crank,Vector3(-.031,-.066,0),Vector3(-.136,-.066,0),.016,"233440")
+	oval(crank,Vector3(-.137,-.066,0),Vector3(.021,.04,.04),"dba455",.72)
 	if not spin:
 		bar(parent,Vector3.ZERO,Vector3(0,-.105,-.066),.015,"d1ab83")
 		bar(parent,Vector3(0,-.105,.015),Vector3(0,-.105,-.127),.049,"36434d")
@@ -148,12 +177,13 @@ static func rod(parent,spin,level):
 		bar(parent,Vector3.ZERO,Vector3(0,-.109,-.04),.017,"a8b3bb")
 		bar(parent,Vector3(0,-.105,.015),Vector3(0,-.105,-.127),.053,"313f45")
 		for z in [-.044,-.11]: bar(parent,Vector3(0,-.105,z),Vector3(0,-.105,z-.014),.061,"e2b55a")
-		bar(parent,Vector3(0,-.105,0),Vector3(-.094,-.073,0),.01,"c8d4d8")
-		oval(parent,Vector3(-.097,-.068,0),Vector3(.035,.043,.071),tint)
 	return end
 
 static func cage(parent,level):
 	var r=.23+.032*level
+	bar(parent,Vector3(-r,.45,0),Vector3(r,.45,0),.014,"e6b96c")
+	for side in [-1,1]:
+		bar(parent,Vector3(.09*side,.45,0),Vector3(.213*side,.45,0),.022,"384a41")
 	for j in 6: hoop(parent,Vector3(0,j*.09,0),r,.006,COLORS[level])
 	for j in 18:
 		var axis=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/18.)
