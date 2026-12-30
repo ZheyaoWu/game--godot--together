@@ -117,7 +117,6 @@ static func flowers(s,mat,forest):
 	var rng=s.rng
 	var buds=[]
 	var grass=[]
-	var stones=[]
 	var hues=["ffe47c","fff9da","ff9878","b096f8"] if not forest else ["f8faf2","a7a5fd","fac678"]
 	for i in (235 if forest else 287):
 		var x=rng.randf_range(-41.,41.)
@@ -134,15 +133,6 @@ static func flowers(s,mat,forest):
 			s.piece(grass,p,Vector3.ONE*size,c,rot)
 			if k<4 and (not forest or i%3==0) and (not s.quiet or s.terrace or absf(p.x)>p.z*-.43):
 				s.piece(buds,p+Vector3.UP*size*.66,Vector3.ONE*size*.34,hue,rot*Basis(Vector3.RIGHT,.32+k*.13))
-			if forest and k==0:
-				var rock=Color("536452").lerp(Color("aabb73"),rng.randf()).srgb_to_linear()
-				s.piece(stones,p,Vector3(1.7,1.2,1.9)*size,rock,rot)
-	if forest:
-		for i in 27:
-			var z=-11.-i*1.18
-			var p=Vector3(3.*sin(z*.18)+.43*cos(i*3.),-5.8,z)
-			s.piece(stones,p,Vector3(1.68+rng.randf(),.21,1.09),Color("baa98b").srgb_to_linear(),Basis(Vector3.UP,sin(i*.42)*.47))
-		s.batch(s.orb,mat,stones)
 	s.batch(spray(10),mat,grass)
 	s.batch(spray(5,true),mat,buds)
 

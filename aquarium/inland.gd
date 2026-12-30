@@ -322,7 +322,9 @@ func cabin(half):
 	bar(self,Vector3(0,-1.45,-7.84),Vector3(half*2.,.26,1.12),"ca935f")
 
 func woods():
+	var detail=preload("res://forest_detail.gd").new(self)
 	var trunks=[]
+	var stems=[]
 	var canopy=[]
 	var blades=[]
 	var foliage=[]
@@ -346,7 +348,8 @@ func woods():
 			var tilt=rng.randf_range(-.14,.14)
 			var rot=Basis(Vector3.BACK,tilt)
 			var hue=rng.randf()
-			piece(trunks,base+rot.y*h*.5,Vector3(r,h,r),Color(hue,0,0,0),rot)
+			detail.tree(base,rot.y,h,r,hue)
+			piece(stems,base+rot.y*h*.5,Vector3(r,h,r),Color(hue,0,0,1),rot)
 			# Crown clusters follow the leaning trunk, with a separate deterministic pattern.
 			var crown=base+rot.y*h
 			piece(canopy,crown,Vector3(6.7,5.4,6.1),Color(hue,1,0,0))
@@ -369,15 +372,18 @@ func woods():
 				tip.z=minf(tip.z,-13.5)
 				for k in 3:
 					var off=Vector3(rng.randf_range(-2.,2.),rng.randf_range(-1.,1.),rng.randf_range(-2.,2.))
-					piece(canopy,tip+off,Vector3(4.12,2.2,3.94),Color(rng.randf(),1,0,0))
+					piece(canopy,tip+off,Vector3(3.44,1.74,3.29),Color(rng.randf(),1,0,0))
 					if row<4:
 						for m in 8:
 							var a=rng.randf()*TAU
 							var b=tip+off+Vector3(1.88*cos(a),rng.randf_range(-1.24,.15),1.82*sin(a))
-							piece(foliage,b,Vector3(1.98,1.11,1.84),Color(rng.randf(),1,0,0),Basis(Vector3.BACK,a*.35))
+							piece(foliage,b,Vector3(2.06,1.38,2.04),Color(rng.randf(),1,0,0),Basis(Vector3.BACK,a*.35))
 			for j in 6:
 				var b=base+Vector3(rng.randf_range(-3.,3.),1.,rng.randf_range(-2.,2.))
-				piece(canopy,b,Vector3(2.,rng.randf_range(.68,1.99),1.96),Color(rng.randf(),1,0,0))
+				var size=Vector3(2.,rng.randf_range(.68,1.99),1.96)
+				var shade=Color(rng.randf(),1,0,0)
+				if row<6: detail.undergrowth(b)
+				else: piece(canopy,b,size,shade)
 	for i in 600:
 		var p=Vector3(rng.randf_range(-38.,38.),-5.45,rng.randf_range(-32.,-9.))
 		if absf(p.x-3.*sin(p.z*.18))<2. or (not quiet and p.z> -17.): continue
@@ -396,16 +402,14 @@ func woods():
 			piece(leaves,Vector3(x,y,z),size*layer[5],Color(rng.randf(),0,.36 if bug else 1,0),rot)
 	var mat=material(preload("res://canopy.gdshader"))
 	batch(bark,mat,trunks)
+	var trunk=bark.duplicate()
+	trunk.rings=15
+	batch(trunk,mat,stems)
 	batch(puff,mat,canopy)
-	batch(preload("res://hillside.gd").spray(14),mat,foliage)
+	batch(detail.build(mat),mat,foliage)
 	var floor_plants=material(preload("res://landscape.gdshader"))
 	floor_plants.set_shader_parameter("forest",true)
 	preload("res://hillside.gd").flowers(self,floor_plants,true)
 	batch(puff,mat,blades)
 	var drift=batch(puff,mat,leaves)
 	drift.custom_aabb=AABB(Vector3(-50,-7,-64),Vector3(100,22,51))
-	var floor_mesh=PlaneMesh.new()
-	floor_mesh.size=Vector2(170,78)
-	floor_mesh.subdivide_width=96
-	floor_mesh.subdivide_depth=64
-	shape(self,floor_mesh,Vector3(0,-5.81,-42),Vector3.ONE,mat)

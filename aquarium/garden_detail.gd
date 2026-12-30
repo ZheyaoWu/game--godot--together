@@ -107,52 +107,49 @@ func orchard(court,theme):
 		rosette(Vector3(-4.85+i*.49,-.54,4.27),1.15+.25*sin(i))
 		if i%2==0: bloom(point+Vector3.UP*.82,.14,"ffe3a1")
 
-func shoal(court):
+func shoal(court,rocks):
 	var large=court.large
 	var stony=SurfaceTool.new()
 	stony.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps=144
-	for i in steps+1:
+	# One continuous bed. UV.x measures distance to the shore along each radius.
+	var steps=192
+	stony.set_uv(Vector2.ZERO)
+	stony.add_vertex(Vector3.DOWN*court.depth)
+	for i in steps:
 		var a=TAU*i/steps
-		for j in 9:
-			var r=.65+j*.045
+		for j in 10:
+			var r=.64+.04*j
 			var point=court.bank(a)*r
 			point.y=-court.depth+ledge(a,r,court.depth)
-			stony.set_normal(Vector3.UP)
 			stony.set_uv(Vector2(r,0))
 			stony.add_vertex(point)
-			if i*j>0:
-				var k=i*9+j
-				for idx in [k-10,k-9,k,k-10,k,k-1]: stony.add_index(idx)
+			var k=i*10+j+1
+			var following=((i+1)%steps)*10+j+1
+			if j==0:
+				for idx in [0,k,following]: stony.add_index(idx)
+			else:
+				for idx in [k-1,k,following,k-1,following,following-1]: stony.add_index(idx)
+	stony.generate_normals()
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://pond_gravel.gdshader")
 	court.surface(stony,mat)
-	var pebble=SphereMesh.new()
-	pebble.radial_segments=9
-	pebble.rings=5
-	var scatter=MultiMesh.new()
-	scatter.transform_format=MultiMesh.TRANSFORM_3D
-	scatter.use_colors=true
-	scatter.mesh=pebble
-	scatter.instance_count=1320 if large else 650
-	for i in scatter.instance_count:
-		var a=rng.randf()*TAU
-		var r=rng.randf_range(.24,.98) if i%8==0 else rng.randf_range(.67,.958)
-		var pos=court.bank(a)*r
-		pos.y=-court.depth+ledge(a,r,court.depth)+.009
-		var size=rng.randf_range(.027,.115)*(1.3 if large else 1.)
-		var axis=Basis(Vector3.UP,rng.randf()*TAU)*Basis.from_scale(Vector3(1.,.64,.78)*size)
-		scatter.set_instance_transform(i,Transform3D(axis,pos))
-		scatter.set_instance_color(i,Color(["5a7564","68817b","b3a47d","335550","96a492"][i%5]).srgb_to_linear())
-		if i%7==0 and r>.79 and sin(7.*a)>.06:
-			rosette(pos,rng.randf_range(.11,.24)*court.depth,true)
-	var rocks=MultiMeshInstance3D.new()
-	rocks.multimesh=scatter
-	var gravel=StandardMaterial3D.new()
-	gravel.vertex_color_use_as_albedo=true
-	gravel.roughness=.87
-	rocks.material_override=gravel
-	host.add_child(rocks)
+	# Place flat shale in a few fans, leaving a quiet area behind the fish.
+	var groups=[-2.89,-2.24,-.55,.29,2.57]
+	if large: groups.append_array([-1.75,.91,1.94])
+	for t in groups:
+		var scale_factor=1.32 if large else 1.
+		var bearing=rng.randf_range(-.58,.58)
+		for j in (24 if large else 15):
+			var a=t+rng.randfn(0.,.113)
+			var r=clampf(rng.randfn(.84,.063),.70,.96)
+			var p=court.bank(a)*r
+			p.y=-court.depth+ledge(a,r,court.depth)
+			var w=(rng.randf_range(.14,.28) if j<3 else rng.randf_range(.037,.109))*scale_factor
+			var size=Vector3(w,w*rng.randf_range(.27,.46),w*rng.randf_range(.52,.82))
+			var tint=["334943","364e4a","45584e","3d5151","4d5c50"][rng.randi_range(0,4)]
+			rocks.add(p,size,-a+bearing+rng.randf_range(-.27,.27),tint)
+			if j%5==0 and r>.79:
+				rosette(p,rng.randf_range(.13,.24)*court.depth,true)
 	for i in (56 if large else 32):
 		var a=i*2.4
 		if sin(a)>.59: continue
@@ -165,7 +162,7 @@ func shoal(court):
 			if i%3==0: bloom(q+Vector3.UP*.88*h,.059,["fff8cb","c4aeff","f5b1c6"][j])
 
 func ledge(a,r,depth):
-	return .006+depth*smoothstep(.67,1.,r)*(.37+.08*sin(a*7.)+.06*cos(a*13.))
+	return depth*smoothstep(.67,1.,r)*(.37+.08*sin(a*7.)+.06*cos(a*13.))
 
 func spout(court):
 	var p=court.bank(-2.18)

@@ -18,7 +18,7 @@ void fragment(){
 	float froth=(1.-smoothstep(.014,.092,r))*(.76+.23*sin(TIME*21.));
 	float reflection=.5+.5*sin(3.*p.x+wave*.39+1.7*p.y);
 	float arc=pow(reflection,5.)*smoothstep(-.75,.8,wave);
-	ALBEDO=mix(vec3(.021,.26,.32),vec3(.78,.96,.99),clamp(glint+.38*edge+ring*1.6+froth+.44*arc,0.,1.));
+	ALBEDO=mix(vec3(.021,.26,.32),vec3(.78,.96,.99),clamp(.67*glint+.34*edge+ring*1.42+froth+.23*arc,0.,1.));
 	ALBEDO*=mix(vec3(.21,.32,.52),vec3(1.),day);
-	ALPHA=clamp(.137+.011*wave+.19*glint+.29*edge+ring*.65+.61*froth+.12*arc,.08,.91);
+	ALPHA=clamp(.104+.009*wave+.14*glint+.25*edge+ring*.57+.61*froth+.069*arc,.08,.91);
 }

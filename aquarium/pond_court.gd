@@ -66,9 +66,6 @@ func basin():
 	mat.shader=preload("res://garden_water.gdshader")
 	water_mat=mat
 	surface(water,mat).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var bottom=Art.shape(host,BoxMesh.new(),Vector3(0,-depth-.05,0),Vector3(12,.1,7),"184748")
-	bottom.material_override=ShaderMaterial.new()
-	bottom.material_override.shader=preload("res://pond_gravel.gdshader")
 
 func stone(p,size,c):
 	var rock=Art.oval(host,p,size,c)
@@ -76,29 +73,38 @@ func stone(p,size,c):
 	rock.material_override.roughness=.95
 	return rock
 
-func rim():
-	var count=88 if large else 47
-	for i in count:
-		var t=TAU*i/count
+func rim(rocks):
+	# Step by distance along the bank so bends don't get a necklace of tiny boulders.
+	var length=0.
+	var arc=PackedFloat32Array([0.])
+	for i in 192:
+		length+=bank(TAU*i/192.).distance_to(bank(TAU*(i+1)/192.))
+		arc.append(length)
+	var spans=[]
+	var total=0.
+	while total<length:
+		var span=rng.randf_range(.26,.63)
+		spans.append(span)
+		total+=span
+	var offset=0.
+	for span in spans:
+		var mid=(offset+.5*span)*length/total
+		offset+=span
+		var i=arc.bsearch(mid)
+		var t=TAU*(i-1+inverse_lerp(arc[i-1],arc[i],mid))/192.
 		var a=bank(t)
-		var p=a+a.normalized()*rng.randf_range(-.055,.12)
-		var height=rng.randf_range(.325,.67)
-		if large and sin(t)<-.45 and cos(t)<-.26: height+=.57*pow(sin(t*8.),2)
-		var rock=stone(p+Vector3.DOWN*.11,Vector3(.5+rng.randf()*.26,height,.39+rng.randf()*.24),["686960","908673","757571","565a50","777665"][i%5])
-		var axis=bank(t+.01)-a
-		rock.rotation.y=atan2(-axis.z,axis.x)
-		var mat=ShaderMaterial.new()
-		mat.shader=preload("res://court_stone.gdshader")
-		mat.set_shader_parameter("unit",6.8 if linked else 1.)
-		mat.set_shader_parameter("shade",rock.material_override.albedo_color)
-		rock.material_override=mat
-		if rng.randf()<.52:
-			var chip=stone(p+a.normalized()*.23,Vector3(.32,.22,.24),"616c52")
-			chip.material_override=mat
-		for j in rng.randi_range(0,3):
-			var q=a*rng.randf_range(.54,.74)
-			q.y=-depth+.018
-			stone(q,Vector3(.3,.16,.18)*rng.randf_range(.32,1.65),["385959","486560","415554"][j])
+		var axis=bank(t+.023)-bank(t-.023)
+		var outward=Vector3(axis.z,0,-axis.x).normalized()
+		var yaw=atan2(-axis.z,axis.x)+rng.randf_range(-.17,.17)
+		var p=a+outward*rng.randf_range(-.016,.105)
+		var height=rng.randf_range(.27,.49)+.15*span
+		if sin(t)<-.38 and cos(t)<-.2: height+=.43*pow(sin(t*8.),2)
+		if sin(t)>.52: height*=.73
+		var tint=["545958","636361","646253","4b5451","716b5c"][rng.randi_range(0,4)]
+		var size=Vector3(span*1.28,height,rng.randf_range(.38,.59))
+		rocks.add(p+Vector3.DOWN*.072,size,yaw,tint)
+		if rng.randf()<.37:
+			rocks.add(p+outward*.217,Vector3(.28,.17,.207),yaw+.4,"50574c")
 		if rng.randf()>.29 or (sin(t)>.4 and absf(cos(t))<.7): continue
 		for j in 9:
 			var blade=Art.oval(host,a+a.normalized()*.33+Vector3.UP*.14,Vector3(.06,rng.randf_range(.44,.98),.028),["5a823d","9ba944","3d653a"][j%3])
@@ -324,9 +330,15 @@ func build(parent,big,theme=0):
 	depth=2.2 if large else .8
 	detail=preload("res://garden_detail.gd").new(host)
 	basin()
-	rim()
+	var rocks=preload("res://stone_batch.gd").new()
+	rim(rocks)
 	plant()
-	detail.shoal(self)
+	detail.shoal(self,rocks)
+	var stone=MeshInstance3D.new()
+	stone.mesh=rocks.build()
+	stone.material_override=ShaderMaterial.new()
+	stone.material_override.shader=preload("res://court_stone.gdshader")
+	host.add_child(stone)
 	detail.spout(self)
 	if linked:
 		if theme in [0,3]: detail.orchard(self,theme)

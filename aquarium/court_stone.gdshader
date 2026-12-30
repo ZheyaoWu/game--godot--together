@@ -1,21 +1,37 @@
 shader_type spatial;
-uniform vec3 shade:source_color;
-uniform float unit=1.;
 varying vec3 p;
-float mottle(vec3 q){
-	return sin(q.x+cos(q.z*1.7))*cos(q.y+sin(q.x*1.9))*sin(q.z+q.y);
+varying float slope;
+float hash3(vec3 q){
+	q=fract(q*vec3(.1031,.11369,.13787));
+	q+=dot(q,q.yzx+19.19);
+	return fract((q.x+q.y)*q.z);
+}
+float grain(vec3 v){
+	vec3 i=floor(v), f=fract(v);
+	f=f*f*(3.-2.*f);
+	vec3 x=vec3(1,0,0),y=x.zxy,z=x.yzx;
+	return mix(mix(mix(hash3(i),hash3(i+x),f.x),mix(hash3(i+y),hash3(i+y+x),f.x),f.y),
+		mix(mix(hash3(i+z),hash3(i+z+x),f.x),mix(hash3(i+z+y),hash3(i+1.),f.x),f.y),f.z);
 }
 void vertex(){
-	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz/unit;
-	if(unit>1.) p.y+=5./unit;
-	VERTEX*=1.+.21*mottle(p*9.);
-	VERTEX.y=clamp(VERTEX.y*1.32,-.42,.425);
+	p=VERTEX;
+	slope=NORMAL.y;
 }
 void fragment(){
-	float pat=mottle(p*17.)*.19+mottle(p*55.)*.095+mottle(p*163.)*.076;
-	float green=smoothstep(.16,.32,p.y+.34*mottle(p*7.)+pat*.55);
-	ALBEDO=mix(shade,vec3(.115,.159,.035),green)*(.87+pat+.15*smoothstep(.01,.08,p.y));
-	float wet=1.-smoothstep(-.02,.072,p.y+pat*.076);
-	ALBEDO*=1.-wet*.32;
-	ROUGHNESS=mix(.89,.31,wet);
+	float low=grain(p*7.);
+	float fleck=grain(p*46.);
+	float grit=grain(p*184.);
+	float bed=p.y+.18*p.x-.09*p.z;
+	float layer=grain(vec3(p.x*6.,bed*57.+1.7*low+.32*fleck,p.z*7.));
+	float seam=smoothstep(.68,.79,layer);
+	float moss=smoothstep(.52,.69,low+.33*(fleck-.5)+.2*(grit-.5)+.11*slope)*smoothstep(.0,.072,p.y);
+	float wet=1.-smoothstep(.003,.062,p.y+.024*fleck-.017*low);
+	vec3 rock=COLOR.rgb*(.48+.45*layer+.34*fleck+.26*grit-.32*seam);
+	rock+=vec3(.095,.088,.075)*smoothstep(.78,.93,grit)*fleck;
+	vec3 lichen=mix(vec3(.036,.073,.019),vec3(.21,.27,.052),fleck*grit*1.35);
+	ALBEDO=mix(rock,lichen,moss)*mix(1.,.66,wet);
+	float relief=.22*layer+.19*fleck+.12*grit-.25*seam+.17*moss;
+	NORMAL=normalize(NORMAL-.21*(dFdx(relief)*vec3(1,0,0)-dFdy(relief)*vec3(0,1,0)));
+	ROUGHNESS=mix(.85,.48,wet)+.09*(grit-.5);
+	SPECULAR=mix(.25,.06,1.-smoothstep(-.35,-.05,p.y));
 }
