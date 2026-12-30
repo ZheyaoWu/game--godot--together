@@ -12,6 +12,7 @@ float hash(float i){return fract(sin(i*91.13)*539.45);}
 void vertex(){
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz*.2;
 	if(mode==1) VERTEX.y+=lift*(1.-smoothstep(23.,51.,abs(VERTEX.z-52.)));
+	if(mode==3) world.xz=VERTEX.xz+vec2(0.,-70.);
 	if(mode==2) world.xz=VERTEX.xz+vec2(0.,-106.);
 }
 void fragment(){
@@ -29,13 +30,13 @@ void fragment(){
 		float silhouette=smoothstep(92.,137.,-world.z+block*20.+chop*2.);
 		vec3 surface=mix(vec3(.14,.45,.56),vec3(.035,.14,.24),silhouette);
 		c=mix(c,surface,day*.71*(1.-.7*gold));
-		c+=vec3(.038,.082,.091)*glitter+vec3(.57,.76,.84)*day*smoothstep(1.7,2.,chop)*.53;
+		c+=vec3(.038,.082,.091)*glitter+vec3(.57,.76,.84)*day*smoothstep(1.55,2.,chop)*.17;
 		c+=mix(vec3(.08,.42,.93),vec3(.88,.23,.074),block)*night*silhouette*.35*glitter*block;
 		float lit=night*(1.-.61*quiet);
 		float shimmer=smoothstep(.22,.91,glitter+.2*chop);
 		vec3 led=mix(vec3(.012,.54,.98),vec3(.87,.04,.62),smoothstep(-.47,.7,sin(wave*.068)));
 		float stripe=pow(.5+.5*cos(wave*.72+1.1*chop),4.);
-		c+=led*lit*(.059+stripe*shimmer*.82)*smoothstep(79.,125.,-world.z);
+		c+=led*lit*(.059+stripe*shimmer*.52)*smoothstep(79.,125.,-world.z);
 		if(abs(cruise.z)>.5){
 			vec2 delta=world.xz-cruise.xy;
 			float x=delta.x*cruise.z;
@@ -46,28 +47,22 @@ void fragment(){
 			float mirror=(1.-smoothstep(11.,21.,abs(x+chop)))*(1.-smoothstep(3.,16.,z));
 			c+=mix(vec3(.02,.66,1.),vec3(1.,.38,.16),shimmer)*mirror*(.26+shimmer*.58)+vec3(.35,.76,.94)*foam*(.28+.7*shimmer);
 		}
+	}else if(mode==3){
+		vec2 road=abs(mod(world.xz-vec2(0.,29.),18.)-9.);
+		float curb=min(road.x,road.y);
+		float paving=smoothstep(1.26,1.58,curb);
+		c=mix(vec3(.012,.024,.049),vec3(.109,.156,.20),day)*(.63+.62*paving);
+		c+=vec3(.88,.47,.13)*night*exp(-abs(curb-1.52)*4.)*(.21+.19*cos(world.x+world.z));
 	}else{
-		vec2 road=mode==0?world.xz:world.zx;
-		float lane=(mode==0?UV.y:UV.x)*6.;
-		float sign_dir=UV.y<.5?-1.:1.;
-		if(mode==1) sign_dir=UV.x<.5?-1.:1.;
-		float speed=4.+hash(floor(lane))*3.;
-		float along=road.x+sign_dir*TIME*speed;
-		float car=mod(along,7.)-3.5;
-		float offset=abs(fract(lane)-.5);
-		float beam=exp(-offset*offset*17.-car*car*1.64);
-		vec3 tint=sign_dir>0.?vec3(1.,.054,.014):vec3(1.,.9,.63);
-		float traffic=step(.22,hash(floor(along/7.)+floor(lane)*29.));
-		float vehicle=(1.-smoothstep(.54,.83,abs(car)))*(1.-smoothstep(.21,.34,offset));
-		vec3 body=mix(vec3(.068,.13,.19),vec3(.93,.85,.69),step(.58,traffic*hash(floor(along/7.))));
-		c=mix(c,body,vehicle*traffic*day);
-		c+=traffic*tint*(beam*3.4+.27*exp(-abs(car)*.96))*(.02+night)*(1.-quiet*.72);
-		float rail=mode==0?UV.y:UV.x;
-		if(mode==0){
-			float band=smoothstep(.40,.464,abs(rail-.5));
-			c=mix(c,vec3(1.,.74,.105)*(.27+night*1.06),band);
-			c+=vec3(.53,.32,.04)*night*pow(abs(rail-.5)*2.,6.);
-		}else if(abs(rail-.5)>.467) c=vec3(1.,.61,.23)*(.24+night*.93);
+		float along=mode==0?world.x:world.z;
+		float lateral=abs((mode==0?UV.y:UV.x)-.5)*6.;
+		float aa=clamp(fwidth(lateral)*.53,.014,.24);
+		float edge=1.-smoothstep(.026,.057+aa,abs(lateral-2.63));
+		float center=1.-smoothstep(.037,.089+aa,lateral);
+		float dashed=(1.-smoothstep(.016,.036+aa,abs(lateral-1.34)))*step(.65,fract(along*.21));
+		c=mix(c,vec3(.61,.59,.51)*(.21+.47*day),max(edge,dashed));
+		c=mix(c,vec3(.95,.58,.15)*(.32+.57*day),center);
+		c+=vec3(.045,.065,.105)*rain*night;
 	}
 	float mist=smoothstep(178.,478.,length(VERTEX)*.2);
 	vec3 horizon=mix(vec3(.074,.067,.149),vec3(.72,.865,.89),day);

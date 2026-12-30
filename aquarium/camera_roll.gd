@@ -31,6 +31,12 @@ const PRESETS=[[0,100,0,0,100,0,85],[0,111,5,-13,113,8,105],[4,96,12,27,106,32,1
 const DEFAULT=[-20,40,29,75]
 
 var side_views=[]
+var next_side=0
+var side_clock=0.
+var last_pose=Transform3D.IDENTITY
+var last_fov=0.
+var last_size=Vector2.ZERO
+var last_height=-1.
 
 func install_sides():
 	for side in [-1.,1.]:
@@ -55,9 +61,25 @@ func install_sides():
 		get_parent().water.add_child(wall)
 		side_views.append([view,eye,wall])
 
-func side_reflections(height,enabled):
+func side_reflections(height,enabled,dt):
+	# Each pane looks into the whole 3D world. Reproject both immediately on
+	# camera changes. When still, interleave the two low-coverage reflections.
+	var size=get_viewport().get_visible_rect().size
+	var moving=cam.global_transform!=last_pose or cam.fov!=last_fov or size!=last_size or height!=last_height
+	last_pose=cam.global_transform
+	last_fov=cam.fov
+	last_size=size
+	last_height=height if enabled else -1.
+	var period=1./72.
+	side_clock+=dt
+	var due=side_clock>=period
+	if due:
+		next_side=1-next_side
+		side_clock=fmod(side_clock,period)
+	var full=moving or active or taking or dt>=.030
 	var flip=Basis(Vector3.LEFT,Vector3.UP,Vector3.BACK)
-	for item in side_views:
+	for i in side_views.size():
+		var item=side_views[i]
 		var view=item[0]
 		var eye=item[1]
 		var wall=item[2]
@@ -67,13 +89,14 @@ func side_reflections(height,enabled):
 		var visible_side=enabled and height>.18 and (cam.position.x-x)*x<0.
 		if visible_side and not cam.is_position_behind(wall.position):
 			var center=cam.unproject_position(wall.position)
-			var size=get_viewport().get_visible_rect().size
 			visible_side=center.x>-.19*size.x and center.x<1.19*size.x
 		else: visible_side=false
+		var refresh=visible_side and (full or not wall.visible or (due and i==next_side))
 		wall.visible=visible_side
-		view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if visible_side else SubViewport.UPDATE_DISABLED
-		if not visible_side: continue
-		var size=get_viewport().get_visible_rect().size
+		if not refresh:
+			view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			continue
+		view.render_target_update_mode=SubViewport.UPDATE_ONCE
 		view.size=Vector2i(size*minf(.48,720./size.x))
 		var t=cam.global_transform
 		t.origin.x=2.*x-t.origin.x
@@ -219,7 +242,7 @@ func _process(_dt):
 	enter.visible=not active and shop.visible and not lens.observing and not shop.viewing and shop.page<0 and shop.elapsed<0 and not shop.garden.editing and not shop.journal.shade.visible and shop.state.wet and not shop.feeding.death_layer.visible
 	var surface=get_parent().surface[1]
 	var enabled=surface.is_visible_in_tree() and cam.current and not shop.walking and not shop.garden.editing
-	side_reflections(surface.position.y,enabled)
+	side_reflections(surface.position.y,enabled,_dt)
 	var below=enabled and cam.position.y<surface.position.y-.03
 	if below:
 		var size=get_viewport().get_visible_rect().size

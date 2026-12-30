@@ -93,7 +93,8 @@ vec3 scale_satin(vec2 uv,vec3 n,vec3 eye,vec3 pos,mat4 camera,
  // vertical section. Keep the horizontal sweep as the fish turns.
  float alignment=dot(n.xz,h.xz)*inversesqrt(max(.0001,dot(n.xz,n.xz)*dot(h.xz,h.xz)));
  float sweep=pow(clamp(alignment,0.,1.),32.)*smoothstep(-.2,.44,n.y+.36);
- float band=sweep*(.74+.65*tilt+.83*grain);
+ float band=sweep*(.63+.65*tilt+.83*grain);
+ hue=mix(hue,edge,.25*sweep);
  return key_rgb*flux*smoothstep(-.08,.27,dot(n,light))*smoothstep(.01,.27,nv)*
-        (hue*(dust+.81*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.57*band)*points);
+        (hue*(dust+1.17*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.89*band)*points);
 }

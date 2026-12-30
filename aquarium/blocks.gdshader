@@ -45,6 +45,12 @@ void fragment(){
 	vec3 sunlit=mix(stone,sky*(.64+fac*.33),window);
 	c=mix(c,sunlit*(.79+.24*n.z),day*.89);
 	c+=gold*window*vec3(.56,.21,.06)*info.b*max(0.,n.z);
+	// Shaded reveals and blinds. Keep fine detail below the pixel limit.
+	float fine=1.-smoothstep(.13,.64,max(aa.x,aa.y)*2.);
+	float reveal=smoothstep(.195,.3,edge.y);
+	float blind=step(.67,hash(id+info.y*64.))*smoothstep(.13,.3,fract(uv.y)-.27);
+	c*=1.-fine*window*(.26*reveal+.29*blind);
+	c+=fine*window*day*vec3(.08,.125,.147)*smoothstep(.27,.34,edge.x);
 	float lit=smoothstep(.65,.72,fac*.79+strip*.45+.041*sin(TIME*.11+fac*98.));
 	vec3 led=info.g<.28?vec3(.025,.71,1.):info.g<.52?vec3(.32,.14,1.):info.g<.78?vec3(.035,.99,.8):vec3(1.,.1,.37);
 	warm=mix(warm,vec3(.11,.49,.98),step(.55,info.r)*.67);
@@ -57,7 +63,7 @@ void fragment(){
 	if(info.g>.35 && abs(n.y)<.5){
 		float band=pow(max(0.,cos(scroll*1.6)),6.);
 		float matrix=smoothstep(.17,.94,band)*window*step(.47,info.b);
-		c+=led*led_level*(.06+.22*vertical+.48*matrix+.13*pulse*window);
+		c+=led*led_level*(.018+.105*vertical+.21*matrix+.062*pulse*window);
 	}
 	if(abs(n.y)>.5) c=wall*.55+day*vec3(.095,.092,.085);
 	if(abs(n.x)>.5) c*=.69;
@@ -65,7 +71,7 @@ void fragment(){
 		c+=window*day*vec3(.045,.09,.126)*(.6+.4*sin(pos.y*.22+pos.x*.05));
 	}
 	if(info.a>.24 && info.a<.45) c=mix(vec3(.4,.53,.65),led*(1.08+.96*pulse),led_level);
-	if(info.a>.45 && info.a<.5) c=info.rgb*(.048+.52*day);
+	if(info.a>.45 && info.a<.5) c=info.rgb*(.076+.73*day)*(.69+.27*n.y+.16*n.z);
 	if(info.a>.5) c=mix(vec3(.93,.46,.102),vec3(.24,.68,1.),step(.61,info.g))*(.22+lights);
 	if(info.a>.9) c=vec3(1.,.025,.013)*(.68+.32*sin(TIME*2.7+info.r*10.));
 	float fog=smoothstep(68.,485.,length(VERTEX)*.2);

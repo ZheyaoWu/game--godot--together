@@ -190,7 +190,19 @@ func scaled_body(rings):
 	if female:
 		tri(st,Vector3(-.14,-.155,0),Vector3(-.26,-.229,0),Vector3(-.04,-.195,0),"ef992e")
 		for idx in [1,2,3]: st.add_index(tip+idx)
-	var mesh=st.commit()
+	# Reuse the same vertices, colours and UV seams at distance. The renderer
+	# selects indices per camera, leaving inspector and macro shots intact.
+	var reduced=PackedInt32Array()
+	for k in range(0,last,5):
+		for h in range(0,sides,4):
+			var idx=k*(sides+1)+h
+			var far=idx+5*(sides+1)
+			reduced.append_array([idx,idx+4,far,idx+4,far+4,far])
+	for j in range(0,sides,4):
+		reduced.append_array([last*(sides+1)+j,last*(sides+1)+j+4,tip])
+	if female: reduced.append_array([tip+1,tip+2,tip+3])
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,st.commit_to_arrays(),[],{.007:reduced})
 	if bodies.size()>=48: bodies.erase(bodies.keys()[0])
 	bodies[key]=mesh
 	return mesh
@@ -250,6 +262,7 @@ func _ready():
 				tri(gill,points[k],points[k+1],points[k+3],tint)
 				tri(gill,points[k+1],points[k+4],points[k+3],tint)
 		finish(gill,self)
+		get_child(-1).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glass_eye(Vector3(.34,.052,side*.081),Vector3(.101,.091,.072),-1,"c99e61")
 		pectoral(side)
 	add_child(tail)

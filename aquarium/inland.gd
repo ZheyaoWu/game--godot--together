@@ -2,6 +2,8 @@ extends "res://coast.gd"
 
 var forest=false
 var meadow=false
+var beacons=[]
+var metro
 var ferry
 var river
 const BRIDGE_LIFT=5.6
@@ -58,6 +60,7 @@ func install(span,seed_value):
 func tide(phase,day,gold,rain):
 	super.tide(phase,day,gold,rain)
 	if ferry: ferry.sail(phase,river)
+	if metro: metro.fly(phase,day)
 	for rotor in rotors: rotor.rotate_z(-get_process_delta_time()*.34)
 	if flecks: flecks.set_shader_parameter("sun",day*(1.-rain*.89))
 	for mat in materials:
@@ -105,6 +108,9 @@ func city():
 	ferry=preload("res://river_cruise.gd").new()
 	add_child(ferry)
 	ferry.build(self)
+	metro=preload("res://airway.gd").new()
+	add_child(metro)
+	metro.build(self)
 	for i in range(first,get_child_count()):
 		get_child(first).reparent(district,false)
 	district.scale=Vector3.ONE*5.
@@ -113,7 +119,7 @@ func city():
 func build_city():
 	var blocks=[]
 	var facade=material(preload("res://blocks.gdshader"))
-	bar(self,Vector3(0,-44,-70),Vector3(1000,1,890),"263045")
+	strip(3,Vector3(0,-43.5,-70),Vector2(1000,890))
 	strip(2,Vector3(0,-43.2,-106),Vector2(970,53))
 	for z in [-68.,-140.,-224.]:
 		strip(0,Vector3(0,-42.8,z),Vector2(980,6.))
@@ -129,7 +135,7 @@ func build_city():
 				var end=Vector3(x+side*2.96,y-.25,z)
 				if i>0:
 					beam(blocks,last,end,.6,Color(.3,.27,.2,0))
-					beam(blocks,last+Vector3.UP*.34,end+Vector3.UP*.34,.145,Color(.1,.86,.9,.65))
+					beam(blocks,last+Vector3.UP*.34,end+Vector3.UP*.34,.145,Color(.14,.23,.31,.48))
 				last=end
 	for row in 27:
 		var z=29.-row*18.
@@ -151,6 +157,28 @@ func build_city():
 			var data=Color(rng.randf(),rng.randf(),rng.randf(),0.)
 			piece(blocks,Vector3(x,h*.5-44,z),Vector3(w,h,d),data)
 			var roof=h-44.
+			# Near roofs are seen from above. Recess the roof deck and break
+			# up the front elevation with terraces, louvers and corner piers.
+			if absf(x)<131. and z>=-190.:
+				var trim=Color(.24,.31,.38,.48)
+				var shade=Color(.075,.115,.16,.48)
+				for sign_x in [-1,1]:
+					piece(blocks,Vector3(x+sign_x*(w-.14)*.5,roof+.14,z),Vector3(.15,.33,d),trim)
+					piece(blocks,Vector3(x,roof+.14,z+sign_x*(d-.14)*.5),Vector3(w,.33,.15),trim)
+					if data.b>.49:
+						piece(blocks,Vector3(x+sign_x*w*.404,roof-.5*h,z+.51*d),Vector3(.24,h,.42),trim)
+				if data.b<=.49:
+					for k in range(1,mini(9,int(h/2.))):
+						var level=Vector3(x,roof-1.82*k,z+d*.5+.21)
+						piece(blocks,level,Vector3(.76*w,.135,.64),trim)
+						piece(blocks,level+Vector3(0,.23,.24),Vector3(.76*w,.34,.052),shade)
+				if z> -67.:
+					for j in 3:
+						var hvac=Vector3(x-w*.303,roof+.19,z+(j-1)*.136*d)
+						piece(blocks,hvac,Vector3(.99,.43,1.),trim)
+						piece(blocks,hvac+Vector3.UP*.223,Vector3(.78,.036,.74),shade)
+					for j in 4:
+						piece(blocks,Vector3(x+w*.293,roof+.14,z+(j-1.5)*.096*d),Vector3(.16*w,.116,.087*d),Color(.028,.11,.19,.48),Basis(Vector3.RIGHT,.17))
 			if h>24. and z< -100. and z>=-265. and absf(x)<240.:
 				crown(blocks,x,z,w,d,roof,data)
 			elif z> -67.:
@@ -158,9 +186,9 @@ func build_city():
 				piece(blocks,Vector3(x,roof+.41,z),Vector3(.31*w,.8,.56*d),silver)
 				for k in 3:
 					piece(blocks,Vector3(x+(k-1)*.09*w,roof+.87,z),Vector3(.054*w,.15,.38*d),Color(.2,.24,.27,.48))
-			if z> -67. and data.r>.51:
+			if z> -67. and data.r>.72:
 				for side in [-1,1]:
-					piece(blocks,Vector3(x+side*w*.39,roof+.23,z),Vector3(.28,.51,d*.88),Color(.34,.68,.9,.61))
+					piece(blocks,Vector3(x+side*w*.39,roof+.23,z),Vector3(.139,.28,d*.86),Color(.24,.56,.78,.32))
 			if h>52. and (data.g>.57 or (z==-151. and col==-3)):
 				for j in 3:
 					var width=w*(.83-.23*j)
@@ -176,6 +204,11 @@ func build_city():
 				piece(blocks,Vector3(x,roof+1.,z),Vector3(w*.65,2.,d*.62),data)
 			elif data.g>.42:
 				piece(blocks,Vector3(x,roof+.58,z),Vector3(w*.48,1.2,d*.47),data)
+			if (z==-151. and col in [-3,2]) or (z==-187. and col==5):
+				# Anchor the pair on a deck at the actual randomised front edge.
+				var mount=Vector3(x,h-43.8,z+d*.48)
+				piece(blocks,mount,Vector3(w*.91,.29,1.38),Color(.21,.29,.37,.48))
+				beacons.append([mount+Vector3.UP*.265,w*.336])
 	# Wrap the skyline around the open garden side. A separate seed keeps
 	# promenade trees and the original waterfront unchanged.
 	var west=RandomNumberGenerator.new()
@@ -238,7 +271,7 @@ func beam(group,a,b,width,c):
 func crown(blocks,x,z,w,d,roof,data):
 	var trim=Color(data.r,data.g,data.b,.32)
 	var face=z+d*.5+.09
-	if data.r<.34:
+	if data.r<.38:
 		for s in [-1,1]:
 			var foot=Vector3(x+s*(w*.5-.28),-42.,face)
 			var tip=Vector3(foot.x,roof+2.7+s*1.48,face)
@@ -246,7 +279,7 @@ func crown(blocks,x,z,w,d,roof,data):
 			beam(blocks,tip,tip-Vector3.BACK*d,.34,trim)
 		for k in 3:
 			piece(blocks,Vector3(x,roof-k*1.04,face),Vector3(w,.23,.29),trim)
-	elif data.r<.65:
+	elif data.r<.8:
 		for j in 5:
 			var y=roof-j*(roof+43.)*.187
 			piece(blocks,Vector3(x,y,z),Vector3(w+.36,.38,d+.36),trim)

@@ -120,3 +120,11 @@
 - [黄河干流历史调查](https://yyj.moa.gov.cn/zyhb/201904/t20190428_6253385.htm)覆盖孟津至范县，记录了鲫和餐条。外形和活动水层参考[鲫鱼](https://fishdb.sinica.edu.tw/mobi/species.php?id=381001)和[白条](https://fishdb.sinica.edu.tw/taxon/381012-fishdb)。游戏将它们分别安排在草边近底、上层开阔水域。
 - 参考[郑州黄河湿地植被资料](https://www.mee.gov.cn/ywgz/hjyxpj/jsxmhjyxpj/xmslqk/201906/W020221222589013879299.pdf#page=142)，用[轮叶黑藻](https://www.iplant.cn/fsz/info/Hydrilla%20verticillata)的窄轮生叶和[菹草](https://www.iplant.cn/bk/50DA5B40426E1496)的波缘互生叶区分草丛。两者在游戏内都可扎根底砂。
 - 地图以流域为原型。河道图、点位、数量与鱼群搭配为虚构，历史记录不能证明某处今天一定有这些鱼草。
+
+## v0.73 · 七彩侧影与鳞光
+
+[佛罗里达大学的七彩形态与养殖资料](https://ask.ifas.ufl.edu/publication/FA166)描述了侧扁的盘形轮廓。[七彩属修订研究](https://aquawildlife.dk/images/artikler/Revision%20of%20the%20Genus%20Symphysodon.pdf#page=11)收录了标本和活体图。黑格尔保留过眼、体中部和尾柄的主要暗带。人工花色借鉴玩家提供的实鱼图鉴，花纹由程序生成。
+
+[Discus.com 的观赏鱼评审说明](https://www.discus.com/how-to-buy/discus-competition-judging-criteria/)提到人工品系与野生型的相对眼径有差异。游戏以成鱼为参考，用十六个截面分别约束额头、背部、腹部与尾柄。以模型不含鳍的最大体高约 0.88 为参照，黑格尔眼径为 0.104，其余五款为 0.091。眼心距吻端约 0.15，眼心高度略高于口裂。这些是美术拟合值，不能当作实测鱼类统计数据。幼鱼继续沿用缩放模型。
+
+虹彩由灯光、观察方向、鳞片倾角和品系色区共同决定。黑带减少反射，低分辨率时平滑细小亮点。拍照界面的「鱼体荧光」沿用旧版设置名，调节的是游戏中的视觉强度。

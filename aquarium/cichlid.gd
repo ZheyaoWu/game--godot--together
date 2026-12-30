@@ -20,37 +20,73 @@ func _ready():
 	disc=kind>=34
 	tall=kind==33
 	depth=spec[1]
-	make_surface(self,0,88,64)
+	make_surface(self,0,104 if disc else 88,64)
 	add_child(tail)
 	tail.position.x=-.565
 	make_surface(tail,1,18,64)
 	for sign_y in [2,3]: make_surface(self,sign_y,24,96)
 	for side in [-1,1]:
-		var x=.36 if disc else .374
-		var z=.128 if disc else .089
-		glass_eye(Vector3(x,.059,side*z),Vector3(.159,.159,.068),kind,"dd4122" if disc or kind in [28,33] else "b0945e")
+		if disc:
+			# Seat the cornea tangent to the cheek, with the inner edge buried.
+			var diameter=.104 if kind==34 else .091
+			var eye=glass_eye(Vector3(.408,.032,side*.084),Vector3(diameter*1.05,diameter,.039),kind,"c42713" if kind!=37 else "de6320")
+			eye.rotation.y=side*.30
+		else:
+			glass_eye(Vector3(.374,.059,side*.089),Vector3(.159,.159,.068),kind,"dd4122" if kind in [28,33] else "b0945e")
 		var fin=Node3D.new()
 		add_child(fin)
-		fin.position=Vector3(.192,-.07,side*(.148 if disc else .103))
+		fin.position=Vector3(.214,-.079,side*.123) if disc else Vector3(.192,-.07,side*.103)
 		fins.append(fin)
 		make_surface(fin,4,14,18)
 		make_surface(self,5 if side>0 else 6,34,4)
 	for i in 2:
 		var lip=oval(self,Vector3(.532,.012-i*.028,0.),Vector3(.065,.022,.064),"403434" if kind==30 else "cba68d")
+		if disc:
+			lip.position=Vector3(.533+i*.003,-.033-i*.018,0.)
+			lip.scale=Vector3(.047,.018,.046)
 		lip.rotation.z=.14-i*.26
 		lips.append(lip)
 	choose_goal()
 
+# Sections from caudal peduncle to snout (x, back, belly, half thickness).
+# Independent dorsal and ventral arcs, with a short chin below the mouth.
+const SECTIONS=[
+	Vector4(-.59,.065,-.074,.018),Vector4(-.535,.091,-.098,.027),
+	Vector4(-.46,.177,-.181,.043),Vector4(-.35,.29,-.288,.068),
+	Vector4(-.20,.385,-.384,.096),Vector4(-.04,.435,-.435,.12),
+	Vector4(.089,.443,-.439,.129),Vector4(.202,.426,-.418,.123),
+	Vector4(.305,.379,-.376,.111),Vector4(.396,.296,-.303,.091),
+	Vector4(.456,.202,-.236,.072),Vector4(.491,.111,-.176,.055),
+	Vector4(.517,.018,-.11,.042),Vector4(.542,-.018,-.069,.027),
+	Vector4(.55,-.031,-.053,.016),Vector4(.553,-.042,-.042,0.)
+]
+
+func section(x):
+	var i=1
+	while SECTIONS[i].x<x and i<SECTIONS.size()-1: i+=1
+	var a=SECTIONS[i-1]
+	var b=SECTIONS[i]
+	var prev=SECTIONS[maxi(0,i-2)]
+	var after=SECTIONS[mini(i+1,SECTIONS.size()-1)]
+	var t=clampf((x-a.x)/(b.x-a.x),0.,1.)
+	var da=(b-prev)*((b.x-a.x)/(b.x-prev.x))
+	var db=(after-a)*((b.x-a.x)/(after.x-a.x))
+	return a.lerp(b,t*t*(3.-2.*t))+t*(1.-t)*((1.-t)*da-t*db)
+
 func silhouette(x):
 	var u=clampf((x+.59)/1.143,0.,1.)
-	var h=pow(maxf(.0,sin(PI*pow(u,1.12))),.52 if disc else .78)
-	var base=.068+.016*float(not disc)
+	var h=pow(maxf(.0,sin(PI*pow(u,1.12))),.78)
+	var base=.084
 	var crown=depth*h+.016
-	if not disc and x>.24: crown*=1.-(.23 if tall else .085)*exp(-pow((x-.434)*22.,2.))
-	return lerpf(base,crown,smoothstep(-.59 if disc else -.535,-.42 if disc else -.33,x))
+	if x>.24: crown*=1.-(.23 if tall else .085)*exp(-pow((x-.434)*22.,2.))
+	return lerpf(base,crown,smoothstep(-.535,-.33,x))
 
 func filament(u,v,side):
-	var s=.38 if disc else (1.34 if tall else 1.08)
+	if disc:
+		var path=Vector2(.259,-.371).bezier_interpolate(Vector2(.216,-.517),Vector2(.078,-.623),Vector2(-.09,-.587),u)
+		var width=(v-.5)*(.045*pow(1.-u,1.6)+.004)
+		return Vector3(path.x-width*(1.-u),path.y+width*u,side*(.047+.044*sin(PI*u)))
+	var s=1.34 if tall else 1.08
 	var b=Vector3(.229,-silhouette(.229)*.83,side*.045)
 	var ray=Vector2.ZERO.bezier_interpolate(Vector2(-.11,-.36),Vector2(-.51,-.72),Vector2(-1.06,-.65 if tall else -.57),u)
 	var edge=(v-.5)*(.032*pow(1.-u,2.4)+.003)
@@ -60,12 +96,15 @@ func filament(u,v,side):
 func margin(top,v,start):
 	var a=Vector2(start,silhouette(start)-.018)
 	if disc:
-		var crest=Vector2(.016,.638 if top else .623)
-		if v<.36:
-			return a.bezier_interpolate(Vector2(start-.068,a.y+.121),Vector2(.136,crest.y),crest,v/.36)
-		if v<.86:
-			return crest.bezier_interpolate(Vector2(-.32,crest.y),Vector2(-.52,.419),Vector2(-.603,.246),(v-.36)/.5)
-		return Vector2(-.603,.246).bezier_interpolate(Vector2(-.641,.153),Vector2(-.563,.14),Vector2(-.558,.072),(v-.86)/.14)
+		var root=section(start)
+		a.y=(root.y if top else -root.z)-.018
+		var crest=Vector2(-.052 if top else -.109,.585 if top else .552)
+		if v<.43:
+			return a.bezier_interpolate(a+Vector2(-.078,.16 if top else .098),Vector2(.094,crest.y),crest,v/.43)
+		var fan=Vector2(-.635,.221 if top else .202)
+		if v<.885:
+			return crest.bezier_interpolate(Vector2(-.328,crest.y),Vector2(-.567,.347),fan,(v-.43)/.455)
+		return fan.bezier_interpolate(fan+Vector2(-.027,-.062),Vector2(-.565,.117),Vector2(-.552,.069),(v-.885)/.115)
 	var rise=depth+spec[4 if top else 5]
 	var peak=Vector2((-.83 if top else -.86)-(.16 if tall else .0),rise)
 	if v<.375:
@@ -79,23 +118,36 @@ func vertex(part,u,v):
 	var a=v*2.-1.
 	if part==0:
 		var x=lerpf(-.59,.553,u)
+		if disc:
+			var p=section(x)
+			var center=(p.y+p.z)*.5
+			return Vector3(x,center+(p.y-center)*cos(TAU*v),p.w*sin(TAU*v))
 		var h=silhouette(x)
-		var w = (.158 if disc else .115)*pow(h/depth,.68)
+		var w=.115*pow(h/depth,.68)
 		return Vector3(x,h*cos(TAU*v),w*sin(TAU*v))
 	if part==1:
+		if disc:
+			var span=.244-.045*a*a-.017*pow(absf(a),8.)
+			return Vector3(.024-u*span,a*lerpf(.07,.164,u)+.007*a*sin(PI*u)-.006,.008*sin(u*PI)*cos(a*PI))
 		var streamer=pow(absf(a),22.)*(.27 if tall else .169)
-		var span=.265-.068*a*a if disc else .382+.055*a*a+streamer
-		var h=spec[3]+(.0 if disc else .36*streamer)
+		var span=.382+.055*a*a+streamer
+		var h=spec[3]+.36*streamer
 		return Vector3(-u*span+.034,a*lerpf(.069,h,u)+.018*a*sin(PI*u),.012*sin(PI*u)*cos(PI*a))
+	if disc and part==4:
+		return Vector3(-u*(.242-.043*a*a),u*(.083*a-.012)+.027*sin(PI*u),.023*sin(u*PI))
 	if part==4: return Vector3(-.30*u+.029*a*a*u,.103*a*u-.045*u,.031*sin(u*PI))
 	if part>=5: return filament(u,v,1. if part==5 else -1.)
 	var top=part==2
 	var sign_y=1. if top else -1.
-	var start=(.36 if top else .22) if disc else (.19 if top else .059)
+	var start=(.336 if top else .165) if disc else (.19 if top else .059)
 	var x=lerpf(start,-.55,v)
 	var outer=margin(top,v,start)
 	var lip=.011*pow(.5+.5*cos(TAU*24.*v),2.)*(1.-smoothstep(.24,.42,v))
 	var base=Vector2(x,silhouette(x)-.037)
+	if disc:
+		var p=section(x)
+		base.y=(p.y if top else -p.z)-.029
+		lip=.006*pow(.5+.5*cos(TAU*32.*v),2.)*(1.-smoothstep(.26,.44,v))
 	var edge=base.lerp(outer+Vector2(-lip,lip),u)
 	edge.x+=sin(u*PI)*(.018 if disc else .061)*sin(v*PI)
 	return Vector3(edge.x,sign_y*edge.y,.009*u*sin(v*TAU*24.))
@@ -131,6 +183,7 @@ func make_surface(parent,part,m,n):
 	mat.set_shader_parameter("body_depth",depth)
 	mat.set_shader_parameter("pigment",Color(palette[4]))
 	node.material_override=mat
+	if part>=4: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	skins.append(mat)
 
@@ -180,4 +233,4 @@ func swim(dt):
 func _process(dt):
 	super._process(dt)
 	rotation.x*=.38
-	lips[1].position.y=-.016-.008*(.5+.5*sin(time*5.+rhythm))-.022*chewing
+	lips[1].position.y=(-.051 if disc else -.016)-(.004 if disc else .008)*(.5+.5*sin(time*5.+rhythm))-.014*chewing

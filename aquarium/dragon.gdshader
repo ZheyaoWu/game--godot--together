@@ -151,7 +151,12 @@ vec3 satin(vec3 normal,vec3 eye,vec3 pos,mat4 camera,vec2 skin,float scale_seed,
  if(species==8) zone+=.31*cheek;
  strength*=zone;
  float visibility=smoothstep(.0,.26,nv)*smoothstep(-.09,.28,nl);
- return key_rgb*mix(a,b,shift)*strength*flux*coat*broad*visibility*(.29+.69*lustre);
+ float path=abs(1.46*nv-.64*nl-.42+.16*sin(skin.x*6.+cloud*1.7)+skin.y*.97);
+  float spec=exp(-path*path*104.)*(.49+.51*relief);
+  vec3 iridescence=mix(a,b,smoothstep(.01,.74,shift+.14*spec));
+  vec3 flash_color=mix(iridescence,b,.35)*(.78+.46*scale_seed);
+  return key_rgb*strength*flux*coat*visibility*(.29+.69*lustre)*
+         (iridescence*(.72*broad)+flash_color*spec*1.32);
 }
 
 void fragment(){
