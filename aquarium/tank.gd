@@ -1,6 +1,8 @@
 extends Node3D
 
 var plants := []
+const Sill=preload("res://sill.gd")
+var light_preview=-1
 var amber:MeshInstance3D
 var water := Node3D.new()
 
@@ -180,47 +182,18 @@ func build_interior():
 	for i in range(9):
 		planks.append(preload("res://floor_finish.gd").finish(box(self,Vector3(0,-.19,i-4),Vector3(20,.35,.986),"ba8558")))
 	box(self,Vector3(0,-2,0),Vector3(18,3.4,8),"784127")
-	seed(27)
-	for side in [-1,1]:
+	for side in 2:
 		var pot=Node3D.new()
 		add_child(pot)
 		plants.append(pot)
-		box(pot,Vector3(0,.61,0),Vector3(1.4,1.22,1.4),"c56540")
-		for i in 24:
-			var leaf := MeshInstance3D.new()
-			var height=randf_range(1.6,3.8)
-			var width=randf_range(.22,.45)
-			var st=SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for j in 17:
-				var t=j/16.
-				for k in 7:
-					var u=(k-3)/3.
-					var radius=width*(.015+pow(sin(PI*t),.76))
-					st.set_color(Color.WHITE*(.76+.19*t+.22*exp(-absf(u)*10.)))
-					st.add_vertex(Vector3(u*radius,(t-.5)*height,.44*t*t+radius*(.24*u*u-.17*absf(u))+.05*sin(t*7.+i)*u))
-					if j*k:
-						var idx=j*7+k
-						for v in [idx-8,idx-1,idx,idx,idx-7,idx-8]: st.add_index(v)
-			st.generate_normals()
-			leaf.mesh=st.commit()
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(["548738","8cab32","2c694b","c2d54d"][i%4])
-			mat.roughness=.89
-			mat.metallic_specular=.13
-			mat.vertex_color_use_as_albedo=true
-			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-			leaf.material_override = mat
-			pot.add_child(leaf)
-			leaf.rotation = Vector3(randf_range(-.32,.32),randf_range(-.5,.5),side*randf_range(-.65,.17))
-			leaf.position = Vector3(0,1,0)+leaf.basis.y*height*.47
 
-func room_size(length):
+func room_size(length,options={}):
 	var ratio=20.0/length
 	for i in plants.size():
 		var pot=plants[i]
+		Sill.apply(pot,options,i)
 		pot.scale=Vector3.ONE*ratio
-		pot.position=Vector3((2*i-1)*(5.42+.53*ratio),0,.35-1.35*ratio)
+		pot.position=Vector3((2*i-1)*(5.16+.61*ratio),-.013,.35-1.54*ratio)
 
 var pool: Node3D
 var hose := Node3D.new()
@@ -302,7 +275,10 @@ func illuminate(s,in_gallery=false):
 	var phase=fmod(s.playtime,1200.)
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
-	var morning=smoothstep(0.,5.,phase)*(1.-smoothstep(96.,120.,phase))
+	var morning=smoothstep(0.,22.,phase)*(1.-smoothstep(52.,143.,phase))
+	var main_view=not in_gallery and display_data.is_empty()
+	var tone=light_preview if light_preview>=0 else int(s.get("sill",{}).get("tone",1))
+	tone=clampi(tone,0,2)
 	var rain=preload("res://climate.gd").rain(s)
 	if not in_gallery and display_data.is_empty():
 		if vista_id!=int(s.vista):
@@ -321,10 +297,21 @@ func illuminate(s,in_gallery=false):
 	env.ambient_light_energy=.28+.31*light
 	env.adjustment_enabled=true
 	env.adjustment_saturation=1.1
+	if main_view:
+		# Diffuse fill preserves detail in shaded foliage. Lamp and biology
+		# still use their actual programme, independent of this viewing preset.
+		sun.shadow_blur=1.65
+		sun.light_energy-=light*([.38,.29,.18][tone]+.38*rain)
+		sun.light_color=sun.light_color.lerp(Color("fff5ea") if tone!=2 else Color("ffdeb3"),.56*light)
+		env.ambient_light_energy+=light*(.045+.075*rain)
+		env.adjustment_saturation=1.055
+		morning*=[0.,.79,1.36][tone]*(1.-.95*rain)
+		if get_viewport().get_camera_3d()!=get_child(0): morning=0.
 	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
 	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,brightness))
 	if sediment: sediment.set_shader_parameter("sun",maxf(light*.8,brightness))
+	if in_gallery: sun.shadow_blur=1.35
 	var roam=in_gallery and int(s.vista)==3
 	beams.material.set_shader_parameter("roaming",roam)
 	if roam:

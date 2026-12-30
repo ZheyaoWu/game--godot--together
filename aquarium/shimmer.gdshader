@@ -34,7 +34,7 @@ void fragment(){
 	float caustic=pow(max(0.,1.-abs(ray.y-.21)*5.),5.)*window;
 	float rim=exp(-63.*min(4.16-abs(p.x),1.48-abs(p.y)));
 	if(!mirror_on)reflected=mix(vec3(.055,.25,.31),vec3(.73,.96,1.),window);
-	float light=.48*rim+.64*caustic+.063*crest+.36*smoothstep(.25,.4,slope.y)+.21*pow(crest,6.);
+	float light=.36*rim+.37*caustic+.048*crest+.24*smoothstep(.18,.51,slope.y)+.11*pow(crest,4.);
 	ALBEDO=reflected+sun*light*vec3(.85,.95,1.);
 	ALPHA=fill*(mirror_on?.84+.14*fresnel:.027+.34*fresnel+.42*light);
 }

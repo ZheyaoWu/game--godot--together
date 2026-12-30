@@ -312,7 +312,8 @@ func build_room():
 		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
 		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
 		if absf(i-mid)<w*.29: continue
-		var plant=shop.get_parent().plants[0].duplicate()
+		var plant=Node3D.new()
+		preload("res://sill.gd").apply(plant,shop.state.get("sill",{}),0 if i<mid else 1)
 		add_child(plant)
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)

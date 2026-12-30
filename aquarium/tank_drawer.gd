@@ -55,7 +55,7 @@ func setup_page():
 	var groups=[
 		["日常养护",feed,care,plant,["trim","打理水草",shop.garden.care],breed,brood,health,["net","捞鱼",shop.storage.net_button]],
 		["观赏与探索",hall,trip,camera,["eye","沉浸观察",lens.enter],["tank","切换鱼缸",shop.open_picker],["book","水族日记",shop.diary.entry],tasks,mail],
-		["收藏与配置",store,warehouse,["device","设备",shop.show_page.bind(3)],settings]]
+		["收藏与配置",store,warehouse,["device","设备",shop.show_page.bind(3)],["plant","缸边盆栽",shop.open_sill],settings]]
 	rebuild(groups,fast,tank)
 
 func _process(dt):

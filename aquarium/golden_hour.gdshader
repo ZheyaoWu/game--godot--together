@@ -15,6 +15,6 @@ void sky(){
  float a=cloud(p)*.55+cloud(p*2.9)*.26+cloud(p*6.7)*.13+cloud(p*18.)*.06;
  float w=smoothstep(.556,.69,a)*smoothstep(.04,.21,y);
  c=mix(c,mix(vec3(1.72,1.13,.72),vec3(.87,.68,.64),smoothstep(.53,.83,a)),w);
- c+=vec3(1.,.48,.15)*(.26*exp(-r*3.)+.66*exp(-r*14.)+6.*(1.-smoothstep(.033,.037,r)));
+ c+=vec3(1.,.48,.15)*(.26*exp(-r*3.)+.64*exp(-r*11.)+2.8*(1.-smoothstep(.021,.056,r)));
  COLOR=c;
 }

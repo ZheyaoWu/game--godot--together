@@ -72,6 +72,7 @@ const STOCK = [
 	["星点腹吸鳅",4,196,3,"282337","70b9eb","f2dc95"],
 	["大斑小精灵",2,95,1,"b59b69","f9e9ae","382c24"]]
 const RANK = ["普通","少见","稀有","珍稀"]
+var sill_button=Button.new()
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
 var hatch=preload("res://hatchery.gd").new()
@@ -278,7 +279,7 @@ func enter_creek(local=false):
 var gallery_cache
 var room_key
 func gallery_key():
-	var keys=[state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
+	var keys=[state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
 	for k in state.order:
 		var d=state if k==int(state.tier) else state.racks[str(k)]
 		keys.append([photos.signature(d),d.get("programs"),d.get("extras"),d.get("light_size"),d.get("filter_size"),d.get("layout")])
@@ -571,6 +572,7 @@ func _ready():
 	grid.add_theme_constant_override("v_separation",13)
 	put(board,notice,15,470,900,45)
 	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
+	btn(put(board,sill_button,332,517,266,43),"主缸盆栽与日光",open_sill,true)
 	btn(put(board,equip_btn,704,517,201,43),"野采装备室",open_outfit,true)
 	if staged: await get_tree().process_frame
 	if not get_parent().has_meta("portrait"): hatch.resume_game()
@@ -805,7 +807,7 @@ func translate_hud():
 	else: refresh()
 
 func refresh():
-	get_parent().room_size(20 if viewing else gear.LENGTH[int(state.tier)])
+	get_parent().room_size(20 if viewing else gear.LENGTH[int(state.tier)],state.get("sill",{}))
 	water.visible = state.wet and not viewing
 	get_parent().pool.visible=viewing and nursery
 	if med.room.is_inside_tree():
@@ -841,6 +843,10 @@ func refresh():
 		return
 	caption(hint,"Lv. %d   ·   经验 %d/50     金币 %d     主缸 %d/%d    检疫 %d/%d      "%[level(),int(state.xp)%50,state.coins,previews.size(),CAP,quarantine_count(),state.bays]+["购鱼 +10 经验，首次入缸 +15","每次日出换新，稀有品系出现更少","检疫结束后可手动移入主缸","主缸设备","永久解锁窗景","一瓶 60 次，余量可累加","卵生鱼繁殖缸专用","在鱼缸房间布置家具","寻鱼之旅 · 选择流域"][maxi(page,0)],16)
 
+func open_sill():
+	if preview or walking or viewing or garden.editing or elapsed>=0: return
+	preload("res://sill_editor.gd").new().open(self)
+
 func open_outfit():
 	modal.hide()
 	add_child(preload("res://field_kit.gd").new())
@@ -860,6 +866,7 @@ func show_page(p,msg=""):
 		grid.remove_child(child)
 		child.queue_free()
 	if p<0: return
+	sill_button.visible=p==7 and not viewing and not walking
 	equip_btn.visible=p in [0,1,3,8]
 	shop_footer.size.x=666 if equip_btn.visible else 902
 	shop_footer.visible=p<5

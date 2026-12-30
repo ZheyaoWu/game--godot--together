@@ -5,19 +5,22 @@ uniform float motion;
 uniform bool roaming;
 uniform vec2 source;
 uniform float facing;
+
+// A broad window penumbra. Keep the lower field and centre of the tank clear.
 void fragment(){
 	vec2 uv=UV;
-	float x=(uv.x+.28)/(uv.y+.81);
-	if(roaming) x=(uv.x-source.x)/max(.18,uv.y-source.y+.43);
-	float beams=pow(.5+.5*sin(x*38.+.45*sin(motion*.25)+sin(x*17.)),5.);
-	beams+=.34*pow(.5+.5*sin(x*123.+sin(motion*.4)),8.);
-	float dust=length(fract(uv*vec2(84.,53.)+vec2(motion*.08,sin(motion*.4+uv.x*54.)*.14))-.5);
-	beams+=.64*(1.-smoothstep(.0,.075,dust));
-	float strength=(.045+.19*beams)*(1.-smoothstep(.05,.95,uv.y));
+	float drift=.014*sin(motion*.13)+.008*sin(motion*.047);
+	float strength=0.;
 	if(roaming){
-		float radial=length((uv-source)*vec2(1.65,1.));
-		float edge=pow(abs(uv.x*2.-1.),7.)*.046;
-		strength=mix(edge,(strength+.32*exp(-radial*3.))*exp(-radial*.88),smoothstep(.03,.86,facing));
+		vec2 delta=(uv-source)*vec2(1.65,1.);
+		float r2=dot(delta,delta);
+		strength=(.105*exp(-4.8*r2)+.051*exp(-1.4*r2))*smoothstep(.12,.94,facing);
+	}else{
+		float along=uv.x-.85*uv.y-drift;
+		float pool=.067*exp(-8.*along*along)+.026*exp(-16.*(along-.64)*(along-.64));
+		float falloff=1.-smoothstep(.0,.69,uv.y);
+		float quiet=smoothstep(.04,.31,uv.y)*(1.-smoothstep(.26,.51,abs(uv.x-.5)));
+		strength=(.011+pool)*falloff*(1.-.86*quiet);
 	}
-	COLOR=vec4(1.,.83,.48,intensity*strength);
+	COLOR=vec4(1.,.84,.59,intensity*strength);
 }

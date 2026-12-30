@@ -23,7 +23,7 @@ void fragment(){
 	vec2 wave=mix(a,b,abs(2.*cycle-1.));
 	float rip=wave.x;
 	float broken=wave.y;
-	float glint=smoothstep(2.53,3.18,rip+broken*.72);
+	float glint=.68*smoothstep(2.23,3.36,rip+broken*.72);
 	float fine=sin(39.*p.x+11.*p.z+rip+TIME*2.6)+cos(29.*p.z+broken-TIME*2.3);
 	vec3 n=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(.044*rip+.014*fine,0.,.06*broken-.015*fine));
 	float facing=abs(dot(normalize(VIEW),n));
@@ -51,9 +51,9 @@ void fragment(){
 		vec3 heavens=mix(vec3(.185,.311,.395),vec3(.93,.476,.18),smoothstep(.78,1.,path));
 		float banks=smoothstep(.06,1.56,-shore+.106*rip);
 		ALBEDO=mix(silt,heavens,clamp(.13+.79*edge+.05*broken+.029*fine,0.,1.))*(.59+.41*banks);
-		float spark=pow(max(0.,path),80.)*smoothstep(.65,1.17,ripples+.12*broken)*smoothstep(.015,.26,edge);
-		ALBEDO+=vec3(1.,.64,.244)*(spark*2.84+.13*film+.22*glint)+.36*foam;
-		ALPHA=clamp(.34+.43*deep+.29*edge+.35*spark,.31,.97);
+		float spark=pow(max(0.,path),54.)*smoothstep(.62,1.25,ripples+.12*broken)*smoothstep(.015,.26,edge);
+		ALBEDO+=vec3(1.,.64,.244)*(spark*1.63+.13*film+.22*glint)+.36*foam;
+		ALPHA=clamp(.34+.43*deep+.29*edge+.22*spark,.31,.97);
 	}
 	if(!yellow){
 		float channel=smoothstep(.18,2.3,-shore);
