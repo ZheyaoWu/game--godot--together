@@ -64,6 +64,7 @@ func build(obj,k,id,variant=0,specimen=0):
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	node.material_override=mat
 	obj.add_child(node)
+	if timber: obj.set_meta("is_bole",true)
 	obj.set_meta("caps",capsules)
 	obj.set_meta("swim_caps",swim_caps)
 	obj.set_meta("points",bounds)

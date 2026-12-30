@@ -34,6 +34,12 @@ var jaw=Node3D.new()
 var impulse=0.
 var wait_for=0.
 var feeding=0.
+var latch={}
+var grazing=""
+var contact=false
+var lip
+var last_face=-1
+var rest_time=1.
 var depth=0.
 var prime=false
 static var pieces={}
@@ -120,6 +126,7 @@ func surface(id,u,v):
 
 func _ready():
 	rng.randomize()
+	rest_time=rng.randf_range(.7,3.1)
 	form_id=kind-15 if kind<17 else kind-44
 	dimensions=BUILD[form_id]
 	prime=not female and not subadult
@@ -143,10 +150,13 @@ func _ready():
 		oval(jaw,Vector3(.033,-.006,0),Vector3(.074,.008,.134),"513325")
 		oval(jaw,Vector3(.024,.011,0),Vector3(.074,.025,.143),"ddb072")
 	else:
-		var disc=art.hoop(jaw,Vector3.ZERO,.046 if form_id==8 else .037,.008,"e3be8c")
-		disc.scale.z=1.38
-		disc.rotation.z=-.27
-		oval(jaw,Vector3.ZERO,Vector3(.065,.016,.083),"734538")
+		# The soft lip has to extend beyond the lower contour of the head.
+		var radius=.046 if form_id==8 else .037
+		oval(jaw,Vector3(-.016,-.007,0),Vector3(.143,.047,.152),"d7aa77")
+		lip=art.hoop(jaw,Vector3(-.008,-.026,0),radius,.009,"f4ca96")
+		lip.scale.z=1.36 if form_id>=6 else 1.59
+		oval(jaw,Vector3(-.008,-.026,0),Vector3(1.87,.29,2.62)*radius,"8e533f")
+		oval(jaw,Vector3(-.007,-.033,0),Vector3(.88,.14,1.42)*radius,"512f2a")
 	if form_id<6:
 		var cup=art.hoop(self,Vector3(.119,-depth,0),.073,.014,"cdad81")
 		cup.scale.x=1.38
@@ -170,6 +180,7 @@ func _ready():
 	choose_goal()
 
 func swim(dt):
+	if latch and not servicing and bay<0: return
 	if servicing or bay>=0:
 		super.swim(dt)
 		return
@@ -205,12 +216,19 @@ func _process(dt):
 	super._process(dt)
 	var fold=smoothstep(.035,.75,speed+.23*absf(steering))
 	feeding=(1.-fold)*smoothstep(.18,.76,sin(2.7*time+rhythm_offset*TAU)) if form_id>=4 else 0.
+	if latch: feeding=1. if contact else 0.
 	var rasp=feeding*(.5+.5*sin(time*(22. if form_id==5 else 16.)))
 	jaw.rotation.z=-.17*chewing-.22*rasp
 	jaw.position.x=.497+.012*rasp
+	if lip:
+		lip.scale.x=1.+.16*rasp
+		jaw.scale=Vector3(1.+.04*rasp,1.,1.+.097*rasp)
+		if contact:
+			jaw.rotation.z=.045*rasp
+			jaw.position.x=.497+.004*rasp
 	rotation.x*=.14 if flat else .33
 	rotation.z+=.017*sin(time*3.)*(1.-fold)-.035*rasp
 	for j in 2:
 		var side=2*j-1
-		fins[j].rotation=Vector3(side*.068*sin(phase+j),side*(.07 if flat else .82-.61*fold+.18*sin(phase+j)),.014 if flat else .164-.11*fold)
+		fins[j].rotation=Vector3(side*.068*sin(phase+j),side*(.07+.046*sin(time*6.+j) if flat else .82-.61*fold+.18*sin(phase+j)),.014 if flat else .164-.11*fold)
 	for skin_mat in skins: skin_mat.set_shader_parameter("fold",fold)

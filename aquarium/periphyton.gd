@@ -7,6 +7,35 @@ var signature=[]
 var rng=RandomNumberGenerator.new()
 var st
 var count=0
+var soft_spots=[]
+var glass=[]
+var tint=Color.WHITE
+
+func traces(mat,spots):
+	var marks=PackedVector4Array(spots)
+	marks.resize(16)
+	mat.set_shader_parameter("bite_count",spots.size())
+	mat.set_shader_parameter("bites",marks)
+
+func bite(g,obj,p,size):
+	var film=g.shop.state.get("film")
+	if not film or film.mass[0]+film.mass[2]<=0.: return
+	var spots=glass
+	var mat
+	var radius=.108*size
+	if obj:
+		p=obj.transform.affine_inverse()*p
+		radius/=obj.scale.x
+		if not obj.has_meta("traces"): obj.set_meta("traces",[])
+		spots=obj.get_meta("traces")
+		mat=obj.get_child(0).material_override
+	elif is_instance_valid(layer): mat=layer.material_override
+	var total=film.mass[0]+film.mass[2]
+	for k in [0,2]:
+		film.mass[k]=maxf(0.,film.mass[k]-.00064*size*film.mass[k]/total)
+	spots.append(Vector4(p.x,p.y,p.z,radius))
+	if spots.size()>16: spots.pop_front()
+	if mat: traces(mat,spots)
 
 static func initial():
 	var history=[]
@@ -76,11 +105,12 @@ func emit(v,tint):
 	st.set_color(tint)
 	st.add_vertex(v)
 
-func disk(p,r,c,flat,rough):
-	var last=p+Vector3.RIGHT*r
+func disk(p,r,c,flat,rough,side=false):
+	var axis=Vector3.BACK if side else Vector3.RIGHT
+	var last=p+axis*r
 	for j in range(1,15):
 		var t=j*TAU/14.
-		var v=p+Vector3(cos(t),0. if flat else sin(t),sin(t) if flat else 0.)*r*(1. if j==14 else rng.randf_range(1.-rough,1.+rough))
+		var v=p+(axis*cos(t)+(Vector3.BACK if flat else Vector3.UP)*sin(t))*r*(1. if j==14 else rng.randf_range(1.-rough,1.+rough))
 		tri(p,last,v,c)
 		last=v
 
@@ -104,15 +134,24 @@ func draw(g):
 	var stages=a.mass.map(func(v):return floori(v*25.))
 	stages.append(floori(g.waterline()*10.))
 	if is_instance_valid(layer):
-		layer.material_override.albedo_color=Color.WHITE.lerp(Color("8597bb"),1.-clampf(g.tank.sun.light_energy+float(s.devices[2])*.46,0.,1.))
+		tint=Color.WHITE.lerp(Color("8597bb"),1.-clampf(g.tank.sun.light_energy+float(s.devices[2])*.46,0.,1.))
+		layer.material_override.set_shader_parameter("light_tint",Vector3(tint.r,tint.g,tint.b))
 	if signature==stages: return
+	soft_spots.clear()
+	if stages[0]+stages[2]==0: glass.clear()
 	signature=stages
 	if is_instance_valid(layer): layer.queue_free()
 	layer=null
 	var hard=[]
 	var leaves=[]
 	for n in g.models:
-		if n.has_meta("points") and n.get_meta("points").size(): hard.append(n)
+		if n.has_meta("points") and n.get_meta("points").size():
+			hard.append(n)
+			var surface=n.get_child(0).material_override
+			surface.set_shader_parameter("film",Vector2(a.mass[0],a.mass[2]))
+			if stages[0]+stages[2]==0:
+				n.set_meta("traces",[])
+				surface.set_shader_parameter("bite_count",0)
 		elif not n.has_meta("sheet"):
 			var plant=n.get_node_or_null("Crop")
 			if not plant: plant=n
@@ -132,6 +171,7 @@ func draw(g):
 					p.x=signf(x)*(3.52-.069*patch)+rng.randf_range(-.17,.17)
 				if i==0 and patch%2:
 					p.z=rng.randf_range(-1.,1.)
+				if i!=1 and p.z>1.4 and p.y<g.waterline()-.21: soft_spots.append(p)
 				for j in 24:
 					var v=p+Vector3(rng.randfn(0.,.31 if i==2 else .118),rng.randfn(0.,.49 if i==2 else .134),0.)
 					if absf(v.x)>4.05 or (p.z<1.4 and absf(p.z+v.y-p.y)>1.39) or v.y<.24 or v.y>g.waterline()-.14: continue
@@ -139,7 +179,12 @@ func draw(g):
 					if p.z<1.4:
 						v.z+=v.y-p.y
 						v.y=g.height_at(v)+.006
-					disk(v,rng.randf_range(.38,1.)*[.052,.021,.161][i],c,p.z<1.4,.05 if i==1 else .33)
+					var radius=rng.randf_range(.38,1.)*[.052,.021,.161][i]
+					disk(v,radius,c,p.z<1.4,.05 if i==1 else .33)
+					if i!=1 and p.z>1.4 and j%3==0:
+						var save=rng.state
+						disk(Vector3(4.12 if patch%4<2 else -4.12,v.y,v.x*.3),radius,c,false,.25,true)
+						rng.state=save
 				continue
 			p.z=rng.randf_range(-1.,1.)
 			p.y=g.height_at(p)+.008
@@ -174,11 +219,10 @@ func draw(g):
 		layer=MeshInstance3D.new()
 		layer.mesh=st.commit()
 		layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://film_surface.gdshader")
+		mat.set_shader_parameter("light_tint",Vector3(tint.r,tint.g,tint.b))
+		traces(mat,glass)
 		mat.render_priority=3
 		layer.material_override=mat
 		g.root.add_child(layer)

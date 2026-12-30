@@ -11,12 +11,17 @@ var stream_plane=MeshInstance3D.new()
 var bed=ShaderMaterial.new()
 var submerged=false
 
+var route=""
+var reach_id=-1
+const Tributary=preload("res://tributary_land.gd")
 var local=false
 var river=false
 
 const LIMIT=160.
 const Reach=preload("res://estuary.gd")
 func bend(z):
+	if reach_id>=0:
+		return 3.1*sin(z*Tributary.MEANDER[reach_id]+reach_id)+.88*cos(.238*z+reach_id*.72)
 	if absf(z)>106.:
 		var bank=signf(z)
 		var line=(3.21 if river else 4.85)*sin(z*.093+bank*1.75)+1.2*sin(z*.22)
@@ -30,6 +35,8 @@ func bend(z):
 	return 2.45*sin(z*.18)+.78*sin(z*.33)
 
 func width(z):
+	if reach_id>=0:
+		return Tributary.SPAN[reach_id]+1.01*sin(.105*z+reach_id)+.47*sin(z*.28)+1.39*smoothstep(85.,150.,z)
 	if absf(z)>106.:
 		var w=(13.4 if z>0 else 10.4) if river else ((4.65 if z>0 else 7.95) if local else (8.45 if z>0 else 5.6))
 		return lerpf(width(signf(z)*106.),w+1.45*sin(.14*z)+.45*cos(.29*z),smoothstep(106.,124.,absf(z)))
@@ -74,7 +81,7 @@ func flow_at(p,w,cx,tangent):
 			var side=delta-tangent*along
 			if side.length_squared()<rock[1]*rock[1]*1.36:
 				speed*=.17+.65*smoothstep(rock[1],3.1*rock[1],along)
-	return tangent*speed
+	return tangent*speed*(Tributary.FLOW[reach_id] if reach_id>=0 else 1.)
 
 func refuge(p,threat,stone_only):
 	var best=INF
@@ -110,6 +117,13 @@ func ground(x,z):
 
 func bottom_at(x:float,z:float,offset:float) -> float:
 	var r=absf(offset)
+	if reach_id>=0:
+		var pool=.5+.5*cos(z*.165+reach_id)
+		var channel=-.61-.24*pool-1.83*pow(pool,3.)*(1.-smoothstep(.0,.56,absf(offset-.15*sin(z*.27))))
+		var h=maxf(0.,r-1.)*Tributary.SPAN[reach_id]
+		var rise=h*Tributary.GRADE[reach_id]*(.74+.26*sin(.23*z+offset))
+		if reach_id==4: rise=floor(rise)*.88+.12*rise+smoothstep(.65,.97,rise-floor(rise))*.88
+		return lerpf(channel,.12,smoothstep(.44,1.03,r))+rise+.045*sin(x*2.8+z)+.04*cos(z*2.1-x)
 	# A thalweg that crosses the channel, leaving a shelf on the inside bend.
 	var cut=1.-smoothstep(.05,.62,absf(offset-.25*sin(z*.075)))
 	var pool_depth=smoothstep(.13,.98,.5+.5*cos(z*.131+.85))
@@ -288,6 +302,18 @@ func terrain():
 	add_child(plane)
 
 func build(cam):
+	reach_id=preload("res://watersheds.gd").SITES.keys().find(route)
+	if reach_id>=0:
+		rng.seed=8103+reach_id*107
+		terrain()
+		Tributary.dress(self,reach_id)
+		finish_scene(cam)
+		var tint=Color(preload("res://watersheds.gd").SITES[route][7]).srgb_to_linear()
+		stream.set_shader_parameter("watershed_tint",Vector3(tint.r,tint.g,tint.b))
+		sun.rotation_degrees=Vector3([-38,-58,-46,-57,-28,-54,-23][reach_id],-29,0)
+		env.sky.sky_material.sky_horizon_color=Color(["ffeac3","b2d9cf","ccebf9","aceaea","ffce92","b9dfcf","ffc386"][reach_id])
+		if reach_id in [4,6]: sun.light_color=Color("ffd193")
+		return
 	rng.seed=90013 if local else 74138
 	terrain()
 	if river:
@@ -479,10 +505,12 @@ func light(wet):
 
 func water_light(mix_water,power,density):
 	var hue=Color("ab8855" if river else "438f91" if local else "509791")
+	if reach_id>=0: hue=Color(preload("res://watersheds.gd").SITES[route][7])
 	env.ambient_light_color=Color("d5eafa").lerp(Color("ffe5bc" if river else "cefff4"),mix_water)
 	env.ambient_light_energy=lerpf(.43,.68*power,mix_water)
 	env.fog_light_color=Color("ffd9a9" if river else "89b9ad").lerp(hue,mix_water)
-	env.fog_density=lerpf(.009 if river else .013,density,mix_water)
+	env.fog_density=lerpf(Tributary.HAZE[reach_id] if reach_id>=0 else (.009 if river else .013),density,mix_water)
+	if reach_id in [4,6]: env.fog_light_color=Color("f6c291").lerp(hue,mix_water)
 	env.fog_sky_affect=lerpf(.08,.74,mix_water)
 	sun.light_energy=1.1*lerpf(1.,power,mix_water)
 

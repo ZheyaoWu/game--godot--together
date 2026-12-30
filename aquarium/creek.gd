@@ -4,12 +4,15 @@ const Land=preload("res://brook_land.gd")
 var shop
 var local=false
 var river=false
+var route=""
 var encounter
 
 func area():
+	if route!="": return route
 	return "yellow" if river else local
 
 func region():
+	if route!="": return Logbook.Routes.SITES[route][0]
 	return Logbook.YELLOW if river else Logbook.CHINA if local else Logbook.REGION
 
 var samples=[]
@@ -149,7 +152,8 @@ func _ready():
 	main.beams.hide()
 	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
 	for sound in main.find_children("*","AudioStreamPlayer",true,false): sound.stream_paused=true
-	world.local=local
+	world.route=route
+	world.local=local or (route!="" and route!="morona")
 	world.river=river
 	data=Logbook.population(shop.state,area())
 	free_space=shop.state.bays-shop.quarantine_count()
@@ -172,6 +176,9 @@ func _ready():
 	fishing.setup(self)
 	if river: fishing.choose(1)
 	sounds()
+	if route!="":
+		Logbook.Routes.populate(self)
+		return
 	for j in 70:
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.,-34.,-46.,-58.,-67.,24.,36.,49.,62.][group]
@@ -226,8 +233,9 @@ func add_wild(e,stream_z,j):
 	model.courting=true
 	add_child(model)
 	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
-	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
+	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if world.local else 1)
 	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
+	if e.id>=62: model.scale=Vector3.ONE*e.cm*.031
 	if e.id==60: model.scale=Vector3.ONE*.19*e.stride
 	if e.id in [33,34,38,56,57,58,59,61]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
 	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
@@ -357,6 +365,10 @@ func sounds():
 
 func footing(p):
 	var h=world.ground(p.x,p.z)
+	if route=="lantau" and absf(p.z-2.)<.92:
+		var u=(p.x-world.bend(2.))/(world.width(2.)+1.4)
+		var deck=.62+1.73*(1.-u*u)
+		if absf(u)<1. and p.y>deck+.47: h=maxf(h,deck)
 	if river and p.z>=90.94 and p.z<=96.46 and absf(p.x-world.bend(91.)+world.width(91.))<1.65: h=maxf(h,.88)
 	for rock in world.rocks:
 		if absf(rock[0].z-p.z)>1.6: continue
@@ -399,9 +411,10 @@ func walk(dt):
 		p.y+=travel.y+dt*(motion.rise+.034*sin(time*1.78)+.012)
 		water_depth=maxf(0.,maxf(h+1.55,.23)-p.y)
 	else:
-		water_depth=clampf(water_depth-motion.rise*dt,0.,maxf(0.,-h-.1))
+		var limit=1.26 if route!="" and h<-.49 else maxf(0.,-h-.1)
+		water_depth=clampf(water_depth-motion.rise*dt,0.,limit)
 	var y=maxf(h+.29,maxf(h+1.55,.23)-water_depth)
-	if h>-.7: y=h+1.55
+	if h>(-.49 if route!="" else -.7): y=h+1.55
 	if not dive.return_up or p.y>.13: p.y=lerpf(p.y,y,1.-exp(-dt*12.))
 	p.y=maxf(p.y,h+.25)
 	walker.ground="wade" if h<-.015 else ("rock" if h>world.ground(p.x,p.z)+.01 else "grass")
@@ -451,6 +464,9 @@ func wild_goal(f,goal,away,dt):
 	var stream=world.current(p)
 	var distance=away.length()
 	var alert=[1.65,1.07,1.14,1.92,2.26,.86][nature]+(1.36 if fast else 0.)
+	# Bottom residents hold station until a diver closes the gap. A sprint
+	# still startles them outside the reach of the sampling tube.
+	if route!="" and not fast: alert*=.54 if f.e.id in [66,67] else .66
 	if not fishing.mode and not camera_mode and world.submerged:
 		if dip.quiet: alert*=.62
 		if dip.kind==3: alert*=.5
@@ -497,6 +513,21 @@ func wild_goal(f,goal,away,dt):
 	var id=f.e.id
 	var beat=time+f.e.slot*2.414
 	var pulse=sin(time*.67+floori(f.e.slot/5.)*2.16)
+	if id>=62:
+		var rest=f.home
+		var drift=sin(.85*beat)
+		var u=smoothstep(.46,.91,drift)
+		if id<64:
+			f.intent="短冲" if u>0. and u<1. else "守石"
+			rest+=Vector3(.39*u,0.,.16*u)
+		elif id==68:
+			f.intent="结伴觅食"
+			rest+=Vector3(.47*sin(time*.66+floori(f.e.slot/5.)),.07,.42*sin(time*.41))
+		else:
+			f.intent="刮藻" if u<.8 else "贴石"
+			rest+=Vector3(.12*cos(beat*.77),0.,.26*sin(.51*beat)+.084*u)
+		rest.y=world.ground(rest.x,rest.z)+(.138 if id==68 else .042)
+		return rest
 	if id==38 and f.has("air_at") and time>=f.air_at and f.cool<=0.:
 		if f.air_end<=0.: f.air_end=time+2.3
 		if time<f.air_end:
@@ -567,7 +598,7 @@ func animate_fish(dt):
 	for f in active:
 		var m=f.model
 		var i=f.e.slot
-		var bottom=local and f.e.id in [31,32]
+		var bottom=f.e.id in [31,32] or f.e.id>=62
 		var goal=f.home if bottom else river_goal(f)
 		if river or f.e.id==61:
 			var layer=world.ground(goal.x,goal.z)
@@ -575,7 +606,7 @@ func animate_fish(dt):
 			elif f.e.id in [58,59]: goal.y=lerpf(layer,-.18,.38 if f.e.id==58 else .61)
 			else: goal.y=(-.38 if f.e.id==57 else -.68)+.14*cos(time+i)
 		var away=m.position-cam.position
-		if bottom:
+		if bottom and f.e.id<62:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
 			var hop=smoothstep(.63,.98,sin(time*(1.84 if f.e.id==31 else 2.31)+i))
 			goal=rest+Vector3(.55*hop,0.,-.24*hop)
@@ -604,13 +635,17 @@ func animate_fish(dt):
 		var p=m.position+f.speed*dt
 		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*(.85 if river else .58),world.bend(p.z)+world.width(p.z)*(.85 if river else .58))
 		var bed=world.ground(p.x,p.z)
-		if local and f.e.id in [31,32]:
+		if bottom:
 			for rock in world.rocks:
 				if absf(rock[0].z-p.z)>1.6: continue
 				var r=rock[1]
 				var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
 				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
-			bed=minf(-.48,bed)
+			if route!="" and bed>-.25:
+				p=m.position.lerp(f.home,dt*1.4)
+				f.alarm=0.
+				bed=world.ground(p.x,p.z)
+			bed=minf(-.31 if route!="" else -.48,bed)
 			p.y=clampf(p.y,bed+.024,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
 		else:
 			var clearance=.22 if f.e.id in [33,34,38] else .085
@@ -632,9 +667,13 @@ func animate_fish(dt):
 		f.yaw=turn
 		m.heading+=turn*dt
 		m.steering=lerpf(m.steering,turn*.14,1.-exp(-dt*10.))
-		m.speed=(f.speed-flow).length()
+		m.speed=f.speed.length() if bottom and f.intent!="追饵" else (f.speed-flow).length()
 		var tilt=clampf(f.speed.y,-.36,.36)
-		if f.intent in ["探底觅食","刮藻"]:
+		if route!="" and f.intent in ["守石","贴石","刮藻"]:
+			var axis=Vector3(cos(m.heading),0,-sin(m.heading))*.092
+			tilt=clampf(atan((world.ground(p.x+axis.x,p.z+axis.z)-world.ground(p.x-axis.x,p.z-axis.z))/.184),-.48,.48)
+			if f.intent=="刮藻": tilt-=.059*sin(time*9.+i)
+		elif f.intent in ["探底觅食","刮藻"]:
 			tilt-=.38*smoothstep(-.77,.38,cos((time+i*2.414)*4.))
 		if f.intent=="浮头换气": tilt=.23
 		m.pitch=lerpf(m.pitch,tilt,1.-exp(-dt*8.))

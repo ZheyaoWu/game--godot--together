@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never;
 uniform bool yellow=false;
+uniform vec3 watershed_tint = vec3(-1.);
 uniform bool mountain=false;
 varying vec3 p;
 varying float shore;
@@ -61,6 +62,7 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,canopy,channel*(.21+.46*cover));
 		ALPHA=clamp(ALPHA+channel*(mountain?.08:.19),.22,.98);
 	}
+	if(watershed_tint.x>=0.) ALBEDO=mix(ALBEDO,watershed_tint*(.56+.19*rip),.28);
 	if(CAMERA_POSITION_WORLD.y<.015){
 		float sub=smoothstep(-.015,.072,-CAMERA_POSITION_WORLD.y);
 		vec3 under=mix(vec3(.035,.23,.215),vec3(.38,.78,.70),leaves);

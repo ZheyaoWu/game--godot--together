@@ -149,3 +149,17 @@
 - [红鼻剪刀游动研究](https://journals.plos.org/ploscompbiol/article?id=10.1371%2Fjournal.pcbi.1005933)用于短冲和滑行。体侧色带和鳍参考[亚马逊观赏鱼资料](https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/1177428/1/AmazonianOrnamentalFish.pdf#page=28)、[刚果灯](https://www.seriouslyfish.com/species/phenacogrammus-interruptus)、[柠檬灯](https://www.seriouslyfish.com/species/hyphessobrycon-pulchripinnis/)、[钻石灯](https://www.pierrewildlife.com/searchspecies/fishes/characins/characidae/moenkhausiapittieri/)与[黑裙鱼](https://en.bdfish.org/2011/07/black-skirt-tetra-gymnocorymbus-ternetzi-boulenger-1895/)。
 - [麦穗鱼](https://invasivespeciesni.co.uk/wp-content/uploads/2024/10/NIEA-ID-Guide-Pseudorasbora-parva-Topmouth-Gudgeon-V3-Oct24.pdf#page=1)取小而上斜的口。[神仙鱼胸鳍划水](https://www.fishbase.org/physiology/SwimTypeSummary.php?speccode=4717)与[七彩觅食研究](https://stars.library.ucf.edu/facultybib2000/241/)用于悬停和姿态设计。雷龙参考前节各物种资料。
 - 体型曲线、亮度、斑纹间隔、巡游节拍、温带和繁育计时为游戏近似。花色品系共享物种行为。繁育沿用卵生和石巢玩法，未模拟枝牙虾虎幼体入海阶段。刮藻表现为取食动作，不额外结算除藻。
+
+## v0.76 · 七条野采路线
+
+每条路线选一个有采集或调查记录的水系。游戏的岸形、植被组合、可潜水深度、栖息带和密度均作了艺术化设计，地图不标真实采集点。小鱼沿用小港虾虎的野外放大显示，回缸按体长和鱼缸尺寸显示。
+
+- 大地塘河的双斑吻虾虎 *Rhinogobius duospilus* 见[香港渠务署溪流调查名录](https://www.dsd.gov.hk/EcoDMS/pdf/Tai%20Tei%20Tong%20Stream%20Species%20list%20for%20download%20r3.pdf#page=2)。
+- 海丰莲花山溪流的周氏吻虾虎 *Rhinogobius zhoui* 见[物种描述](https://agris.fao.org/search/en/providers/125088/records/68514b7baab9439e79fc0ea9)。
+- 宜兰梗枋溪的紫身枝牙虾虎 *Stiphodon atropurpureus* 对应[台湾鱼类资料库的 ASIZP0072543 标本](https://fishdb.sinica.edu.tw/taxon/15416-fishdb/specimen)。
+- 苏拉威西卢武克的西蒙氏枝牙虾虎 *Stiphodon semoni* 见[比亚克河调查](https://ejournal-balitbang.kkp.go.id/index.php/jppi/article/download/13663/9532#page=2)。取浅急流、砾石与清水作环境参考。
+- 越南中部香江水系的线纹平鳍鳅 *Sewellia lineolata* 见[分布汇编](https://www.dcceew.gov.au/sites/default/files/documents/draft-tor-sewellia-lineolata.pdf#page=3)。
+- 砂拉越沙东河水系 Kuhas 溪的星点腹吸鳅 *Gastromyzon scitulus* 取自[加州科学院鱼类目录](https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=68983)。
+- 秘鲁洛雷托莫罗纳河的大斑小精灵 *Otocinclus macrospilus* 取自[加州科学院模式产地记录](https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=5283)。
+
+本版把上版的刮藻动作接入藻相系统。枝牙虾虎腹鳍、平鳍鳅类宽展的偶鳍和小精灵的口盘各保留原有形态，游戏用口部落点和身体朝向近似吸附。每次刮食只少量减少褐藻和绿尘藻。余量随缸保存，局部痕迹只在当前场景中短暂保留。

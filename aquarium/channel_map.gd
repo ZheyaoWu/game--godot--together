@@ -37,6 +37,10 @@ func _draw():
 	draw_string(face,Vector2(16,25),"河道图     M 收起",0,184,16,Color("ffe6ac"))
 	for zone in zones:
 		draw_string(face,Vector2(109,zone[0]+4),zone[1],0,92,14,Color("d8efe1"))
+	if host.route!="":
+		for j in range(0,host.fish.size(),3):
+			var p0=host.fish[j].home
+			draw_circle(point(p0.x,p0.z),1.85,Color("8eeecc"))
 	for item in host.samples:
 		var v=item.obj.position
 		draw_circle(point(v.x,v.z),1.9,Color("ade179"))
@@ -47,4 +51,4 @@ func _draw():
 	draw_circle(pos,6.,Color("10383e"))
 	draw_circle(pos,4.,Color("ffe086"))
 	draw_line(pos,pos+d*14.,Color("ffe086"),2.4,true)
-	draw_string(face,Vector2(13,382),"● 你   ·   绿点为采集物" if host.local or host.river else "● 你   ·   短线为朝向",0,186,13,Color("ffedc4"))
+	draw_string(face,Vector2(13,382),"● 你   ·   绿点为栖息带" if host.route!="" else "● 你   ·   绿点为采集物" if host.local or host.river else "● 你   ·   短线为朝向",0,186,13,Color("ffedc4"))

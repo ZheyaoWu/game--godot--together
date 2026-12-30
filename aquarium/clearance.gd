@@ -1,6 +1,7 @@
 extends Node
 
 # Fish and hardscape use short capsules in tank coordinates.
+const Graze=preload("res://grazing.gd")
 var shop
 var solids=[]
 var slices={}
@@ -18,6 +19,7 @@ func obstacles():
 	solids.clear()
 	plants.clear()
 	timber.clear()
+	var owners=[]
 	var tank=shop.get_parent()
 	var local=tank.global_transform.affine_inverse()
 	for i in shop.garden.models.size():
@@ -26,6 +28,7 @@ func obstacles():
 		if k in [2,3]:
 			for c in obj.get_meta("swim_caps",[]):
 				solids.append([obj.transform*c[0],obj.transform*c[1],c[2]*obj.scale.x])
+				owners.append(obj)
 				if k==3: timber.append(solids.back())
 		elif k>=4 and k not in [15,16]:
 			if not obj.has_meta("canopy"):
@@ -51,9 +54,11 @@ func obstacles():
 
 	# Bin by tank length so fine twigs across the tank are skipped each frame.
 	slices.clear()
-	for c in solids:
+	for idx in solids.size():
+		var c=solids[idx]
 		var box=AABB(c[0],Vector3.ZERO).expand(c[1]).grow(c[2])
 		c.append(box)
+		if idx<owners.size(): c.append(owners[idx])
 		for x in range(floori(box.position.x-.5),floori(box.end.x+.5)+1):
 			if not slices.has(x): slices[x]=[]
 			slices[x].append(c)
@@ -246,7 +251,10 @@ func startle(source,caught,selected=[]):
 		plan(f)
 
 func _process(dt):
-	if shop.garden.editing: return
+	if shop.garden.editing:
+		for f in shop.residents():
+			if f.get("latch"): Graze.cancel(f)
+		return
 	var fish=[]
 	if shop.viewing:
 		for f in shop.get_parent().pool.get_children():
@@ -264,7 +272,7 @@ func _process(dt):
 			habitat.tend(self,fish,shop.state.playtime)
 			corridors(fish)
 		for f in fish:
-			if shop.viewing: continue
+			if shop.viewing or f.get("latch"): continue
 			if f.servicing and not f.inspect and not f.cover and f.reaction_time<.25:
 				var shelter=refuge(f,f.intake)
 				if shelter!=null:
@@ -283,6 +291,12 @@ func _process(dt):
 						best_gap=dist
 						f.shelter=spot
 			plan(f)
+	var fixed={}
+	if not shop.viewing:
+		for f in fish:
+			if f.get("form_id") in [4,5,6,7,8]:
+				Graze.update(f,self,dt)
+				if f.latch: fixed[f]=true
 	# Cache world-space centres and broad phase radii, update after contact.
 	var centres=PackedVector3Array()
 	var radii=PackedFloat32Array()
@@ -299,15 +313,18 @@ func _process(dt):
 				if centres[i].distance_squared_to(centres[j])>r*r: continue
 				var other=fish[j]
 				if f.bay!=other.bay: continue
-				var shift=push(a,body(other))*.5
+				if fixed.has(f) and fixed.has(other): continue
+				var shift=push(a,body(other))*(1. if fixed.has(f) or fixed.has(other) else .5)
 				if shift.is_zero_approx(): continue
 				displaced=true
-				f.position+=shift
-				other.position-=shift
-				bounds(other)
+				if not fixed.has(f): f.position+=shift
+				if not fixed.has(other):
+					other.position-=shift
+					bounds(other)
 				centres[i]=f.position
 				centres[j]=other.position
 				a=body(f)
+			if fixed.has(f): continue
 			if not shop.viewing:
 				var box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
 				var nearby=slices.get(floori(f.position.x),[]) if f.scale.x<.42 else solids

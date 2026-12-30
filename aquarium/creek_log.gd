@@ -3,6 +3,7 @@ extends RefCounted
 # Field Museum IR28, Appendix 5, Bajo Algodón column. Schools are a
 # composite of the survey area, not a reconstruction of a single station.
 # https://museohn.unmsm.edu.pe/docs/pub_ictio/RI28FishesHidalgoMaldonado-Ocampo2016.pdf
+const Routes=preload("res://watersheds.gd")
 const REGION="秘鲁 · 阿尔戈东河下游"
 const CHINA="浙江松阳 · 瓯江水系 / 松阴溪支流小港"
 const YELLOW="河南 · 黄河金滩湾"
@@ -13,6 +14,7 @@ const SCHOOLS=[16,28,29,28,29,16]
 static func atlas(shop):
 	shop.grid.get_parent().scroll_vertical=0
 	shop.notice.text="地形与溪段名为创作。鱼种按流域调查选取，数量和具体落点为游戏设计。"
+	Routes.cards(shop)
 	for east in ["yellow",true,false]:
 		var card=Panel.new()
 		card.custom_minimum_size=Vector2(426,344)
@@ -31,6 +33,11 @@ static func atlas(shop):
 		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
 
 static func spot(p,east=false):
+	if Routes.SITES.has(east):
+		var i=0
+		for threshold in [-114.,-71.,-30.,23.,66.,115.]:
+			if p.z>threshold: i+=1
+		return Routes.SITES[east][5].split(" ")[i]
 	if p.z< -108.: return "丹崖渡" if east is String else ("云门潭" if east else "藤帘湾")
 	if p.z>108.: return "芦雪洲" if east is String else ("枫溪口" if east else "睡莲汊")
 	if p.z< -70.: return "菹草浅湾" if east is String else ("石笋急峡" if east else "沉林汊")
@@ -48,6 +55,11 @@ static func spot(p,east=false):
 	return "南岸浅湾"
 
 static func population(s,east=false):
+	if Routes.SITES.has(east):
+		s.merge({"tributaries":{}})
+		if not s.tributaries.has(east):
+			s.tributaries[east]={"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)}
+		return s.tributaries[east]
 	if east is String:
 		s.merge({"huanghe":{"generation":{},"seen":{},"basket":[],"seed":randi_range(1000,900000)}})
 		return s.huanghe
@@ -74,6 +86,7 @@ static func specimen(data,slot,breed):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(data.seed)+slot*701+gen*491
 	var prefix="河" if breed in [33,34,38,56,57,58,59] else "港" if breed in [30,31,32,61] else "溪" if breed==16 else "棉"
+	if breed>=62: prefix=["塘","莲","梗","椰","香","星","莫"][breed-62]
 	return {"id":breed,"tag":prefix+"%02d-%d"%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
 
 static func stamp():
@@ -82,21 +95,24 @@ static func stamp():
 static func encounter(shop,e,p,path,east):
 	var book=population(shop.state,east).seen
 	if book.has(e.tag): return
-	book[e.tag]={"region":YELLOW if east is String else CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
+	book[e.tag]={"region":Routes.SITES[east][0] if Routes.SITES.has(east) else YELLOW if east is String else CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}
 
 static func receive(shop):
-	return unload(shop,"creek")+unload(shop,"xiaogang")+unload(shop,"huanghe")
+	var total=unload(shop,"creek")+unload(shop,"xiaogang")+unload(shop,"huanghe")
+	for key in Routes.SITES: total+=unload(shop,key)
+	return total
 
 static func unload(shop,key):
 	var s=shop.state
-	if not s.has(key) or not s[key].basket: return 0
+	var area=s.get("tributaries",{}).get(key) if Routes.SITES.has(key) else s.get(key)
+	if not area or not area.basket: return 0
 	s.merge({"journals":{}})
 	var count=0
-	while s[key].basket and s.owned.filter(func(f):return not f.inside).size()<s.bays:
-		var e=s[key].basket.pop_front()
-		var met=s[key].seen[e.tag]
+	while area.basket and s.owned.filter(func(f):return not f.inside).size()<s.bays:
+		var e=area.basket.pop_front()
+		var met=area.seen[e.tag]
 		var region=met.get("region","林间浅溪")
-		var page={"date":met.date,"photo":met.photo,"text":"初遇 · %s / %s\n%s   水深 %.1f 米\n%s"%[region,met.spot,e.tag,met.depth,TAXA.get(int(e.id),"林间浅溪")]}
+		var page={"date":met.date,"photo":met.photo,"text":"初遇 · %s / %s\n%s   水深 %.1f 米\n%s"%[region,met.spot,e.tag,met.depth,Routes.SITES[key][3] if Routes.SITES.has(key) else TAXA.get(int(e.id),"林间浅溪")]}
 		e.inside=false
 		e.until=shop.now()+300
 		s.owned.append(e)
@@ -104,6 +120,6 @@ static func unload(shop,key):
 		s.book[e.uid].first_seen=met.date+"  "+region+" / "+met.spot+"  "+e.tag
 		s.journals[e.uid]=[page]
 		s.journals[e.uid].append_array(met.shots)
-		s[key].seen.erase(e.tag)
+		area.seen.erase(e.tag)
 		count+=1
 	return count

@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform bool timber;
+uniform vec2 film=vec2(0.);
+uniform vec4 bites[16];
+uniform int bite_count=0;
 uniform int species;
 varying vec3 local_pos;
 uniform vec3 variation=vec3(0.);
@@ -59,5 +62,14 @@ void fragment(){
 	AO=clamp(.29+.35*cavity+.43*ridge,0.,1.);
 	AO_LIGHT_AFFECT=.55;
 	if(timber) ALBEDO*=vec3(.68,.61,.55);
+	if(film.x+film.y>.01){
+		float coat=smoothstep(.22,.79,stone+.24*roughness_detail)*clamp(film.x+film.y,0.,1.)*.64;
+		for(int i=0;i<bite_count;i++){
+			float r=distance(local_pos,bites[i].xyz)/bites[i].w;
+			coat*=smoothstep(.42,1.,r);
+		}
+		vec3 hue=mix(vec3(.245,.102,.028),vec3(.151,.244,.037),film.y/(film.x+film.y));
+		ALBEDO=mix(ALBEDO,hue*(.45+ridge),coat);
+	}
 	SPECULAR=timber?.065:.115; ROUGHNESS=.84+.11*roughness_detail;
 }
