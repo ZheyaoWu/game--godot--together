@@ -108,7 +108,8 @@ func choose(index):
 	mode=index
 	r.camera_mode=false
 	r.highlight(null)
-	r.tool.text="相机  ·  C"
+	r.tool.tooltip_text="相机  ·  C"
+	r.tool.get_child(0).texture=preload("res://pond_bar.gd").glyph("camera")
 	r.net.visible=mode==0
 	gear.visible=mode!=0
 	status.visible=mode!=0
@@ -189,7 +190,7 @@ func rod_pose(dt):
 	var target=Vector2.ZERO
 	if phase=="fight":
 		var toward=gear.to_local(hook.position)-tip
-		target=Vector2(toward.x,-toward.y).normalized()*(.36+tension*1.24)
+		target=Vector2(toward.x,-toward.y).normalized()*(.36+tension*1.24+duel.warning*.12*sin(timer*26.)+.044*clampf(duel.payout,0.,4.))
 		gear.rotation.y-=duel.steering*.38
 		gear.rotation.z+=duel.steering*.19
 	bend=bend.lerp(target,1.-exp(-dt*14.))
@@ -252,7 +253,7 @@ func predict():
 	if mode==3: dist=1.78
 	aim_pos=r.cam.position+forward*dist
 	aim_pos.y=0.
-	castable=absf(aim_pos.z)<=70. and r.world.ground(aim_pos.x,aim_pos.z)<-.36
+	castable=absf(aim_pos.z)<=r.world.LIMIT and r.world.ground(aim_pos.x,aim_pos.z)<-.36
 	if castable:
 		for stone in r.world.rocks:
 			if stone[0].distance_to(aim_pos)<stone[1]+.07: castable=false
@@ -304,6 +305,8 @@ func land():
 
 func affinity(id):
 	# Game preferences for small baits, not feeding restrictions.
+	if id==56: return [.94,.9,.81][bait-1] if mode==1 else .18
+	if id==57: return [.79,.97,.62][bait-1] if mode==1 else .78
 	if id==33: return [.99,.85,.82][bait-1] if mode==1 else .24
 	if id==38: return [.79,.96,.89][bait-1] if mode==2 else [.06,.17,.87][bait-1]
 	if id==34: return [.91,.74,1.][bait-1] if mode==2 else [.18,.42,.83][bait-1]
@@ -395,7 +398,7 @@ func move_hook(dt):
 				clear()
 				return
 		else: stopped+=dt
-		if bottom>-.015 or absf(p.z)>70. or p.distance_to(r.cam.position)>19.:
+		if bottom>-.015 or absf(p.z)>r.world.LIMIT or p.distance_to(r.cam.position)>19.:
 			clear()
 			r.say("已收回，换个落点吧")
 			return
@@ -459,12 +462,13 @@ func update(dt):
 		elif phase=="bite": marker.text="咬住！左键提竿"
 		else: marker.text+=" · %.1f m"%r.cam.position.distance_to(at)
 	meter.visible=charging or fighting
-	meter.modulate=Color("ff6060") if fighting and (tension>.74 or tension<.24) else Color.WHITE
+	meter.modulate=Color("ff6060") if fighting and (tension>.74 or tension<.24) else (Color("53faca") if fighting and duel.clean else Color.WHITE)
 	meter.value=100.*(power if charging else tension)
 	status.modulate=Color.WHITE
 	if charging: status.text="力度 %d%% · "%roundi(power*100.)+("松开抛投" if castable else "换个落点")
 	elif fighting:
-		var hint="反向侧拉" if duel.burst>0. else "稳住"
+		var hint="向左侧拉" if duel.side>0 else "向右侧拉"
+		if duel.burst<=0.: hint="蓄力 · 准备卸力" if duel.warning>.45 else ("稳定收线" if duel.clean else "稳住")
 		if tension>.68 or duel.roll!=0.: hint="松开卸力"
 		elif tension<.30: hint="按住收线"
 		if duel.stamina<=0.: hint="对准右键抄鱼" if duel.safe else "收近至 2 m"

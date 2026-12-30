@@ -699,7 +699,8 @@ func exchange(previous,t):
 func _process(dt):
 	cooling.spin(shop.state,dt)
 	if devices[6].visible: instruments.bubble_motion(shop.state)
-	var over=shop.guide.hover.is_visible_in_tree() and shop.guide.hover.get_global_rect().has_point(shop.get_viewport().get_mouse_position())
+	var nav=shop.drawer
+	var over=nav and nav.tab and nav.tab.is_visible_in_tree() and not shop.viewing and not nav.menu.visible and not shop.tank_list.visible and nav.tab.get_global_rect().has_point(shop.get_viewport().get_mouse_position())
 	if over!=hovering:
 		hovering=over
 		sync()

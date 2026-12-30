@@ -15,6 +15,9 @@ const DEPTH_MM=[135.,210.,252.,336.,420.,504.,630.]
 const AREA_M2=[.028,.092,.18,.32,.66,1.26,2.25]
 const MIN_LEVEL=.90
 static func band(id):
+	if id>=56: return [17,26]
+	if id>=50: return [27,30]
+	if id>=44: return [26,29] if id==49 else [24,28]
 	return [23,27] if id<16 else TETRAS[int(id)-16]
 
 static func comfort(id,temp):

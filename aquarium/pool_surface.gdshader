@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
-uniform sampler2D scene:hint_screen_texture,filter_linear_mipmap;
+uniform sampler2D scene:hint_screen_texture,filter_linear;
 varying vec2 p;
 float ripple(vec2 v,float t){
 	float r=length(v);
@@ -12,15 +12,20 @@ float wave(vec2 v,float t){
 }
 void vertex(){
 	p=VERTEX.xz;
-	VERTEX.y+=.019*wave(p,TIME);
+	float shore=min(5.-abs(p.x),3.3-abs(p.y));
+	VERTEX.y+=.024*wave(p,TIME)+.006*exp(-max(shore,0.)*63.);
 }
 void fragment(){
 	float h=wave(p,TIME);
 	vec2 d=vec2(wave(p+vec2(.022,0.),TIME),wave(p+vec2(0.,.022),TIME))-h;
 	vec2 uv=clamp(SCREEN_UV+d*.022,vec2(.001),vec2(.999));
-	vec3 under=textureLod(scene,uv,1.28).rgb;
+	vec3 under=textureLod(scene,uv,0.).rgb;
 	float glint=pow(max(0.,1.-abs(p.y+.28*p.x+.42+d.x*2.6+d.y)*.73),8.);
 	float shine=smoothstep(.19,.45,d.x+d.y*.7);
-	ALBEDO=under*vec3(.78,.97,1.)+vec3(.018,.088,.098)+vec3(.74,.92,1.)*(glint*.38+shine*.29);
-	ALPHA=.46+.32*shine;
+	float shore=min(5.-abs(p.x),3.3-abs(p.y));
+	float edge=(1.-smoothstep(.0,.024,shore))*(.4+.27*sin(p.x*12.+p.y*15.+TIME*1.9));
+	vec3 n=normalize(vec3(-d.x,1.,-d.y));
+	float fresnel=pow(1.-abs(dot(n,(INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz)),3.);
+	ALBEDO=under*vec3(.88,.99,1.)+vec3(.009,.037,.044)+vec3(.67,.93,1.)*(glint*.26+shine*.32+edge+fresnel*.23);
+	ALPHA=clamp(.29+.32*shine+.36*fresnel+edge,.25,.88);
 }

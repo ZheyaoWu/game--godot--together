@@ -2,6 +2,7 @@ extends RefCounted
 
 # Energy cost, burst interval, duration, speed and preferred swimming depth.
 const STYLE={
+	56:[.102,2.24,.87,2.35,1.12],57:[.166,1.36,.4,3.1,.22],
 	38:[.062,3.35,1.12,5.8,.83],
 	33:[.048,5.1,1.45,5.5,1.9],34:[.055,4.2,1.24,6.4,.37],
 	16:[.22,.76,.30,1.26,.31],
@@ -18,6 +19,10 @@ var line_out=0.
 var payout=0.
 var run_dir=1.
 var stamina=1.
+var reel=0.
+var pumping=0.
+var clean=false
+var warning=0.
 var species
 var style
 var side=1.
@@ -92,14 +97,21 @@ func step(h,dt):
 	if capacity==0.:
 		capacity=22.+2.*h.level
 		line_out=p.distance_to(r.cam.position)
+	reel=lerpf(reel,1. if h.holding else 0.,1.-exp(-dt*14.))
 	var brake=h.drag*.01
+	var balance=1.-smoothstep(.115,.256,absf(h.tension-.51))
+	clean=balance>.7 and stamina>0.
+	warning=1.-smoothstep(.06,.48,burst_in) if stamina>0. and not running else 0.
+	pumping=lerpf(pumping,clampf(counter,0.,1.)*balance,1.-exp(-dt*8.))
+	load_force+=.09*warning+.032*maxf(0.,payout)
+	if running: load_force-=.1*pumping
 	if big:
-		var target=.06+.26*brake+surge*(.33+.68*brake)+(.28 if h.holding else 0.)+.14*lift-.08*counter*surge
+		var target=.06+.26*brake+surge*(.33+.68*brake)+.28*reel+.076*warning-.079*pumping+.14*lift-.08*counter*surge
 		if airborne: target+=.18
 		if not running and not h.holding: target=-.10
 		h.tension=move_toward(h.tension,target,dt*(.36 if target>h.tension else .22))
 	else:
-		h.tension+=dt*.58*((.195-.031*h.level if h.holding else -.35)+load_force*(.52+brake))
+		h.tension+=dt*.58*(lerpf(-.35,.195-.031*h.level,reel)+load_force*(.52+brake))
 	if stamina<=0.: h.tension=move_toward(h.tension,.41,dt*.56)
 	var strain=clampf(h.tension,0.,1.)
 	if strain<=0. or strain>=1.:
@@ -107,7 +119,7 @@ func step(h,dt):
 		h.holding=false
 		return p
 	var engaged=smoothstep(.04,.28,strain)
-	stamina=maxf(0.,stamina-dt*style[0]*(.38+.51*engaged+.49*surge+.46*maxf(0.,counter)*surge))
+	stamina=maxf(0.,stamina-dt*style[0]*(.26+.43*engaged+.39*surge+.43*balance*reel+.58*pumping*surge))
 	var sprint=(away*.57+right*side*.82).normalized()
 	if bottom and rock!=null:
 		var seek=rock-p
@@ -128,6 +140,8 @@ func step(h,dt):
 		desired+=away*(maxf(.38,pressure)-pull)
 		desired+=right*side*(.42+.52*stamina)
 		desired+=away*maxf(0.,pressure-desired.dot(away))
+		if absf(p.z)>world.LIMIT-2.:
+			desired.z-=signf(p.z)*maxf(0.,desired.z*signf(p.z)+.63)
 		if span>capacity*.72: desired-=away*maxf(0.,desired.dot(away))*.86
 	elif safe and delta.length()<1.3:
 		velocity=Vector3.ZERO
@@ -136,7 +150,7 @@ func step(h,dt):
 	else: desired+=away*.23*force
 	velocity=velocity.lerp(desired,1.-exp(-dt*10.))
 	var q=p+velocity*dt
-	q.z=clampf(q.z,-70.,70.)
+	q.z=clampf(q.z,-world.LIMIT,world.LIMIT)
 	var bed=world.ground(q.x,q.z)
 	for b in world.rocks:
 		if absf(b[0].z-q.z)>b[1]: continue
@@ -157,6 +171,7 @@ func step(h,dt):
 		burst=0.
 		bed=world.ground(p.x,p.z)
 	var depth=bed+style[4] if bottom else -style[4]+.095*sin(4.*h.timer)
+	if species==56: depth=maxf(bed+.17,-1.42)
 	if species==33: depth=maxf(bed+.29,-2.8)
 	depth=lerpf(-.16,depth,force)
 	if jump>=0.:
@@ -174,6 +189,7 @@ func step(h,dt):
 		return q
 	safe=stamina<=0. and jump<0. and distance<=2. and absf(q.y+.16)<.04
 	label="下钻" if bottom and running else "冲刺" if running else "游移"
+	if warning>.45: label="蓄力摆尾"
 	if big and running: label="高速出线" if payout>2. else "突进"
 	if airborne: label="洗鳃 · 压竿"
 	elif stamina<=0.: label="可抄网" if safe else "已疲惫 · 靠近"

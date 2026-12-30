@@ -23,6 +23,7 @@ func build(s):
 		if width<=6.36 and small.size()<6: small.append(group)
 		else: along.append([group,width])
 	while small.size()<6: small.append([])
+	while small.size()+along.size()<shop.family.capacity()/6: along.append([[],6.36])
 	for i in 3:
 		stand(Vector3(length-2.5,0,11.1-i*7.2),-PI*.5,6.36,[small[i],small[3+i]],i+1)
 	var x=3.
@@ -69,7 +70,9 @@ func stand(p,yaw,w,groups,number):
 	var base=4.15
 	box(shelf,Vector3(0,2.,0),Vector3(w+.2,4.,depth+.28),"875a39")
 	for side in [-1,1]:
-		box(shelf,Vector3(w*.25*side,2.,depth*.5+.15),Vector3(w*.49,3.75,.09),"b6865b")
+		preload("res://floor_finish.gd").finish(box(shelf,Vector3(w*.25*side,2.,depth*.5+.15),Vector3(w*.49,3.75,.09),"b6865b"),1.,"ad744e")
+		for y in [.42,3.54]:
+			box(shelf,Vector3(w*.25*side,y,depth*.5+.224),Vector3(w*.425,.067,.069),"d7ac69")
 		box(shelf,Vector3(.45*side,2.8,depth*.5+.24),Vector3(.53,.14,.14),"eacf96")
 		for end in [-1,1]:
 			var tall=base+groups.size()*(h+.9)
@@ -79,9 +82,9 @@ func stand(p,yaw,w,groups,number):
 		var c=Vector3(0,base+h*.5,0)
 		box(shelf,c+Vector3.DOWN*(h*.5+.13),Vector3(w+.53,.26,depth+.55),"35504b")
 		box(shelf,c+Vector3.DOWN*(h*.5),Vector3(w,.11,depth),"d9c894")
-		box(shelf,c+Vector3.FORWARD*depth*.5,Vector3(w,h,.08),"235856")
+		preload("res://tank_lining.gd").back(box(shelf,c+Vector3.FORWARD*depth*.5,Vector3(w,h,.08),"235856"),true)
 		box(shelf,c,Vector3(w,h*.89,depth),"5dd9bb20")
-		box(shelf,c+Vector3.UP*h*.445,Vector3(w,.035,depth),"95ffee87")
+		preload("res://tank_lining.gd").top(box(shelf,c+Vector3.UP*h*.445,Vector3(w,.035,depth),"95ffee87"))
 		for side in [-1,1]:
 			box(shelf,c+Vector3.RIGHT*w*.5*side,Vector3(.05,h,depth),"bdfff699")
 			box(shelf,c+Vector3(w*.5*side,0.,depth*.5),Vector3(.035,h,.035),"def5ed")

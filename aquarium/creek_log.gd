@@ -7,7 +7,7 @@ const REGION="秘鲁 · 阿尔戈东河下游"
 const CHINA="浙江松阳 · 瓯江水系 / 松阴溪支流小港"
 const YELLOW="河南 · 黄河金滩湾"
 const EAST=[30,31,32,30,31,32]
-const TAXA={38:"Channa argus",33:"Cyprinus carpio",34:"Culter alburnus",30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
+const TAXA={56:"Carassius auratus",57:"Hemiculter leucisculus",38:"Channa argus",33:"Cyprinus carpio",34:"Culter alburnus",30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
 const SCHOOLS=[16,28,29,28,29,16]
 
 static func atlas(shop):
@@ -21,7 +21,7 @@ static func atlas(shop):
 		if east is String:
 			shop.caption(shop.put(card,Label.new(),8,12,410,36),"03   ·   金滩追浪",23)
 			shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   黄河河南段 · 孟津至范县",16)
-			shop.caption(shop.put(card,Label.new(),6,84,414,188),"历史渔业调查 · 虚构河湾\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n草岸有乌鳢，春夏护幼，需带网大缸。\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n鲤、鲌可入室外池，乌鳢需防跳网。",16)
+			shop.caption(shop.put(card,Label.new(),6,84,414,188),"鲫鱼探底，白条逐流 · G 采集黑藻和菹草\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n草岸有乌鳢，春夏护幼，需带网大缸。\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n鲤、鲌可入室外池，乌鳢需防跳网。",16)
 			shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往金滩湾",shop.depart.bind(east),true)
 			continue
 		shop.caption(shop.put(card,Label.new(),8,12,410,36),"01   ·   竹影石涧" if east else "02   ·   茶色林溪",23)
@@ -31,6 +31,8 @@ static func atlas(shop):
 		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
 
 static func spot(p,east=false):
+	if p.z< -70.: return "菹草浅湾" if east is String else ("石笋急峡" if east else "沉林汊")
+	if p.z>70.: return "柳堤旧埠" if east is String else ("翠篁深潭" if east else "急水峡")
 	if east is String: return "风车滩" if p.z< -22. else "雁归渡" if p.z>22. else "芦花汊"
 	if p.z< -53.: return "篁影深潭" if east else "老树湾"
 	if p.z< -30.: return "白岩峡" if east else "盘根滩"

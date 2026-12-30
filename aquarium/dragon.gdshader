@@ -136,9 +136,22 @@ vec3 satin(vec3 normal,vec3 eye,vec3 pos,mat4 camera,vec2 skin,float scale_seed,
   a=vec3(.56,.52,.21); b=vec3(.09,.59,.73); strength=.43;
  }
  float coat=(.61+.39*relief)*(.76+.4*scale_seed+.67*fleck);
- float broad=.18+.47*nl+.61*pow(nh,8.);
- float visibility=smoothstep(.0,.26,nv)*smoothstep(.0,.38,nl);
- return key_rgb*mix(a,b,shift)*strength*flux*coat*broad*visibility*(.19+.57*lustre);
+ // Tilted scale fields, a broad reflected lobe with a moving shoulder.
+ float broad=.15+.42*nl+.48*pow(nh,7.);
+ float sweep=1.-abs(1.46*nv-.64*nl-.42+.16*sin(skin.x*6.+cloud*1.7)+skin.y*.97);
+ broad+=.75*smoothstep(.48,1.,sweep);
+ float back=smoothstep(-.084,.025,skin.y);
+ float cheek=smoothstep(.16,.32,skin.x)*(1.-smoothstep(.43,.535,skin.x));
+ float flank=1.-smoothstep(.052,.126,abs(skin.y));
+ float zone=.31+.53*back+.37*flank+.24*cheek;
+ if(species==1) zone=.54+.65*flank;
+ if(species==2||species==3) zone*=.76;
+ if(species==5||species==6||species==4) zone+=.15*back+.21*cheek;
+ if(species==7) zone=.64+.74*flank;
+ if(species==8) zone+=.31*cheek;
+ strength*=zone;
+ float visibility=smoothstep(.0,.26,nv)*smoothstep(-.09,.28,nl);
+ return key_rgb*mix(a,b,shift)*strength*flux*coat*broad*visibility*(.29+.69*lustre);
 }
 
 void fragment(){
@@ -468,7 +481,7 @@ void fragment(){
  vec3 reflected=pearl_flash(vec2(x*2.56,y*2.48),n,VIEW,VERTEX,VIEW_MATRIX,gem,sheen,glint,part==0?.36:.14);
  EMISSION=vec3(1.,.42,.045)*firelight*radiance*.45+ALBEDO*.145+reflected*(.66+.17*flare)+sheen*glint*flash*clamp(radiance,0.,1.6)*.13;
  if(part==0||part==6){
-  float reserve=(1.-mask)*smoothstep(.10,.36,value);
+  float reserve=(1.-mask)*smoothstep(.07,.27,value);
   if(species==4) reserve*=1.-smoothstep(.2,.5,c.r-c.b);
   if(species==7) reserve*=1.-smoothstep(.14,.48,c.r-c.b);
   if(species==0) reserve*=1.-smoothstep(.1,.4,c.r-c.b);
@@ -476,7 +489,7 @@ void fragment(){
   vec3 layer=satin(n,VIEW,VERTEX,VIEW_MATRIX,skin,plate_seed,raised,value);
   EMISSION=EMISSION*(.68+.24*reserve)+layer*coat;
   ALBEDO*=1.+.29*clay_grain(skin*3.43)*coat;
-  if(species==6||species==7) EMISSION*=.74;
+  if(species==6||species==7) EMISSION*=.88;
   ROUGHNESS=clamp(.84-.17*lustre+.06*tooth,.63,.91);
   SPECULAR=.12;
   METALLIC=.045;

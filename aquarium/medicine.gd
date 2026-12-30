@@ -19,7 +19,8 @@ func _ready():
 		var fry=shop.nursery
 		shop.enter_room()
 		if shop.walking:
-			var gallery=shop.get_parent().get_child(-1)
+			var gallery=shop.gallery_cache
+			if not gallery.built: await gallery.assembled
 			if fry: gallery.visit_nursery()
 			else: gallery.visit_ward())
 	walk.hide()

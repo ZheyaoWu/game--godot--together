@@ -11,6 +11,8 @@ var focus=Vector3.ZERO
 var game
 const MAIN=preload("res://Main.tscn")
 var book
+var lounge
+var news=CanvasLayer.new()
 var bgm=AudioStreamPlayer.new()
 
 func _ready():
@@ -24,7 +26,7 @@ func _ready():
 	env.ambient_light_color=Color("d6f8ff")
 	env.ambient_light_energy=.78
 	env.fog_enabled=true
-	env.fog_density=.032
+	env.fog_density=.017
 	env.fog_sky_affect=.13
 	env.fog_light_color=Color("216473")
 	camera.environment=env
@@ -47,17 +49,16 @@ func _ready():
 	surface.material_override=ShaderMaterial.new()
 	surface.material_override.shader=preload("res://pool_surface.gdshader")
 	surface.material_override.render_priority=3
-	surface.position.y=3.4
+	surface.position.y=3.548
 	world.add_child(surface)
-	box(Vector3.ZERO,Vector3(10,.1,6.6),"16332f")
+	box(Vector3.ZERO,Vector3(10,.1,6.6),"41362b")
 	for side in [-1,1]:
-		for h in [3.4,3.59]:
-			box(Vector3(side*5,h,0),Vector3(.04,.036,6.6),"a0e7e4")
-			box(Vector3(0,h,side*3.3),Vector3(10,.036,.04),"a0e7e4")
-		box(Vector3(side*5,1.78,0),Vector3(.027,3.6,6.6),"4bdee319")
-		box(Vector3(0,1.78,side*3.3),Vector3(10,3.6,.027),"4bdee319")
+		box(Vector3(side*5,3.58,0),Vector3(.023,.011,6.6),"bbfff873")
+		box(Vector3(0,3.58,side*3.3),Vector3(10,.011,.023),"bbfff873")
+		box(Vector3(side*5,1.78,0),Vector3(.027,3.6,6.6),"65dee30b")
+		box(Vector3(0,1.78,side*3.3),Vector3(10,3.6,.027),"65dee30b")
 		for z in [-3.3,3.3]:
-			box(Vector3(5*side,1.79,z),Vector3(.04,3.6,.04),"77bbb9")
+			box(Vector3(5*side,1.79,z),Vector3(.021,3.6,.021),"9fe8e69c")
 	add_child(overlay)
 	overlay.layer=120
 	var glow=ColorRect.new()
@@ -92,6 +93,9 @@ func box(p,s,c):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(c)
 	if mat.albedo_color.a<1: mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	if mat.albedo_color.a<1:
+		mat.roughness=.12
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.material_override=mat
 	world.add_child(m)
 
@@ -100,7 +104,7 @@ func orbit():
 	var top=int(clock/21.)%2==0
 	var angle=PI*u-.66+(0. if top else PI)
 	var dir=Vector3(sin(angle),0,cos(angle))
-	camera.position=dir*(4.1 if top else 7.1)+Vector3.UP*((6.84 if top else 3.07)+.28*sin(clock*.32))
+	camera.position=dir*(5.85 if top else 8.7)+Vector3.UP*((7.1 if top else 3.56)+.28*sin(clock*.32))
 	focus=Vector3(0,1.87 if top else 1.96,0)
 	camera.look_at(focus)
 	foam.fade=maxf(smoothstep(.94,1.,u),1.-smoothstep(0.,.06,u) if clock>=21. else 0.)
@@ -149,11 +153,25 @@ func _process(dt):
 					book.shade.hide()
 			game.process_mode=Node.PROCESS_MODE_INHERIT
 			world.queue_free()
-		if book: foam.reveal+=minf(dt,.04)
+			book.shop.enter_room()
+			lounge=book.shop.gallery_cache
+			game.remove_meta("staged")
+			if lounge:
+				news.layer=75
+				add_child(news)
+				book.shade.reparent(news,false)
+				book.process_mode=Node.PROCESS_MODE_ALWAYS
+		if book and (not lounge or lounge.built): foam.reveal+=minf(dt,.04)
 		if book and foam.reveal>=1.46 and dive>=3.05:
 			book.shade.show()
 			book.shade.visibility_changed.connect(func():
-				if not book.shade.visible: book.shop.enter_room.call_deferred()
+				if not book.shade.visible and lounge:
+					book.shade.reparent.call_deferred(book.shop,false)
+					book.process_mode=Node.PROCESS_MODE_INHERIT
+					news.queue_free()
+					lounge.locked=false
+					lounge.ui.show()
+					lounge.follow(true)
 			,CONNECT_ONE_SHOT)
 			book.paper.pivot_offset=book.paper.size*.5
 			book.paper.scale=Vector2.ONE*.55

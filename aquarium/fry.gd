@@ -9,7 +9,7 @@ func _ready():
 	var back="494c58" if dark else "efc6af"
 	var belly="858892" if dark else "fff3e5"
 	var fin="636771" if dark else "ffdfc7"
-	var depth=float({"溪鱼":.146,"孔雀鱼":.133,"灯鱼":.167,"雷龙鱼":.099}[family])
+	var depth=float({"神仙鱼":.206,"七彩":.232,"溪鱼":.146,"孔雀鱼":.133,"灯鱼":.167,"雷龙鱼":.099}[family])
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings=[[-.48,.035],[-.21,depth*.63],[.14,depth],[.39,depth*.91],[.54,.033]]
@@ -23,6 +23,9 @@ func _ready():
 			tri(st,points[0],points[1],points[2],col)
 			tri(st,points[1],points[3],points[2],col)
 	var crest=Vector3(-.43,.161,0) if family=="雷龙鱼" else Vector3(-.17,.22,0)
+	if family in ["神仙鱼","七彩"]:
+		crest=Vector3(-.24,.367 if family=="神仙鱼" else .299,0)
+		tri(st,Vector3(-.43,-.05,0),-Vector3(.26,crest.y,0),Vector3(.16,-depth,0),fin)
 	tri(st,Vector3(-.45,.03,0),crest,Vector3(.16,depth,0),fin)
 	finish(st,self)
 	for side in [-1,1]:

@@ -3,6 +3,11 @@ extends "res://leaves.gd"
 # 40 cm reference tank, 8.28 scene units. Adult clumps are trimmed specimens.
 const MOSS=[4,19,20,21,22]
 const GUIDE={
+	27:["小宝塔","Limnophila sessiliflora","15–40","低","低","后景分茎插植，弱光会拔高，剪顶再插"],
+	28:["超级红丁香","Ludwigia palustris ‘Super Red’","10–30","中","中","中后景分插，足光补碳发红，打头促分枝"],
+	29:["小星星","Pogostemon helferi","5–10","中","中","前景肥底，露出心芽，侧芽生根后分株"],
+	30:["轮叶黑藻","Hydrilla verticillata","15–40","低","低","浅滩丛生，剪茎分插，定期疏剪"],
+	31:["菹草","Potamogeton crispus","15–40","中","低","偏凉缓流，浅埋带根茎段，分株繁殖"],
 	4:["爪哇莫斯","Taxiphyllum barbieri","3–10","低","低","乱枝横爬，薄剪促分枝"],
 	5:["铁皇冠","Microsorum pteropus","15–30","低","低","根茎横走，勿埋入砂中"],
 	10:["绿宫廷","Rotala rotundifolia Green","15–30","中","中","缸内修剪高度，长茎可达 40–50 cm"],
@@ -34,7 +39,8 @@ func clump(parent,k,variation):
 		for phase in 3:
 			st=SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			if k in MOSS: moss(k,phase)
+			if k>=27: wetland(k,phase)
+			elif k in MOSS: moss(k,phase)
 			else: herb(k,phase)
 			st.index()
 			parts.append(st.commit())
@@ -55,7 +61,7 @@ func clump(parent,k,variation):
 	parent.set_meta("crown",crown)
 
 static func stage(obj,k,t,unit):
-	var lateral=k in [4,19,20,22,23,24,26]
+	var lateral=k in [4,19,20,22,23,24,26,29]
 	var width=lerpf(.49 if lateral else .8,1.,sqrt(t))
 	var height=lerpf(.7 if lateral else .38,1.,t)
 	obj.scale=Vector3(width,height,width)*unit
@@ -107,6 +113,45 @@ func moss(k,phase):
 					var edge=(end-q).cross(v+Vector3.UP*.3).normalized()*.012
 					quad(q,mid-edge,end,mid+edge,c,c.lerp(fresh,.58))
 			last=p
+
+# Paired oval leaves, finely dissected whorls, and ruffled rosettes.
+func wetland(k,phase):
+	for j in (1 if k==29 else 2):
+		var angle=phase*2.4+j*PI+rng.randf_range(-.21,.21)
+		var out=Vector3(cos(angle),0,sin(angle))
+		var base=out*(.08+.19*phase)
+		if k==29:
+			for n in 15:
+				var u=n/15.
+				var dir=out.rotated(Vector3.UP,n*2.4)
+				leaf(base,dir,.56-.41*u,.075,.17+.45*u,.11,Color("428925").lerp(Color("b9ec45"),u),false,true)
+			continue
+		var h=rng.randf_range(2.4,4.3)*(1.-.105*phase)
+		var last=base
+		var count=12 if k==28 else 16
+		for n in count:
+			var t=(n+1.)/count
+			var tip=base+Vector3.UP*h*(1.26*t-.26*t*t)+out*(.33*t*t+.075*sin(6.*t))
+			stem(last,tip)
+			last=tip
+			var whorl={27:7,28:2,30:5,31:1}[k]
+			for i in whorl:
+				var d=out.rotated(Vector3.UP,i*TAU/whorl+n*(PI-.11 if k==31 else 1.54))
+				var c=Color("205f36").lerp(Color("b3ef41"),t)
+				if k==28:
+					leaf(tip,d,.29,.098,.14+.069*t,.061,Color("702035").lerp(Color("ff3847"),t))
+				elif k==30: leaf(tip,d,.195,.022,.103,.029,c.darkened(.22))
+				elif k==31: leaf(tip,d,.52,.061,.27,.08,c.darkened(.18),false,true)
+				else:
+					var arm=d*(.37-.15*pow(t,6))+Vector3.UP*(.06+.117*t)
+					var side=d.cross(Vector3.UP)
+					quad(tip-side*.006,tip+side*.006,tip+arm+side*.004,tip+arm-side*.004,c,c)
+					for m in 4:
+						var f=.14+.19*m
+						var a=tip+arm*f
+						for sign_x in [-1,1]:
+							var b=a+arm*.28+side*sign_x*(.093-.06*f)+Vector3.UP*.026
+							quad(a-d*.009,a+d*.009,b+d*.004,b-d*.004,c,c.lightened(.17))
 
 func herb(k,phase):
 	for j in (5 if k in [23,24,5] else 2):

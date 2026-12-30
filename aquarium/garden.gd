@@ -14,8 +14,8 @@ var moving := -1
 var yaw := 0.0
 var sprig
 const Flora=preload("res://flora.gd")
-const ROOTED=[10,11,12,14,17,23,24,25,26]
-const GROUPS=[[4,19,20,21,22,5,13],[23,24,25,26,12],[10,11,14,15,16]]
+const ROOTED=[10,11,12,14,17,23,24,25,26,27,28,29,30,31]
+const GROUPS=[[4,19,20,21,22,5,13],[23,24,25,26,12,29],[10,11,14,15,16,27,28]]
 var cutting=0
 var gathered_key=""
 const ATTACHED=[4,5,13,19,20,21,22]
@@ -82,10 +82,10 @@ const SANDS=[
 	["黑金砂",85,"2e3035","17191e","dca952","525256"],
 	["化妆沙",55,"f8ebd4","e0cbb3","fffaf1","f4dac4"],
 	["水草泥",30,"403731","433833","483e36","3b322d"]]
-const PLANTS={4:"爪哇莫斯",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍",17:"溪岸莎草",19:"圣诞莫斯",20:"垂泪莫斯",21:"火焰莫斯",22:"尖叶莫斯",23:"蒙特卡洛",24:"迷你牛毛毡",25:"迷你血心兰",26:"叉柱花"}
+const PLANTS={4:"爪哇莫斯",5:"铁皇冠",10:"绿宫廷",11:"迷你红蝴蝶",12:"日本天胡荽",13:"小水榕",14:"螺旋苦草",15:"亚马逊浮萍",16:"红根浮萍",17:"溪岸莎草",19:"圣诞莫斯",20:"垂泪莫斯",21:"火焰莫斯",22:"尖叶莫斯",23:"蒙特卡洛",24:"迷你牛毛毡",25:"迷你血心兰",26:"叉柱花",27:"小宝塔",28:"超级红丁香",29:"小星星",30:"轮叶黑藻",31:"菹草"}
 const TOOLS=["底砂 ▾","擦除砂","石景 ▾","沉木 ▾","水草 ▾","铁皇冠 40","移动","移除","打理水草","完成","绿宫廷 30"]
-const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38,0,0,36,42,45,39,38,33,54,35]
-const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175,240,0,245,220,295,190,155,180,300,210]
+const COST=[0,0,0,0,20,40,0,0,0,0,30,48,35,42,32,26,38,0,0,36,42,45,39,38,33,54,35,38,55,46,0,0]
+const TIME=[0,0,0,0,120,300,0,0,0,0,180,240,150,360,210,140,175,240,0,245,220,295,190,155,180,300,210,135,210,280,145,215]
 const SALE=[0,0,0,0,8,15,0,0,0,0,12,19,13,17,12,10,14,10,0,14,16,18,15,14,12,21,13]
 
 var cols=24
@@ -299,8 +299,11 @@ func rebuild(staged=false):
 	for n in models: n.queue_free()
 	models.clear()
 	terrain.sync(self)
+	var planting_start=Time.get_ticks_usec()
 	for e in shop.state.decor:
-		if staged and models.size()%3==0: await get_tree().process_frame
+		if staged and Time.get_ticks_usec()-planting_start>4500:
+			await get_tree().process_frame
+			planting_start=Time.get_ticks_usec()
 		var obj=Node3D.new()
 		root.add_child(obj)
 		models.append(obj)
@@ -475,12 +478,13 @@ func apply(p):
 			if k>=4 and not state.wet:
 				tell("请先给主缸注水再种植")
 				return
-			var wild=k==17 and state.get("gathered",{}).get("17-0",0)>0
-			if wild: state.gathered["17-0"]-=1
+			var sample_key=str(k)+"-0"
+			var wild=k in [17,30,31] and state.get("gathered",{}).get(sample_key,0)>0
+			if wild: state.gathered[sample_key]-=1
 			elif state.shoots.get(str(k),0)>0:
 				state.shoots[str(k)]-=1
-			elif k==17:
-				tell("莎草用完啦，去小港采集或留苗")
+			elif k in [17,30,31]:
+				tell(PLANTS[k]+"用完了，请野采或留苗")
 				return
 			elif state.coins<COST[k]:
 				tell("金币不足")
@@ -488,7 +492,7 @@ func apply(p):
 			else: state.coins-=COST[k]
 			state.decor.append({"x":p.x,"z":p.z,"rot":yaw,"kind":k,"ready":shop.now()+TIME[k]})
 			if k in Flora.GUIDE: state.decor.back().cutting=cutting
-			if wild: state.decor.back().sample="17-0"
+			if wild: state.decor.back().sample=sample_key
 		if mount_type:
 			state.decor[planting].mount=mount_type
 			if mount_type==2:
@@ -738,7 +742,7 @@ func _input(event):
 
 func method(k):
 	if k in Flora.MOSS: return "疏剪"
-	return "打头" if k in [10,11,25,26] else "分株"
+	return "打头" if k in [10,11,25,26,27,28,30] else "分株"
 
 func grow_mount(holder,k,t):
 	var crop=holder.get_node("Crop")
@@ -1258,22 +1262,22 @@ func plant(obj,k,variation=0):
 
 func field_bag():
 	select(6)
-	var box=dialog("小港 · 野采篮",422)
+	var box=dialog("流域 · 野采篮",422)
 	shop.caption(shop.put(box,Label.new(),8,65,694,40),"各缸共用 · 选取后免费摆放，移除野采原件可收回。",16)
-	for i in 7:
-		var k=[2,3,17][i/3]
-		var key=str(k)+"-"+str(i%3)
+	for i in 9:
+		var k=[2,2,2,3,3,3,17,30,31][i]
+		var key=str(k)+"-"+str(i%3 if i<6 else 0)
 		var n=int(shop.state.get("gathered",{}).get(key,0))
-		if k==17: n+=int(shop.state.shoots.get("17",0))
-		var label="溪岸莎草及留苗" if k==17 else Hard.TYPES[k][0][0]+"  "+["Ⅰ","Ⅱ","Ⅲ"][i%3]
+		if k in PLANTS: n+=int(shop.state.shoots.get(str(k),0))
+		var label=PLANTS[k]+"及留苗" if k in PLANTS else Hard.TYPES[k][0][0]+"  "+["Ⅰ","Ⅱ","Ⅲ"][i%3]
 		var b=shop.btn(shop.put(box,Button.new(),31+220*(i%3),123+72*(i/3),206,56),label+"  ×"+str(n),place_sample.bind(k,key,i%3),n>0)
 		b.disabled=n==0
-	shop.caption(shop.put(box,Label.new(),14,345,682,52),"莎草需先铺底砂。木石可反复换形，确认摆放才消耗一件。",16)
+	shop.caption(shop.put(box,Label.new(),14,345,682,52),"黑藻扎根浅滩，剪顶再插。菹草喜缓流，浅埋分株。水草需底砂。",16)
 
 func place_sample(k,key,variant):
 	shade.hide()
-	if k==17:
-		select(17,true)
+	if k in PLANTS:
+		select(k,true)
 		return
 	open_shape(k,-1,0)
 	gathered_key=key

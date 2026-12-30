@@ -34,6 +34,7 @@ func oval(parent, p, size, color):
 	mesh.rings = 12
 	node.mesh = mesh
 	node.scale = size
+	if size.x<.19: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = p
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color)
@@ -592,11 +593,12 @@ func _process(delta):
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
 	rotation.z = pitch+.012*sin(time*3)+.14*absf(guppy_flare)
 	if activity=="啄食" and strain()>=0: rotation.z+=signf(destination.y-position.y)*.58*chewing
+	var displaying=strain()>=0
 	for skin in skins:
 		skin.set_shader_parameter("phase",phase)
 		skin.set_shader_parameter("power",effort)
 		skin.set_shader_parameter("steering",steering)
-		if strain()>=0:
+		if displaying:
 			skin.set_shader_parameter("trail_turn",trail_turn)
 			skin.set_shader_parameter("display_bend",guppy_flare)
 	for i in 2:

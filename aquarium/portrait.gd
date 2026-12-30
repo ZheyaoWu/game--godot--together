@@ -100,6 +100,9 @@ func render():
 	fish.position=Vector3.ZERO
 	fish.scale=Vector3.ONE*(.86 if "kind" in fish else 1.04)
 	fish.courting=true
+	if fish.has_method("filament"):
+		cam.size=2.39 if fish.kind==33 else (1.92 if fish.kind<34 else 1.32)
+		cam.position.x=-.15
 	if palette.size()>10:
 		fish.flare=1.
 		fish.spread=1.

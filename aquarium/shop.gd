@@ -45,7 +45,21 @@ const STOCK = [
 	["蓝月光雷龙",4,338,2,"39668a","bccbea","1a2731"],
 	["巴卡雷龙",6,880,3,"629e92","192d33","e99f3b"],
 	["七彩海象雷龙",5,460,3,"427891","efae34","151e25"],
-	["鬼王雷龙",4,388,3,"7e9f9a","152028","3875bd"]]
+	["鬼王雷龙",4,388,3,"7e9f9a","152028","3875bd"],
+	["银燕神仙",2,115,0,"c2d6dc","92edfa","283049"],
+	["金头神仙",2,168,1,"ffbd43","92edfa","283049"],
+	["墨燕神仙",3,188,1,"273042","92edfa","283049"],
+	["大理石神仙",3,218,2,"eaeee8","92edfa","283049"],
+	["蓝神仙",4,245,2,"569eda","92edfa","283049"],
+	["埃及神仙",5,420,3,"b3a68e","92edfa","283049"],
+	["黑格尔七彩",5,380,3,"b48f6b","92edfa","283049"],
+	["红松石七彩",3,285,1,"c6372e","92edfa","283049"],
+	["蓝钻七彩",4,315,2,"2cbded","92edfa","283049"],
+	["鸽子红七彩",4,335,2,"ed5028","92edfa","283049"],
+	["红盖七彩",3,260,1,"e23120","92edfa","283049"],
+	["豹点七彩",5,425,3,"fff5cf","ba2622","283049"],
+	["鲫鱼",2,98,1,"b29865","92edfa","283049"],
+	["白条",2,85,1,"abcdda","92edfa","283049"]]
 const RANK = ["普通","少见","稀有","珍稀"]
 var shop_footer=Label.new()
 var soundscape=preload("res://soundscape.gd").new()
@@ -98,7 +112,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
@@ -190,7 +204,7 @@ func open_picker():
 		tank_list.hide()
 		return
 	fill_picker()
-	tank_list.position=hud.position+Vector2(0,hud.size.y+4)
+	tank_list.position=Vector2(18,69)
 	tank_list.show()
 	tank_list.move_to_front()
 	gear.display.hide()
@@ -200,7 +214,7 @@ func _input(e):
 	if e.is_action_pressed("ui_cancel"):
 		tank_list.hide()
 		get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and e.pressed and not tank_list.get_global_rect().has_point(e.position) and not tank_picker.get_global_rect().has_point(e.position):
+	elif e is InputEventMouseButton and e.pressed and not tank_list.get_global_rect().has_point(e.position) and not drawer.tab.get_global_rect().has_point(e.position):
 		tank_list.hide()
 
 func select_tank(k):
@@ -249,6 +263,17 @@ func enter_creek(local=false):
 	trip.local=false if trip.river else local
 	get_parent().get_parent().add_child(trip)
 
+var gallery_cache
+var room_key
+func gallery_key():
+	var keys=[state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
+	for k in state.order:
+		var d=state if k==int(state.tier) else state.racks[str(k)]
+		keys.append([photos.signature(d),d.get("programs"),d.get("extras"),d.get("light_size"),d.get("filter_size"),d.get("layout")])
+		for e in d.owned:
+			keys.append([e.uid,e.inside,e.get("slot"),e.get("colors"),e.get("plumage"),e.get("cm")])
+	return hash(JSON.stringify(keys))
+
 func enter_room(focus=-1):
 	if walking or preview or elapsed>=0 or garden.editing or feeding.selected>=0: return
 	if viewing:
@@ -259,9 +284,16 @@ func enter_room(focus=-1):
 		show_page(3,"无法保存当前鱼缸，请检查存储空间")
 		return
 	walking=true
+	var selected=int(state.tier) if focus<0 else focus
+	if is_instance_valid(gallery_cache):
+		if room_key==gallery_key():
+			gallery_cache.resume(selected)
+			return
+		gallery_cache.queue_free()
 	var room=preload("res://gallery.gd").new()
+	gallery_cache=room
 	room.shop=self
-	room.focus=int(state.tier) if focus<0 else focus
+	room.focus=selected
 	get_parent().add_child(room)
 
 func save_game():
@@ -281,7 +313,7 @@ func write_state(data):
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".tmp"),ProjectSettings.globalize_path(file)) == OK
 
 func market_ids():
-	return range(STOCK.size()).filter(func(id): return id not in [33,34])
+	return range(STOCK.size()).filter(func(id): return id not in [33,34,56,57])
 
 func rotate_stock(day):
 	if day == state.day: return
@@ -393,6 +425,8 @@ func _ready():
 		entry.merge({"female":false})
 	state.merge({"playtime":0.,"vista":0,"views":[0],"cloud_seed":RandomNumberGenerator.new().randf_range(0.,850.)})
 	for i in state.views.size(): state.views[i]=int(state.views[i])
+	state.merge({"finish":0,"finishes":[0]})
+	for i in state.finishes.size(): state.finishes[i]=int(state.finishes[i])
 	state.merge({"bays":3,"furnishings":[],"layouts":{}})
 	if not state.has("wards"):
 		state.wards=[]
@@ -417,9 +451,12 @@ func _ready():
 	var catches=0 if preview else preload("res://creek_log.gd").receive(self)
 	hatch.away_seconds=maxi(away,now()-int(state.get("resting_since",now())))
 	state.erase("resting_since")
+	var spawn_start=Time.get_ticks_usec()
 	for i in state.owned.size():
 		if state.owned[i].inside: spawn(i)
-		if staged and state.owned[i].inside: await get_tree().process_frame
+		if staged and Time.get_ticks_usec()-spawn_start>4600:
+			await get_tree().process_frame
+			spawn_start=Time.get_ticks_usec()
 	put(self,hud,22,19,575,57)
 	hud.add_theme_stylebox_override("normal",style("233f38f5","6d8065"))
 	add_child(icons)
@@ -485,7 +522,7 @@ func _ready():
 	if staged: await gear.built
 	add_child(med)
 	if staged: await get_tree().process_frame
-	get_parent().illuminate(state)
+	if not staged or preview: get_parent().illuminate(state)
 	if staged: await get_tree().process_frame
 	add_child(guide)
 	add_child(feeding)
@@ -588,6 +625,9 @@ var elapsed := -1.0
 var cycle := 0
 
 func unlock_bays():
+	if nursery:
+		family.expand()
+		return
 	med.room.open_menu()
 
 func toggle_pool():
@@ -686,6 +726,7 @@ func fill():
 	garden.sync()
 	gear.sync()
 	guide.update()
+	action.show()
 	action.disabled=true
 	skip_water.show()
 	icons.hide()
@@ -761,7 +802,7 @@ func refresh():
 	switcher.text="回主缸" if viewing and not nursery else tr("检疫池")+"  "+str(quarantine_count())
 	slots.visible=viewing and page<0
 	note.visible=slots.visible
-	upgrade_pool.visible=slots.visible and not nursery
+	upgrade_pool.visible=slots.visible
 	note.text="游戏检疫 5 分钟  ·  现实中需更长时间"
 	slots.offset_top=-122
 	if slots.visible: rebuild_pool()
@@ -866,6 +907,9 @@ func card(id,index):
 	art.female=page==2 and state.owned[index].female
 	put(panel,art,7,28,264,85)
 	caption(put(panel,Label.new(),4,4,270,26),"未解锁" if locked else tr(Models.title(item[0]))+"  ·  "+(sex(state.owned[index])+" #"+state.owned[index].uid if page==2 else (("6–8 cm" if item[0]=="刚果灯" else str(Models.cm(item[0]))+" cm") if item[0] in Models.SHAPE else tr(item[7]))),15)
+	if id>=44 and not locked:
+		panel.tooltip_text=["Pterophyllum scalare · 银底纵带","P. scalare · 金额白身","P. scalare · 深墨鳞缘","P. scalare · 碎墨斑","P. scalare · 蓝色选育型","Pterophyllum altum · 高身长鳍","Symphysodon discus · 中央粗带","Symphysodon · 红底蓝绿曲纹","Symphysodon · 通体冰蓝","Symphysodon · 橙红白色网纹","Symphysodon · 红身浅面","Symphysodon · 珍珠底红豹点","Carassius auratus · 草岸寻底","Hemiculter leucisculus · 表层巡游"][id-44]
+		if id<56: panel.tooltip_text+=("\n喜缓流和高草，留足上下空间" if id<50 else "\n同伴间松散结群，偶尔俯身觅食")
 	if id in preload("res://lineage.gd").DRAGONS and not locked:
 		panel.tooltip_text=(["Channa bleheri · 七彩雷龙 · 阿萨姆\n无腹鳍，双亲守护浮卵","Channa asiatica · 月鳢（珍珠赤雷龙）\n尾柄眼斑，双亲巡护","Channa aurantimaculata · 黄金眼镜蛇雷龙\n雄鱼口孵，领地性强","Channa argus · 乌鳢（黑鱼）\n草岸伏击，双亲护幼"]+preload("res://lineage.gd").CARDS)[id-35]+("\n防跳网必备 · 留足游动空间 · 体长不能超过缸长的 32%" if id==42 else "\n防跳网必备 · 建议单养 · 体长不能超过缸长的 32%")
 		if page==2: panel.tooltip_text+="\n熟悉度 %d / 100"%state.owned[index].get("bond",0)
@@ -1064,7 +1108,7 @@ func setup_breeding():
 	note.add_child(upgrade_pool)
 	upgrade_pool.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	upgrade_pool.offset_left=6
-	upgrade_pool.offset_right=180
+	upgrade_pool.offset_right=190
 	upgrade_pool.offset_top=-20
 	upgrade_pool.offset_bottom=20
 	btn(upgrade_pool,"扩容",unlock_bays,true)
@@ -1103,8 +1147,8 @@ func tick_breeding():
 var next_group=Button.new()
 var group_page=0
 # Game seconds. New species can override the family defaults.
-const GROWTH={"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
-const FAMILY_BY_NAME={"冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
+const GROWTH={"神仙鱼":[660,405],"七彩":[790,480],"溪鱼":[480,270],"孔雀鱼":[300,180],"灯鱼":[420,240],"雷龙鱼":[900,540]}
+const FAMILY_BY_NAME={"银燕神仙":"神仙鱼","金头神仙":"神仙鱼","墨燕神仙":"神仙鱼","大理石神仙":"神仙鱼","蓝神仙":"神仙鱼","埃及神仙":"神仙鱼","黑格尔七彩":"七彩","红松石七彩":"七彩","蓝钻七彩":"七彩","鸽子红七彩":"七彩","红盖七彩":"七彩","豹点七彩":"七彩","鲫鱼":"溪鱼","白条":"溪鱼","冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
 func new_fry(id,birth):
@@ -1141,7 +1185,11 @@ func build_fry(pool):
 	next_group.visible=pages>1
 	next_group.text="换组 %d/%d"%[group_page+1,pages]
 	slots.offset_top=-163
-	note.text="同品种合养   ·   倒计时至下一阶段   ·   点击成体选缸或出售"
+	var price=family.expansion_price()
+	upgrade_pool.text="育苗已满级" if not price else "育苗扩容 +6 · %d 金"%price
+	upgrade_pool.disabled=not price or state.coins<price
+	upgrade_pool.tooltip_text="金币不足" if price>state.coins else "每次增加 6 个育苗位"
+	note.text="同种合养  ·  点击成体选缸或出售"
 	for bay in 3:
 		var scroll=ScrollContainer.new()
 		slots.add_child(scroll)
@@ -1167,7 +1215,7 @@ func build_fry(pool):
 			btn(b,"",pick_fry.bind(i),true)
 			b.add_theme_font_size_override("font_size",16)
 			babies.append([i,null,b,bay,row,-1])
-		if indices.size()>2: note.text="同品种合养   ·   滚轮查看更多   ·   点击成体选缸或出售"
+		if indices.size()>2: note.text="滚轮翻看  ·  点击成体选缸或出售"
 	update_fry()
 
 func update_fry():

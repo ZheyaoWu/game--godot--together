@@ -107,3 +107,16 @@
 - [斯氏鳢的水族箱观察](https://www.seriouslyfish.com/species/channa-stewartii)记录了雄鱼口孵。[七彩雷龙](https://www.seriouslyfish.com/species/channa-bleheri)的亲鱼守护浮卵。游戏保留两种育幼演出，巴卡沿用推测的口孵路线。
 - [乌鳢体色遗传研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC9929503/)讨论了黄化性状，未给出鬼王五项品相的遗传率。本作按每项独立混合双亲数值，叠加小幅随机差异。每尾另有 2.5% 概率抽取一种变异，数值受品种上限约束。老档缺测的历史亲鱼不显示估算成绩，未孵出的旧窝在缺少亲本记录时按个体编号补算。
 - 头身比例、唇线、背帆白缘、尾鳍红边及沿斜鳞列分布的斑点以玩家提供的巴卡近照为准。划水与回收借鉴[鱼类柔性胸鳍运动模拟](https://pubmed.ncbi.nlm.nih.gov/20511517/)，摆幅与相位为动画调校，未做雷龙动作捕捉。
+
+## 燕影流彩 · 形态与取舍
+
+- 银燕、金头、墨燕、大理石和蓝神仙采用普通神仙鱼 *Pterophyllum scalare* 体型。按[形态与护卵记录](https://www.fws.gov/sites/default/files/documents/Ecological-Risk-Screening-Summary-Freshwater-Angelfish.pdf#page=4)从短硬棘过渡至延长的软条，参照[银燕条纹分布](https://www.theangelfishsociety.org/phenotype_library_2007/wildtypeNew.html)和[人工品系图例](https://www.theangelfishsociety.org/presentations/Introduction_to_Angelfish_Genetics.pdf)保留过眼带、后体带或对应的色素变化。[埃及神仙](https://www.seriouslyfish.com/species/pterophyllum-altum/)采用 *P. altum* 的高身型。鳍面由曲线和鳍条构成，腹鳍成对，摆幅按观赏距离设计。
+- [七彩属修订](https://aquawildlife.dk/images/artikler/Revision%20of%20the%20Genus%20Symphysodon.pdf#page=36)描述黑格尔 *Symphysodon discus* 九条竖带中第一、五、九条最明显。红松石用沿身体起伏的蓝绿纹，蓝钻保留大块底色，鸽子红用浅网，红盖用淡面，豹点用开口环斑。参见[七彩花色照片](https://stendker.com/en/farbschlaege/farbschlaege/)、[松石色型](https://www.aquariumindustries.com.au/wp-content/uploads/2015/03/Discus.pdf#page=2)及[野外习性](https://ask.ifas.ufl.edu/publication/FA166.pdf)。选育品系用商品名区分，不推断纯种血统。结群、觅食和护卵时间作了游戏化简化。
+- 结构色参考[虹彩细胞方向与外观研究](https://onlinelibrary.wiley.com/doi/10.1002/smll.202514032)和上文雷龙各物种照片。以鳞列、头颊、明暗斑和灯光入射方向近似反射，未实测这些鱼的反射谱或荧光。
+- 水草按苗圃资料区分形态。[小宝塔](https://tropica.com/products/limnophila-sessiliflora-047-mp-047-mp)有羽裂轮生叶，后景分茎栽。[超级红丁香](https://tropica.com/products/ludwigia-palustris-super-red-035b)对生红叶，剪顶促分枝。[小星星](https://tropica.com/products/pogostemon-helferi-053h)波状叶缘，前景分株。图册中的高度和生长速度适配游戏尺度。
+
+## 黄河浅湾 · 新的遇见
+
+- [黄河干流历史调查](https://yyj.moa.gov.cn/zyhb/201904/t20190428_6253385.htm)覆盖孟津至范县，记录了鲫和餐条。外形和活动水层参考[鲫鱼](https://fishdb.sinica.edu.tw/mobi/species.php?id=381001)和[白条](https://fishdb.sinica.edu.tw/taxon/381012-fishdb)。游戏将它们分别安排在草边近底、上层开阔水域。
+- 参考[郑州黄河湿地植被资料](https://www.mee.gov.cn/ywgz/hjyxpj/jsxmhjyxpj/xmslqk/201906/W020221222589013879299.pdf#page=142)，用[轮叶黑藻](https://www.iplant.cn/fsz/info/Hydrilla%20verticillata)的窄轮生叶和[菹草](https://www.iplant.cn/bk/50DA5B40426E1496)的波缘互生叶区分草丛。两者在游戏内都可扎根底砂。
+- 地图以流域为原型。河道图、点位、数量与鱼群搭配为虚构，历史记录不能证明某处今天一定有这些鱼草。

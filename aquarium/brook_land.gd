@@ -14,12 +14,21 @@ var submerged=false
 var local=false
 var river=false
 
+const LIMIT=106.
 func bend(z):
+	var t=smoothstep(64.,93.,absf(z))
+	if t>0.:
+		var old=1.68*sin(.074*z) if river else (2.8*sin(z*.216)-.95*cos(z*.32) if local else 2.45*sin(z*.18)+.78*sin(z*.33))
+		return lerpf(old,(2.91 if river else 5.4)*sin(z*.151+.44*int(local)),t)
 	if river: return 1.68*sin(.074*z)
 	if local: return 2.8*sin(z*.216)-.95*cos(z*.32)
 	return 2.45*sin(z*.18)+.78*sin(z*.33)
 
 func width(z):
+	if absf(z)>70.:
+		var waist=smoothstep(70.,86.,absf(z))
+		var span=(14.3 if z<0. else 9.1) if river else ((3.25 if local else 8.6) if z<0. else (8.2 if local else 4.))
+		return lerpf(width(signf(z)*70.),span+.77*cos(z*.33),waist)
 	if river: return 11.6+sin(.12*z)
 	var pool=smoothstep(20.,40.,absf(z))*(2.35+1.15*cos(z*.22))
 	if local: return pool+4.95+.52*cos(z*.5)+.5*sin(z*.23)
@@ -40,6 +49,8 @@ func current(p):
 	var tangent=Vector3((bend(p.z+.25)-bend(p.z-.25))*2.,0,1).normalized()
 	var pulse=.5+.5*sin(p.z*.31+.6*cos(p.z*.68))
 	var speed=(1.02 if local else .73)*(.24+.89*pulse)*(1.-.84*smoothstep(.29,1.,bank))*clampf(5.6/w,.58,1.14)
+	if absf(p.z)>70.:
+		speed*=lerpf(1.,1.7 if (local and p.z<0.) or (not local and p.z>0.) else .49,smoothstep(70.,87.,absf(p.z)))
 	var k=floori(p.z/4.)
 	for i in [k-1,k]:
 		for rock in wakes.get(i,[]):
@@ -84,12 +95,12 @@ func ground(x,z):
 	var r=absf(x-bend(z))/width(z)
 	if river:
 		var shoal=.63*sin(.097*z+.24*x)+.26*cos(.28*z-.56*x)
-		var channel=-3.53+shoal+.11*sin(.46*z+.9*x)
+		var channel=-3.53+2.33*exp(-pow((z+90.)/10.,2.))+shoal+.11*sin(.46*z+.9*x)
 		return lerpf(channel,.36,smoothstep(.48+.075*sin(z*.17+x*.09),1.06,r))+.08*sin(x+z*.41)+maxf(0.,r-1.27)*1.9
 	var floor_y=-2.65-.57*sin(z*.32)+.11*sin(x*2.+z*.71)+.13*cos(z*1.7-x)
 	if local:
 		var pool=pow(.5+.5*cos(z*.41),2.)
-		floor_y=-1.44-1.16*pool+.09*sin(x*3.+z)
+		floor_y=-1.44-1.16*pool+.64*smoothstep(73.,87.,-z)-.93*smoothstep(74.,90.,z)+.09*sin(x*3.+z)
 		return lerpf(floor_y,.69,smoothstep(.46,1.18,r))+maxf(0.,r-1.14)*(2.6+.77*cos(z*.43))+.056*sin(x*4.-z*2.)
 	return lerpf(floor_y,.83,smoothstep(.39,1.29,r))+maxf(0.,r-1.2)*1.8+.07*sin(x*3.+z*2.)
 
@@ -213,10 +224,10 @@ func terrain():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const W=161
-	for iz in 385:
+	for iz in 529:
 		for ix in W:
 			var x=ix*.5-40.
-			var z=iz*.5-96.
+			var z=iz*.5-132.
 			var y=ground(x,z)
 			var v=Vector3(x,y,z)
 			st.set_normal(Vector3(ground(x-.1,z)-ground(x+.1,z),.2,ground(x,z-.1)-ground(x,z+.1)).normalized())
@@ -232,9 +243,9 @@ func terrain():
 	add_child(land)
 	var plane=stream_plane
 	plane.mesh=PlaneMesh.new()
-	plane.mesh.size=Vector2(32,192)
+	plane.mesh.size=Vector2(40,264)
 	plane.mesh.subdivide_width=80
-	plane.mesh.subdivide_depth=460
+	plane.mesh.subdivide_depth=624
 	stream.shader=preload("res://brook.gdshader")
 	stream.set_shader_parameter("mountain",local)
 	stream.set_shader_parameter("yellow",river)
@@ -249,7 +260,63 @@ func build(cam):
 	if river:
 		floodplain()
 	else: creek_banks()
+	for direction in [-1.,1.]:
+		outlying(direction)
+		flush()
 	finish_scene(cam)
+
+# Separate, short batches keep the far bend outside the camera frustum.
+func outlying(direction):
+	rng.seed=5237+int(direction)*119+57*int(local)+17*int(river)
+	for j in 108:
+		var z=direction*rand(71.,119.)
+		var side=-1 if j%2 else 1
+		var w=width(z)
+		var x=bend(z)+side*(w+rand(2.,16.))
+		var foot=Vector3(x,ground(x,z)-.15,z)
+		if river:
+			if j%5==0: flora.willow(self,foot,side)
+			if j%2==0: piece("boulder",foot-Vector3.UP*1.7,Vector3(4.,rand(1.6,4.5),5.),"b69556")
+		elif local and direction<0.:
+			var h=rand(4.,14.)
+			piece("boulder",foot,Vector3(rand(1.,2.6),h,rand(2.,4.)),["758478","55665c","928877"][j%3],Vector3(.03,z,.07*side))
+			piece("leaf",foot+Vector3.UP*h*.95,Vector3(1.85,1.43,2.),"586f35")
+		else: tree_at(x,z)
+		var sx=bend(z)+side*w*rand(.72,1.07)
+		if local and j%3==0: stone(sx,z,rand(.12,1.05) if direction<0 else rand(.13,.43))
+		if not local and not river and direction<0 and j%4==0:
+			var root=Vector3(sx,ground(sx,z),z)
+			var top=root+Vector3(.6*side,2.9,0)
+			limb(root,top,.17,"523324")
+			for i in 5:
+				limb(top,root+Vector3(rand(-1.,1.),0,rand(-1.,1.)),.084,"705040")
+			piece("leaf",top+Vector3.UP*2.,Vector3(2.4,2.85,2.4),"376133")
+		for n in 5:
+			var p=sx+rand(-.74,.74)
+			plants(p,z+n*.19,ground(p,z)<-.39)
+		if j%36==35: flush()
+	if river:
+		for j in 23:
+			var rim_z=direction*rand(121.,129.)
+			piece("boulder",Vector3(rand(-34.,34.),0,rim_z),Vector3(8.,rand(3.,8.),9.),"917e48")
+	if river and direction>0.:
+		# Old timber fishing wharf on the lee bank.
+		for i in 12:
+			var z=91.+i*.46
+			var x=bend(91.)-width(91.)
+			for side in [-1.,1.]:
+				var p=Vector3(x+side*1.34,.81,z)
+				if i%3==0: limb(p-Vector3.UP*3.,p+Vector3.UP*.43,.12,"614831")
+			for k in 3:
+				var a=Vector3(x-1.6,.78,z+.148*k)
+				limb(a,a+Vector3.RIGHT*3.2,.103,"936b43")
+	if local and direction>0.:
+		for i in 28:
+			var z=rand(82.,98.)
+			var x=bend(z)+width(z)*1.09
+			var p=Vector3(x,ground(x,z),z)
+			limb(p,p+Vector3(.32,rand(4.,7.),.27),.07,"719040")
+			piece("leaf",p+Vector3(.32,4.85,.27),Vector3(.73,.46,.78),"689239")
 
 func creek_banks():
 	if local: gorge()
@@ -478,7 +545,7 @@ func reach(bank,section):
 func headland(bank):
 	for j in 28:
 		var x=rand(-34.,34.)
-		var z=bank*rand(82.,93.)
+		var z=bank*rand(119.,129.)
 		var high=rand(4.,11.) if local else rand(1.8,5.)
 		piece("boulder",Vector3(x,0.,z),Vector3(rand(5.,12.),high,rand(5.,10.)),"587767" if local else "446a46",Vector3(.19,rand(-.5,.5),.14))
 		tree_at(x,z)

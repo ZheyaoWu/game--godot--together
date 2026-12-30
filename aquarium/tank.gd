@@ -45,6 +45,10 @@ func _ready():
 	sun.light_color = Color("ffe3b1")
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance=42.
+	sun.directional_shadow_split_1=.39
+	if display_data.is_empty(): sun.add_to_group("aquarium_sun")
 
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("ffe9b3")
@@ -57,7 +61,7 @@ func _ready():
 	beams.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	beams.material=ShaderMaterial.new()
 	beams.material.shader=preload("res://rays.gdshader")
-	if not has_meta("portrait"): build_interior()
+	if display_data.is_empty() and not has_meta("portrait"): build_interior()
 	if not display_data.is_empty():
 		for part in get_children():
 			if part is Node3D and part!=camera: part.hide()
@@ -151,8 +155,8 @@ void fragment(){
 		shop.preview=true
 		shop.state=display_data
 	add_child(shop)
-	sediment=shop.garden.terrain.material
 	if has_meta("staged"): await shop.assembled
+	sediment=shop.garden.terrain.material
 	if shop.preview:
 		process_mode=Node.PROCESS_MODE_DISABLED
 		for ui in find_children("*","CanvasLayer",true,false): ui.hide()
@@ -168,6 +172,7 @@ void fragment(){
 	var photo=preload("res://camera_roll.gd").new()
 	photo.lens=lens
 	add_child(photo)
+	shop.drawer.setup(shop,lens,photo)
 	if has_meta("staged"): await get_tree().process_frame
 	set_meta("assembled",true)
 
@@ -292,6 +297,8 @@ func exchange(t):
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
 
 func illuminate(s,in_gallery=false):
+	if not in_gallery and display_data.is_empty():
+		sun.shadow_enabled=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
 	var phase=fmod(s.playtime,1200.)
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))

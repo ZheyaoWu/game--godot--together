@@ -47,11 +47,12 @@ func stem(a,b):
 	for v in [Vector3.RIGHT,Vector3.BACK]:
 		quad(a-v*.008,b-v*.005,b+v*.005,a+v*.008,Color("537434"),Color("759a46"))
 
-func leaf(base,dir,length_x,width,rise,arch,c,tape=false):
+func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 	var last=[]
 	var previous=[]
-	for i in 11:
-		var t=i*.1
+	var steps=24 if ruffled else 10
+	for i in steps+1:
+		var t=float(i)/steps
 		var mid=base+dir*length_x*t*(t if tape else .68+.32*t)+Vector3.UP*(rise*t+arch*sin(t*PI))
 		var axis=dir.cross(Vector3.UP)
 		if tape:
@@ -60,6 +61,9 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false):
 		var w=width*(pow(1.-t,.32) if tape else pow(maxf(.001,sin(t*PI)),.63))
 		var ripple=.04*sin(t*13.+base.x*36.)+.026*sin(t*26.)
 		w*=1.+ripple
+		if ruffled:
+			w*=1.+.16*sin(t*32.)
+			axis=axis.rotated(dir,.51*cos(32.*t))
 		axis=axis.rotated(dir,.23*sin(t*4.+base.x*11.))
 		var row=[]
 		for f in [-1.,-.065,.065,1.]:

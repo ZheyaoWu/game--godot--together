@@ -92,7 +92,14 @@ func rebuild():
 				box(Vector3(x+sign_x*span_x*.246,y*.5-.14,d*.5+.13),Vector3(span_x*.48,y-.37,.084),"557981")
 		box(Vector3(x,y-.16,0),Vector3(span_x+.49,.28,d+.54),"25404b")
 		box(Vector3(x,y+h+.42,0),Vector3(span_x+.49,.19,d+.54),"29444d")
-		box(Vector3(x,y+h+.29,.12),Vector3(span_x,.065,.25),"ffeed4")
+		var bar=box(Vector3(x,y+h+.29,.12),Vector3(span_x,.065,.25),"ffeed4")
+		bar.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		if linked:
+			box(Vector3(x,y-.085,d*.5+.27),Vector3(span_x,.058,.036),"ca9d62")
+			box(Vector3(x,y+h+.35,d*.5+.272),Vector3(span_x,.049,.043),"ceaa72")
+			if index<columns:
+				for side in [-1.,1.]:
+					box(Vector3(x+side*.42,y*.62,d*.5+.23),Vector3(.47,.074,.114),"d9af68")
 		for a in [-1,1]:
 			for b in [-1,1]:
 				box(Vector3(x+a*(span_x+.27)*.5,y+h*.5,b*(d+.27)*.5),Vector3(.16,h+1.4,.16),"345763")
@@ -100,10 +107,10 @@ func rebuild():
 			var center=Vector3(x+(j-(COUNT[k]-1)*.5)*(w+.18),y+h*.5,0)
 			var id=page*3+j
 			places[id]=[center,w,h,d]
-			box(center-Vector3.BACK*d*.5,Vector3(w,h,.06),"24636c")
+			preload("res://tank_lining.gd").back(box(center-Vector3.BACK*d*.5,Vector3(w,h,.06),"24636c"),false)
 			box(center-Vector3.UP*h*.5,Vector3(w,.065,d),"b1d4c9")
 			box(center,Vector3(w,h*.92,d),"4ccad81c")
-			box(center+Vector3.UP*h*.46,Vector3(w,.025,d),"7de3ee62")
+			preload("res://tank_lining.gd").top(box(center+Vector3.UP*h*.46,Vector3(w,.025,d),"7de3ee62"))
 			for a in [-1,1]:
 				box(center+Vector3.RIGHT*w*.5*a,Vector3(.04,h,d),"bcf7ff77")
 				box(center+Vector3(w*.5*a,0,d*.5),Vector3(.028,h,.028),"c7f4ee")

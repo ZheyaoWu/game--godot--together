@@ -77,6 +77,7 @@ func bounds(f):
 	if "kind" in f:
 		tail=-axis*1.06
 		rim.y=(f.depth+.22)*f.scale.x
+		if f.has_method("filament"): rim.y=(f.depth+f.spec[4]+.035)*f.scale.x
 	elif f.female: rim*=.73
 	var a=low-(tail-rim).min(head-Vector3.ONE*.14*f.scale.x)
 	if bay<0 and not shop.viewing and not shop.state.get("strata",{}).is_empty():
@@ -281,19 +282,30 @@ func _process(dt):
 						best_gap=dist
 						f.shelter=spot
 			plan(f)
+	# Cache world-space centres and broad phase radii, update after contact.
+	var centres=PackedVector3Array()
+	var radii=PackedFloat32Array()
+	for f in fish:
+		centres.append(f.position)
+		radii.append(1.15*f.scale.x)
 	for pass_id in 3:
+		var displaced=false
 		for i in fish.size():
 			var f=fish[i]
 			var a=body(f)
 			for j in range(i):
+				var r=radii[i]+radii[j]
+				if centres[i].distance_squared_to(centres[j])>r*r: continue
 				var other=fish[j]
 				if f.bay!=other.bay: continue
-				if f.position.distance_squared_to(other.position)>pow(1.15*(f.scale.x+other.scale.x),2): continue
 				var shift=push(a,body(other))*.5
 				if shift.is_zero_approx(): continue
+				displaced=true
 				f.position+=shift
 				other.position-=shift
 				bounds(other)
+				centres[i]=f.position
+				centres[j]=other.position
 				a=body(f)
 			if not shop.viewing:
 				var box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
@@ -302,13 +314,16 @@ func _process(dt):
 					if not box.intersects(obstacle[3]): continue
 					var shift=push(a,obstacle)
 					if not shift.is_zero_approx():
+						displaced=true
 						f.position+=shift
 						a=body(f)
 						box=AABB(a[0],Vector3.ZERO).expand(a[1]).grow(a[2])
 			bounds(f)
+			centres[i]=f.position
+		if not displaced: break
 
 static func habits(f,fish,models,garden=null):
-	if f.has_method("gulp") or not f.free_to_play() or f.activity!="": return
+	if f.has_method("filament") or f.has_method("gulp") or not f.free_to_play() or f.activity!="": return
 	f.idle_wait-=.12
 	if f.idle_wait>0: return
 	f.idle_wait=f.rng.randf_range(12.,25.)*[1.2,.73,.8,1.3,1.5,.84][f.nature]

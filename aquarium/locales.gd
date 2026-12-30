@@ -1,5 +1,44 @@
 extends RefCounted
 const ROWS="""
+水族之家|水族之家|Aquarium room|アクアリウム|수족관|Sala de acuarios
+草缸手册|草缸手冊|Tank guide|水槽ガイド|수조 안내|Guía del acuario
+日常养护|日常養護|Daily care|お世話|일상 관리|Cuidados
+观赏与探索|觀賞與探索|Observe & explore|鑑賞と探索|감상과 탐험|Observación y exploración
+收藏与配置|收藏與配置|Collection & settings|コレクションと設定|수집 및 설정|Colección y ajustes
+空间|空間|Spaces|スペース|공간|Espacios
+房间|房間|Room|部屋|방|Sala
+主缸快捷入口|主缸快捷入口|Main tank shortcuts|メイン水槽へ|메인 수조 바로가기|Accesos al acuario
+选缸观赏|選缸觀賞|Choose a tank|水槽を選択|수조 선택|Elegir acuario
+房间装潢|房間裝潢|Décor|内装|인테리어|Decoración
+全部功能|全部功能|All actions|全メニュー|전체 메뉴|Todas las acciones
+新手任务|新手任務|Tutorial|初めての方|초보 과제|Tutorial
+繁殖|繁殖|Breed|繁殖|번식|Cría
+捞鱼|撈魚|Net fish|魚をすくう|뜰채|Red
+扩容|擴充|Expand|拡張|확장|Ampliar
+鱼房|魚房|Fish room|飼育室|사육실|Sala de peces
+管理|管理|Manage|管理|관리|Gestión
+切换全景|切換全景|Overview|全景表示|전체 보기|Panorama
+收起工具栏|收起工具列|Hide toolbar|ツールバーを隠す|도구 모음 숨기기|Ocultar barra
+展开工具栏|展開工具列|Show toolbar|ツールバーを表示|도구 모음 표시|Mostrar barra
+选择鱼缸|選擇魚缸|Choose a tank|水槽を選択|수조 선택|Elegir acuario
+银燕神仙|銀燕神仙|Silver angelfish|シルバーエンゼル|실버 엔젤|Escalar plata
+金头神仙|金頭神仙|Gold angelfish|ゴールデンエンゼル|골든 엔젤|Escalar dorado
+墨燕神仙|墨燕神仙|Black angelfish|ブラックエンゼル|블랙 엔젤|Escalar negro
+大理石神仙|大理石神仙|Marble angelfish|マーブルエンゼル|마블 엔젤|Escalar mármol
+蓝神仙|藍神仙|Blue angelfish|ブルーエンゼル|블루 엔젤|Escalar azul
+埃及神仙|埃及神仙|Altum angelfish|アルタムエンゼル|알텀 엔젤|Escalar altum
+黑格尔七彩|黑格爾七彩|Heckel discus|ヘッケルディスカス|헤켈 디스커스|Disco Heckel
+红松石七彩|紅松石七彩|Red turquoise|レッドターコイズ|레드 터키석|Turquesa rojo
+蓝钻七彩|藍鑽七彩|Blue diamond|ブルーダイヤモンド|블루 다이아몬드|Diamante azul
+鸽子红七彩|鴿子紅七彩|Pigeon blood|ピジョンブラッド|피전 블러드|Sangre de paloma
+红盖七彩|紅蓋七彩|Red cover|レッドカバー|레드 커버|Disco rojo
+豹点七彩|豹點七彩|Leopard discus|レオパード|레오파드 디스커스|Disco leopardo
+鲫鱼|鯽魚|Goldfish|フナ|붕어|Carpín dorado
+白条|白條|Sharpbelly|カワヒラ|살치|Pez de vientre afilado
+帧率上限|幀率上限|Frame limit|フレーム上限|최대 FPS|Límite de FPS
+垂直同步|垂直同步|VSync|垂直同期|수직 동기화|Sincronía vertical
+不限|不限|Uncapped|無制限|무제한|Sin límite
+装潢|裝潢|Décor|内装|인테리어|Decoración
 查看游动模型|查看游動模型|Watch fish swim|泳ぐ姿を見る|헤엄치는 모습 보기|Ver al pez nadar
 继续游动|繼續游動|Resume|再開|계속|Reanudar
 点击鱼图欣赏游姿   ·   右键旋转   ·   新鱼需检疫 5 分钟|點擊魚圖欣賞泳姿   ·   右鍵旋轉   ·   新魚需檢疫 5 分鐘|Click a fish to preview   ·   Right-drag to rotate   ·   5 min quarantine|魚をクリックして観察   ·   右ドラッグで回転   ·   新入りは5分間検疫|물고기 클릭으로 미리 보기   ·   우클릭 드래그로 회전   ·   새 물고기는 5분간 검역|Clic para ver el pez   ·   Botón derecho para girar   ·   Cuarentena de 5 min

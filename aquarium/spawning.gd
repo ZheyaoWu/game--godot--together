@@ -69,6 +69,10 @@ func build(c):
 	var goby=c.id in [31,32]
 	var a=c.site
 	position=Vector3(a[0],a[1],a[2])
+	if c.id>=44 and c.id<56:
+		# Upright leaf anchored at the selected plant.
+		var leaf=oval(self,Vector3(0.,.045,-.019),Vector3(.245,.47,.037),"518643")
+		leaf.rotation.z=-.12
 	if goby:
 		# A low lip joins the selected rock to the nest entrance.
 		var toward=Vector3(a[3]-a[0],0,a[4]-a[2])
@@ -129,6 +133,14 @@ func _process(_dt):
 	if now>=c.hatch or (c.id==42 and t>=12.):
 		release(dad)
 		release(mom)
+	elif c.id>=44 and c.id<56:
+		var sweep=sin(t*.78)
+		var guard=t>=12.
+		var dad_near=sweep>.0 if guard else t>=6.
+		var near=position+Vector3(.16,.1+.116*sweep,.27)
+		var far=position+Vector3(-.52,.2-.11*sweep,.19)
+		direct(dad,"扇卵" if guard and dad_near else ("守护" if guard else "跟随"),near if dad_near else far,guard and dad_near)
+		direct(mom,"守护" if guard and dad_near else ("扇卵" if guard else "贴叶产卵"),far if dad_near else near,guard and not dad_near)
 	elif c.id==42:
 		var lane=Vector3(.68*sin(t),-.28,.15)
 		direct(dad,"并游",position+lane)
@@ -177,9 +189,12 @@ func _process(_dt):
 			egg.rotation.y=u+PI+.1*sin(u*17.)
 		elif c.id in preload("res://lineage.gd").DRAGONS:
 			egg.position=Vector3(.24*sin(i*2.4),.085+.009*sin(i+t),.17*cos(i*3.6))
-		if c.id in preload("res://lineage.gd").BROOD and dad:
+			if c.id in preload("res://lineage.gd").BROOD and dad:
 				egg.position=egg.position.lerp(dad.mouth()-position,smoothstep(.24,1.,drop))
 				if drop>.67: dad.bite=.12
+		elif c.id>=44 and c.id<56:
+			var row=(i%6-2.5)*.042
+			egg.position=Vector3((floori(i/6.)-1.5)*.041+.12*row,.045+row,.006)
 		elif goby:
 			egg.position=ceiling[i]
 			egg.rotation.x=.055*sin(t*11.+i*.21)

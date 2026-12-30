@@ -43,7 +43,7 @@ var motion=preload("res://immersion.gd").new()
 var dirty=false
 var visited={}
 var camera_mode=false
-var tool=Button.new()
+var tool
 var main
 var free_space=0
 
@@ -144,7 +144,17 @@ func _ready():
 			e=Logbook.specimen(data,j,33 if j%5 in [0,2,4] else 34)
 			stream_z+=.8*(j%5-2)
 		add_wild(e,stream_z,j)
+	# Never recycle old survey slots or rare-encounter tags.
+	for group in 8:
+		var reach_z=[-77.,-87.,-94.,-103.,76.,84.,93.,102.][group]
+		var species=([56,57,56,33,34,57,56,57] if river else (Logbook.EAST if local else Logbook.SCHOOLS))[group%8 if river else group%6]
+		for rank in 5:
+			var index=200+group*5+rank
+			add_wild(Logbook.specimen(data,index,species),reach_z,index)
 	if river:
+		for i in 10:
+			add_wild(Logbook.specimen(data,250+i,56 if i<5 else 57),11. if i<5 else -12.,250+i)
+		prepare_samples()
 		for j in 6:
 			var wild=add_wild(Logbook.specimen(data,70+j,38),[10.,-9.,-36.,-60.,27.,54.][j],70+j)
 			wild.charge=0.
@@ -155,7 +165,7 @@ func _ready():
 					preload("res://field_models.gd").oval(fry,Vector3(-.45,0,0),Vector3(.32,.76,.34),"cb954e")
 					fry.position=Vector3(-.56+.41*cos(k*2.4),.33+.16*sin(k*1.34),.31*sin(k*2.4))
 					wild.brood.append(fry)
-		say("按 1 切抄网，Q 下潜后可直接网捕",3.)
+		say("M 河道图 · G 采集水草 · 按 1 切抄网，Q 下潜网捕",3.)
 		return
 	if local:
 		prepare_samples()
@@ -173,8 +183,10 @@ func add_wild(e,stream_z,j):
 	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
 	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
 	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
-	if e.id in [33,34,38]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
+	if e.id in [33,34,38,56,57]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
 	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
+	if e.id==56: bank_offset=-world.width(stream_z)*.71
+	if e.id==57: bank_offset=-world.width(stream_z)*.42
 	if e.id==38: bank_offset=-world.width(stream_z)*.73
 	var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.,33:-2.4,34:-.54}.get(e.id,-.55),stream_z)
 	model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
@@ -196,15 +208,29 @@ func surprise(id):
 	shop.put(ui,encounter,0,0,1152,648)
 	encounter.build(self,e)
 
+var chart=preload("res://channel_map.gd").new()
 func build_ui():
 	add_child(ui)
 	ui.layer=80
+	const Icons=preload("res://pond_bar.gd")
+	var nav=Panel.new()
+	ui.add_child(nav)
+	nav.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	nav.offset_left=-210
+	nav.offset_right=-18
+	nav.offset_top=15
+	nav.offset_bottom=61
+	nav.add_theme_stylebox_override("panel",Icons.surface("103431ed",20,"bcffdf47",6))
+	Icons.icon(nav,"map","河道图  M",chart.flip,Vector2(6,3),42,40)
+	tool=Icons.icon(nav,"camera","切换相机 / 抄网  C",switch_tool,Vector2(51,3),42,40)
+	Icons.icon(nav,"gear","设置  F10",get_node("/root/Preferences").toggle,Vector2(96,3),42,40)
+	Icons.icon(nav,"home","回家送检  Esc",leave,Vector2(141,3),45,40,false,true)
+	ui.add_child(chart)
+	chart.link(self)
 	for item in [[title,22,18,592,48],[prompt,296,511,560,34],[tip,20,568,1112,44]]:
 		var l=shop.caption(shop.put(ui,item[0],item[1],item[2],item[3],item[4]),"",16,"fff5d9")
 		l.add_theme_stylebox_override("normal",shop.style("103a38e6","85b798"))
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	shop.btn(shop.put(ui,tool,781,18,165,48),"抄网  ·  切相机",switch_tool)
-	shop.btn(shop.put(ui,Button.new(),956,18,176,48),"回家送检  Esc",leave,true)
 	shop.caption(shop.put(ui,reticle,0,0,36,36),"◎",21,"fffce5")
 	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	reticle.add_theme_color_override("font_outline_color",Color("164643"))
@@ -215,7 +241,8 @@ func switch_tool():
 	if taking or swing>0: return
 	if fishing.mode!=0: fishing.choose(0)
 	camera_mode=not camera_mode
-	tool.text="相机  ·  切抄网" if camera_mode else "抄网  ·  切相机"
+	tool.tooltip_text="切换抄网  C" if camera_mode else "切换相机  C"
+	tool.get_child(0).texture=preload("res://pond_bar.gd").glyph("net" if camera_mode else "camera")
 	highlight(null)
 	net.visible=not camera_mode
 	tip.text="对准鱼只后左键或 F 拍照    滚轮变焦    C 换抄网    鼠标转向    Tab 释放鼠标    %s 下潜 / %s 上浮"%[preload("res://preferences.gd").key_name(KEY_Q),preload("res://preferences.gd").key_name(KEY_E)] if camera_mode else preload("res://preferences.gd").hints(fishing.NET_HELP)
@@ -274,6 +301,7 @@ func sounds():
 
 func footing(p):
 	var h=world.ground(p.x,p.z)
+	if river and p.z>=90.94 and p.z<=96.46 and absf(p.x-world.bend(91.)+world.width(91.))<1.65: h=maxf(h,.88)
 	for rock in world.rocks:
 		if absf(rock[0].z-p.z)>1.6: continue
 		var d=Vector2(p.x-rock[0].x,p.z-rock[0].z).length()
@@ -295,7 +323,7 @@ func walk(dt):
 	var travel=motion.step(self,base,v,dt)
 	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
 	p.x=clampf(p.x,-19.,19.)
-	p.z=clampf(p.z,-70.,70.)
+	p.z=clampf(p.z,-Land.LIMIT,Land.LIMIT)
 	for tree in world.trunks:
 		var d=Vector2(p.x-tree[0].x,p.z-tree[0].z)
 		if absf(d.y)>1.5: continue
@@ -333,7 +361,7 @@ func river_goal(f):
 	var slot=int(f.e.slot)
 	var rank=slot%5
 	var beat=time-.07*rank
-	var fast_water=f.e.id==30
+	var fast_water=f.e.id in [30,57]
 	var phase=beat*(.88 if fast_water else .65)+floori(slot/5.)*1.82
 	var center=f.home+Vector3(1.38*sin(phase),.13*cos(.9*phase),1.04*sin(phase*.57))
 	if fast_water:
@@ -427,7 +455,7 @@ func animate_fish(dt):
 		var i=f.e.slot
 		var bottom=local and f.e.id>=31
 		var goal=f.home if bottom else river_goal(f)
-		if river: goal.y=world.ground(goal.x,goal.z)+.42 if f.e.id==33 else -.53
+		if river: goal.y=world.ground(goal.x,goal.z)+.36 if f.e.id in [33,56] else (-.38 if f.e.id==57 else -.53)
 		var away=m.position-cam.position
 		if bottom:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
@@ -443,7 +471,7 @@ func animate_fish(dt):
 				f.brood[k].rotation.y=-a-1.57+.18*sin(time*14.+k)
 		goal=wild_goal(f,goal,away,dt)
 		var flow=world.current(m.position)
-		var cruise=1.13 if f.e.id==30 else .89 if f.e.id==16 else .74
+		var cruise=1.13 if f.e.id in [30,57] else .89 if f.e.id==16 else .74
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
 		if f.get("charge",0.)>0.: desired=(goal-m.position).normalized()*3.65
 		if f.intent=="追饵": desired=(goal-m.position)*2.6
@@ -552,7 +580,7 @@ func _process(delta):
 	reticle.modulate=Color("ffdf48") if ready else Color.WHITE
 	reticle.position=get_viewport().get_visible_rect().size*.5-Vector2(18,18)
 	dip.progress(self,dt)
-	if local:
+	if local or river:
 		locate_sample()
 		if not tip.text.ends_with("采集"): tip.text+="   G 采集"
 	title.text="%s  ·  %s   |   %s   ·   鱼篓 %d/%d"%[region(),Logbook.spot(cam.position,area()),"水深 %.1f m"%-cam.position.y if world.submerged else "水面" if cam.position.y<.35 else "岸边",data.basket.size(),free_space]
@@ -610,7 +638,8 @@ func _unhandled_input(e):
 		if e.keycode==KEY_L: dive.light()
 		if e.keycode==KEY_B: fishing.next_bait()
 		if e.keycode==KEY_R and fishing.mode and swing<=0.: fishing.clear()
-		if e.keycode==KEY_G and local: collect_sample()
+		if e.keycode==KEY_G and (local or river): collect_sample()
+		if e.keycode==KEY_M: chart.flip()
 		if e.keycode==KEY_F and swing<=0. and fishing.phase=="idle": photograph(target,false)
 		if e.keycode==KEY_C: switch_tool()
 	elif e is InputEventMouseButton and e.pressed:
@@ -779,20 +808,24 @@ func prepare_samples():
 	marker.add_theme_stylebox_override("normal",shop.style("173f39e8","e0bf71"))
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	marker.hide()
-	for j in 36:
-		var k=[2,3,17][j%3]
+	shop.state.merge({"gathered":{}})
+	for j in (30 if river else 48):
+		var k=[30,31][j%2] if river else [2,3,17][j%3]
 		var z=15.-j*2.36 if j<18 else (-31.-(j-18)*4.4 if j<27 else 24.+(j-27)*5.)
-		var side=-1 if (j/3)%2==0 else 1
+		if j>=36: z=(1. if j%2 else -1.)*(74.+floori((j-36)/2.)*5.6)
+		if river: z=-101.+j*7.
+		var side=-1 if river or (j/3)%2==0 else 1
 		var x=world.bend(z)+side*world.width(z)*[.82,.74,.87][j%3]
 		var obj=Node3D.new()
 		add_child(obj)
 		var form=(j/3)%3
-		if k==17: preload("res://leaves.gd").new().grow(obj,k)
+		if river: preload("res://flora.gd").new().clump(obj,k,j%3)
+		elif k==17: preload("res://leaves.gd").new().grow(obj,k)
 		else: preload("res://hardscape.gd").new().build(obj,k,0,form,1+hash("%s:%d"%[area(),j])%2147483646)
-		obj.scale=Vector3.ONE*(.65 if k==17 else .44)
+		obj.scale=Vector3.ONE*(.23 if river else (.65 if k==17 else .44))
 		obj.position=Vector3(x,world.ground(x,z)+.06,z)
 		obj.rotation.y=.34*side
-		samples.append({"obj":obj,"key":str(k)+"-"+str(form if k!=17 else 0),"title":{2:"溪涧卵石",3:"斜风木",17:"溪岸莎草"}[k]})
+		samples.append({"obj":obj,"key":str(k)+"-"+str(form if k in [2,3] else 0),"title":{2:"溪涧卵石",3:"斜风木",17:"溪岸莎草",30:"轮叶黑藻",31:"菹草"}[k]})
 
 func locate_sample():
 	marker.hide()

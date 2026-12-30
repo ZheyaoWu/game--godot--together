@@ -11,14 +11,34 @@ func _ready():
 		for col in 9:
 			var x=col-4.+rng.randf_range(-.27,.27)
 			var z=row-2.5+rng.randf_range(-.24,.24)
-			var high=.56+1.92*smoothstep(.43,3.,Vector2(x*.67,z).length())
-			var red=(col+row*2)%7 in [1,2]
-			var tint=Color(["619729","a2c833","469e46","76bd2e"][rng.randi()%4])
-			if red: tint=Color(["c83633","e95c3a","983041"][rng.randi()%3])
-			var thin=rng.randf()<.3 and not red
-			for j in 22:
+			var channel=absf(x-1.1*sin(z*.92))
+			var rise=smoothstep(.3,2.8,channel)
+			var high=.12+rise*(1.75+.66*cos(.93*z+.51*x))+.32*smoothstep(1.,3.,absf(z))
+			var red=(x< -1.6 and z<.5) or (x>2. and z>1.)
+			var tint=Color(["467e2b","97ce36","328251","76bf26"][rng.randi()%4])
+			if red: tint=Color(["e12b49","ed583c","a71945"][rng.randi()%3])
+			var thin=not red and (x>1. or z>1.)
+			for j in 14:
 				var off=Vector3(rng.randf_range(-.61,.61),0,rng.randf_range(-.61,.61))
-				stem(Vector3(x,0,z)+off,high*(1.-off.length()*.45)*rng.randf_range(.77,1.16),tint,thin)
+				if absf(x+off.x-1.1*sin((z+off.z)*.92))<.43: continue
+				stem(Vector3(x,.045,z)+off,high*(1.-off.length()*.45)*rng.randf_range(.77,1.16),tint,thin)
+	for j in 2100:
+		var p=Vector3(rng.randf_range(-4.95,4.95),.055,rng.randf_range(-3.26,3.26))
+		var r=rng.randf_range(.023,.092)
+		var c=Color("a28e65" if absf(p.x-1.1*sin(p.z*.92))<.55 else "47523a").srgb_to_linear()*rng.randf_range(.46,1.15)
+		for i in 5:
+			point(p+Vector3.UP*r*.48,c)
+			point(p+Vector3.RIGHT.rotated(Vector3.UP,i*TAU/5.)*r,c*.42)
+			point(p+Vector3.RIGHT.rotated(Vector3.UP,(i+1)*TAU/5.)*r,c*.42)
+		if absf(p.x-1.1*sin(p.z*.92))>.66:
+			var tint=Color("76bd26").srgb_to_linear()*rng.randf_range(.48,1.25)
+			for blade in 5:
+				var a=blade*2.4+r
+				var axis=Vector3(cos(a),0,sin(a))
+				var side=axis.cross(Vector3.UP)*.026
+				point(p-side,tint*.29)
+				point(p+side,tint*.48)
+				point(p+axis*.123+Vector3.UP*rng.randf_range(.073,.216),tint)
 	mesh.generate_normals()
 	var grove=MeshInstance3D.new()
 	grove.mesh=mesh.commit()
@@ -26,10 +46,12 @@ func _ready():
 	grove.material_override.shader=preload("res://grove.gdshader")
 	add_child(grove)
 	for n in 15:
-		var f=preload("res://guppy.gd").new()
-		f.palette=preload("res://shop.gd").STOCK[[10,11,6,8,3,0,1][n%7]]
+		var data=preload("res://shop.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
+		var f=preload("res://fish_models.gd").make(data[0])
+		f.palette=data
 		add_child(f)
-		f.scale=Vector3.ONE*rng.randf_range(.32,.51)
+		f.scale=Vector3.ONE*(.59 if n in [0,8] else rng.randf_range(.31,.44))
+		preload("res://fish_models.gd").light_skin(f,Vector4(1.1,5.4,2.5,1.13),1.)
 		f.courting=true
 		f.speed=.56
 		fish.append(f)
@@ -44,8 +66,9 @@ func stem(root,h,tint,thin):
 	var c=tint.srgb_to_linear() * rng.randf_range(.71,1.12)
 	var lean=Vector3(cos(spin),0,sin(spin))*.26
 	var last=root
-	for j in 13:
-		var u=(j+1)/13.
+	var count=12 if h>.66 else 4
+	for j in count:
+		var u=(j+1.)/count
 		var p=root+Vector3.UP*h*u+lean*u*u
 		var w=Vector3(.014,0,.008)
 		point(last-w,c)
@@ -54,7 +77,7 @@ func stem(root,h,tint,thin):
 		last=p
 		for k in 2:
 			var a=spin+j*2.37+k*PI
-			var length=(.32 if thin else .235)*(.97-.45*pow(u,6))*rng.randf_range(.71,1.21)
+			var length=(.29 if thin else .195)*clampf(h*1.5,.56,1.)*(.97-.45*pow(u,6))*rng.randf_range(.71,1.21)
 			var dir=Vector3(cos(a),0,sin(a))*length
 			var width=dir.cross(Vector3.UP)*(.09 if thin else .37)
 			var tip=p+dir+Vector3.UP*length*(.34+.62*u)
@@ -80,6 +103,6 @@ func _process(dt):
 		var b=a+.22*sin(clock*.62+i)
 		var rx=1.37+.37*(i%6)
 		var rz=.69+.2*(i%7)
-		f.position=Vector3(rx*cos(a),2.59+.43*sin(i*5.+clock*.52),rz*sin(b))
+		f.position=Vector3(rx*cos(a),2.39+.33*sin(i*5.+clock*.52),rz*sin(b))
 		f.heading=atan2(-rz*cos(b)*rate,-rx*sin(a)*rate)
 		f.pitch=.12*cos(i*5.+clock*.52)

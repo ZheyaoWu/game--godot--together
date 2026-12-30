@@ -85,6 +85,9 @@ func _ready():
 	modes.append("全屏")
 	resolution=options(panel,279,modes,option("window",SIZES.find(get_window().size)),set_window)
 	if resolution.selected>=0 and cfg.has_section_key("options","window"): set_window(resolution.selected,false)
+	label(panel,"帧率上限",35,344,144)
+	var cap=options(panel,344,["垂直同步","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS","165 FPS","200 FPS","不限"],clampi(option("fps",0),0,8),set_fps)
+	if cap.selected>0: set_fps(cap.selected,false)
 	label(panel,"自定义按键",430,20,204,21)
 	var index=0
 	for k in ACTIONS:
@@ -93,7 +96,7 @@ func _ready():
 		buttons[k]=add_button(panel,key_name(k),603,y,176,bind_key.bind(k))
 		index+=1
 	label(panel,"按键重复时自动互换",430,458,358,15)
-	add_button(panel,"恢复默认按键",35,365,342,reset_keys)
+	add_button(panel,"恢复默认按键",35,404,342,reset_keys)
 	label(panel,"F10   ·   Esc",35,458,320,16)
 
 func box(c,r):
@@ -135,6 +138,12 @@ func options(p,y,items,i,fn):
 	n.item_selected.connect(fn)
 	return n
 
+func set_fps(i,persist=true):
+	Engine.max_fps=[0,30,60,90,120,144,165,200,0][i]
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if i==0 else DisplayServer.VSYNC_DISABLED)
+	if persist: save("fps",i)
+
 func set_volume(v,persist=true):
 	AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(.0001,v*.01)))
 	AudioServer.set_bus_mute(bus,v==0)
@@ -144,6 +153,7 @@ func set_volume(v,persist=true):
 func set_quality(i,persist=true):
 	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][i]
 	get_viewport().scaling_3d_scale=[.72,.9,1.][i]
+	for lamp in get_tree().get_nodes_in_group("aquarium_sun"): lamp.shadow_enabled=i>0
 	if persist: save("quality",i)
 
 func set_language(i):

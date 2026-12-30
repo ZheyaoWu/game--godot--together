@@ -1,4 +1,6 @@
 extends Node3D
+signal assembled
+var nav=preload("res://room_drawer.gd").new()
 var walker=preload("res://walker.gd").new()
 var feet=Vector3.ZERO
 var meter=preload("res://power_panel.gd").new()
@@ -35,14 +37,89 @@ func block(p,size,color):
 	return shop.get_parent().box(self,p,size,color)
 
 var bases={}
+var salon=preload("res://salon.gd").new()
+var hidden_main=[]
+var awake=[]
+var built=false
+var locked=false
+var hud_time=0.
+
+func suspend_main():
+	var main=get_parent()
+	hidden_main.clear()
+	var parts=main.get_children()
+	for child in main.get_children():
+		if child!=self and not child.is_queued_for_deletion():
+			parts.append_array(child.find_children("*","CanvasLayer",true,false))
+	for part in parts:
+		if part==self or is_ancestor_of(part) or part.is_queued_for_deletion(): continue
+		var shown=part.visible if "visible" in part else false
+		if not shown and part.get_parent()!=main: continue
+		hidden_main.append([part,part.process_mode,shown])
+		if part.get_parent()==main: part.process_mode=Node.PROCESS_MODE_DISABLED
+		if shown: part.hide()
+	shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
+	main.sun.show()
+
+func resume(selected):
+	leaving=false
+	destination=""
+	alt_return=false
+	error=""
+	suspend_main()
+	process_mode=Node.PROCESS_MODE_INHERIT
+	for item in awake: item.process_mode=Node.PROCESS_MODE_ALWAYS
+	sky_time.playtime=shop.state.playtime
+	sky_time.rain_end=shop.state.rain_end
+	show()
+	ui.show()
+	cam.make_current()
+	look(selected)
+	overview()
+
+func park():
+	nav.dismiss()
+	hide()
+	ui.hide()
+	process_mode=Node.PROCESS_MODE_DISABLED
+	for item in awake: item.process_mode=Node.PROCESS_MODE_DISABLED
+	for entry in hidden_main:
+		if not is_instance_valid(entry[0]): continue
+		entry[0].process_mode=entry[1]
+		if "visible" in entry[0]: entry[0].visible=entry[2]
+	shop.soundscape.process_mode=Node.PROCESS_MODE_INHERIT
+	var main=get_parent()
+	main.get_child(0).make_current()
+	shop.walking=false
+	main.illuminate(shop.state)
+	shop.refresh()
+	shop.room_key=shop.gallery_key()
+	match destination:
+		"store": shop.show_page(0)
+		"warehouse": shop.show_page(2)
+		"field": shop.show_page(8)
+		"pond":
+			shop.storage.open(shop.storage.Stock.POND)
+			shop.storage.upgrade()
+		"ward": shop.toggle_pool()
+		"nursery": shop.toggle_nursery()
+
 func _ready():
 	var main=get_parent()
-	for part in main.get_children():
-		if part==self: continue
-		part.process_mode=Node.PROCESS_MODE_DISABLED
-		if part==shop: shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
-		if part is Node3D or part is CanvasLayer or part is Control: part.hide()
-	for layer in main.find_children("*","CanvasLayer",true,false): layer.hide()
+	var opening=main.has_meta("staged")
+	var curtain
+	var progress
+	if not opening:
+		curtain=CanvasLayer.new()
+		add_child(curtain)
+		curtain.layer=91
+		var paper=ColorRect.new()
+		curtain.add_child(paper)
+		paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		paper.color=Color("163e41")
+		progress=shop.caption(shop.put(paper,Label.new(),0,0,448,52),"",20,"fff4d5")
+		progress.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	suspend_main()
 	add_child(cam)
 	add_child(walker)
 	walker.scale=Vector3.ONE*6.8
@@ -61,7 +138,11 @@ func _ready():
 
 		var tank=load("res://Main.tscn").instantiate()
 		tank.display_data=shop.snapshot(tier)
+		if progress: progress.text="正在布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()]
+		tank.set_meta("staged",true)
 		add_child(tank)
+		await tank.portrait_ready
+		awake.append(tank.water)
 		tank.position.x=x
 		tank.scale=Vector3(width/8.36,height/3.9,depth/3.)
 		tanks[tier]=tank
@@ -77,6 +158,7 @@ func _ready():
 			schools.append([fish,visual,Basis.from_scale(Vector3.ONE*tank.scale.x/tank.scale)])
 		for layer in tank.get_children():
 			if layer is CanvasLayer and "garden" in layer:
+				awake.append(layer.clearance)
 				for plant in layer.garden.models:
 					if not plant.has_meta("points") and not plant.has_meta("sheet"):
 						plant.scale*=Vector3(1.,tank.scale.x/tank.scale.y,tank.scale.x/tank.scale.z)
@@ -115,7 +197,10 @@ func _ready():
 	if tanks.size()>3: bench(34.,1)
 	deeper=clampf((extent-38.)*.29,0.,26.)
 	taller=deeper*.22
+	await get_tree().process_frame
+	if progress: progress.text="正在布置房间…"
 	build_room()
+	await get_tree().process_frame
 	add_child(ui)
 	ui.layer=30
 	shop.caption(shop.put(ui,label,20,15,1112,44),"",17,"fff2ce")
@@ -130,10 +215,13 @@ func _ready():
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
 	editor.setup(self)
 	add_child(annex)
+	await get_tree().process_frame
 	annex.setup(self)
 	shell.append(annex)
 	climate.setup(self)
 	meter.setup(self)
+	salon.setup(self)
+	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
 	button(row,"环绕 / 行走",toggle)
@@ -152,6 +240,15 @@ func _ready():
 	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
 	look(focus)
 	overview()
+	ui.add_child(nav)
+	nav.setup(self)
+	built=true
+	assembled.emit()
+	if curtain: curtain.queue_free()
+	if opening:
+		locked=true
+		follow(false)
+		ui.hide()
 	shop.photos.capture_room(self)
 
 var lamps=[]
@@ -318,7 +415,7 @@ var destination=""
 var door=Vector3(-11.,0.,8.)
 
 func enter_yard():
-	if leaving: return
+	if leaving or not built or locked: return
 	if feet.x< -11. and not orbit:
 		overview()
 	else:
@@ -379,11 +476,13 @@ func frame():
 	cam.look_at(origin)
 
 func _process(dt):
-	if leaving: return
+	if leaving or not built or locked: return
+	if salon.panel.visible: return
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
-		if not orbit and not editor.visible and not climate.visible and not meter.visible: follow(true)
-	direction_buttons()
+		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
+	hud_time-=dt
+	if hud_time<=0.: direction_buttons()
 	annex.tick(dt,feet)
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
@@ -422,7 +521,7 @@ func _process(dt):
 		for lamp in lamps: lamp[1].hide()
 		return
 	var v=Vector3(int(preload("res://preferences.gd").held(KEY_D))-int(preload("res://preferences.gd").held(KEY_A)),0,int(preload("res://preferences.gd").held(KEY_S))-int(preload("res://preferences.gd").held(KEY_W)))
-	if alt_return or climate.visible or meter.visible: v=Vector3.ZERO
+	if alt_return or climate.visible or meter.visible or nav.menu.visible: v=Vector3.ZERO
 	if v.length_squared()>0 and orbit: toggle()
 	if not orbit:
 		var fast=preload("res://preferences.gd").held(KEY_SHIFT)
@@ -435,11 +534,19 @@ func _process(dt):
 			p[axis]+=motion[axis]
 			if annex.can_walk(p): feet=p
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
+	if hud_time>0.: return
+	hud_time=.12
 	const P=preload("res://preferences.gd")
 	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]
 
 func _input(e):
-	if leaving: return
+	if nav.menu.visible: return
+	if leaving or not built or locked: return
+	if salon.panel.visible:
+		if e.is_action_pressed("ui_cancel"):
+			salon.close()
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_G and not editor.visible and not climate.visible and not meter.visible:
 		get_viewport().set_input_as_handled()
 		enter_yard()
@@ -467,7 +574,8 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e):
-	if leaving: return
+	if nav.menu.visible: return
+	if salon.panel.visible or leaving or not built or locked: return
 	if editor.visible:
 		if e.is_action_pressed("ui_cancel"): editor.finish(false)
 		return
@@ -522,7 +630,7 @@ func _unhandled_input(e):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and following: follow(false)
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop and is_instance_valid(shop):
 		shop.write_state(shop.state)
 
 func back():
@@ -530,10 +638,12 @@ func back():
 	manage()
 
 func manage():
-	if leaving: return
+	if leaving or not built or locked: return
+	shop.state.playtime=sky_time.playtime
 	if not shop.write_state(shop.state) or not shop.switch_to(focus):
 		error="保存失败，原缸已保留"
 		return
 	follow(false)
 	leaving=true
-	shop.reload_view.call_deferred(destination)
+	if focus==int(shop.state.tier): park.call_deferred()
+	else: shop.reload_view.call_deferred(destination)

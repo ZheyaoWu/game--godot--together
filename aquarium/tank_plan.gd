@@ -100,7 +100,9 @@ func capture_room(room):
 		await get_tree().process_frame
 		if not is_instance_valid(room) or room.leaving or not room.is_inside_tree(): return
 		var data=shop.state if tier==shop.state.tier else shop.state.racks[str(tier)]
-		await photograph(room.tanks[tier],tier,signature(data))
+		var key=signature(data)
+		if cache.has(tier) and cache[tier][0]==key: continue
+		await photograph(room.tanks[tier],tier,key)
 
 func render_next():
 	var shop=get_parent()

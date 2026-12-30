@@ -1,72 +1,79 @@
-extends Button
-
-var shop
-var panels=[]
-var closed=false
-var amount=0.
-var motion:Tween
+extends "res://pond_bar.gd"
 var speaker=AudioStreamPlayer.new()
 var sounds=[]
-var offsets=[]
-var width=0.
+var lens
+var photo
 
-func _ready():
-	shop=get_parent()
-	panels=[shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button]
-	if shop.settings_button: panels.append(shop.settings_button)
-	for panel in panels: offsets.append(panel.offset_left)
-	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	offset_left=-72
-	offset_right=-22
-	offset_top=176
-	offset_bottom=218
-	mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	focus_mode=Control.FOCUS_NONE
-	for state in ["normal","hover","pressed"]:
-		add_theme_stylebox_override(state,shop.style("244c43ee" if state=="normal" else "397661","99c89b",14))
+func setup(host,camera_lens,camera_photo):
+	prepare(host)
+	lens=camera_lens
+	photo=camera_photo
 	sounds=[swish(false),swish(true)]
 	add_child(speaker)
 	speaker.volume_db=-11.
-	pressed.connect(toggle)
-	tooltip_text="收起顶部工具栏"
-	visible=false
+	retire([shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button,shop.settings_button,shop.garden.open,shop.garden.care,shop.guide.button,lens.enter,photo.enter,shop.storage.quick,shop.med.walk,shop.med.overview])
+	# During a water change the original control displays live progress.
+	setup_page()
 
-func _process(_dt):
-	visible=shop.room_button.visible and shop.hud.visible and shop.icons.visible and shop.feeding.selected<0 and not shop.storage.shade.visible
-	if get_viewport_rect().size.x!=width:
-		width=get_viewport_rect().size.x
-		slide(amount)
-
-func _draw():
-	var center=size*.5
-	var ink=Color("f6ffe0")
-	draw_set_transform(center,PI*amount)
-	for dx in [-5.,4.]:
-		draw_polyline(PackedVector2Array([Vector2(dx-3,-7),Vector2(dx+4,0),Vector2(dx-3,7)]),ink,2.6,true)
-	draw_set_transform(Vector2.ZERO)
-
-func toggle():
-	closed=not closed
-	tooltip_text="展开顶部工具栏" if closed else "收起顶部工具栏"
-	if motion: motion.kill()
-	var target=1. if closed else 0.
+func fold():
+	super.fold()
 	speaker.stream=sounds[int(closed)]
 	speaker.play()
-	motion=create_tween()
-	motion.tween_method(slide,amount,target,.16+.24*absf(amount-target)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if closed:
+		shop.tank_list.hide()
+		shop.guide.opened=false
+		shop.guide.update()
 
-func slide(progress):
-	amount=progress
-	for i in panels.size():
-		var panel=panels[i]
-		var home=offsets[i]
-		# Anchor-relative offsets survive viewport changes and preserve modal draw order.
-		var shift=(width+24.)*progress
-		panel.position.x=width*panel.anchor_left+home+shift
-		panel.modulate.a=1.-smoothstep(.22,.96,progress)
-	queue_redraw()
+func setup_page():
+	context=2 if shop.nursery else (1 if shop.viewing else 0)
+	var settings=["gear","设置",shop.settings_button]
+	var store=["bag","商店",shop.show_page.bind(0)]
+	var warehouse=["box","仓库",shop.show_page.bind(2)]
+	var brood=["fry","育苗区",shop.nursery_btn]
+	var health=["health","检疫池",shop.switcher]
+	var breed=["heart","繁殖",shop.journal.heart]
+	if context:
+		var home=["back","回主缸",shop.nursery_btn if shop.nursery else shop.switcher]
+		var walk=["home","走进育苗室" if shop.nursery else "走进检疫室",shop.med.walk]
+		var grow=["expand","扩容",shop.upgrade_pool]
+		var manage=["tasks","批量管理",shop.storage.quick]
+		var mode=breed if shop.nursery else ["eye","切换全景",shop.med.overview]
+		var other=health if shop.nursery else brood
+		rebuild([["鱼房",home,walk,manage,grow],["管理",other,mode,warehouse,store]], [home,walk,mode,manage,grow,other,warehouse,store],["回主缸",home[2]])
+		return
+	var tasks=["tasks","新手任务",shop.guide.button]
+	var mail=["mail","生涯邮箱",shop.journal.inbox]
+	var feed=["feed","喂食",shop.feeding.open]
+	var care=["water",shop.action.text,shop.fill]
+	var plant=["plant","水草造景",shop.garden.open]
+	var hall=["home","鱼缸房间",shop.room_button]
+	var trip=["map","寻鱼之旅",shop.creek_button]
+	var tank=["切换鱼缸",shop.open_picker]
+	var camera=["camera","水下相机",photo.enter]
+	var fast=[hall,feed,care,plant,camera,trip,store,mail]
+	if shop.guide.button.visible: fast.append(tasks)
+	var groups=[
+		["日常养护",feed,care,plant,["trim","打理水草",shop.garden.care],breed,brood,health,["net","捞鱼",shop.storage.net_button]],
+		["观赏与探索",hall,trip,camera,["eye","沉浸观察",lens.enter],["tank","切换鱼缸",shop.open_picker],["book","水族日记",shop.diary.entry],tasks,mail],
+		["收藏与配置",store,warehouse,["device","设备",shop.show_page.bind(3)],settings]]
+	rebuild(groups,fast,tank)
 
-# Short brushed glide, with a damped wooden catch at the end.
+func _process(dt):
+	if not shop: return
+	visible=shop.page<0 and shop.hud.visible and shop.icons.visible and shop.feeding.selected<0 and not shop.storage.shade.visible and not shop.walking and not shop.journal.shade.visible and not shop.diary.shade.visible and not shop.garden.shade.visible and not shop.feeding.death_layer.visible and shop.elapsed<0
+	if shop.action.visible and shop.elapsed<0: shop.action.hide()
+	if not visible:
+		if menu.visible: dismiss()
+		return
+	if context!=(2 if shop.nursery else (1 if shop.viewing else 0)):
+		closed=false
+		dismiss()
+		setup_page()
+	ticker-=dt
+	if ticker<=0.:
+		refresh_status()
+		ticker=.2
+
 func swish(shut):
 	var audio=AudioStreamWAV.new()
 	audio.mix_rate=24000
