@@ -124,7 +124,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().

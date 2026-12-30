@@ -87,7 +87,7 @@ static func clear_path(f,g,track,obj,scene):
 			if p.y>f.ceiling-radius or p.y<maxf(.31,g.height_at(p))+radius: return false
 		if scene.blocked(nose,tail,radius,other): return false
 	var center=track[0].origin-track[0].basis*LIP*s
-	var gate=center+track[0].basis.y*.42*s
+	var gate=center+track[0].basis.y*.72*s
 	if scene.blocked(f.position,gate,.14*s,other): return false
 	if obj:
 		if (f.position-gate).dot(track[0].basis.y)<-.63*s: return false
@@ -128,7 +128,7 @@ static func choose(f,scene):
 				"pose":obj.transform if obj else Transform3D.IDENTITY,
 				"start":f.transform,"travel":clampf(distance/1.57,.92,4.9),
 				"beat":f.rng.randf_range(.92,1.43)*(.8 if f.form_id in [4,5] else 1.),
-				"size":f.scale.x}
+				"size":f.scale.x,"sway":f.rng.randf_range(0.,TAU)}
 		if winner: break
 	f.latch=winner
 	if winner:
@@ -142,6 +142,9 @@ static func cancel(f):
 	f.rest_time=f.rng.randf_range(3.,8.)
 	f.wait_for=0.
 	f.contact=false
+	f.scull=0.
+	f.descent=0.
+	f.turn_velocity=0.
 	f.grazing=""
 
 static func update(f,scene,dt):
@@ -162,7 +165,10 @@ static func update(f,scene,dt):
 	var t=(a.elapsed-a.travel)/a.beat
 	var steps=line.size()-1
 	var j=clampi(floori(t),0,steps-1)
-	var u=smoothstep(.66,.99,t-j)
+	# Short strokes, with pauses of different lengths between mouthfuls.
+	var cycle=t-j
+	var push=.54+.13*sin(a.sway+j*2.4)
+	var u=smoothstep(push,.98,cycle)
 	var frame=line[j].interpolate_with(line[j+1],u)
 	var rot=frame.basis*Basis(Vector3.BACK,-clampf((f.depth-.105)*3.4,.0,.11))
 	var nose=frame.origin
@@ -171,32 +177,61 @@ static func update(f,scene,dt):
 	f.contact=t>=0. and t<steps+.57
 	var face="侧玻璃" if a.surface==0 and absf(normal.x)>.99 else LABEL[a.surface]
 	f.grazing=("刮藻 · " if f.contact else ("游向" if t<0. else "离开"))+face
-	f.steering=0.
-	f.speed=.0
+	var previous=f.basis.orthonormalized()
+	f.scull=0.
 	if t<0.:
 		var q=a.elapsed/a.travel
-		var gate=pos+normal*.52*a.size
+		var gate=pos+normal*.72*a.size
 		var dir=(gate-a.start.origin).normalized()
 		var path=Basis(Vector3.UP,atan2(-dir.z,dir.x))*Basis(Vector3.BACK,asin(clampf(dir.y,-.65,.65)))
-		rot=a.start.basis.orthonormalized().slerp(path,smoothstep(0.,.32,q)).slerp(rot,smoothstep(.41,.94,q))
-		pos=a.start.origin.lerp(gate,smoothstep(.05,.83,q)).lerp(pos,smoothstep(.69,1.,q))
-		f.speed=.86*sin(PI*q)
+		rot=a.start.basis.orthonormalized().slerp(path,smoothstep(0.,.34,q)).slerp(rot,smoothstep(.38,.97,q))
+		var cruise=smoothstep(.08,.83,q)
+		var settle=smoothstep(.57,1.,q)
+		var approach=a.start.origin.lerp(gate,cruise)
+		approach-=frame.basis.x*.16*a.size*sin(PI*cruise)
+		pos=approach.lerp(pos,settle)
+		f.speed=lerpf(f.speed,1.32*sin(PI*q),1.-exp(-dt*11.))
 	elif f.contact:
 		var step=mini(floori(t),steps)
 		if step!=a.last and t-step>.12:
 			s.garden.films.bite(s.garden,a.obj,nose,a.size)
 			a.last=step
-		f.speed=.095*sin(PI*u)
+		# Rotate around the lip, not around the body centre. The tip stays
+		# on the sampled surface even as the hindquarters sweep sideways.
+		var ease=smoothstep(0.,.31,t)*(1.-smoothstep(steps+.14,steps+.57,t))
+		var sway=sin(a.sway+t*PI)*(.093 if f.flat else .137)
+		var breathe=.014*(.5+.5*cos(f.rasp_cycle))
+		rot=rot*Basis(Vector3.UP,ease*sway)*Basis(Vector3.BACK,-ease*breathe)
+		pos=nose-rot*LIP*a.size
+		f.scull=ease*sin(PI*smoothstep(push-.18,1.,cycle))
+		f.speed=.135*sin(PI*u)
 	else:
-		var q=smoothstep(0.,1.02,t-steps-.57)
-		var exit_dir=(rot.x*.32+normal).slide(Vector3.UP)
+		var release=(t-steps-.57)/1.16
+		var q=smoothstep(0.,1.,release)
+		var exit_dir=(rot.x*.49+normal).slide(Vector3.UP)
 		if exit_dir.length_squared()<.03: exit_dir=Vector3.FORWARD
 		f.heading=atan2(-exit_dir.z,exit_dir.x)
-		rot=rot.slerp(Basis(Vector3.UP,f.heading),q)
-		pos+=normal*.72*a.size*q
-		pos.x=clampf(pos.x,-4.12+.33*a.size*q,4.12-.33*a.size*q)
-		f.speed=.34*q
+		# Lift clear before turning the tail towards the glass.
+		var peel=smoothstep(.22,1.,release)
+		var facing=Basis(Vector3.UP,f.heading)
+		# Compute a legal landing point once. In a narrow tank the far wall
+		# can already be within one tail sweep of the departure point.
+		if not a.has("exit"):
+			var old=f.transform
+			var target=pos+normal*a.size*1.39
+			f.transform=Transform3D(facing.scaled(Vector3.ONE*a.size),target)
+			scene.bounds(f)
+			a.exit=f.position
+			f.transform=old
+		rot=rot.slerp(facing,peel)
+		pos=pos.lerp(a.exit,.49*smoothstep(0.,.54,release)+.51*q)
+		pos+=frame.basis.x*.092*a.size*sin(PI*q)
+		f.speed=.44*q+.79*sin(PI*q)
+		f.scull=sin(PI*q)
 		if q>=1.:
 			f.pitch=0.
 			cancel(f)
+	# Signed change of forward vector in the local swimming plane.
+	var yaw=previous.x.cross(rot.x).dot(previous.y)
+	f.steering=lerpf(f.steering,clampf(yaw/maxf(.001,dt*4.1),-1.,1.),1.-exp(-dt*14.))
 	f.transform=Transform3D(rot.scaled(Vector3.ONE*a.size),pos)

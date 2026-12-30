@@ -1,19 +1,33 @@
 extends RefCounted
 # Model units follow the 20 cm tank. Meshes are shared by all views, including
 # the small plants at the ends of the room. Only the parent transform changes.
-const PLANTS=["金边虎尾兰","羽纹竹芋","花叶绿萝","收起"]
+const PLANTS=["金边虎尾兰","羽纹竹芋","花叶绿萝","收起","龟背竹","琴叶榕","鸟巢蕨"]
 const GLAZES=["赤陶","月白","青瓷","黛蓝"]
 const CLAY=["c5714b","ecdec1","68aba0","345875"]
 const TONES=["清透","柔光","暖阳"]
+const HIDDEN=3 # Preserve the stored ID of folded pots.
 static var parts={}
 
 static func options(data):
 	var result={"tone":clampi(int(data.get("tone",1)),0,2),"sides":[]}
 	for i in 2:
 		var v=data.sides[i] if data.has("sides") and i<data.sides.size() else {}
-		result.sides.append({"plant":clampi(int(v.get("plant",0)),0,3),"glaze":clampi(int(v.get("glaze",0)),0,3),
+		result.sides.append({"plant":clampi(int(v.get("plant",0)),0,PLANTS.size()-1),"glaze":clampi(int(v.get("glaze",0)),0,3),
 			"angle":int(v.get("angle",0))%360,"size":clampi(int(v.get("size",100)),70,115)})
+		if v.has("x") and v.has("z"):
+			result.sides[i].x=float(v.x)
+			result.sides[i].z=float(v.z)
 	return result
+
+static func location(cfg,i,ratio):
+	return Vector2(cfg.get("x",(2*i-1)*(5.16+.61*ratio)),cfg.get("z",.35-1.54*ratio))
+
+static func breeze(pot,amount):
+	if pot.get_child_count()<2: return
+	var leaves=pot.get_child(1)
+	if leaves.get_meta("wind",-1.)!=amount:
+		leaves.set_meta("wind",amount)
+		leaves.set_instance_shader_parameter("wind",amount)
 
 static func apply(pot,data,i):
 	var cfg=options(data).sides[i]
@@ -23,11 +37,11 @@ static func apply(pot,data,i):
 		for child in pot.get_children():
 			pot.remove_child(child)
 			child.queue_free()
-		if cfg.plant<3:
+		if cfg.plant!=HIDDEN:
 			var builder=load("res://sill.gd").new()
 			builder.install(pot,"Planter",Vector3i(-1,cfg.glaze,0))
 			builder.install(pot,"Leaves",Vector3i(cfg.plant,-1,i))
-	if cfg.plant==3: return
+	if cfg.plant==HIDDEN: return
 	var leaves=pot.get_child(1)
 	leaves.rotation.y=deg_to_rad(cfg.angle)
 	leaves.scale=Vector3.ONE*(cfg.size*.01)
@@ -51,7 +65,10 @@ func install(parent,label,key):
 	node.name=label
 	node.mesh=parts[key]
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	if key.x>=0: node.position.y=1.03
+	if key.x>=0:
+		node.position.y=1.03
+		node.extra_cull_margin=.3
+		node.set_instance_shader_parameter("offset",float(key.z)*2.21+key.x*.83)
 	parent.add_child(node)
 
 var st
@@ -113,6 +130,9 @@ func stalk(base,tip,r,c):
 			point(p+(x*sin(a)+z*cos(a))*r*(1.-t*.22),c,Vector2(2.,t),i,j,7)
 
 func foliage(k):
+	if k>=4:
+		broadleaf(k)
+		return
 	var palette=[["306d49","418352","568d46","255d49"],["215841","316944","397849","235444"],["4d8d37","319359","70a83d","468448"]][k]
 	var leaves=[17,14,21][k]
 	for i in leaves:
@@ -156,3 +176,63 @@ func foliage(k):
 				if k==2: p.y+=.126*u*u*(1.-smoothstep(0.,.33,t))
 				var shade=(.58+.49*smoothstep(0.,.81,t))*(.73+.27*rank)
 				point(p,color*shade,Vector2(u,t),col,j,11)
+
+# Monstera blades face out on long petioles, figs branch from a trunk,
+# and fern fronds unfurl from a single low rosette.
+func broadleaf(k):
+	var shades=[["196344","2a8052","51984e","23815b"],["28592d","357437","518a39","417438"],["68a73a","8cb846","479343","549831"]][k-4]
+	var total=[9,12,22][k-4]
+	var bark=Color("98663d").srgb_to_linear()
+	var root=Vector3.ZERO
+	for i in total:
+		var t=(i+.5)/total
+		var a=i*2.4+.24+rng.randf_range(-.19,.19)
+		var out=Vector3(sin(a),0,cos(a))
+		var side=Vector3(cos(a),0,-sin(a))
+		var color=Color(shades[i%4]).srgb_to_linear()
+		var base=out*.1
+		var rise=0.
+		var reach=0.
+		var bow=0.
+		var width=0.
+		if k==4:
+			base=out*(.13+.64*t)+Vector3.UP*(1.9-1.03*t)
+			stalk(out*.125,base,.032,color)
+			rise=1.12-1.77*t
+			reach=.47+.32*t
+			bow=.36
+			width=.55
+		elif k==5:
+			var fork=Vector3(.09*sin(t*6.),.66+2.07*t,.055*cos(t*5.))
+			stalk(root,fork,.047-.026*t,bark)
+			root=fork
+			base=fork+out*(.38-.24*t)+Vector3.UP*.15
+			stalk(fork,base,.023,color)
+			rise=.27+.4*t
+			reach=.92-.28*t
+			bow=.24
+			width=.365
+		else:
+			rise=2.13-2.12*t
+			reach=.27+1.2*t
+			bow=.65
+			width=.192
+		width*=rng.randf_range(.86,1.09)
+		var twist=rng.randf_range(-.54,.54)
+		for row in 37:
+			var v=row/36.
+			var arch=sin(PI*v)
+			var p=base+out*reach*v+Vector3.UP*(rise*v+bow*arch)+side*twist*.24*arch
+			var span=pow(maxf(0.,arch),.61)
+			if k==4: span*=1.53-v
+			if k==5: span*=1.1-.39*exp(-pow((v-.36)*6.,2.))+.19*sin(v*9.+.7)
+			if k==6: span*=.49+v
+			var tangent=(out*reach+Vector3.UP*(rise+bow*PI*cos(v*PI))).normalized()
+			var across=side.rotated(tangent,twist*(v+.3))
+			var up=across.cross(tangent)
+			for col in 17:
+				var u=(col-8)/8.
+				var curl=.24*absf(u)-.42*u*u+(.12 if k!=4 else .045)*sin(29.*v+a+u)*u*u
+				var q=p+width*span*(across*u-up*curl)
+				if k==4: q+=Vector3.UP*(.235*absf(u)*exp(-v*v*43.))
+				point(q,color*(.67+.38*v+.09*absf(u)),Vector2(u,v),col,row,17)

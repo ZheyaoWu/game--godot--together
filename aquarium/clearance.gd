@@ -85,12 +85,23 @@ func bounds(f):
 		if f.goby: rim.y=(f.depth+.024)*f.scale.x
 		if f.has_method("filament"): rim.y=(f.depth+f.spec[4]+.035)*f.scale.x
 	elif f.female: rim*=.73
-	var a=low-(tail-rim).min(head-Vector3.ONE*.14*f.scale.x)
+	var head_pad=Vector3.ONE*.14*f.scale.x
+	if f.get("form_id") in [4,5,6,7,8]:
+		# The full fin span is transverse. Applying it along the length of
+		# a nose-on fish can invert the clamp interval in a shallow tank.
+		var across=sqrt(maxf(0.,1.-pow(axis.normalized().z,2.)))
+		tail=-axis*(.59+f.dimensions[5]*(1.105 if f.form_id>=6 else 1.))
+		rim.z=(.026+.29*across)*f.scale.x
+		head_pad.z=(.022+.18*across)*f.scale.x
+	var a=low-(tail-rim).min(head-head_pad)
 	if bay<0 and not shop.viewing and not shop.state.get("strata",{}).is_empty():
 		var g=shop.garden
 		var floor_y=maxf(g.height_at(f.position),maxf(g.height_at(f.position+tail),g.height_at(f.position+head)))
 		a.y=maxf(a.y,floor_y+rim.y-minf(0.,minf(tail.y,head.y)))
-	var b=high-(tail+rim).max(head+Vector3.ONE*.14*f.scale.x)
+	var b=high-(tail+rim).max(head+head_pad)
+	if a.z>b.z:
+		a.z=(a.z+b.z)*.5
+		b.z=a.z
 	if f.has_method("gulp") and (is_instance_valid(f.meal_target) or f.get("station")=="上浮换气" or f.time<f.air_pause):
 		b.y=minf(high.y-.04,high.y-head.y+.048)
 	f.position=f.position.clamp(a,b)
@@ -292,11 +303,13 @@ func _process(dt):
 						f.shelter=spot
 			plan(f)
 	var fixed={}
+	var gliding={}
 	if not shop.viewing:
 		for f in fish:
 			if f.get("form_id") in [4,5,6,7,8]:
 				Graze.update(f,self,dt)
 				if f.latch: fixed[f]=true
+				else: gliding[f]=f.last_pose
 	# Cache world-space centres and broad phase radii, update after contact.
 	var centres=PackedVector3Array()
 	var radii=PackedFloat32Array()
@@ -339,6 +352,22 @@ func _process(dt):
 			bounds(f)
 			centres[i]=f.position
 		if not displaced: break
+	# Several overlapping branch capsules can otherwise shove a low swimmer
+	# half a body length in one tick. Keep the hard tank bounds authoritative.
+	for f in gliding:
+		var prior=gliding[f]
+		var limit=minf(.05,dt)*(1.52+1.21*f.scale.x)
+		if f.position.distance_squared_to(prior.origin)>limit*limit:
+			if not is_equal_approx(prior.basis.x.length(),f.scale.x): continue
+			f.position=prior.origin.move_toward(f.position,limit)
+			bounds(f)
+			# A turn close to glass can force more translation than a
+			# stroke allows. Delay the rotation instead of crossing glass.
+			for attempt in 4:
+				var distance=f.position.distance_to(prior.origin)
+				if distance<=limit*1.05 or prior.basis.determinant()<=0.: break
+				f.transform=prior.interpolate_with(f.transform,.92*limit/distance)
+				bounds(f)
 
 static func habits(f,fish,models,garden=null):
 	if f.has_method("filament") or f.has_method("gulp") or not f.free_to_play() or f.activity!="": return

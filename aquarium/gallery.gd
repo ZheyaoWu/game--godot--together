@@ -62,6 +62,7 @@ func suspend_main():
 	main.sun.show()
 
 func resume(selected):
+	opened=shop.state.get("window_ajar",false)
 	leaving=false
 	destination=""
 	alt_return=false
@@ -105,6 +106,7 @@ func park():
 		"nursery": shop.toggle_nursery()
 
 func _ready():
+	opened=shop.state.get("window_ajar",false)
 	var main=get_parent()
 	var opening=main.has_meta("staged")
 	var curtain
@@ -295,6 +297,7 @@ func bench(mid,seats):
 	for piece in pieces: piece.reparent(desk)
 	editor.nodes["B" if seats==3 else "X"]=desk
 
+var window_plants=[]
 var shell=[]
 var rear_wall=[]
 func back_z(): return 16.+deeper
@@ -315,6 +318,7 @@ func build_room():
 		var plant=Node3D.new()
 		preload("res://sill.gd").apply(plant,shop.state.get("sill",{}),0 if i<mid else 1)
 		add_child(plant)
+		window_plants.append(plant)
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)
 		plant.scale=Vector3.ONE*.92
@@ -330,6 +334,7 @@ func windows(mid,w):
 	block(Vector3(mid,rail,z),Vector3(w,.31,.38),"a37246")
 	block(Vector3(mid,rail+.17,z),Vector3(w,.045,.42),"efc28a")
 	hinge=Node3D.new()
+	hinge.rotation.x=1.36 if opened else 0.
 	add_child(hinge)
 	hinge.position=Vector3(mid,9.88,z)
 	var count=ceili(w/18.)
@@ -366,6 +371,7 @@ func toggle_window():
 		back()
 		return
 	opened=not opened
+	shop.state.window_ajar=opened
 	window_button.text="关窗" if opened else "开窗"
 
 func gate_direction(destination):
@@ -486,6 +492,8 @@ func _process(dt):
 	if hud_time<=0.: direction_buttons()
 	annex.tick(dt,feet)
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
+	for plant in window_plants:
+		preload("res://sill.gd").breeze(plant,smoothstep(0.,1.36,hinge.rotation.x))
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime

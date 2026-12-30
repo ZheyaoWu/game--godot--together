@@ -35,6 +35,15 @@ var impulse=0.
 var wait_for=0.
 var feeding=0.
 var latch={}
+var stroke=0.
+var amplitude=0.
+var turn_front=0.
+var turn_back=0.
+var grip=0.
+var scull=0.
+var rasp_cycle=0.
+var descent=0.
+var last_pose=Transform3D.IDENTITY
 var grazing=""
 var contact=false
 var lip
@@ -82,6 +91,7 @@ func skin(parent,id):
 		pieces[key]=st.commit()
 	var mesh=MeshInstance3D.new()
 	mesh.mesh=pieces[key]
+	mesh.extra_cull_margin=.55
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://riffle.gdshader")
 	mat.set_shader_parameter("species",form_id)
@@ -134,6 +144,8 @@ func _ready():
 	depth=spec[1]*(.89 if subadult else 1.04 if female else 1.)
 	phase=rng.randf_range(0.,TAU)
 	beat_scale=.6/dimensions[7]
+	stroke=phase
+	rasp_cycle=phase
 	scale=Vector3.ONE*.75
 	skin(self,0)
 	add_child(tail)
@@ -197,27 +209,44 @@ func swim(dt):
 		impulse=1.
 	impulse=maxf(0.,impulse-dt/dimensions[7])
 	var thrust=pow(sin(PI*impulse),2.)
+	if form_id>=4: thrust=pow(sin(PI*impulse),1.4)
 	var dir=goal-position if bypass.is_zero_approx() else bypass
 	var rate=angle_difference(heading,atan2(-dir.z,dir.x))
 	var turn=clampf(rate*6.,-7.,7.)*(1. if impulse>0. else .08)
+	if form_id>=4:
+		var drive=smoothstep(.04,.5,impulse)
+		turn_velocity=lerpf(turn_velocity,clampf(rate*4.5,-4.8,4.8)*(.18+.82*drive),1.-exp(-dt*10.))
+		turn=turn_velocity
 	heading+=turn*dt
 	steering=lerpf(steering,turn*.144,1.-exp(-dt*17.))
 	var target=comfort_speed*stride*dimensions[9]*(1.93*thrust+.044*feeding)*maxf(.16,cos(rate))
-	speed=lerpf(speed,target,1.-exp(-dt*16.))
+	speed=lerpf(speed,target,1.-exp(-dt*(6.4 if form_id>=4 and target<speed else 16.)))
 	pitch=lerpf(pitch,(.104 if form_id<4 else -.052*feeding)+thrust*(.162 if not flat else .04),1.-exp(-dt*10.))
 	position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
 	var rest=.321+(depth+.019)*scale.x
 	if not bypass.is_zero_approx(): rest+=clampf(dir.y,-.14,.68)
 	if form_id==8: rest+=.24*thrust
+	if form_id>=4:
+		# Coast back towards the bed after a push, with a shallow dive.
+		var gap=rest+(.036 if flat else .115)*thrust-position.y
+		descent=lerpf(descent,clampf(gap*3.,-.61,.62),1.-exp(-dt*7.))
+		position.y+=descent*dt
+		pitch=lerpf(pitch,clampf(gap*.61,-.48,.38),1.-exp(-dt*7.))
+		position=position.clamp(Vector3(-4.12,.32,-1.43),Vector3(4.12,ceiling-.13,1.43))
+		return
 	position.y=move_toward(position.y,rest+thrust*(.03 if flat else .095),dt*.67)
 	position=position.clamp(Vector3(-3.1,.32,-1.24),Vector3(3.1,ceiling-.49,1.24))
 
 func _process(dt):
+	dt=minf(dt,.05)
+	last_pose=transform
 	super._process(dt)
+	if latch: basis=last_pose.basis # Surface orientation belongs to the contact solver.
 	var fold=smoothstep(.035,.75,speed+.23*absf(steering))
 	feeding=(1.-fold)*smoothstep(.18,.76,sin(2.7*time+rhythm_offset*TAU)) if form_id>=4 else 0.
 	if latch: feeding=1. if contact else 0.
-	var rasp=feeding*(.5+.5*sin(time*(22. if form_id==5 else 16.)))
+	rasp_cycle+=dt*(16.7 if form_id==8 else 12.4 if flat else 21.3)*(1.+.14*sin(stroke*.37))
+	var rasp=feeding*pow(.5+.5*sin(rasp_cycle),1.45)*(1.-.65*scull)
 	jaw.rotation.z=-.17*chewing-.22*rasp
 	jaw.position.x=.497+.012*rasp
 	if lip:
@@ -226,9 +255,44 @@ func _process(dt):
 		if contact:
 			jaw.rotation.z=.045*rasp
 			jaw.position.x=.497+.004*rasp
-	rotation.x*=.14 if flat else .33
-	rotation.z+=.017*sin(time*3.)*(1.-fold)-.035*rasp
+	if not latch:
+		rotation.x*=.14 if flat else .33
+		rotation.z+=.017*sin(time*3.)*(1.-fold)-.035*rasp
+	if form_id>=4:
+		animate_stream(dt,fold)
+		return
 	for j in 2:
 		var side=2*j-1
 		fins[j].rotation=Vector3(side*.068*sin(phase+j),side*(.07+.046*sin(time*6.+j) if flat else .82-.61*fold+.18*sin(phase+j)),.014 if flat else .164-.11*fold)
 	for skin_mat in skins: skin_mat.set_shader_parameter("fold",fold)
+
+func animate_stream(dt,fold):
+	# The lip holds while alternating fins push. The tail still balances the
+	# fish during a pause, with a slower recoil than the head.
+	grip=lerpf(grip,1. if contact else 0.,1.-exp(-dt*12.))
+	var swim_force=smoothstep(.015,1.38,speed+.46*absf(steering))
+	var drive=maxf(swim_force,scull*.69)
+	var base_rate=5.8 if flat else 4.3
+	stroke+=dt*(base_rate+(19. if flat else 14.)*drive+1.1*sin(time*2.5+rhythm_offset))
+	var target=(.095+.048*sin(time*2.17)+(.81 if flat else 1.07)*drive)
+	amplitude=lerpf(amplitude,target,1.-exp(-dt*(16. if target>amplitude else 6.)))
+	turn_front=lerpf(turn_front,clampf(steering,-1.,1.),1.-exp(-dt*15.))
+	turn_back=lerpf(turn_back,turn_front,1.-exp(-dt*6.7))
+	var balance=grip*(.127*sin(time*2.6+rhythm_offset*TAU)+.21*scull*sin(stroke*.5))
+	var curve=Vector4(stroke,amplitude,turn_front+balance,turn_back+.63*balance)
+	if not latch:
+		rotation.y+=.064*amplitude*sin(stroke+.7)
+		rotation.x+=.08*turn_front
+	for j in 2:
+		var side=2*j-1
+		var cycle=stroke*.69+j*PI
+		var push=sin(cycle-.39*sin(cycle))
+		var lift=.5+.5*cos(cycle)
+		if flat:
+			fins[j].rotation=Vector3(side*(.024+.15*lift*(1.-.72*grip)),side*(.06+.14*fold+.086*push),.012-.044*lift)
+		else:
+			fins[j].rotation=Vector3(side*.155*push,side*(.82-.54*fold+.22*push),.12-.14*lift)
+	for mat in skins:
+		mat.set_shader_parameter("flex",curve)
+		mat.set_shader_parameter("grip",grip)
+		mat.set_shader_parameter("fold",fold)

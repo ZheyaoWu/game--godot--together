@@ -8,6 +8,9 @@ uniform float phase;
 uniform float power;
 uniform float steering;
 uniform float fold;
+// Stroke phase, traveling wave amplitude, leading and trailing curvature.
+uniform vec4 flex;
+uniform float grip;
 uniform float night_rest;
 uniform bool net_ready;
 uniform int stream_tint;
@@ -15,7 +18,43 @@ varying vec3 skin;
 void vertex(){
 	skin=VERTEX;
 	float x=part==1 ? VERTEX.x-.59 : VERTEX.x;
-	if(part!=4 && part!=6){
+	if(species>=4){
+		// Integrate four short tangents, keeping the centreline length when
+		// the tail curls. All fins sample the same spine as the body.
+		bool paired=part==4 || part==6;
+		if(paired) x+=part==6 ? -.064 : (species==6 || species==7 ? .30 : .187);
+		float len=max(0.,.245-x);
+		float strand=len*.845;
+		float dx=0.;
+		float dz=0.;
+		float bend=0.;
+		for(int i=0; i<4; i++){
+			float t=strand*(float(i)+.5)*.25;
+			float bias=mix(flex.z,flex.w,smoothstep(.1,.92,t));
+			bend=t*(1.54*bias+flex.y*(.26+.94*t)*sin(flex.x-5.64*t));
+			dx+=1.-cos(bend);
+			dz-=sin(bend);
+		}
+		float weight=paired ? .47 : 1.;
+		VERTEX.xz+=vec2(dx,dz)*len*.25*weight;
+		if(!paired){
+			VERTEX.x-=sin(bend)*VERTEX.z;
+			VERTEX.z-=skin.z*(1.-cos(bend));
+			NORMAL.xz=mat2(vec2(cos(bend),sin(bend)),vec2(-sin(bend),cos(bend)))*NORMAL.xz;
+		}
+		if(part==1){
+			VERTEX.z+=.029*flex.y*UV.x*UV.x*sin(flex.x-5.8+1.8*UV.y);
+			VERTEX.y*=1.+UV.x*(.09*grip-.14*fold);
+		}
+		if(paired){
+			VERTEX.y+=.013*UV.x*sin(flex.x-2.8*UV.y)*(.93-.54*grip);
+		}
+		if(part==2 || part==5){
+			float close=.68*fold+.17*grip*(1.+sin(flex.x*.5));
+			VERTEX.xy-=vec2(.062,.052)*close*UV.x;
+			VERTEX.z+=.015*UV.x*sin(flex.x-3.75*strand);
+		}
+	}else if(part!=4 && part!=6){
 		float t=clamp((.21-x)/1.16,0.,1.);
 		VERTEX.z+=t*t*(.126*power*fold*sin(phase*1.6-3.7*t)-.21*steering);
 		if(part==2 || part==5){

@@ -2,6 +2,22 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform int variety=-1;
 
+instance uniform float wind=0.;
+instance uniform float offset=0.;
+void vertex(){
+	if(variety>=0 && wind>0.){
+		// Continuous displacement at leaf / stalk junctions, fixed roots.
+		float h=clamp(VERTEX.y*.32,0.,1.);
+		float wave=TIME*1.76+offset+.51*VERTEX.x+.29*VERTEX.z;
+		float gust=.72+.28*sin(.49*TIME+offset);
+		float blade=abs(UV.x)<=1. ? UV.y*UV.y : 0.;
+		float bend=(.155*h*h+.043*blade)*wind*gust;
+		VERTEX.x+=bend*(sin(wave)+.29*sin(wave*2.27+VERTEX.y));
+		VERTEX.z+=bend*.55*cos(wave*.81);
+		VERTEX.y+=wind*blade*.027*sin(wave*2.4+VERTEX.z);
+	}
+}
+
 void fragment(){
 	vec3 c=COLOR.rgb;
 	float u=abs(UV.x);
@@ -25,6 +41,19 @@ void fragment(){
 			float feather=smoothstep(-.67,.65,cos(44.*t-8.*u+1.6*u*u));
 			c=mix(c,vec3(.27,.49,.135),.76*feather*(1.-smoothstep(.69,.95,u)));
 			c=mix(c,vec3(.75,.41,.2),vein*.72);
+		}else if(variety>=4){
+			float ribs=t*(variety==6 ? 28. : 6.)-u*(1.23-.59*t)+.056*sin(13.*t+UV.x);
+			if(variety==4){
+				float cut=abs(fract(ribs+.46)-.5);
+				float slit=smoothstep(.37+.16*sin(17.*t),1.,u);
+				if(t>.13 && t<.9 && cut<.127*sqrt(slit)) discard;
+				vec2 hole=vec2((u-.30-.045*sin(t*21.))*12.,(fract(ribs+.43)-.5)*3.9);
+				if(t>.2 && t<.69 && length(hole)<.88) discard;
+			}
+			float rib=1.-smoothstep(.015,.074,abs(fract(ribs)-.5));
+			c*=.95+.08*sin(6.283*ribs)+.02*fleck;
+			c=mix(c,vec3(.47,.63,.17),vein*.71+rib*(1.-u)*.27);
+			c+=.025*smoothstep(.91,1.,u);
 		}else{
 			float pale=sin(10.*UV.x+cos(11.*t))+cos(13.*t-7.*u)+.31*fleck;
 			c=mix(c,vec3(.66,.77,.24),.84*smoothstep(.86,1.34,pale));

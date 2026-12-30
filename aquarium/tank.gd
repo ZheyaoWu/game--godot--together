@@ -3,6 +3,8 @@ extends Node3D
 var plants := []
 const Sill=preload("res://sill.gd")
 var light_preview=-1
+var wind_preview=-1
+var wind_strength=0.
 var amber:MeshInstance3D
 var water := Node3D.new()
 
@@ -193,7 +195,8 @@ func room_size(length,options={}):
 		var pot=plants[i]
 		Sill.apply(pot,options,i)
 		pot.scale=Vector3.ONE*ratio
-		pot.position=Vector3((2*i-1)*(5.16+.61*ratio),-.013,.35-1.54*ratio)
+		var p=Sill.location(Sill.options(options).sides[i],i,ratio)
+		pot.position=Vector3(p.x,-.013,p.y)
 
 var pool: Node3D
 var hose := Node3D.new()
@@ -298,6 +301,9 @@ func illuminate(s,in_gallery=false):
 	env.adjustment_enabled=true
 	env.adjustment_saturation=1.1
 	if main_view:
+		var open=bool(wind_preview) if wind_preview>=0 else s.get("window_ajar",false)
+		wind_strength=move_toward(wind_strength,1. if open else 0.,get_process_delta_time()*.91)
+		for plant in plants: Sill.breeze(plant,smoothstep(0.,1.,wind_strength))
 		# Diffuse fill preserves detail in shaded foliage. Lamp and biology
 		# still use their actual programme, independent of this viewing preset.
 		sun.shadow_blur=1.65
