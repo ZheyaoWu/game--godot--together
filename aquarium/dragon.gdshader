@@ -45,7 +45,11 @@ void vertex(){
   VERTEX.z+=UV.y*UV.y*(.012+.013*fold)*sin(phase*.78+p.x*7.-UV.y*1.7);
  }
  if(part==4) VERTEX.z+=.049*UV.y*UV.y*sin(stroke-UV.y*1.94+UV.x*1.7);
- if(part>=7){
+ if(part==10){
+  VERTEX.y+=UV.y*(.016*sin(stroke-.72-UV.y*1.9)+.034*fold);
+  VERTEX.z+=.016*sin(stroke-UV.y*2.1)*UV.y*UV.y;
+ }
+ if(part>=7&&part<=9){
   float hinge=smoothstep(.392,.555,p.x);
   VERTEX.y+=hinge*gape*(part==7?.062:part==8?-.069:0.);
   VERTEX.x-=hinge*gape*.033;
@@ -181,7 +185,12 @@ void fragment(){
  vec2 skin=p.xy;
  float glint=0.;
  float edge=1.-abs(dot(normalize(NORMAL),VIEW));
- if(part>=7){
+ if(part==10){
+  float rib=pow(.5+.5*cos(31.416*UV.x+.3*sin(UV.y*5.)),5.);
+  c=mix(base,trim,.23+.43*rib);
+  c*=.57+.41*UV.y+.11*mottling;
+  glint=.15+.35*rib;
+ }else if(part>=7){
  if(part==9&&gape>.07)discard;
  c=part==9?vec3(.055,.029,.034):mix(base,vec3(.71,.48,.43),.47+.21*sin(48.*UV.x));
  c*=.73+.16*cos(UV.y*6.283)+.19*mottling+.09*micro;
@@ -349,7 +358,7 @@ void fragment(){
  glint+=facet*.042*(1.-mask);
  }else if(species==6){
   float v=UV.y;
-  float ray=UV.x*(part==1?rays:part==2?31.:part==3?16.:15.)+.066*sin(18.*UV.x+9.*v)+.023*sin(351.*UV.x);
+  float ray=UV.x*(part==1?rays:part==2?round(rays*.61):part==3?16.:15.)+.066*sin(18.*UV.x+9.*v)+.023*sin(351.*UV.x);
   ray+=.085*sin(23.*UV.x+4.*v)+.042*mottling;
   float r=fract(ray+.032*sin(v*9.));
   float rib=pow(.5+.5*cos(6.283*r),3.);
@@ -382,7 +391,7 @@ void fragment(){
   if(royal)glint+=.11*veil;
  }else if(species>=4){
   float v=UV.y;
-  float count=part==1?rays:(part==2?rays*.61:16.);
+  float count=part==1?rays:(part==2?round(rays*.61):part==4?15.:16.);
   float ray=UV.x*count;
   float rib=pow(.5+.5*cos(ray*6.283),2.);
   float tip=v+.009*cos(ray*6.283);
@@ -442,7 +451,9 @@ void fragment(){
   float veins=tissue(vec2(ray*12.,v*7.));
   float split=abs(fract(ray+.5)-.5)-.19*smoothstep(.49,.97,v);
   float filaments=1.-smoothstep(.012,.085,abs(split));
-  c*=.84+.11*veins+.065*fibre+.1*micro+.17*mottling+.13*filaments;
+  c*=.79+.12*veins+.064*fibre+.094*micro+.16*mottling+.25*filaments;
+  c+=vec3(.078,.119,.114)*filaments*smoothstep(.32,.95,v);
+  glint+=.18*filaments;
   c*=.63+.37*smoothstep(.0,.36,v);
   glint*=.46+.45*veins;
   if(part==3){
@@ -494,6 +505,8 @@ void fragment(){
   vec3 layer=satin(n,VIEW,VERTEX,VIEW_MATRIX,skin,plate_seed,raised,value);
   EMISSION=EMISSION*(.68+.24*reserve)+layer*coat;
   ALBEDO*=1.+.29*clay_grain(skin*3.43)*coat;
+  float pearl=pow(max(0.,.5+.5*cos(39.*y+5.3*x+6.2*yaw+plate_seed*.77)),6.);
+  EMISSION+=layer*coat*pearl*(.22+.83*raised);
   if(species==6||species==7) EMISSION*=.88;
   ROUGHNESS=clamp(.84-.17*lustre+.06*tooth,.63,.91);
   SPECULAR=.12;

@@ -69,38 +69,63 @@ func hull(p,r,tint,tag=.09,taper=0.,steps=16,drape=false):
 				st.set_normal((Vector3(tangent,radius*sin(b),radius*cos(b))/r).normalized())
 				st.add_vertex(p+Vector3(x,radius*sin(b),radius*cos(b))*r)
 
+# Closed, chamfered cross sections at each longitudinal station.
+func coachwork(rows,tint,tag):
+	paint(tint,tag)
+	var prev=[]
+	for r in rows:
+		var ring=[]
+		for yz in [[0,-.86],[.17,-1.],[.78,-1.],[1.,-.86],[1.,.86],[.78,1.],[.17,1.],[0.,.86]]:
+			ring.append(Vector3(r[0],lerpf(r[1],r[2],yz[0]),r[3]*yz[1]))
+		if prev:
+			for j in 8:
+				var k=(j+1)%8
+				quad(prev[j],prev[k],ring[k],ring[j])
+		else:
+			for j in 3: quad(ring[7-j],ring[6-j],ring[j+1],ring[j])
+		prev=ring
+	for j in 3: quad(prev[j],prev[j+1],prev[6-j],prev[7-j])
+
 func car(k):
 	start()
 	var enamel=["e3e9ef","ac2930","318aa2","eab767","55647e"][k]
 	var high=.09 if k==2 or k==4 else 0.
 	var length=2.23+high
-	box(Vector3(0,.296,0),Vector3(length,.336,.935),enamel,.04)
-	box(Vector3(0,.456,0),Vector3(length-.125,.082,.904),enamel,.04)
-	box(Vector3(-length*.5,.25,0),Vector3(.058,.091,.83),STEEL)
-	box(Vector3(-length*.5,.369,0),Vector3(.069,.09,.225),"efdbc1")
-	box(Vector3(-.046,.551,0),Vector3(1.29+high,.21,.849),GLASS,.19)
-	box(Vector3(-.074,.68+high*.5,0),Vector3(1.14+high,.083+high,.832),enamel,.04)
-	box(Vector3(0,.151,0),Vector3(2.17,.088,.937),DARK)
+	var aft=[-.46,-.38,-.77,-.51,-.69][k]
+	var front=[.307,.18,.34,.294,.22][k]
+	var roof=.702+high-(.05 if k==1 else .0)
+	var rear=aft-.29
+	var end_x=length*.5
+	coachwork([[-end_x,.189,.445,.415],[-.91,.128,.488,.47],[.43,.128,.486,.47],[.89,.137,.461,.466],[end_x,.194,.425,.419]],enamel,.04)
+	coachwork([[rear,.458,.491,.439],[aft,.463,roof,.407],[front,.46,roof,.407],[.723,.455,.479,.437]],GLASS,.19)
+	coachwork([[aft-.04,roof-.021,roof+.016,.372],[(front+aft)*.5,roof-.008,roof+.041,.38],[front+.038,roof-.021,roof+.015,.364]],enamel,.04)
+	box(Vector3(-end_x,.248,0),Vector3(.054,.081,.78),STEEL)
+	box(Vector3(-end_x,.361,0),Vector3(.063,.086,.22),"efdbc1")
+	box(Vector3(0,.151,0),Vector3(2.11,.066,.934),DARK)
+	if k==3: box(Vector3(-.09,.79,0),Vector3(.18,.094,.36),"ffcf62",.46)
 	for side in [-1.,1.]:
 		box(Vector3(.563,.54,side*.505),Vector3(.114,.083,.112),enamel,.04)
-		box(Vector3(0,.49,side*.46),Vector3(1.83,.026,.021),"91adba")
-		box(Vector3(-.12,.60,side*.429),Vector3(.055,.241,.034),STEEL)
+		for a in [[rear,aft],[.713,front],[-.12,-.128]]:
+			var rise=roof-.472
+			var span=a[1]-a[0]
+			box(Vector3((a[1]+a[0])*.5,.472+rise*.5,side*.412),Vector3(.057 if a[0]>0. else .086,Vector2(span,rise).length(),.038),enamel if a[0]!=-.12 else DARK,.04,Basis(Vector3.BACK,-atan2(span,rise)))
+		box(Vector3(0,.47,side*.45),Vector3(1.74,.025,.021),"abc8cf")
+		for x in [-.48,.019]: box(Vector3(x,.405,side*.472),Vector3(.118,.023,.014),"b8cbce")
 		for x in [-.714,.72]:
-			# Octagonal tyres, hubs and belt trim at street distance.
-			paint(DARK,.09)
-			var p=Vector3(x,.178,side*.477)
-			for i in 8:
-				var a=Vector3(cos(i*PI/4.),sin(i*PI/4.),0)*.174
-				var b=Vector3(cos((i+1)*PI/4.),sin((i+1)*PI/4.),0)*.174
-				var lip=Vector3.BACK*side*.063
+			var p=Vector3(x,.176,side*.465)
+			var lip=Vector3.BACK*side*.051
+			for i in 12:
+				var a=Vector3(cos(i*PI/6.),sin(i*PI/6.),0)*.174
+				var b=Vector3(cos((i+1)*PI/6.),sin((i+1)*PI/6.),0)*.174
+				paint(DARK,.09)
 				quad(p+a,p+b,p+b+lip,p+a+lip)
-				quad(p+a+lip,p+b+lip,p+lip,p+a+lip)
-			box(p+Vector3.BACK*side*.07,Vector3(.121,.123,.015),"9aa5b0")
-			box(Vector3(x,.566,0),Vector3(.077,.345+high,.844),GLASS,.2,Basis(Vector3.BACK,signf(x)*.7))
+				quad(p+a+lip,p+b+lip,p+b*.61+lip,p+a*.61+lip)
+				paint("b5c4ce" if i%2 else STEEL,.09)
+				quad(p+a*.61+lip,p+b*.61+lip,p+lip*1.18,p+a*.61+lip)
 		for end in [-1.,1.]:
 			var tint="fff1bc" if end>0. else "ff2813"
-			box(Vector3(end*length*.501,.41,side*.34),Vector3(.061,.113,.223),tint,.6)
-			box(Vector3(end*(length*.5-.1),.418,side*.476),Vector3(.208,.091,.023),tint,.6)
+			box(Vector3(end*length*.501,.385,side*.31),Vector3(.061,.078,.221),tint,.6)
+			box(Vector3(end*(length*.5-.1),.393,side*.45),Vector3(.208,.091,.023),tint,.6)
 	box(Vector3(length*.51,.318,0),Vector3(.046,.165,.421),DARK)
 	return st.commit()
 

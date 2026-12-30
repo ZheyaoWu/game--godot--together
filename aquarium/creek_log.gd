@@ -7,7 +7,7 @@ const REGION="秘鲁 · 阿尔戈东河下游"
 const CHINA="浙江松阳 · 瓯江水系 / 松阴溪支流小港"
 const YELLOW="河南 · 黄河金滩湾"
 const EAST=[30,31,32,30,31,32]
-const TAXA={56:"Carassius auratus",57:"Hemiculter leucisculus",38:"Channa argus",33:"Cyprinus carpio",34:"Culter alburnus",30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
+const TAXA={58:"Rhodeus sinensis",59:"Pseudorasbora parva",60:"Hyphessobrycon agulha",61:"Acrossocheilus fasciatus",56:"Carassius auratus",57:"Hemiculter leucisculus",38:"Channa argus",33:"Cyprinus carpio",34:"Culter alburnus",30:"Zacco platypus",31:"Rhinogobius giurinus",32:"Rhinogobius davidi",16:"Paracheirodon innesi",28:"Hyphessobrycon loretoensis",29:"Hyphessobrycon eques"}
 const SCHOOLS=[16,28,29,28,29,16]
 
 static func atlas(shop):
@@ -21,16 +21,18 @@ static func atlas(shop):
 		if east is String:
 			shop.caption(shop.put(card,Label.new(),8,12,410,36),"03   ·   金滩追浪",23)
 			shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   黄河河南段 · 孟津至范县",16)
-			shop.caption(shop.put(card,Label.new(),6,84,414,188),"鲫鱼探底，白条逐流 · G 采集黑藻和菹草\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n草岸有乌鳢，春夏护幼，需带网大缸。\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n鲤、鲌可入室外池，乌鳢需防跳网。",16)
+			shop.caption(shop.put(card,Label.new(),6,84,414,188),"中华鳑鲏、麦穗鱼游浅岸 · G 采集黑藻和菹草\n黄河鲤在底层找食，浮钓用麦香饵。\n翘嘴鲌追小鱼，试试米诺和亮片。\n草岸有乌鳢，春夏护幼，需带网大缸。\n中鱼滚轮调泄力，Shift 沿岸追鱼。\n鲤、鲌可入室外池，乌鳢需防跳网。",16)
 			shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往金滩湾",shop.depart.bind(east),true)
 			continue
 		shop.caption(shop.put(card,Label.new(),8,12,410,36),"01   ·   竹影石涧" if east else "02   ·   茶色林溪",23)
 		shop.caption(shop.put(card,Label.new(),8,51,410,32),"原型   "+(CHINA if east else REGION),16)
-		var detail="砾石河床与清浅急滩。宽鳍鱲在中层巡游，\n贴近石底可以寻找两种吻虾虎鱼。\n\n松阳小港流域鱼类名录 · 表 3.1-14\n宽鳍鱲  /  子陵吻虾虎鱼  /  戴氏吻虾虎鱼\n\nG 采集卵石、沉木和溪岸莎草（科级示意）" if east else "亚马逊流域的黑水支溪，落叶沉入浅滩。\n留意沉木间反光的鱼群。\n\n菲尔德博物馆调查 IR28 · 附录 5\n红绿灯  /  洛雷托灯  /  红扯旗\n\nC 切换抄网与相机，F 直接拍照"
+		var detail="砾石河床与清浅急滩。宽鳍鱲在中层巡游，\n石底可见光唇鱼与两种吻虾虎鱼。\n\n松阳小港流域鱼类名录 · 表 3.1-14\n宽鳍鱲  /  子陵吻虾虎鱼  /  戴氏吻虾虎鱼\n\nG 采集卵石、沉木和溪岸莎草（科级示意）" if east else "亚马逊流域的黑水支溪，落叶沉入浅滩。\n留意藤帘湾的红尾旗灯。\n\n菲尔德博物馆调查 IR28 · 附录 5\n红绿灯  /  洛雷托灯  /  红扯旗\n\nC 切换抄网与相机，F 直接拍照"
 		shop.caption(shop.put(card,Label.new(),6,84,414,188),detail,16)
 		shop.btn(shop.put(card,Button.new(),63,278,300,48),"前往小港" if east else "前往阿尔戈东河",shop.depart.bind(east),east)
 
 static func spot(p,east=false):
+	if p.z< -108.: return "丹崖渡" if east is String else ("云门潭" if east else "藤帘湾")
+	if p.z>108.: return "芦雪洲" if east is String else ("枫溪口" if east else "睡莲汊")
 	if p.z< -70.: return "菹草浅湾" if east is String else ("石笋急峡" if east else "沉林汊")
 	if p.z>70.: return "柳堤旧埠" if east is String else ("翠篁深潭" if east else "急水峡")
 	if east is String: return "风车滩" if p.z< -22. else "雁归渡" if p.z>22. else "芦花汊"
@@ -71,13 +73,13 @@ static func specimen(data,slot,breed):
 	var gen=int(data.generation.get(str(slot),0))
 	var rng=RandomNumberGenerator.new()
 	rng.seed=int(data.seed)+slot*701+gen*491
-	return {"id":breed,"tag":("河%02d-%d" if breed>=33 else "港%02d-%d" if breed>=30 else "溪%02d-%d" if breed==16 else "棉%02d-%d")%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
+	var prefix="河" if breed in [33,34,38,56,57,58,59] else "港" if breed in [30,31,32,61] else "溪" if breed==16 else "棉"
+	return {"id":breed,"tag":prefix+"%02d-%d"%[slot+1,gen+1],"female":rng.randf()<.38,"nature":rng.randi_range(0,5),"stride":rng.randf_range(.86,1.15),"slot":slot}
 
 static func stamp():
 	return Time.get_datetime_string_from_system(false,true).left(16)
 
-static func encounter(shop,e,p,path):
-	var east="yellow" if e.id>=33 else e.id>=30
+static func encounter(shop,e,p,path,east):
 	var book=population(shop.state,east).seen
 	if book.has(e.tag): return
 	book[e.tag]={"region":YELLOW if east is String else CHINA if east else REGION,"date":stamp(),"spot":spot(p,east),"photo":path,"depth":maxf(0.,-p.y),"shots":[]}

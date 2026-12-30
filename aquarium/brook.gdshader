@@ -42,8 +42,24 @@ void fragment(){
 	ALBEDO=mix(ALBEDO,sky,.54*edge)+.63*foam;
 	ALPHA=min(.96,ALPHA+.32*foam);
 	if(yellow){
-		ALBEDO=mix(ALBEDO,vec3(.45,.30,.123),.32);
-		ALPHA=max(ALPHA,.54+.22*smoothstep(.1,2.4,-shore));
+		vec3 sight=normalize(p-CAMERA_POSITION_WORLD);
+		float path=dot(normalize(sight.xz+vec2(.00001)),normalize(vec2(.49,-.93)));
+		float deep=smoothstep(.06,2.76,-shore);
+		float ripples=.54+.24*rip+.11*fine;
+		vec3 silt=mix(vec3(.44,.215,.061),vec3(.149,.075,.023),deep);
+		vec3 heavens=mix(vec3(.185,.311,.395),vec3(.93,.476,.18),smoothstep(.78,1.,path));
+		float banks=smoothstep(.06,1.56,-shore+.106*rip);
+		ALBEDO=mix(silt,heavens,clamp(.13+.79*edge+.05*broken+.029*fine,0.,1.))*(.59+.41*banks);
+		float spark=pow(max(0.,path),80.)*smoothstep(.65,1.17,ripples+.12*broken)*smoothstep(.015,.26,edge);
+		ALBEDO+=vec3(1.,.64,.244)*(spark*2.84+.13*film+.22*glint)+.36*foam;
+		ALPHA=clamp(.34+.43*deep+.29*edge+.35*spark,.31,.97);
+	}
+	if(!yellow){
+		float channel=smoothstep(.18,2.3,-shore);
+		vec3 canopy=mountain?vec3(.037,.19,.158):vec3(.054,.044,.011);
+		float cover=clamp(.34+.19*broken+.13*rip+.15*cos(.8*p.x+.47*p.z),.0,.84);
+		ALBEDO=mix(ALBEDO,canopy,channel*(.21+.46*cover));
+		ALPHA=clamp(ALPHA+channel*(mountain?.08:.19),.22,.98);
 	}
 	if(CAMERA_POSITION_WORLD.y<.015){
 		float sub=smoothstep(-.015,.072,-CAMERA_POSITION_WORLD.y);

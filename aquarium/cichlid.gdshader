@@ -39,7 +39,13 @@ void vertex(){
     VERTEX.x-=abs(skin.y)*drag*.63;
    }
   }
-  if(part>=5){VERTEX.z+=UV.x*UV.x*.1*sin(phase*.41-4.*UV.x);VERTEX.y+=UV.x*.048*sin(phase*.36-5.*UV.x);}
+  if(part>=5){
+   float u=UV.x;
+   float trail=phase*.36-4.*u+(part==5?.47:0.);
+   VERTEX.z+=u*u*(.057*sin(trail)-.064*steering);
+   VERTEX.y+=u*u*(.026*cos(trail)-.019*fold);
+   VERTEX.x-=u*u*.027*fold;
+  }
  }
 }
 float band(float d,float w){return 1.-smoothstep(w-.006,w+.006,abs(d));}
@@ -76,7 +82,7 @@ void fragment(){
  float arc=fract(q.x-.94*cell.y*cell.y+.286)-.5;
  float seam=(1.-smoothstep(.021,.076+soft,abs(arc)))*detail*plate;
  float ridge=(1.-smoothstep(.016,.098+soft,abs(arc+.102)))*detail*plate;
- float rays=part==4?11.:part==1?17.:disc?32.:24.;
+ float rays=part>=5?5.:part==4?11.:part==1?17.:disc?32.:24.;
  float ray_phase=UV.y*rays+.061*sin(UV.x*3.);
  if(part==4) ray_phase+=.17*sin(UV.x*4.);
  float resolved=1.-smoothstep(.28,.9,fwidth(ray_phase));
@@ -86,12 +92,17 @@ void fragment(){
  vec3 color=pigment.rgb;
  float ink=0.,foil=.64;
  if(morph<6){
-  float bar=x+.032*y-.022*y*y+.013*grain;
-  ink=max(max(band(bar-.378,.044),band(bar-.094,.051)),max(band(bar+.215,.065),band(bar+.467,.026)));
+  float bar=x+.046*y-.028*y*y+.009*grain+.012*(noise(uv*13.)-.5);
+  float taper=1.-.38*smoothstep(.42,.98,abs(y));
+  ink=max(max(band(bar-.378,.044),band(bar-.094,.047*taper)),max(band(bar+.215,.06*taper),band(bar+.467,.026)));
   if(morph==1){ink=0.;color=mix(vec3(.77,.68,.58),vec3(.97,.314,.014),smoothstep(.29,.78,y+.96*x+.15*grain));}
   if(morph==2){ink=.41+.51*ink;foil=.34;}
   if(morph==3)ink=smoothstep(.42,.56,.49*noise(uv*9.)+.33*noise(uv*21.)+.18*grain+.19*ink);
-  if(morph==4)ink*=.16;
+  if(morph==4){
+   ink*=.21;
+   color=mix(vec3(.016,.097,.34),color,.94-.33*abs(y));
+   color+=vec3(.002,.102,.17)*smoothstep(.45,.83,grain);
+  }
   if(morph==5)ink=max(ink,.29*band(bar+.053,.023));
   if(part==2||part==3){
    float sail=band(UV.y-(part==2?.52:.425),.087);
@@ -99,7 +110,16 @@ void fragment(){
    if(morph==4)ink*=.24;
    color=mix(color,vec3(.068,.25,.39),.29*UV.x);
   }
-  if(part==1) ink*=.28;
+  if(part==1){
+   ink*=.35;
+   float ladder=pow(.5+.5*cos(51.*UV.x+UV.y*3.+1.7*noise(uv*25.)),4.);
+   ink+=.36*ladder*ray;
+  }
+  if(part==0){
+   float crown=smoothstep(.14,.49,x+.32*y);
+   color+=vec3(.037,.151,.19)*crown*pow(grain,2.);
+   foil+=.39*crown;
+  }
   color=mix(color,vec3(.012,.009,.018),ink*.978);
  }else{
   vec2 P=uv+vec2(.012,-.012);
@@ -108,12 +128,14 @@ void fragment(){
   float cheek=smoothstep(.22,.374,x);
   float warp=noise(uv*vec2(7.,12.))-.5;
   float wisp=noise(uv*vec2(14.,29.))-.5;
-  vec2 p=P+vec2(.027*noise(uv*18.),.031*warp+.011*wisp);
+  vec2 p=P+vec2(.034*(noise(uv*18.)-.5),.031*warp+.011*wisp+.034*x*x);
   vec2 orbital=uv-vec2(.408,.032);
   float face=sin(143.*(p.y+.028*sin(24.*p.x+11.*p.y)-.55*orbital.x*sign(p.y)*smoothstep(.02,.21,abs(p.y)))+3.*warp+1.5*wisp);
   face=mix(face,sin(150.*length(orbital)+1.8*wisp),1.-smoothstep(.058,.116,length(orbital)));
   float tide=p.y*137.+4.1*warp+1.06*sin(18.*x+8.*y)+1.36*sin(y*13.+x*7.)+1.5*wisp;
-  float ribbon=sin(tide+fin*(11.*x*sign(y)+3.*y));
+  float roll=smoothstep(.21,.47,abs(uv.y));
+  float contour=length(vec2(.69*(x+.028),uv.y+.009));
+  float ribbon=sin(mix(tide,sign(uv.y)*contour*137.+1.2*wisp+3.5*warp,roll));
   float flow=smoothstep(-.14,.31,mix(ribbon,face,cheek));
   vec3 turquoise=mix(vec3(.004,.57,.52),vec3(.036,.24,.89),fin*.78+abs(y)*.16);
   vec3 honey=mix(vec3(.82,.31,.029),vec3(.99,.55,.055),cheek);
@@ -130,8 +152,11 @@ void fragment(){
   }
   if(morph==7){
    float striae=sin(tide*.83+2.6*wisp+2.3*noise(uv*vec2(9.,25.)))+.53*sin(62.*p.x+39.*p.y+4.*warp);
-   striae=mix(striae,ribbon,fin);
-   float blue=smoothstep(-.42,.11,mix(striae,face,cheek));
+   vec2 maze=spots(p*vec2(9.,14.)+.31*vec2(warp,wisp));
+   float island=.235-(maze.y-maze.x);
+   striae=mix(striae,-island*4.,.31+.27*warp);
+   striae=mix(striae,ribbon,roll);
+   float blue=smoothstep(-.21,.14,mix(striae,face,cheek));
    color=mix(vec3(.48,.012,.005),turquoise,blue);
    foil=.075+.72*blue;
   }
@@ -140,13 +165,18 @@ void fragment(){
    foil=.6+.17*flow;
   }
   if(morph==9||morph==11){
-   vec2 d=spots(p*vec2(19.,21.)+.28*vec2(wisp,warp)+.072*grain);
-   float lace=1.-smoothstep(.089,.254,d.y-d.x+.084*wisp);
-   float ring=(1.-smoothstep(.081,.159,abs(d.x-.279+.09*wisp)))*smoothstep(.11,.37,.5+wisp);
-   float mask=morph==11?mix(ring,1.-smoothstep(.114,.21,d.x),smoothstep(.33,.71,grain*.5+warp)):clamp(lace+.18*wisp,0.,1.);
-   mask=mix(mask,flow,max(fin,cheek));
+   vec2 uv_lace=p*vec2(19.,20.)+.31*vec2(wisp,warp)+.051*grain;
+   uv_lace+=vec2(.31*sin(x*39.+y*4.),.22*sin(y*21.+x*26.));
+   vec2 d=spots(uv_lace);
+   float lace=1.-smoothstep(.084,.193,d.y-d.x+.18*wisp+.202*warp);
+   lace=mix(lace,1.-smoothstep(.24,.386,d.x),smoothstep(.21,.69,warp+.48*grain));
+   float size=.265+.09*warp+.059*wisp;
+   float ring=1.-smoothstep(.06,.115,abs(d.x-size+.075*wisp));
+   float dot_mask=1.-smoothstep(size-.067,size+.012,d.x);
+   float mask=morph==11?mix(ring,dot_mask,smoothstep(-.28,.19,warp+.51*wisp)):lace;
+   mask=mix(mask,flow,smoothstep(.23,.51,max(abs(uv.y),x)+.07*warp));
    vec3 cream=mix(vec3(.87,.77,.52),vec3(.16,.63,.73),max(fin,.67*smoothstep(-.25,.53,y)));
-   vec3 red=mix(vec3(.59,.012,.002),honey,cheek*.79);
+   vec3 red=mix(vec3(.65,.012,.006),honey,cheek*.52);
    color=morph==11?mix(cream,red,mask):mix(red,cream,mask);
    foil=.058+.39*(morph==11?1.-mask:mask);
   }
@@ -167,13 +197,13 @@ void fragment(){
   }
  }
  if(part==0){
-  color*=clamp(.97+.16*y-.32*y*y+.10*(grain-.5),.47,1.1)*(1.-.29*seam+.15*ridge+.07*(seed-.5)*detail*plate);
+  color*=clamp(1.02+.16*y-.46*y*y+.10*(grain-.5),.47,1.1)*(1.-.29*seam+.15*ridge+.07*(seed-.5)*detail*plate);
   float lower=smoothstep(.018,.251,-skin.y);
   float gill_x=disc?.232+.051*y+.19*y*y+.053*lower:.231+.125*y*y;
   float slit=x-gill_x;
   float lobe=(1.-smoothstep(.34,.52,abs(y+.129)));
   float gill=band(slit,.005)*lobe;
-  color*=1.-gill*.68-.23*exp(-abs(slit)*51.)*lobe;
+  color*=1.-gill*.84-.23*exp(-abs(slit)*51.)*lobe;
   color+=vec3(.081,.103,.086)*band(slit-.011,.004)*lobe;
   if(disc){
    float rim=length((uv-vec2(.408,.032))*vec2(.98,1.));
@@ -188,7 +218,13 @@ void fragment(){
   color*=mix(.48,.84,float(morph>=6))+.39*ray+.09*edge_light;
   foil*=.36+.42*ray;
   if(morph==2) color+=vec3(.046,.078,.103)*edge_light;
-  if(part>=5&&morph!=2) color=mix(color,morph>=6?vec3(.78,.165,.039):vec3(.53,.83,.97),.78);
+  if(part>=5){
+   ink=0.; foil=.14+.22*ray;
+   float spine=1.-smoothstep(.08,.24,UV.y);
+   vec3 tint=morph==2?vec3(.054,.082,.097):morph==8?vec3(.15,.54,.89):disc?vec3(.84,.215,.029):vec3(.41,.78,.93);
+   if(morph==6||morph==10) tint*=vec3(.68,.42,.32);
+   color=tint*(.64+.53*ray+.32*spine)+vec3(.22,.17,.11)*spine;
+  }
  }
  vec3 l=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
  float flux=radiance*key_light.w/(1.+(distant_key?0.:.023*dot(l,l)));
@@ -220,5 +256,5 @@ void fragment(){
  vec3 sheen=mix(film,vec3(.21,.99,.68),.33*sweep)*tilt*shimmer+mix(film,vec3(1.),.59)*gate*glint*.56;
  EMISSION=.061*color+key_rgb*flux*sheen*foil*(1.-ink*.97);
  ROUGHNESS=.46+.21*ink-.1*ridge; SPECULAR=.26;
- ALPHA=part==0||part>=5?1.:(part==4?.21+.32*ray:mix(morph>=6 && part!=1?.995:.82,(morph>=6 && part!=1?.74:.39)+.23*ray,UV.x));
+ ALPHA=part==0?1.:part>=5?mix(.52+.43*ray,.99,max(smoothstep(.25,.51,UV.x),1.-smoothstep(.06,.22,UV.y))):(part==4?.29+.39*ray:mix(morph>=6 && part!=1?.995:.82,(morph>=6 && part!=1?.74:.39)+.23*ray,UV.x));
 }

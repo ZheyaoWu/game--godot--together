@@ -73,8 +73,14 @@ func point(part,u,v):
 		var tip_pos=root.lerp(tip,v)
 		tip_pos.y+=.025*sin(a)*sin(v*PI)*smoothstep(.08,.54,v)
 		return Vector3(tip_pos.x,tip_pos.y,v*(.004*sin(TAU*u*16.)+.008*sin(4.*a+v)))
-	var edge=.003*cos(TAU*u*15.)*v
-	return Vector3(-v*(.11+.117*cos(a))+edge,v*.107*sin(a),.024*sin(v*PI)+edge)
+	if part==10:
+		var span=(.149+.04*cos(a)-.04*u)*v
+		return Vector3(-span,-v*(.061+.052*sin(a)),.014*sin(PI*v)+v*(.044+.021*sin(a))+.003*v*cos(u*TAU*5.))
+	var edge=.004*cos(TAU*u*15.)*v
+	var chord=(.11+.117*cos(a)+.016*sin(a))*(.93+depth)
+	var fan_height=depth*(1.06 if variant in [0,4,5,8] else .92)
+	var bowl=.034*sin(v*PI)*(1.-.44*sin(a)*sin(a))
+	return Vector3(-v*chord+edge,v*fan_height*sin(a)+.014*sin(PI*v),bowl+edge+.019*v*v*sin(a))
 
 # Supraorbital canal, infraorbital arc and posterior naris. Each pit has a
 # raised annulus and a recessed dark centre on the moving head mesh.
@@ -162,6 +168,7 @@ func sheet(parent,part,m,n):
 func _ready():
 	rng.randomize()
 	phase=rng.randf()*TAU
+	rhythm=phase
 	breath_at=rng.randf_range(6.,16.)
 	variant=kind-19
 	var record={"id":kind+16,"elite":palette.size()>8 and palette[8]}
@@ -186,9 +193,14 @@ func _ready():
 		add_child(root)
 		root.position=Vector3(.211,-.018,side*width_at(.211)*.95)
 		fins.append(root)
-		sheet(root,4,60,10)
+		sheet(root,4,60,14)
+		root.scale.z=side
 		if variant>=2:
-			Form.oval(self,Vector3(.125,-depth,.033*side),Vector3(.11,.014,.038),"875e46").rotation.z=.5
+			var pelvic=Node3D.new()
+			add_child(pelvic)
+			pelvic.position=Vector3(.16,-depth*.77,.029*side)
+			pelvic.scale.z=side
+			sheet(pelvic,10,30,9)
 		var g=Node3D.new()
 		add_child(g)
 		g.position=Vector3(.387,-.014,width_at(.387)*side)
@@ -389,11 +401,14 @@ func swim(dt):
 		if settled:
 			if station=="巡游": station="悬停"
 			position.y+=.023*dt*cos(time*1.84+variant)
-			pitch=move_toward(pitch,0.,dt*1.8)
+			pitch=move_toward(pitch,.027*sin(time*1.88+variant)-(.042 if station=="沉木伏击" else .0),dt*1.2)
 			yaw_speed*=exp(-dt*9.)
 			tilt_speed*=exp(-dt*9.)
 			steering=yaw_speed/3.5
-		speed=move_toward(speed,0. if settled else (HABIT[variant][0]+flare*2.)*stride*comfort_speed*aim_at(dest,dt,3.),dt*2.)
+		var glide=.83+.17*sin(time*(1.47+.117*variant)+rhythm)
+		var brake=smoothstep(.11,.66,gap)
+		var cruise=(HABIT[variant][0]*glide+flare*2.)*stride*comfort_speed
+		speed=move_toward(speed,0. if settled else cruise*(.29+.71*brake)*aim_at(dest,dt,3.),dt*(1.52+flare*2.))
 	advance_to(goal if bypass.is_zero_approx() or retreat>0 else position+bypass,dt)
 	position.y=clampf(position.y,.65,ceiling-.18)
 
@@ -439,7 +454,8 @@ func _process(delta):
 		fins[i].rotation.y=side*(.27+scull*(.36+.32*sin(beat))+.34*show_fin+.26*recoil+.24*pivot)
 		fins[i].rotation.z=.38+.29*cos(beat)*scull+.15*pivot
 		fins[i].rotation.x=(2*i-1)*.43*sin(beat+.81)
-		fins[i].scale.y=.71+.29*cos(beat+.92)
+		fins[i].scale.y=.81+.19*cos(beat+.92)+.09*pivot
+		fins[i].scale.x=1.-.14*sin(beat+.74)*scull+.048*recoil
 	if not courting or bite>0.: jaw.rotation.z=-.34*smoothstep(0.,.13,bite)-.08*show_fin
 	gape_pose(smoothstep(0.,.15,bite))
 	for mat in skins:

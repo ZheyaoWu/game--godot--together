@@ -50,7 +50,7 @@ func _ready():
 			var x=lerpf(-.63,.55,float(i)/rings)
 			var h=profile(x)
 			var slope=(profile(x+.001)-profile(x-.001))*500.
-			var snout=smoothstep(.38,.55,x)*(.046 if kind==18 else -.025 if kind==17 else 0.)
+			var snout=smoothstep(.38,.55,x)*(.046 if kind in [18,43] else -.025 if kind in [17,45] else 0.)
 			for j in slices+1:
 				var a=j*TAU/slices
 				var ridge=relief(x,i,j)
@@ -74,7 +74,7 @@ func _ready():
 		shapes[key]=body.commit()
 	attach(shapes[key],0,self)
 	add_child(jaw)
-	jaw.position=Vector3(.45,.047 if kind==18 else -.025 if kind==17 else 0.,0.)
+	jaw.position=Vector3(.45,.047 if kind in [18,43] else -.025 if kind in [17,45] else 0.,0.)
 	oval(jaw,Vector3(.062,-.013,0),Vector3(.096,.021,.067),"cfab75" if kind==17 else "a5b5bd").rotation.z=.28 if kind==18 else 0.
 	for side in [-1,1]:
 		if kind==17:
@@ -86,7 +86,7 @@ func _ready():
 					preload("res://field_models.gd").bar(jaw,root,tip,.007-.004*t,"af8344",.006-.004*t)
 					root=tip
 		lips.append(oval(self,jaw.position+Vector3(.07,0,side*.021),Vector3(.078,.009,.038),"4d4441"))
-		var iris="ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
+		var iris="ce4426" if kind==42 else "ffcb43" if kind==12 else "e34023" if kind in [4,7,8,10,13] else "ddc98c"
 		var pos=Vector3(.391,.013,side*profile(.391)*.63) if kind==12 else Vector3(.354,.081,side*profile(.354)*.82) if goby else Vector3(.398,.022,side*profile(.398)*.62)
 		var eye=glass_eye(pos,Vector3(.123,.123,.069)*(.69 if kind>=17 else 1.),kind,iris)
 		if elite:
@@ -106,7 +106,7 @@ func _ready():
 	else:
 		fan(self,2,spec[2],-.62 if kind==17 else -.36,spec[4]*(1.22 if elite else 1.))
 	fan(self,3,.003 if kind!=6 else .11,-.51,-spec[5]*(1.32 if kind==14 and not female else 1.))
-	if kind<14: fan(self,5,-.392,-.074,.043)
+	if kind<14 or kind==44: fan(self,5,-.392,-.074,.043)
 	fan(self,6,.18,-.158,-.082)
 	choose_goal()
 
@@ -150,7 +150,7 @@ func fan(parent,part,root,span,h):
 				var p=Vector3.ZERO
 				if part==1:
 					var fork=.48+.65*pow(t*t,.82)-.19*pow(t*t,9.)
-					if kind<14:
+					if kind<14 or kind>=40:
 						var notch=.59 if kind in [5,6,10,13] else .51
 						fork=notch+(.55 if kind==3 else .48)*pow(t*t,.68)-.14*pow(t*t,7.)
 					if goby: fork=.86-.34*t*t
@@ -311,8 +311,10 @@ func _process(delta):
 		fold=lerpf(fold,.86,glide*.54)
 	for i in 2:
 		var side=2*i-1
-		var row=.17*sin(phase*1.32+i*.48)*(1.-fold)
+		var row=.23*sin(phase*1.32+i*.48+.17*sin(time*2.))*(1.-fold)
+		row+=.13*maxf(0.,-side*steering)+.052*sin(time*3.6+i)
 		if fanning: row=.61*sin(time*20.+i*.37)*(.64+.36*sin(time*2.3))
+		fins[i].rotation.x=side*(.18*sin(phase*1.32+i*.48+.88)*(1.-fold)-.13*steering)
 		fins[i].rotation.y=side*(.85-.59*fold+row)+steering*.2
 		fins[i].rotation.z=.07+(.35*cos(time*20.+i*.37) if fanning else .1*cos(phase*1.32+i*.48))
 	for skin in skins: skin.set_shader_parameter("fold",fold)

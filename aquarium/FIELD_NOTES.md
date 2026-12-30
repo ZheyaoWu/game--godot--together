@@ -128,3 +128,11 @@
 [Discus.com 的观赏鱼评审说明](https://www.discus.com/how-to-buy/discus-competition-judging-criteria/)提到人工品系与野生型的相对眼径有差异。游戏以成鱼为参考，用十六个截面分别约束额头、背部、腹部与尾柄。以模型不含鳍的最大体高约 0.88 为参照，黑格尔眼径为 0.104，其余五款为 0.091。眼心距吻端约 0.15，眼心高度略高于口裂。这些是美术拟合值，不能当作实测鱼类统计数据。幼鱼继续沿用缩放模型。
 
 虹彩由灯光、观察方向、鳞片倾角和品系色区共同决定。黑带减少反射，低分辨率时平滑细小亮点。拍照界面的「鱼体荧光」沿用旧版设置名，调节的是游戏中的视觉强度。
+
+## v0.74 · 六段新水路
+
+- 黄河河南段的[流域调查](https://www.htu.edu.cn/scxyzy/2015/1122/c9308a100422/page.htm)记录了中华鳑鲏与麦穗鱼。[黄河下游调查](https://www.mee.gov.cn/ywdt/gsgg/gongshi/wqgs_1/201906/W020190614338988978485.pdf#page=135)也记录了中华鳑鲏。[中华鳑鲏资料](https://yyj.moa.gov.cn/tzgg/202412/P020250402609646012183.pdf#page=9)用于红眼圈、缩短的蓝带及雄鱼的臀鳍色。[麦穗鱼资料](https://www.fishbase.se/Fieldguide/FieldGuideSummary.php?c_code=380&genusname=Pseudorasbora&speciesname=parva)用于水层与体长参考。
+- [小港表 3.1-14](https://www.songyang.gov.cn/module/download/downfile.jsp?classid=0&filename=f77f95c8d6014095a6641baafaf08685.pdf#page=44)列出光唇鱼 *Acrossocheilus fasciatus*。游戏以横带型为基础，在近底放缓并作俯身刮食动作。
+- [秘鲁调查附录 5](https://museohn.unmsm.edu.pe/docs/pub_ictio/RI28FishesHidalgoMaldonado-Ocampo2016.pdf#page=44)的 Bajo Algodón 栏列出 *Hyphessobrycon agulha* 56 尾。游戏称红尾旗灯，参考[辨识资料](https://www.seriouslyfish.com/species/hyphessobrycon-agulha)绘制侧带。
+- 三处河道的深度、景物组合、鱼群密度、觅食与换气间隔均为游戏调校。亲鱼沿用通用卵生玩法，未模拟鳑鲏的河蚌寄主。新野采槽位从 300 起算，旧个体的世代和手账编号保留。
+- 七彩参考前节标本图和玩家提供的侧面照片，腹鳍各由折叠鳍膜和延长鳍条构成。根部、分叉和末端弧度是美术拟合。神仙鱼保留独立背鳍、臀鳍和腹鳍。雷龙只在原有腹鳍的模型上替换鳍面。

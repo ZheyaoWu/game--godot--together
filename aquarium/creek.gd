@@ -128,7 +128,7 @@ func _ready():
 	var x=world.bend(z)-world.width(z)*(1.025 if river else 1.13)
 	cam.position=Vector3(x,world.ground(x,z)+1.55,z)
 	cam.look_at(Vector3(world.bend(10.),.44,9.))
-	if river: cam.look_at(Vector3(-4.8,.34,8.))
+	if river: cam.look_at(Vector3(0.,1.9,-6.))
 	build_net()
 	build_ui()
 	dip.attach(self)
@@ -151,6 +151,13 @@ func _ready():
 		for rank in 5:
 			var index=200+group*5+rank
 			add_wild(Logbook.specimen(data,index,species),reach_z,index)
+	# Stable new slots above the survey and trophy ranges, including two near home.
+	var reach_groups=[58,59,58,56,33,59,57,58,59,34,58,59] if river else ([61,30,61,31,30,61,32,30,61,31,61,30] if local else [60,28,16,60,29,60,16,60,28,29,60,16])
+	for group in reach_groups.size():
+		var z0=[-115.,-125.,-135.,-145.,-155.,114.,124.,134.,144.,154.,6.,-37.][group]
+		for k in 5:
+			var index=300+group*5+k
+			add_wild(Logbook.specimen(data,index,reach_groups[group]),z0,index)
 	if river:
 		for i in 10:
 			add_wild(Logbook.specimen(data,250+i,56 if i<5 else 57),11. if i<5 else -12.,250+i)
@@ -158,6 +165,8 @@ func _ready():
 		for j in 6:
 			var wild=add_wild(Logbook.specimen(data,70+j,38),[10.,-9.,-36.,-60.,27.,54.][j],70+j)
 			wild.charge=0.
+			wild.air_at=9.+4.7*j
+			wild.air_end=0.
 			wild.brood=[]
 			if j%2==0 and floori(shop.state.playtime/(7.*shop.Climate.DAY))%4 in [0,1]:
 				for k in 19:
@@ -183,13 +192,22 @@ func add_wild(e,stream_z,j):
 	shop.Models.light_skin(model,Vector4(world.sun.global_basis.z.x,world.sun.global_basis.z.y,world.sun.global_basis.z.z,world.sun.light_energy),shop.Models.saved_glow(shop.state),world.sun.light_color,true)
 	for skin in model.skins: skin.set_shader_parameter("stream_tint",2 if local else 1)
 	model.scale=Vector3.ONE*{16:.145,28:.17,29:.218,30:.245,31:.178,32:.157,33:.39,34:.46}.get(e.id,.21)*e.stride*(1.14 if e.get("elite",false) else 1.)
-	if e.id in [33,34,38,56,57]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
+	if e.id==60: model.scale=Vector3.ONE*.19*e.stride
+	if e.id in [33,34,38,56,57,58,59,61]: model.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(model))
 	var bank_offset={16:0.,28:-.96,29:1.16,30:0.,31:-1.42,32:1.42,33:-6.4,34:-5.1}.get(e.id,0.)
 	if e.id==56: bank_offset=-world.width(stream_z)*.71
 	if e.id==57: bank_offset=-world.width(stream_z)*.42
 	if e.id==38: bank_offset=-world.width(stream_z)*.73
+	if e.id in [58,59]: bank_offset=world.width(stream_z)*(.73 if j%10<5 else -.66)
+	if e.id==61: bank_offset=.33*world.width(stream_z)
+	bank_offset=clampf(bank_offset,-world.width(stream_z)*.77,world.width(stream_z)*.77)
 	var home=Vector3(world.bend(stream_z)+bank_offset,{16:-.58,28:-.94,29:-1.23,30:-.53,31:-1.,32:-1.,33:-2.4,34:-.54}.get(e.id,-.55),stream_z)
-	model.position=home+Vector3(sin(j)*.95,0,cos(j)*.75)
+	var bed=world.ground(home.x,home.z)
+	if e.id in [33,56,61,31,32]: home.y=minf(-.35,bed+.34)
+	elif e.id in [58,59]: home.y=minf(-.38,bed+.61)
+	elif e.id==60: home.y=-1.16
+	model.position=home+Vector3(sin(j)*.49,0,cos(j)*.59)
+	model.position.y=clampf(model.position.y,minf(-.34,world.ground(model.position.x,model.position.z)+.19),-.34)
 	fish.append({"e":e,"model":model,"home":home,"speed":Vector3.ZERO,"alarm":0.,"hide_to":home,"curious":0.,"cool":0.,"rest_next":3.+j%9,"rest_end":0.,"lee":null,"roll":-1,"draw":0.,"intent":"巡游"})
 	return fish.back()
 
@@ -360,8 +378,8 @@ func walk(dt):
 func river_goal(f):
 	var slot=int(f.e.slot)
 	var rank=slot%5
-	var beat=time-.07*rank
-	var fast_water=f.e.id in [30,57]
+	var beat=time-(.11 if f.e.id in [57,30,60] else .074)*rank
+	var fast_water=f.e.id in [30,57,59]
 	var phase=beat*(.88 if fast_water else .65)+floori(slot/5.)*1.82
 	var center=f.home+Vector3(1.38*sin(phase),.13*cos(.9*phase),1.04*sin(phase*.57))
 	if fast_water:
@@ -370,15 +388,15 @@ func river_goal(f):
 	var push=Vector3.ZERO
 	var align=Vector3.ZERO
 	var count=0
-	for other in fish:
-		if f.model==other.model or other.e.id!=f.e.id: continue
+	for other in schools[f.e.id]:
+		if f.model==other.model or absf(other.home.z-f.home.z)>7.: continue
 		var gap=f.model.position-other.model.position
 		var length=gap.length()
 		if length>1.55: continue
 		push+=gap.normalized()*maxf(0.,.46-length)
 		align+=other.speed
 		count+=1
-	var cohesion=.38 if f.e.id==16 else .24
+	var cohesion=.41 if f.e.id in [16,60,30,57] else .24
 	return center+offset+push*2.2+align*(cohesion/maxi(1,count))
 
 # Choose one intent per fish. Timers prevent repeated decisions at the edge of a refuge.
@@ -431,6 +449,46 @@ func wild_goal(f,goal,away,dt):
 		if distance<5.:
 			f.intent="回望"
 			return cam.position+away.normalized()*(1.27 if nature==5 else 1.88)+Vector3(0.,-.08,0.)
+	var id=f.e.id
+	var beat=time+f.e.slot*2.414
+	var pulse=sin(time*.67+floori(f.e.slot/5.)*2.16)
+	if id==38 and f.has("air_at") and time>=f.air_at and f.cool<=0.:
+		if f.air_end<=0.: f.air_end=time+2.3
+		if time<f.air_end:
+			f.intent="浮头换气"
+			f.model.bite=.14 if p.y>-.19 else 0.
+			return Vector3(p.x+.14*cos(f.model.heading),-.096,p.z-.14*sin(f.model.heading))
+		f.air_end=0.
+		f.air_at=time+26.+7.*sin(beat)
+	if id in [33,56,58,61] and sin(beat*.86)>.09:
+		f.intent="刮藻" if id==61 else "探底觅食"
+		var pick=f.home+Vector3(.57*cos(beat*.46),0,.81*sin(beat*.59))
+		pick.y=world.ground(pick.x,pick.z)+(.17 if id==33 else .066)+.16*(1.-smoothstep(-.89,.12,cos(beat*4.)))
+		return pick
+	if id==34 and pulse>.74:
+		var closest=5.5
+		var chase
+		for other in active:
+			if other.e.id not in [57,59] or absf(other.home.z-f.home.z)>7.: continue
+			var gap=p.distance_to(other.model.position)
+			if gap<closest:
+				closest=gap
+				chase=other
+		if chase!=null:
+			f.intent="截击"
+			if closest<1.56 and chase.cool<=0.:
+				chase.hide_to=chase.model.position+(chase.model.position-p).normalized()*1.46
+				chase.alarm=.88
+				chase.cool=2.2
+			return chase.model.position+chase.speed*.23
+	if id in [57,30,59] and pulse<-.63:
+		f.intent="逐流抢食"
+		goal.y=-.19+.087*sin(beat*3.)
+		return goal+stream*1.21
+	if id in [16,28,29,60] and pulse>.51:
+		f.intent="林下散游"
+		goal.y+=.23*sin(beat*1.16)
+		return goal+Vector3(.62*sin(beat),0,.54*cos(beat))
 	if time>f.rest_next:
 		f.rest_next=time+6.+f.e.slot%9
 		f.lee=world.refuge(p,p,true)
@@ -444,7 +502,12 @@ func wild_goal(f,goal,away,dt):
 	f.intent="巡游"
 	return goal
 
+# Rebuild only from live entries so a landed or released fish is never a neighbour.
+var schools={}
+var active=[]
 func animate_fish(dt):
+	active.clear()
+	schools.clear()
 	for f in fish:
 		var m=f.model
 		var near_reach=fishing.selected==f or absf(f.home.z-cam.position.z)<32.
@@ -452,10 +515,19 @@ func animate_fish(dt):
 			m.visible=near_reach
 			m.set_process(near_reach)
 		if not near_reach: continue
+		if not schools.has(f.e.id): schools[f.e.id]=[]
+		schools[f.e.id].append(f)
+		active.append(f)
+	for f in active:
+		var m=f.model
 		var i=f.e.slot
-		var bottom=local and f.e.id>=31
+		var bottom=local and f.e.id in [31,32]
 		var goal=f.home if bottom else river_goal(f)
-		if river: goal.y=world.ground(goal.x,goal.z)+.36 if f.e.id in [33,56] else (-.38 if f.e.id==57 else -.53)
+		if river or f.e.id==61:
+			var layer=world.ground(goal.x,goal.z)
+			if f.e.id in [33,56,61]: goal.y=layer+.36
+			elif f.e.id in [58,59]: goal.y=lerpf(layer,-.18,.38 if f.e.id==58 else .61)
+			else: goal.y=(-.38 if f.e.id==57 else -.68)+.14*cos(time+i)
 		var away=m.position-cam.position
 		if bottom:
 			var rest=f.home+Vector3(cos(i*2.4)*.84,0.,sin(i*2.4)*1.53)
@@ -472,6 +544,10 @@ func animate_fish(dt):
 		goal=wild_goal(f,goal,away,dt)
 		var flow=world.current(m.position)
 		var cruise=1.13 if f.e.id in [30,57] else .89 if f.e.id==16 else .74
+		if f.intent=="截击": cruise=1.94
+		elif f.intent in ["探底觅食","刮藻"]: cruise=.34
+		elif f.intent=="逐流抢食": cruise=1.29
+		elif f.intent=="巡游": cruise*=.78+.22*sin(time*1.71+i)
 		var desired=(goal-m.position).limit_length((2. if f.alarm>0 else cruise)*f.e.stride)
 		if f.get("charge",0.)>0.: desired=(goal-m.position).normalized()*3.65
 		if f.intent=="追饵": desired=(goal-m.position)*2.6
@@ -482,7 +558,7 @@ func animate_fish(dt):
 		var p=m.position+f.speed*dt
 		p.x=clampf(p.x,world.bend(p.z)-world.width(p.z)*(.85 if river else .58),world.bend(p.z)+world.width(p.z)*(.85 if river else .58))
 		var bed=world.ground(p.x,p.z)
-		if local and f.e.id>=31:
+		if local and f.e.id in [31,32]:
 			for rock in world.rocks:
 				if absf(rock[0].z-p.z)>1.6: continue
 				var r=rock[1]
@@ -490,7 +566,9 @@ func animate_fish(dt):
 				if d<r: bed=maxf(bed,rock[0].y+.73*sqrt(r*r-d*d))
 			bed=minf(-.48,bed)
 			p.y=clampf(p.y,bed+.127,minf(-.28,bed+(.85 if f.intent=="追饵" else .62 if f.alarm>0 else .29)))
-		else: p.y=clampf(p.y,minf(-.36,bed+.24),-.34)
+		else:
+			var clearance=.22 if f.e.id in [33,34,38] else .085
+			p.y=clampf(p.y,minf(-.21,bed+clearance),-.096 if f.intent=="浮头换气" else -.165 if f.intent=="逐流抢食" else -.28)
 		if fishing.selected==f and fishing.phase in ["fight","scoop","bite","trapped"]:
 			p=fishing.hook.position+Vector3.UP*.076
 			if fishing.phase=="fight":
@@ -502,19 +580,27 @@ func animate_fish(dt):
 		if f.intent=="回望": face=-away
 		if Vector2(face.x,face.z).length()>.035:
 			turn=clampf(angle_difference(m.heading,atan2(-face.z,face.x))*8.,-8.,8.)
+		var response=7. if f.e.id in [33,34,38,56] else 13.
+		turn=lerpf(f.get("yaw",0.),turn,1.-exp(-dt*response))
+		f.yaw=turn
 		m.heading+=turn*dt
 		m.steering=lerpf(m.steering,turn*.14,1.-exp(-dt*10.))
 		m.speed=(f.speed-flow).length()
-		m.pitch=clampf(f.speed.y,-.36,.36)
+		var tilt=clampf(f.speed.y,-.36,.36)
+		if f.intent in ["探底觅食","刮藻"]:
+			tilt-=.38*smoothstep(-.77,.38,cos((time+i*2.414)*4.))
+		if f.intent=="浮头换气": tilt=.23
+		m.pitch=lerpf(m.pitch,tilt,1.-exp(-dt*8.))
 		if fishing.selected==f and fishing.phase=="fight":
 			m.pitch=clampf(f.speed.y*.55,-.98,.98)+fishing.duel.roll*.38
-			m.heading+=fishing.duel.roll*.33
+			m.heading+=fishing.duel.roll*dt*2.6
 
 func aim(ray):
 	var width=dip.WIDTH[dip.kind] if not fishing.mode and not camera_mode else .31
 	var best=.23 if width>.31 else .16
 	var result=null
 	for f in fish:
+		if not f.model.visible: continue
 		var v=f.model.position-cam.position
 		var distance=v.length()
 		if distance>4.8 or v.dot(ray)<0.: continue
@@ -763,7 +849,7 @@ func photograph(f,automatic):
 	if f:
 		visited[f.e.tag]=true
 		var known=data.seen.has(f.e.tag)
-		Logbook.encounter(shop,f.e,f.model.position,path)
+		Logbook.encounter(shop,f.e,f.model.position,path,area())
 		if known and not automatic:
 			page.text+="   "+f.e.tag
 			data.seen[f.e.tag].shots.append(page)
@@ -809,11 +895,13 @@ func prepare_samples():
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	marker.hide()
 	shop.state.merge({"gathered":{}})
-	for j in (30 if river else 48):
+	var existing=30 if river else 48
+	for j in existing+16:
 		var k=[30,31][j%2] if river else [2,3,17][j%3]
 		var z=15.-j*2.36 if j<18 else (-31.-(j-18)*4.4 if j<27 else 24.+(j-27)*5.)
 		if j>=36: z=(1. if j%2 else -1.)*(74.+floori((j-36)/2.)*5.6)
 		if river: z=-101.+j*7.
+		if j>=existing: z=(1. if j%2 else -1.)*(111.+floori((j-existing)/2.)*6.5)
 		var side=-1 if river or (j/3)%2==0 else 1
 		var x=world.bend(z)+side*world.width(z)*[.82,.74,.87][j%3]
 		var obj=Node3D.new()

@@ -41,6 +41,8 @@ void fragment(){
 		float shoal=smoothstep(-.6,1.1,shade+.3*ripple);
 		vec3 loess=mix(vec3(.23,.138,.068),vec3(.49,.344,.174),shoal);
 		loess*=.91+.07*ripple*detail+.11*(grit-.5)*detail;
+		float dry=smoothstep(.19,.68,p.y+.08*shade);
+		ALBEDO=mix(ALBEDO,mix(vec3(.274,.195,.058),vec3(.152,.209,.042),.5+.21*shade)*(.95+.15*grit),dry);
 		ALBEDO=mix(ALBEDO,loess+.087*caustic,moisture*(.46+.34*shoal));
 		ROUGHNESS=.86;
 	}

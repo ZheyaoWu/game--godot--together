@@ -98,17 +98,17 @@ func pectoral(side):
 	var fan := SurfaceTool.new()
 	fan.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Swept, cupped pectoral membrane with individual branching rays.
-	for j in 24:
+	for j in 36:
 		for k in 6:
 			var row=[]
 			for q in 4:
-				var u=(j+q%2)/24.
+				var u=(j+q%2)/36.
 				var t=(k+(q>>1))/6.
 				var a=lerpf(-.57,.61,u)
-				var arc=1.-.19*pow(absf(u*2.-1.),3.)
+				var arc=1.-.21*pow(absf(u*2.-1.),3.)+.024*cos(24.*PI*u)*t
 				var z=.054*t+.035*sin(t*PI)+.004*cos(24.*PI*u)*t
 				row.append(Vector3(-.21*cos(a)*arc*t,.16*sin(a)*t,side*z))
-			var color="d8f9ed73" if k==5 else "bfe7ef47" if j%2 else "add7e229"
+			var color="d8f9ed73" if k==5 else "bfe7ef68" if j%3==0 else "add7e229"
 			tri(fan,row[0],row[1],row[2],color)
 			tri(fan,row[1],row[3],row[2],color)
 	finish(fan,pivot)
@@ -615,9 +615,12 @@ func _process(delta):
 			skin.set_shader_parameter("trail_turn",trail_turn)
 			skin.set_shader_parameter("display_bend",guppy_flare)
 	for i in 2:
-		var beat := phase+.38*i+.22*sin(phase*2.)
+		var beat := phase+(.69-.43*smoothstep(.04,.91,speed))*i+.22*sin(phase*2.)
 		fins[i].rotation.y = (2*i-1)*(.63+.43*sin(beat)+.18*steering*(2*i-1)-.27*smoothstep(.3,1.2,speed))
 		fins[i].rotation.z = .42+.23*cos(beat)
+		if displaying:
+			fins[i].rotation.x=(2*i-1)*.28*sin(beat+.55)
+			fins[i].scale.y=.86+.14*cos(beat+.71)
 
 
 

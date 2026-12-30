@@ -291,6 +291,29 @@ func crown(blocks,x,z,w,d,roof,data):
 				var b=Vector3(x-s*.47*w,lerpf(-43.,roof,(j+1)/5.),face)
 				beam(blocks,a,b,.175,trim)
 
+# Layered, off-centre branch pads, all in the existing two batches.
+func street_tree(random,parts,crowns,p):
+	var habit=random.randi_range(0,3)
+	var h=random.randf_range(2.18,4.9)
+	var breadth=h*[.41,.16,.34,.49][habit]
+	var shade=Color(["397555","557944","8a903f","387566"][habit]).lerp(Color("dac15c"),random.randf()*.25)
+	var bark=Color(.103,.068,.049,0.)
+	var fork=p+Vector3(random.randf_range(-.31,.31),h*.34,random.randf_range(-.2,.2))
+	beam(parts,p,fork,h*.045,bark)
+	var count=random.randi_range(5,9)
+	for j in count:
+		var t=float(j)/count
+		var a=j*2.4+p.x
+		var dir=Vector3(cos(a),0,sin(a))
+		var radius=breadth*(1.-t)*random.randf_range(.48,1.04)
+		var top=fork+dir*radius+Vector3.UP*h*(.2+t*(.28 if habit==3 else .53)+random.randf_range(-.09,.07))
+		beam(parts,fork,top,h*.027,bark)
+		var size=Vector3(breadth*1.37,h*[.34,.47,.41,.22][habit],breadth*1.06)*random.randf_range(.72,1.17)
+		var col=shade.darkened(.24*(1.-t)).srgb_to_linear()
+		var rot=Basis(Vector3.UP,-a)*Basis(Vector3.BACK,.31*sin(2.*a))
+		piece(crowns,top,size,col,rot)
+		piece(crowns,top+dir*size.x*.41+Vector3.UP*size.y*.15,size*.61,col*1.19,rot)
+
 func waterfront(lights):
 	var paint_mat=material(preload("res://landscape.gdshader"))
 	paint_mat.set_shader_parameter("distance_scale",.2)
@@ -299,19 +322,25 @@ func waterfront(lights):
 	var lamps=Color(.4,.4,.3,.75)
 	var parts=[]
 	var crowns=[]
+	var grove=RandomNumberGenerator.new()
+	grove.seed=74211
 	for z in [-75.3,-134.5]:
-		piece(parts,Vector3(0,-43.24,z),Vector3(850,.74,5.7),iron)
-		for j in range(-90,91):
-			var x=j*3.5
+		var side=-1. if z>-100. else 1.
+		piece(parts,Vector3(0,-43.24,z),Vector3(850,.74,5.7),Color(.24,.29,.28,0.))
+		piece(parts,Vector3(0,-42.88,z+side*2.72),Vector3(850,.24,.23),iron)
+		piece(parts,Vector3(0,-44.2,z-side*182.),Vector3(900,.36,358.),Color(.093,.131,.15,0.))
+		var x=-318.
+		while x<310.:
+			x+=grove.randf_range(7.7,14.6) if grove.randf()>.26 else grove.randf_range(19.,32.)
+			if absf(fposmod(x-9.+45.,90.)-45.)<6.: continue
+			street_tree(grove,parts,crowns,Vector3(x,-42.89,z+grove.randf_range(-1.42,1.18)))
+		for j in range(-32,33):
+			x=j*10.
 			if absf(fposmod(x-9.+45.,90.)-45.)<4.: continue
-			var h=rng.randf_range(1.6,3.6)
-			var p=Vector3(x,-42.92,z)
-			piece(parts,p+Vector3.UP*h*.33,Vector3(.22,h*.74,.22),iron)
-			var hue=Color("276552").lerp(Color("b7bb57"),rng.randf()).srgb_to_linear()
-			piece(crowns,p+Vector3.UP*h*.77,Vector3(.87,.93,.8)*h,hue)
-			var foot=p+Vector3(0,0,-2.3 if z>-100 else 2.3)
-			piece(parts,foot+Vector3.UP*.91,Vector3(.13,1.93,.13),cream)
-			piece(lights,foot+Vector3.UP*1.94,Vector3.ONE*.43,lamps)
+			var foot=Vector3(x,-42.87,z+side*2.26)
+			piece(parts,foot+Vector3.UP*.91,Vector3(.082,1.83,.082),iron)
+			piece(parts,foot+Vector3(0,1.89,-.16*side),Vector3(.24,.08,.54),iron)
+			piece(lights,foot+Vector3(0,1.8,-.23*side),Vector3(.21,.109,.31),lamps)
 	for k in [-1.,1.]:
 		for z in [-120.,-92.]:
 			piece(parts,Vector3(9.+k*3.16,-40.,z),Vector3(1.39,7.7,2.37),iron)

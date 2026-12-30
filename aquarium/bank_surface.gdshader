@@ -20,7 +20,11 @@ void fragment(){
 	float grain=sin(pos.x*25.+pos.y*38.)*cos(24.*pos.z+sin(pos.x*13.));
 	float warp=sin(pos.x*6.+cos(2.*pos.z))+cos(4.*pos.y+pos.z*7.);
 	float wet=1.-smoothstep(.01,.24,pos.y+.024*warp);
-	if(surface==0){
+	if(surface==3){
+		float beds=sin(8.*pos.y+warp*.43+grain*.1);
+		float seam=smoothstep(.63,.94,beds);
+		c*=.78+.082*warp+.064*grain+.19*axis.y-.098*seam;
+	}else if(surface==0){
 		float vein=sin(21.*pos.y+pos.x*4.+warp+.32*grain);
 		float light=pow(abs(vein),19.);
 		float moss=smoothstep(.47,.94,axis.y+warp*.24+.11*grain)*smoothstep(-.19,.24,pos.y);

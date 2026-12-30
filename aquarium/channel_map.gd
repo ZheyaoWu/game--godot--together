@@ -9,10 +9,10 @@ func link(scene):
 	size=Vector2(207,391)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	for side in [-1.,1.]:
-		for i in 107:
-			var z=(106.-2.*i)*side
+		for i in int(host.world.LIMIT)+1:
+			var z=(host.world.LIMIT-2.*i)*side
 			outline.append(point(host.world.bend(z)+side*host.world.width(z),z))
-	for z in [-91.,-51.,-9.,41.,91.]:
+	for z in [-139.,-91.,-51.,-9.,41.,91.,139.]:
 		zones.append([point(0.,z).y,host.Logbook.spot(Vector3(0,0,z),host.area())])
 	hide()
 
@@ -20,7 +20,7 @@ func flip():
 	visible=not visible
 	queue_redraw()
 
-func point(x,z): return Vector2(58.+2.14*x,202.+1.55*z)
+func point(x,z): return Vector2(58.+2.14*x,202.+161.*z/host.world.LIMIT)
 func _process(dt):
 	if not visible: return
 	elapsed+=dt
@@ -43,7 +43,7 @@ func _draw():
 	var p=host.cam.position
 	var pos=point(p.x,p.z)
 	var look=-host.cam.basis.z
-	var d=Vector2(look.x,look.z).normalized()
+	var d=Vector2(2.14*look.x,161.*look.z/host.world.LIMIT).normalized()
 	draw_circle(pos,6.,Color("10383e"))
 	draw_circle(pos,4.,Color("ffe086"))
 	draw_line(pos,pos+d*14.,Color("ffe086"),2.4,true)
