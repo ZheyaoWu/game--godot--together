@@ -1,5 +1,6 @@
 extends Node3D
 
+const Soft=preload("res://upholstery.gd")
 var foliage
 var rpm=7.
 var heads=[]
@@ -66,6 +67,9 @@ func build(i,v,shadows=null):
 			var x=(j+.5)*unit-w*.5
 			part(self,x,h*.5,d*.5-.075,unit-.06,h-.86,.14,a)
 			part(self,x,h-.68,d*.5,unit*.72,.058,.048,b)
+			for side in [-1,1]:
+				part(self,x+side*(unit*.5-.15),h*.5,d*.5,.063,h-1.14,.043,b)
+				round_part(self,x+side*unit*.28,h-.67,d*.5+.06,.056,.24,"dea859")
 		return
 	if i>=23:
 		preload("res://pots.gd").new().plant(self,i,a,b)
@@ -76,7 +80,7 @@ func build(i,v,shadows=null):
 	for x in [-1,1]:
 		for z in [-1,1]:
 			part(n,x*(w*.5-.33),h*.5,z*(d*.5-.33),.35,h,.35,b)
-	part(n,0,h-.16,0,w,.32,d,a)
+	Soft.soften(part(n,0,h-.16,0,w,.32,d,a),.068)
 	if i in [0,3]:
 		part(n,0,h-.53,0,w-.55,.45,d-.45,b)
 		part(n,0,.82,-d*.5+.33,w-.5,.23,.23,b)
@@ -89,11 +93,12 @@ func build(i,v,shadows=null):
 				part(n,side*(.52+j*(w*.5-.9)/9.),h*.5,d*.5-.01,.042,h-1.45,.02,b if i==1 else "396664")
 			part(n,side*.31,h*.52,d*.5,.1,.84,.11,b)
 	elif i==4:
-		part(n,0,2.74,-1.58,w,2.62,.75,a)
+		Soft.soften(part(n,0,2.74,-1.58,w,2.62,.75,a),.31,true)
+		part(n,0,1.69,0,7.64,.15,3.91,"c28d54")
 		for side in [-1,1]:
-			part(n,side*3.6,2.,0,.8,1.9,d,a)
-			part(n,side*1.61,2.2,.35,3.16,.46,3.17,"8aac8a")
-			part(n,side*2.4,3.,-.68,1.26,1.26,.55,b).rotation.z=-side*.21
+			Soft.soften(part(n,side*3.6,2.,0,.8,1.9,d,a),.28,true)
+			Soft.soften(part(n,side*1.61,2.2,.35,3.16,.54,3.17,"8aac8a"),.21,true)
+			Soft.soften(part(n,side*2.4,3.,-.68,1.26,1.26,.55,b),.25,true).rotation.z=-side*.21
 	else:
 		part(n,0,h*.5,-.91,w,h,.17,a)
 		for side in [-1,1]: part(n,side*2.41,h*.5,0,.18,h,d,a)

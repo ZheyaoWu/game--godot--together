@@ -148,6 +148,7 @@ func apply(i):
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,6.82,-.44),j)
 	pendants(Vector3(x-3.,top,room.back_z()-3.),3)
+	dress_lounge(x,top,back)
 	bake()
 
 # Static batches split by room for culling. No extra draw per leaf or trim.
@@ -286,3 +287,56 @@ func wing(w,h,d,nursery):
 	glow.omni_range=maxf(21.,w*.71)
 	glow.light_color=Color("ffe1ac" if nursery else "e2faf5")
 	glow.light_energy=4.4
+
+func dress_lounge(x,top,back):
+	var mid=(x-11.)*.5
+	var span=x+11.
+	for side in [-1.,1.]:
+		var edge=-10.78 if side<0. else x-.22
+		for layer in 3:
+			var tint=[palette[1],palette[2],"ffdf9d"][layer]
+			box(Vector3(edge,top-.56+.22*layer,(back-8.)*.5),Vector3(.56+.3*layer,.22,back+8.),tint,layer==2)
+		# Paired arched wall panels with cap mouldings and opal sconces.
+		var count=maxi(2,roundi((back-16.)/10.))
+		var step=(back-16.)/count
+		for j in count:
+			var z=16.+step*(j+.5)
+			var r=step*.39
+			var cap=top-2.1-r
+			for k in 19:
+				var a=PI*k/18.
+				piece(0,Vector3(edge,cap+sin(a)*r,z+cos(a)*r),Vector3(.24,r*.186,.21),palette[2],Vector3(-a,0,0))
+			for signum in [-1,1]:
+				box(Vector3(edge,(cap-4.7)*.5,z+signum*r),Vector3(.22,cap+4.7,.19),palette[2])
+			for y in [-4.66,-.27,.03]:
+				box(Vector3(edge,y,z),Vector3(.28,.19,step),palette[1] if y<0 else palette[4])
+			if j%2==0:
+				var p=Vector3(edge-side*.38,6.38,z)
+				piece(3,p,Vector3(1.,2.1,2.1),palette[4])
+				piece(3,p-Vector3.RIGHT*side*.46,Vector3.ONE*1.43,"ffe2a0",Vector3.ZERO,true)
+				if j==0:
+					var glow=OmniLight3D.new()
+					zone.add_child(glow)
+					glow.position=p-Vector3.RIGHT*side*1.4
+					glow.light_color=Color("ffbf7c")
+					glow.omni_range=9.
+					glow.light_energy=1.27
+			else:
+				var p=Vector3(edge-side*.37,6.7,z)
+				box(p,Vector3(1.,.36,r*1.65),palette[1])
+				for k in 3: vine(p+Vector3(-side*.46,.2,(k-1)*r*.55),k+j)
+	for y in [10.52,top-.52]:
+		box(Vector3(mid,y,-7.58),Vector3(span,.36,.65),palette[1])
+		box(Vector3(mid,y+.23,-7.27),Vector3(span,.095,.22),"ffe3ab",true)
+	for j in int(span/1.19):
+		box(Vector3(-10.+j*1.19,(10.52+top)*.5,-7.69),Vector3(.23,top-10.84,.42),palette[0])
+	# Shelf of trailing foliage above the glazing.
+	for side in [-1.,1.]:
+		var anchor=Vector3(mid+side*(span*.5-6.),11.67,-6.86)
+		box(anchor,Vector3(10.7,.39,1.58),palette[1])
+		for k in 4:
+			var p=anchor+Vector3(2.39*k-3.62,.9,0)
+			piece(2,p,Vector3(1.7,1.38,1.7),[palette[4],"b96040",palette[2]][k%3])
+			for n in 11:
+				piece(1,p+Vector3(.61*cos(n*2.4),1.,.61*sin(n*2.4)),Vector3(.62,1.68,.29),[palette[5],"719244","356349"][n%3],Vector3(.75,n*2.4,.28))
+			vine(p+Vector3(0,.6,.86),k)

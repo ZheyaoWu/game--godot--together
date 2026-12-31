@@ -237,25 +237,44 @@ func furniture_group(id,first,center):
 	for piece in pieces: piece.reparent(group)
 	movable[id]=group
 
+const Soft=preload("res://upholstery.gd")
 func furnish(half):
 	var first=get_child_count()
 	# Window seat at the quiet end of the table.
 	var x=half-4.1
 	bar(self,Vector3(x,-4.13,.7),Vector3(6.,1.86,7.5),"a56943")
-	bar(self,Vector3(x,-2.95,.7),Vector3(6.14,.62,7.63),"efcf9d")
-	bar(self,Vector3(x+2.61,-1.73,.7),Vector3(.91,2.58,7.6),"e4bd93")
+	Soft.soften(bar(self,Vector3(x,-2.95,.7),Vector3(6.14,.72,7.63),"f0d7ae"),.27,true)
+	Soft.soften(bar(self,Vector3(x+2.61,-1.73,.7),Vector3(.91,2.58,7.6),"d6ad80"),.32,true)
+	for j in [-1,1]:
+		Soft.soften(bar(self,Vector3(x-.22,-2.26,.7+j*3.44),Vector3(5.57,1.48,.79),"e6c392"),.31,true)
+		bar(self,Vector3(x,-4.69,.7+j*3.72),Vector3(5.96,.09,.12),"deae61")
+	for i in 19:
+		bar(self,Vector3(x-3.,-4.1,.39*i-2.82),Vector3(.067,.89,.19),"845339")
 	for j in 3:
-		var pillow=shape(self,orb,Vector3(x+1.43,-1.59,j*2.1-1.43),Vector3(1.36,2.8,2.46),paint(["86b9af","ffda99","e6a37a"][j]))
-		pillow.rotation.z=-.34
+		var pillow=Soft.soften(bar(self,Vector3(x+1.46,-1.59,j*2.05-1.34),Vector3(1.26,2.46,2.01),["42766a","efd292","ba6449"][j]),.54,true)
+		pillow.rotation.z=-.31
+		pillow.rotation.x=(j-1)*.13
+		shape(pillow,orb,Vector3(-.625,0,0),Vector3(.08,.21,.21),paint("d5ad6a"))
 	furniture_group("Seat",first,Vector3(x,-5.08,.7))
 	var lx=-half+4.
 	first=get_child_count()
 	var rug=paint("ba795b")
-	shape(self,orb,Vector3(x-1.5,-5.08,3.6),Vector3(10.,.11,10.),rug)
+	for i in 6:
+		var radius=[10.,9.68,9.5,8.92,8.75,8.32][i]
+		var disk=CylinderMesh.new()
+		disk.radial_segments=64
+		disk.height=.018
+		shape(self,disk,Vector3(x-1.5,-5.072+i*.013,3.6),Vector3(radius,1,radius),paint(["713f31","eac885","457469","f4d698","904c35","d9af7c"][i]))
+	for i in 36:
+		var a=i*TAU/36.
+		var knot=bar(self,Vector3(x-1.5+sin(a)*4.6,-5.02,3.6+cos(a)*4.6),Vector3(.174,.016,.174),"eec389")
+		knot.rotation.y=a+PI*.25
 	furniture_group("Rug",first,Vector3(x-1.5,-5.08,3.6))
 	first=get_child_count()
 	var tray=Vector3(x-1.8,-2.18,6.3)
-	bar(self,tray,Vector3(3.4,.21,2.15),"ce8a4c")
+	Soft.soften(bar(self,tray,Vector3(3.4,.24,2.15),"be773c"),.094)
+	bar(self,tray-Vector3.UP*.17,Vector3(3.25,.08,2.02),"e0ac65")
+	Soft.soften(bar(self,tray-Vector3.UP*2.13,Vector3(2.91,.14,1.78),"914c31"),.052)
 	for sign_x in [-1,1]:
 		for sign_z in [-1,1]:
 			bar(self,tray+Vector3(sign_x*1.37,-1.5,sign_z*.8),Vector3(.21,2.9,.21),"946042")

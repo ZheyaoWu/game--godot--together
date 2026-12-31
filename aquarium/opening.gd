@@ -102,8 +102,11 @@ func _ready():
 	if bgm.stream:
 		bgm.stream.loop=true
 		bgm.bus="Music"
-		bgm.volume_db=-12
+		bgm.volume_db=-40
 		bgm.play()
+		var intro=create_tween()
+		bgm.set_meta("intro",intro)
+		intro.tween_property(bgm,"volume_linear",db_to_linear(-12.),1.35)
 	orbit()
 	prepare_room()
 
@@ -187,7 +190,8 @@ func begin_dive():
 	prompt.hide()
 	for i in 24:
 		get_tree().create_timer(.81+i*.036).timeout.connect(blip.bind(220.+fmod(i*317.,738.),.14+i*.004,-20.))
-	create_tween().tween_property(bgm,"volume_db",-55.,1.2)
+	if bgm.has_meta("intro"): bgm.get_meta("intro").kill()
+	create_tween().tween_property(bgm,"volume_linear",0.,1.35)
 
 func _process(dt):
 	# Keep the opening composition steady through first-use pipeline compilation.

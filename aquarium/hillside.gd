@@ -45,8 +45,7 @@ static func build(s):
 	ground.set_shader_parameter("terrain",true)
 	s.shape(s,st.commit(),Vector3.ZERO,Vector3.ONE,ground)
 	var mat=s.material(preload("res://landscape.gdshader"))
-	var trees=[]
-	var twigs=[]
+	var trees=preload("res://copse.gd").new()
 	var sticks=[]
 	var rng=s.rng
 	for i in 154:
@@ -55,25 +54,17 @@ static func build(s):
 		if absf(x+26.)<15.: continue
 		var h=rng.randf_range(3.,10.)
 		var base=Vector3(x,height(x,d),-d)
-		var c=Color("186153").lerp(Color("8db94b"),rng.randf()).srgb_to_linear()
-		s.piece(trees,base+Vector3.UP*h*.26,Vector3(h*.73,h,h*.65),c)
+		trees.plant(base,h,i%4!=0,true)
 	for pair in GROVE:
 		var x=pair[0]
 		var d=pair[1]
-		var h=rng.randf_range(7.,13.)
-		var p=Vector3(x,height(x,d),-d)
-		s.piece(sticks,p+Vector3.UP*.29*h,Vector3(.49,h*.69,.53),Color("705034").srgb_to_linear())
-		for j in 14:
-			var a=j*2.4
-			var off=Vector3(cos(a)*2.,h*.67+sin(j*7.)*1.65,sin(a)*2.)
-			var tint=Color("217456").lerp(Color("a8c942"),rng.randf()).srgb_to_linear()
-			s.piece(trees,p+off,Vector3(4.83,4.24,4.),tint)
-			for k in 15:
-				var b=k*2.4+a
-				var edge=Vector3(cos(b)*2.1,sin(k*1.48)*1.38,sin(b)*1.83)
-				var leaf=tint.lerp(Color("a5c640").srgb_to_linear(),.15+.14*cos(b))
-				s.piece(twigs,p+off+edge,Vector3(1.73,1.17,1.61),leaf,Basis(Vector3.BACK,b))
-	s.batch(spray(12),mat,twigs)
+		trees.plant(Vector3(x,height(x,d),-d),rng.randf_range(8.,13.),true)
+		for i in 3:
+			var bx=x+rng.randf_range(-3.,3.)
+			trees.plant(Vector3(bx,height(bx,d),-d),rng.randf_range(1.,2.4),false)
+	var leaf=s.material(preload("res://landscape.gdshader"))
+	leaf.set_shader_parameter("grove",true)
+	trees.bake(s,leaf)
 	# Split rail fence, stepping down with the slope towards the mill.
 	for i in range(-24,24):
 		if i in [-8,-7,-6,-5]: continue
@@ -87,7 +78,6 @@ static func build(s):
 		var end=Vector3(x+4.,height(x+4.,next_d)-.12,-next_d)
 		for h in [.65,1.39]:
 			s.beam(sticks,foot+Vector3.UP*h,end+Vector3.UP*h,.154,wood)
-	s.batch(s.orb,mat,trees)
 	s.batch(BoxMesh.new(),mat,sticks)
 	flowers(s,mat,false)
 	mill(s,Vector3(-26.,height(-26.,75.),-75.))

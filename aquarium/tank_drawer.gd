@@ -10,7 +10,7 @@ func setup(host,camera_lens,camera_photo):
 	photo=camera_photo
 	sounds=[swish(false),swish(true)]
 	add_child(speaker)
-	speaker.volume_db=-11.
+	speaker.volume_db=-17.
 	retire([shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button,shop.settings_button,shop.garden.open,shop.garden.care,shop.guide.button,lens.enter,photo.enter,shop.storage.quick,shop.med.walk,shop.med.overview])
 	# During a water change the original control displays live progress.
 	setup_page()
@@ -50,13 +50,53 @@ func setup_page():
 	var trip=["map","寻鱼之旅",shop.creek_button]
 	var tank=["切换鱼缸",shop.open_picker]
 	var camera=["camera","水下相机",photo.enter]
-	var fast=[hall,feed,care,plant,camera,trip,store,mail]
+	var device=["device","设备",shop.show_page.bind(3)]
+	var fast=[hall,feed,care,plant,camera,trip,store,warehouse,device,mail]
 	if shop.guide.button.visible: fast.append(tasks)
 	var groups=[
 		["日常养护",feed,care,plant,["trim","打理水草",shop.garden.care],breed,brood,health,["net","捞鱼",shop.storage.net_button]],
 		["观赏与探索",hall,trip,camera,["eye","沉浸观察",lens.enter],["tank","切换鱼缸",shop.open_picker],["book","水族日记",shop.diary.entry],tasks,mail],
-		["收藏与配置",store,warehouse,["device","设备",shop.show_page.bind(3)],["plant","缸边盆栽",shop.open_sill],settings]]
+		["收藏与配置",store,warehouse,device,["plant","缸边盆栽",shop.open_sill],settings]]
 	rebuild(groups,fast,tank)
+	for i in 9:
+		var b=bar.get_child(i)
+		b.size=Vector2(110 if i==2 else 89,46)
+		b.add_theme_stylebox_override("normal",surface("123a39ce" if i!=2 else "1c594bd9",18,"beffe376",3))
+		b.get_child(0).position=Vector2(10,12)
+		b.get_child(0).size=Vector2(21,21)
+		b.set_meta("care_style",surface("263937d9",18,"c5c8b466"))
+		var title=words(b,["房间","喂食",shop.action.text,"造景","相机","野采","商店","仓库","设备"][i],32,0,b.size.x-36,46,15,"fff7dd")
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		if i!=2: title.position.x=29
+	place()
+	refresh_status()
+
+func refresh_status():
+	super.refresh_status()
+	if context==0 and bar.get_child_count()>=12:
+		for i in 9:
+			var b=bar.get_child(i)
+			if b.disabled and b.has_meta("care_style") and b.modulate.a<.7:
+				b.modulate.a=.77
+				b.add_theme_stylebox_override("disabled",b.get_meta("care_style"))
+
+# Keep the feeding/change buttons in the same order for guide targets.
+func place():
+	super.place()
+	if context!=0 or closed or bar.get_child_count()<12: return
+	var count=bar.get_child_count()
+	bar.size=Vector2((count-9)*42+7,46)
+	bar.position.x=size.x-bar.size.x-18
+	bar.set_meta("fold_x",5+(count-10)*42)
+	for i in range(9,count):
+		bar.get_child(i).position.x=5+(i-9)*42
+	var y=size.y-65
+	var row=y-53. if size.x<1030. else y
+	var cx=size.x*.5
+	var slots=[18.,cx-203.,cx-107.,cx+10.,cx+106.,115.,size.x-110.,size.x-205.,size.x-300.]
+	for i in 9:
+		bar.get_child(i).position=Vector2(slots[i],row if i>=6 or i in [0,5] else y)-bar.position
 
 func _process(dt):
 	if not shop: return

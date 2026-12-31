@@ -5,6 +5,7 @@ uniform float gold;
 uniform float rain;
 uniform float quiet;
 uniform float distance_scale=1.;
+uniform bool grove=false;
 uniform bool terrain=false;
 uniform bool forest=false;
 varying vec3 tint;
@@ -14,9 +15,13 @@ void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	tint=terrain ? COLOR.rgb : INSTANCE_CUSTOM.rgb;
+	if(grove && INSTANCE_CUSTOM.a>.5){
+		tint*=COLOR.rgb;
+		n=normalize(n*sign(n.y+.001)+vec3(0.,.57,0.));
+	}
 	if(!terrain && INSTANCE_CUSTOM.a>.5){
 		float wind=sin(p.z*.5+TIME*1.4)+.38*cos(p.x+TIME*2.);
-		VERTEX.x+=wind*(VERTEX.y+.3)*.075;
+		VERTEX.x+=wind*(VERTEX.y+.3)*(grove?.029:.075);
 	}
 }
 void fragment(){

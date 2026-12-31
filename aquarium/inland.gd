@@ -373,7 +373,7 @@ func waterfront(lights):
 	for item in lights.slice(light_start):
 		item[0].origin.y+=BRIDGE_LIFT
 	batch(BoxMesh.new(),paint_mat,parts)
-	batch(orb,paint_mat,crowns)
+	batch(preload("res://copse.gd").spray(4),paint_mat,crowns)
 
 func cabin(half):
 	flecks=ShaderMaterial.new()
@@ -468,7 +468,7 @@ func woods():
 	var trunk=bark.duplicate()
 	trunk.rings=15
 	batch(trunk,mat,stems)
-	batch(puff,mat,canopy)
+	batch(preload("res://copse.gd").spray(5),mat,canopy)
 	batch(detail.build(mat),mat,foliage)
 	var floor_plants=material(preload("res://landscape.gdshader"))
 	floor_plants.set_shader_parameter("forest",true)

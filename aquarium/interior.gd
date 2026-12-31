@@ -132,7 +132,8 @@ func setup(host):
 			nodes[id]=n
 			kinds[id]={"Seat":19,"Coffee":20,"Light":21,"Rug":22}[id]
 			if not shop.state.get("movable_views",[]).has(vista):
-				data.merge({id:[n.position.x,n.position.z,0.]})
+				var layout={"Seat":[room.extent-1.,room.back_z()-11.,0.],"Coffee":[room.extent-7.,room.back_z()-11.,0.],"Light":[room.extent-2.,room.back_z()-5.,0.],"Rug":[room.extent-5.,room.back_z()-11.,0.]}
+				data.merge({id:layout[id]})
 	kinds["Frame"]=16
 	if not shop.state.get("movable_views",[]).has(vista):
 		data.merge({"Frame":[room.extent*.5,wall_z(16),180.,1.4]})

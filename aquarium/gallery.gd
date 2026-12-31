@@ -81,6 +81,7 @@ func resume(selected):
 	overview()
 
 func park():
+	if annex.shore.pools: annex.shore.pools.swash.stop()
 	if surf.stream: surf.stream_paused=true
 	nav.dismiss()
 	hide()
@@ -207,8 +208,8 @@ func _ready():
 		extent+=width+4.
 	bench(14.,3)
 	if tanks.size()>3: bench(34.,1)
-	deeper=clampf((extent-38.)*.29,0.,26.)
-	taller=deeper*.22
+	deeper=22.+clampf((extent-38.)*.32,0.,32.)
+	taller=6.+(deeper-22.)*.16
 	await get_tree().process_frame
 	if progress: progress.text="正在布置房间…"
 	await build_room()
@@ -328,8 +329,8 @@ func build_room():
 	coast.position.x=mid
 	await get_tree().process_frame
 	for i in range(-6,int(extent)+8,5):
-		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
-		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
+		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.29,.35,24.+deeper),"674632")
+		block(Vector3(i,10.50+taller,1),Vector3(.12,.05,7),"fff6cb")
 		if absf(i-mid)<w*.29: continue
 		var plant=Node3D.new()
 		preload("res://sill.gd").apply(plant,shop.state.get("sill",{}),0 if i<mid else 1)
@@ -482,7 +483,7 @@ func overview(capture=true):
 	orbit=false
 	cam.fov=55
 	var target=centers[focus]
-	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+10.+shop.gear.LENGTH[focus]*.066))
+	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+15.+shop.gear.LENGTH[focus]*.066))
 	feet=cam.position
 	feet.y=-5.08+1.55*walker.scale.x
 	if editor.obstructs(feet,true):
@@ -510,7 +511,9 @@ func frame():
 	cam.look_at(origin)
 
 func floor_at(p):
-	if p.x< -11.: return "deck"
+	if p.x< -11.:
+		if annex.shore.sea and p.z>30.: return annex.shore.ground(p)
+		return "deck"
 	if p.z>back_z(): return "rock"
 	if editor.data.has("Rug") and editor.point("Rug").distance_squared_to(Vector2(p.x,p.z))<25.: return "rug"
 	return "oak"
@@ -518,11 +521,17 @@ func floor_at(p):
 func move_player(v,fast,dt):
 	var start=feet
 	var motion=walker.travel(v,cam.rotation.y,fast,dt)
+	if annex.shore.sea and feet.x< -11. and feet.z>32.:
+		motion*=.69 if walker.ground=="wade" else .88
 	for axis in [0,2]:
 		var p=feet
 		p[axis]+=motion[axis]
 		if annex.can_walk(p): feet=p
 		else: walker.velocity[axis]=0.
+	feet.y=5.46
+	if annex.shore.sea and feet.x< -11. and feet.z>=29.2:
+		feet.y=annex.shore.floor_height(feet)+10.54
+	start.y=feet.y
 	walker.ground=floor_at(feet)
 	var height=walker.pose(dt,feet,cam.rotation.y,feet-start,false,fast)
 	cam.position=feet+Vector3.UP*height+cam.basis.x*walker.sway
@@ -603,6 +612,8 @@ func _process(dt):
 		var fast=preload("res://preferences.gd").held(KEY_SHIFT)
 		if P.held(KEY_CTRL): fast=false
 		move_player(v,fast,minf(.06,dt))
+	if annex.shore.pools:
+		annex.shore.pools.tick(dt,not orbit and not nav.menu.visible and not climate.visible and not meter.visible)
 	if hud_time>0.: return
 	hud_time=.12
 	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]
@@ -678,6 +689,11 @@ func _unhandled_input(e):
 	if not e is InputEventMouseButton or not e.pressed: return
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		cam.fov=clampf(cam.fov+(4 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -4),15.,79.)
+	if annex.shore.pools and not orbit and feet.x< -11. and feet.z>=137. and following:
+		if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			annex.shore.pools.collect(e.button_index==MOUSE_BUTTON_RIGHT)
+			get_viewport().set_input_as_handled()
+			return
 	if e.button_index==MOUSE_BUTTON_LEFT:
 		var near=INF
 		var hit=-1

@@ -62,14 +62,14 @@ func change(id):
 	if music:
 		if music.has_meta("rise"): music.get_meta("rise").kill()
 		var fade=music.create_tween()
-		fade.tween_property(music,"volume_db",-55.,1.65)
+		fade.tween_property(music,"volume_linear",0.,2.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		fade.tween_callback(music.queue_free)
 	music=voice("view"+str(id),-48,true)
 	if music:
 		music.play()
 		var rise=music.create_tween()
 		music.set_meta("rise",rise)
-		rise.tween_property(music,"volume_db",-10.,1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		rise.tween_property(music,"volume_linear",db_to_linear(-10.5),2.52).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _process(_delta):
 	var id=int(get_parent().state.vista)

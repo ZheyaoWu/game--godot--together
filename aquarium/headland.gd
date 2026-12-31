@@ -1,6 +1,6 @@
 extends Node3D
 # Two batches for all the masonry, trim, loose rock and vegetation.
-var batches=[[],[]]
+var batches=[[],[],[]]
 var rng=RandomNumberGenerator.new()
 
 func piece(p,d,c,turn=Vector3.ZERO,round_shape=false):
@@ -10,11 +10,12 @@ func finish():
 	var orb=SphereMesh.new()
 	orb.radial_segments=8
 	orb.rings=4
-	for k in 2:
+	for k in 3:
+		if batches[k].is_empty(): continue
 		var m=MultiMesh.new()
 		m.transform_format=MultiMesh.TRANSFORM_3D
 		m.use_colors=true
-		m.mesh=[BoxMesh.new(),orb][k]
+		m.mesh=orb if k==1 else BoxMesh.new()
 		m.instance_count=batches[k].size()
 		for i in m.instance_count:
 			m.set_instance_transform(i,batches[k][i][0])
@@ -24,6 +25,7 @@ func finish():
 		var paint=StandardMaterial3D.new()
 		paint.vertex_color_use_as_albedo=true
 		paint.roughness=.92
+		if k==2: paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		node.material_override=paint
 		add_child(node)
 	batches.clear()
@@ -106,6 +108,33 @@ func facade(x,start,end,top,doors):
 var mid_x
 var radius
 var rear
+var sea=false
+var pools
+const POOLS=[Vector2(-84.,156.),Vector2(-57.,162.),Vector2(-33.,153.)]
+func lane(z):
+	return -45.-26.*smoothstep(32.,75.,z)+21.*smoothstep(77.,109.,z)-11.*smoothstep(111.,144.,z)
+func grade(z):
+	var t=clampf((z-34.)/108.,0.,1.)
+	return -5.08-47.72*(t-.065*sin(TAU*t))
+func dip(x,z):
+	var depth=0.
+	for center in POOLS:
+		var d=(Vector2(x,z)-center)*Vector2(.83,1.)
+		depth=maxf(depth,2.35*(1.-smoothstep(4.6,7.4,d.length())))
+	return depth
+func allowed(p):
+	if p.z<33.: return absf(p.x+45.)<4.85
+	if p.z<139.: return absf(p.x-lane(p.z))<5.3
+	var widen=smoothstep(139.,147.,p.z)
+	return p.z<170. and absf(p.x+61.)<5.3+29.*widen
+func floor_height(p):
+	return grade(p.z)-dip(p.x,p.z)
+func ground(p):
+	if p.z<36.: return "deck"
+	if p.z<141.: return "rock"
+	if dip(p.x,p.z)>1.2: return "wade"
+	return "grass"
+
 func land(x,z):
 	var west=1.-smoothstep(-39.,-11.,x)
 	var lip=lerpf(rear+9.,39.,west)+4.*sin(x*.14)+2.*sin(x*.33)
@@ -116,23 +145,43 @@ func land(x,z):
 	y-=6.65*smoothstep(-80.,-74.,x)*(1.-smoothstep(-18.,-11.,x))*(1.-smoothstep(30.,33.,z))
 	y=lerpf(-5.14,y,smoothstep(-8.,-1.,z))
 	y=lerpf(y,-67.,t)
+	var d=absf(x-lane(z))
+	var trail=grade(z)-.46+smoothstep(6.,19.,d)*(2.3*sin(x*.21+z*.08)+2.4*cos(.094*z))
+	var beach_y=-52.8-dip(x,z)-15.*smoothstep(170.,189.,z+sin(x*.25)*2.8)
+	var path_y=lerpf(trail,beach_y,smoothstep(136.,142.,z))
+	var width=lerpf(19.,42.,smoothstep(118.,143.,z))
+	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(29.,32.,z)
+	strength*=1.-smoothstep(-30.,-13.,x)
+	y=lerpf(y,path_y,strength)
 	return lerpf(y,-66.,smoothstep(radius-46.,radius,absf(x-mid_x)))
 
 func beach():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var depth=ceili((rear+112.)/3.)
+	var xs=[]
 	for i in range(-int(radius/4.),int(radius/4.)):
-		for j in depth:
-			for id in [0,1,3,0,3,2]:
-				var x=mid_x+(i+(id&1))*4.
-				var z=-8.+(j+(id>>1))*3.
-				var y=land(x,z)
-				var col=Color("537548").lerp(Color("a7b746"),.5+.26*sin(.42*x+z*.31)+.22*cos(z*.28))
-				col=col.lerp(Color("d6a873"),smoothstep(22.,41.,-y))
-				col=col.lerp(Color("ffe1a1"),smoothstep(41.,52.,-y))
-				st.set_color(col.srgb_to_linear())
-				st.add_vertex(Vector3(x,y,z))
+		var x=mid_x+i*4.
+		xs.append(x)
+		if x>=-104. and x<=-19.: xs.append_array([x+1.,x+2.,x+3.])
+	xs.append(mid_x+radius)
+	for j in 145:
+		var z=-8.+j*2. if j<74 else 140.+(j-74)
+		for i in xs.size():
+			var x=xs[i]
+			var y=land(x,z)
+			var col=Color("496d39").lerp(Color("a1ae52"),.48+.27*sin(.42*x+z*.31)+.22*cos(z*.28))
+			if z>32. and absf(x-lane(z))<25.:
+				col=col.lerp(Color("b58352"),.91*(1.-smoothstep(3.,7.,absf(x-lane(z)))))
+			var sand=smoothstep(43.,52.,-y)
+			col=col.lerp(Color("c6a473").lerp(Color("997052"),smoothstep(53.,56.,-y)),sand)
+			if z>142. and x< -12.:
+				col=col.darkened(.052*(.5+.5*sin(x*12.+z*8.)))
+			st.set_color(col.srgb_to_linear())
+			st.add_vertex(Vector3(x,y,z))
+			if j*i>0:
+				var idx=j*xs.size()+i
+				for k in [-xs.size()-1,-xs.size(),0,0,-1,-xs.size()-1]: st.add_index(idx+k)
+		if j%40==0: await get_tree().process_frame
 	st.generate_normals()
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
@@ -141,39 +190,129 @@ func beach():
 	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	node.material_override=mat
 	add_child(node)
-	for i in 660:
-		var x=rng.randf_range(mid_x-radius,mid_x+radius)
-		var z=rng.randf_range(1.,rear+92.)
-		if x> -83. and x<mid_x+84. and z<(34. if x< -16. else rear+3.): continue
+	var bush=preload("res://copse.gd").new()
+	for i in 245:
+		var x=rng.randf_range(-96.,-24.)
+		var z=rng.randf_range(143.,173.)
 		var y=land(x,z)
-		if y< -60.: continue
+		if y< -53.4: continue
+		var r=rng.randf_range(.1,.57)
+		piece(Vector3(x,y+.025,z),Vector3(r,r*.37,r*.68),["8b7554","fff1cd","917963","ccc098"][i%4],Vector3(.3,x,.18),true)
+		if i%8==0:
+			bush.cluster(Vector3(x,y+.23,z),Vector3(1.54,1.36,1.65),Color("698658"),1)
+	for i in 260:
+		var x=rng.randf_range(mid_x-radius,mid_x+radius)
+		var z=rng.randf_range(1.,145.)
+		if x> -83. and x<mid_x+84. and z<(35. if x< -18. else rear+3.): continue
+		var y=land(x,z)
+		if y< -58. or absf(x-lane(z))<14.: continue
 		var p=Vector3(x,y,z)
-		var size=rng.randf_range(2.,6.)
-		if y< -19. or rng.randf()<.24:
-			piece(p,Vector3(1.6,1.21,1.64)*size,["90745f","ba9774","776a5e"][i%3],Vector3(.21,x,.33),true)
-			continue
-		if absf(x-mid_x)>90. and rng.randf()<.26:
-			var h=rng.randf_range(8.,19.)
-			piece(p+Vector3.UP*h*.17,Vector3(.85,h*.67,.85),"654736")
-			piece(p+Vector3.UP*h*.57,Vector3(size,h,size),"275743",Vector3(0,x,.09),true)
-		for k in 5:
-			var q=p+Vector3(cos(k*2.4),0,sin(k*2.4))*size*.53
-			q.y=land(q.x,q.z)
-			var width=size*rng.randf_range(.58,1.22)
-			piece(q,Vector3(1.32,1.31,1.1)*width,["577b38","739136","95ab47","487647","365f42"][k],Vector3(.16,x,.25),true)
+		if y< -36. or rng.randf()<.22:
+			piece(p,Vector3(1.6,1.21,1.64)*rng.randf_range(2.,6.),"957967",Vector3(.21,x,.33),true)
+		else:
+			var tree=i%5==0
+			bush.plant(p,rng.randf_range(8.,18.) if tree else rng.randf_range(2.,6.),tree,true)
+	for i in 110:
+		var z=rng.randf_range(36.,140.)
+		var side=-1. if i%2 else 1.
+		var x=lane(z)+side*rng.randf_range(8.,17.)
+		var p=Vector3(x,land(x,z),z)
+		var tree=i%17==0
+		bush.plant(p,rng.randf_range(9.,16.) if tree else rng.randf_range(1.2,4.9),tree,i%3==0)
+		if i%3==0: flowers(p+Vector3(-side*1.9,0,0),i)
+	var foliage=ShaderMaterial.new()
+	foliage.shader=preload("res://sprigs.gdshader")
+	bush.bake(self,foliage)
+	path()
 
-		if y> -12. and x< -11. and x> -84.:
-			for k in 16:
-				var angle=k*2.4
-				var pos=p+Vector3(cos(angle),0,sin(angle))*size*.86
-				pos.y=land(pos.x,pos.z)+.27
-				piece(pos,Vector3(.52,1.75,.22),["597737","99b442","729337"][k%3],Vector3(.6,angle,.34),true)
+func flowers(root,index):
+	for k in 6:
+		var p=root+Vector3(rng.randf_range(-1.,1.),0,rng.randf_range(-1.,1.))
+		p.y=land(p.x,p.z)
+		var h=rng.randf_range(.74,1.61)
+		piece(p+Vector3.UP*h*.5,Vector3(.046,h,.045),"598043")
+		for j in 5:
+			var a=j*TAU/5.
+			piece(p+Vector3(sin(a)*.21,h,cos(a)*.21),Vector3(.27,.17,.45),["fff1dc","ff8f7e","ffbf53"][index%3],Vector3(.4,a,0),true)
+		piece(p+Vector3.UP*(h+.09),Vector3(.25,.17,.25),"d78c27",Vector3.ZERO,true)
+
+func path():
+	for j in 82:
+		var z=32.+j*1.34
+		var p=Vector3(lane(z),grade(z),z)
+		var w=rng.randf_range(10.2,11.46)
+		var turn=Vector3(atan((grade(z-1.)-grade(z+1.))*.5),0,0)
+		piece(p-Vector3.UP*.35,Vector3(w,.68,1.31),["b58456","bb8c61","c99964","ab7953"][j%4],turn)
+		for side in [-1.,1.]:
+			piece(p+Vector3(side*4.6,.014,0),Vector3(.115,.048,.13),"664636",turn)
+			if j%5!=0: continue
+			var q=p+Vector3(side*6.,0,0)
+			var end_z=z+6.7
+			var b=Vector3(lane(end_z)+side*6.,grade(end_z),end_z)
+			piece(q+Vector3.UP*1.32,Vector3(.49,6.,.49),"69412a")
+			if j%10==0:
+				batches[2].append([Transform3D(Basis.IDENTITY.scaled(Vector3(.81,1.05,.81)),q+Vector3.UP*4.6),Color("ffdc83").srgb_to_linear()])
+				for level in [4.13,4.48,4.84]: piece(q+Vector3.UP*level,Vector3(.92,.065,.92),"674836")
+				if (j/10)%2==int(side>0):
+					var glow=OmniLight3D.new()
+					add_child(glow)
+					glow.position=q+Vector3(-side*.71,4.61,0.)
+					glow.light_color=Color("ffaf56")
+					glow.light_energy=2.3
+					glow.omni_range=10.
+					glow.distance_fade_enabled=true
+					glow.distance_fade_begin=46.
+					glow.distance_fade_length=10.
+				piece(q+Vector3.UP*5.19,Vector3(1.22,.16,1.22),"674836")
+			if j<80:
+				var t=Transform3D(Basis.looking_at(b-q).scaled_local(Vector3(.31,.31,q.distance_to(b)+.19)),(q+b)*.5+Vector3.UP*3.75)
+				batches[0].append([t,Color("956541").srgb_to_linear()])
+
+func veranda(_annex):
+	var leaves=preload("res://copse.gd").new()
+	for side in [-1.,1.]:
+		for i in 3:
+			var p=Vector3(-45.+side*(10.4+i*9.),-5.04,29.87)
+			if i==2: continue
+			piece(p+Vector3.UP*.92,Vector3(6.38,2.,1.84),"89472b")
+			piece(p+Vector3.UP*1.94,Vector3(6.69,.22,2.06),"dc9860")
+			piece(p+Vector3.UP*2.05,Vector3(6.34,.14,1.76),"513827")
+			for j in 14:
+				piece(p+Vector3(j*.44-2.86,.94,-.95),Vector3(.33,1.62,.11),"bd7945")
+				var root=p+Vector3(j*.44-2.86,2.05,-.27)
+				var h=1.+.71*sin(j*5.1)
+				leaves.cluster(root+Vector3.UP*h*.38,Vector3(1.55,h*1.36,1.66),Color("458648") if j%2 else Color("739e39"),j%4)
+				if j%2: continue
+				var c=root+Vector3.UP*(h+.62)
+				piece((c+root)*.5,Vector3(.052,h+.62,.052),"587935")
+				for k in 6:
+					var b=k*TAU/6.
+					piece(c+Vector3(cos(b),sin(b),0)*.27,Vector3(.53,.28,.17),["fff8db","ff7465","ffc753"][j%3],Vector3(0,0,b),true)
+				piece(c-Vector3.BACK*.075,Vector3.ONE*.29,"ffb343",Vector3.ZERO,true)
+	var leaves_mat=ShaderMaterial.new()
+	leaves_mat.shader=preload("res://sprigs.gdshader")
+	leaves.bake(self,leaves_mat)
+	if not sea: return
+	var sign_pos=Vector3(-52.6,1.4,31.)
+	piece(sign_pos-Vector3.UP*3.1,Vector3(.27,6.86,.35),"71432b")
+	piece(sign_pos,Vector3(5.1,1.93,.28),"573a2c")
+	for side in [-1,1]:
+		piece(sign_pos+Vector3.UP*.83*side,Vector3(4.94,.083,.32),"dfb378")
+	var plaque=Label3D.new()
+	add_child(plaque)
+	plaque.position=sign_pos-Vector3.BACK*.18
+	plaque.rotation.y=PI
+	plaque.font_size=54
+	plaque.pixel_size=.016
+	plaque.text="潮 池  ↑"
+	plaque.modulate=Color("ffedbe")
+	plaque.no_depth_test=false
 
 func build(a):
 	rng.seed=631
 	var left=a.ward_center-a.ward_half
 	rear=a.back+40.
-	var sea=int(a.shop.state.vista)==2
+	sea=int(a.shop.state.vista)==2
 	base(-11.,a.right_edge,-8.,a.back)
 	base(a.right_edge,a.right_edge+a.brood.length,-8.,16.)
 	base(left,left+2.*a.ward_half,a.back,rear)
@@ -186,5 +325,9 @@ func build(a):
 		facade(left,a.back,rear,a.ward_top,false)
 		mid_x=a.gallery.extent*.5
 		radius=ceili(maxf(195.,(a.gallery.extent+22.)*1.7)/4.)*4.
-		beach()
+		await beach()
+		pools=preload("res://tidepool.gd").new()
+		add_child(pools)
+		pools.build(self,a.gallery)
+	veranda(a)
 	finish()

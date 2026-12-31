@@ -10,6 +10,7 @@ var back
 var opening
 var rack
 var ward_center
+var shore
 var ward_top
 var ward_half
 var panels=[]
@@ -50,9 +51,9 @@ func setup(g):
 	await get_tree().process_frame
 	build_nursery()
 	await get_tree().process_frame
-	var shore=preload("res://headland.gd").new()
+	shore=preload("res://headland.gd").new()
 	add_child(shore)
-	shore.build(self)
+	await shore.build(self)
 
 func slider():
 	for y in [-5.03,8.69]:
@@ -89,8 +90,11 @@ func build_yard():
 	var rail=["6c5040","3b5158","e5cda6","845534"][theme]
 	for s in [-1,1]:
 		for h in [.17,.98]:
-			court.block(Vector3(0,h,3.44*s),Vector3(10.,.07,.08),rail)
+			if theme==2 and s==1:
+				for side in [-1.,1.]: court.block(Vector3(2.92*side,h,3.44),Vector3(4.16,.07,.08),rail)
+			else: court.block(Vector3(0,h,3.44*s),Vector3(10.,.07,.08),rail)
 		for j in range(-10,11):
+			if theme==2 and s==1 and abs(j)<2: continue
 			court.block(Vector3(j*.49,.48,3.44*s),Vector3(.045,1.,.05),rail)
 		for j in [-1,1]:
 			court.lantern(Vector3(3.3*s,0,2.41*j))
@@ -215,6 +219,7 @@ func tick(dt,feet):
 
 func can_walk(p):
 	if p.x<LEFT-.85:
+		if p.z>=29.2 and shore and shore.sea: return shore.allowed(p)
 		var pos=pond.to_local(p)
 		return pos.x> -4. and (pos.x<4.68 or absf(p.z-GATE)<3.31) and absf(pos.z)<3.12 and Vector2(pos.x/3.05,pos.z/2.16).length()>1.
 	if p.x<LEFT+.85:
