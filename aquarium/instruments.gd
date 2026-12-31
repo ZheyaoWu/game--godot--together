@@ -9,7 +9,7 @@ var display=[]
 var quality=[]
 var dye
 var gauges
-var bubbles=[]
+var diffusion=preload("res://diffusion.gd").new()
 
 func part(d,mesh,p,color,metal=0.):
 	var m=MeshInstance3D.new()
@@ -110,7 +110,7 @@ func setup(t,devices):
 
 func supply(d):
 	var z=-.57
-	rod(d,Vector3(0,.984,z),.329,1.72,"237f87",.37)
+	rod(d,Vector3(0,.984,z),.329,1.72,"9faeb2",.56)
 	rod(d,Vector3(0,.126,z),.352,.145,INK)
 	rod(d,Vector3(0,1.91,z),.33,.16,CHROME,.51,.28)
 	rod(d,Vector3(0,2.049,z),.28,.123,CHROME,.51,.108)
@@ -144,29 +144,9 @@ func supply(d):
 		var needle=tank.box(gauges,p+Vector3(side*.028,.026,.098),Vector3(.012,.102,.008),"d33522")
 		needle.rotation.z=-side*.81
 		face(gauges,p+Vector3.BACK*.105,.019,.013,INK)
-	# A fixed rim loop bridges the dry regulator and the submerged ceramic disc.
-	face(d,Vector3(.178,2.297,-.486),.041,.218,BRASS)
-	rod(d,Vector3(.178,2.54,-.38),.05,.53,GLASS)
-	rod(d,Vector3(.178,2.802,-.38),.063,.065,BRASS)
-	rod(d,Vector3(.178,3.39,-.38),.025,1.2,"d7eee8be")
-	face(d,Vector3(.178,3.98,-.06),.026,.68,"d7eee8be")
-	for edge in [-.38,.26]: ball(d,Vector3(.178,3.98,edge),.033,CHROME)
-	face(d,Vector3(0,1.3,.11),.119,.226,"509794ac")
-	rod(d,Vector3(0,1.216,.274),.19,.146,GLASS)
-	rod(d,Vector3(0,1.294,.274),.175,.046,"f6dfc6")
-	rod(d,Vector3(.178,2.61,.26),.025,2.74,"b4e6e7ca")
-	var mist=Node3D.new()
-	d.add_child(mist)
-	for j in 19: bubbles.append(ball(mist,Vector3.ZERO,.009+.004*(j%3),"ddffffbd"))
+	diffusion.build(self,d)
 
 func refresh(s):
 	for label in display: label.text="%.1f°C"%s.temp if s.wet else "— °C"
 	for label in quality: label.text="%.1f"%clampf(100-s.waste-s.chlorine,0,100) if s.wet else "—"
 	dye.material_override.albedo_color=Color("206dcf").lerp(Color("8ccf42"),clampf((s.co2-3.)/17.,0.,1.))
-
-func bubble_motion(s):
-	for j in bubbles.size():
-		var t=fposmod(s.playtime*.51+j*.618,1.)
-		var b=bubbles[j]
-		b.visible=s.wet
-		b.position=Vector3(.099*sin(j*13.+t*6.),1.33+1.98*t,.31+.062*cos(t*5.+j))

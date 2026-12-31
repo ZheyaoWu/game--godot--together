@@ -39,17 +39,15 @@ func clump(parent,k,variation):
 		for phase in 3:
 			st=SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			st.set_uv(Vector2.ZERO)
 			if k>=27: wetland(k,phase)
 			elif k in MOSS: moss(k,phase)
 			else: herb(k,phase)
 			st.index()
 			parts.append(st.commit())
 		cache[key]=parts
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.roughness=.93
-	mat.metallic_specular=.085
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://macrophyte.gdshader")
 	var crown=.01
 	for mesh in cache[key]:
 		crown=maxf(crown,mesh.get_aabb().end.y)

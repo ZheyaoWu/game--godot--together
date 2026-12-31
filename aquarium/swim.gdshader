@@ -201,6 +201,6 @@ void fragment(){
 		NORMAL=normalize(mix(NORMAL,VIEW,.81*bridge));
 		EMISSION*=1.-bridge;
 	}
-	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.71-scutes*(.13*bevel+.09*grain);
-	SPECULAR=.17+.13*scutes;
+	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.59-scutes*(.16*bevel+.095*grain);
+	SPECULAR=.22+.18*scutes;
 }

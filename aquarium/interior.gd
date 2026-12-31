@@ -43,7 +43,10 @@ const ITEMS=[
 	["落地 · 红鞘橡皮树",145,5.5,5.5,13.,0,"345875","e6ca91"],
 	["垂吊 · 金边吊兰",72,4.,4.,5.8,0,"ecdec1","e6ca91"],
 	["垂吊 · 爱之蔓",88,3.1,3.1,6.7,0,"c5714b","e6ca91"],
-	["垂吊 · 银斑葛",98,3.6,3.6,6.3,0,"68aba0","e6ca91"]
+	["垂吊 · 银斑葛",98,3.6,3.6,6.3,0,"68aba0","e6ca91"],
+	["云朵 · 奶油组合沙发",245,11.4,5.2,4.3,0,"e9d6b7","57392f"],
+	["月蚀 · 双圆几",108,6.6,3.9,2.7,0,"473732","c79a61"],
+	["琥珀 · 玻璃壁龛柜",186,6.2,2.6,10.8,0,"563927","c99a62"]
 ]
 const MASS=[8,30,80,160,390,880,1860]
 var room
@@ -52,6 +55,52 @@ var data={}
 var nodes={}
 var kinds={}
 var original={}
+var undo_steps=[]
+var redo_steps=[]
+var drag_checkpoint=false
+
+func checkpoint():
+	if undo_steps.is_empty() or undo_steps.back()!=data:
+		undo_steps.append(data.duplicate(true))
+		if undo_steps.size()>50: undo_steps.pop_front()
+	redo_steps.clear()
+
+func restore(forward):
+	var history=redo_steps if forward else undo_steps
+	if history.is_empty(): return
+	var other=undo_steps if forward else redo_steps
+	other.append(data.duplicate(true))
+	data=history.pop_back()
+	dragging=false
+	apply()
+	choose(active if data.has(active) else "B")
+
+func _input(e):
+	if not visible or not e is InputEventKey or not e.pressed: return
+	if e.ctrl_pressed and e.keycode in [KEY_Z,KEY_Y]:
+		if not e.echo: restore(e.keycode==KEY_Y or e.shift_pressed)
+	elif e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and active in data and not active.begins_with("T"):
+		var right=Vector2(room.cam.basis.x.x,room.cam.basis.x.z).normalized()
+		if kinds[active] in WALL: right=Vector2.RIGHT
+		var step={KEY_LEFT:-right,KEY_RIGHT:right,KEY_UP:right.orthogonal(),KEY_DOWN:-right.orthogonal()}[e.keycode]
+		var prior=data[active].duplicate()
+		var q=step*(.5 if e.shift_pressed else .1)
+		data[active][0]+=q.x
+		if kinds[active] in WALL:
+			data[active][3]=clampf(prior[3]-q.y,-4.2,10.15+room.taller-ITEMS[kinds[active]][4])
+		else: data[active][1]+=q.y
+		var issue=valid(active)
+		var target=data[active]
+		data[active]=prior
+		if issue: info.text=issue
+		else:
+			checkpoint()
+			data[active]=target
+			apply()
+			describe()
+	else: return
+	get_viewport().set_input_as_handled()
+
 var fixtures={}
 var menu=OptionButton.new()
 var info=Label.new()
@@ -84,7 +133,7 @@ static func catalog(host):
 	host.notice.text="在模型上按住右键拖动，旋转查看  ·  购买后在鱼缸房间点「布置」"
 	for i in listings():
 		var v=ITEMS[i]
-		var caption="承重 %d kg"%v[5] if v[5] else ("落地 · 随风摆叶" if i>=29 else "落地")
+		var caption="承重 %d kg"%v[5] if v[5] else ("落地 · 随风摆叶" if i>=29 and i<=40 else "落地")
 		if i in RACK: caption="每层 %d kg · 总计 %d kg"%[LIMITS[i-10],v[5]]
 		elif i in HANG: caption="天花板 · 随风摆叶" if i>=38 else "天花板"
 		elif i in WALL: caption="背墙"
@@ -199,7 +248,7 @@ func setup(host):
 	room.button(bar,"取消",finish.bind(false))
 	room.button(bar,"保存布置",finish.bind(true),true)
 	draw.connect(outline)
-	var guide=shop.caption(shop.put(self,Label.new(),249,69,654,33),"左拖移动   ·   右拖环绕   ·   中键平移   ·   滚轮缩放   ·   Shift + 滚轮旋转",15,"fff3d9")
+	var guide=shop.caption(shop.put(self,Label.new(),249,69,654,33),"方向键微调 · Shift 加速 · Ctrl Z / Y 撤销重做 · 右拖环绕 · 中键平移 · 滚轮缩放",15,"fff3d9")
 	guide.mouse_filter=MOUSE_FILTER_IGNORE
 	guide.add_theme_stylebox_override("normal",shop.style("173e3bcf","74af96"))
 
@@ -354,6 +403,7 @@ func toggle_overhead():
 
 func place_on(index):
 	if not active.begins_with("T"): return
+	checkpoint()
 	var old=data[active]
 	data[active]=transfer.get_popup().get_item_metadata(index)
 	var err=valid(active)
@@ -371,6 +421,8 @@ func begin():
 	room.meter.hide()
 	room.meter.tab.hide()
 	original=data.duplicate(true)
+	undo_steps.clear()
+	redo_steps.clear()
 	room.orbit=false
 	room.row.hide()
 	room.label.hide()
@@ -408,6 +460,8 @@ func finish(save):
 	dragging=false
 	hide()
 	for node in room.shell: node.show()
+	for node in room.rear_wall: node.show()
+	if room.coast: room.coast.show()
 	update_wall()
 	room.climate.refresh()
 	room.meter.tab.show()
@@ -437,6 +491,7 @@ func choose(id):
 	elif kinds[id] in HANG and not ceiling_visible: toggle_overhead()
 	remove.disabled=id.begins_with("D") or id in ["B","X"] or id.begins_with("T")
 	if not data.has(id):
+		checkpoint()
 		if not nodes.has(id): model(id)
 		for z in range(floori(room.back_z()-1.) if kinds[id]>=29 else 10,-4,-1):
 			for x in range(-8,int(room.extent)+9):
@@ -462,7 +517,7 @@ func describe():
 			if not dragging: face_wall()
 			info.text="背墙安装   ·   左拖调整高度和左右位置   ·   俯视复位返回全景"
 			return
-		info.text="拖动摆放  ·  Shift + 滚轮旋转  ·  %d × %d cm  ·  %s  ·  %d°"%[v[2]*10,v[3]*10,"承重 %d kg"%v[5] if v[5] else ("悬挂绿植" if kinds[active]>=38 else "落地绿植" if kinds[active]>=29 else "休闲家具"),data[active][2]]
+		info.text="拖动摆放  ·  Shift + 滚轮旋转  ·  %d × %d cm  ·  %s  ·  %d°"%[v[2]*10,v[3]*10,"承重 %d kg"%v[5] if v[5] else ("悬挂绿植" if kinds[active] in [38,39,40] else "落地绿植" if kinds[active]>=29 and kinds[active]<=40 else "休闲家具"),data[active][2]]
 
 func pack():
 	if remove.disabled: return
@@ -470,6 +525,7 @@ func pack():
 		if data["T"+str(k)][0]==active:
 			info.text="请先移走上面的鱼缸"
 			return
+	checkpoint()
 	data.erase(active)
 	apply()
 	choose("B")
@@ -480,6 +536,7 @@ func turn(degrees):
 	if kinds[active] in WALL:
 		info.text="挂件固定朝向室内，拖动调节横向位置与高度"
 		return
+	checkpoint()
 	var old=data[active][2]
 	data[active][2]=fposmod(old+degrees,360.)
 	var problem=valid(active)
@@ -502,6 +559,9 @@ func local_point(p):
 	return Vector2(q.x,q.z)
 
 func move_to(p):
+	if not drag_checkpoint:
+		checkpoint()
+		drag_checkpoint=true
 	var old=data[active]
 	if active.begins_with("T"):
 		var desk=desk_at(p)
@@ -590,6 +650,7 @@ func _gui_input(e):
 		var hit=hit_test(e.position)
 		if not hit: return
 		dragging=true
+		drag_checkpoint=false
 		choose(hit)
 		if hit.begins_with("T"): drag_y=room.centers[int(hit.substr(1))].y
 		else:

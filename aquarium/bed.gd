@@ -224,6 +224,11 @@ func height(p):
 
 func draw(g):
 	var st=SurfaceTool.new()
+	# A palette index for the visible top layer. Keep divider masks and holes exact.
+	var cells=Image.create(width,rows,false,Image.FORMAT_R8)
+	var pigments=PackedColorArray()
+	for row in g.SANDS: pigments.append(Color(row[2]).srgb_to_linear())
+	material.set_shader_parameter("pigments",pigments)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	for key in g.beds:
@@ -232,6 +237,7 @@ func draw(g):
 		var z=int(ij[1])
 		if x>=width or z>=rows: continue
 		var kind=int(g.shop.state.sand[key])
+		cells.set_pixel(x,z,Color((kind+1.)/255.,0.,0.))
 		st.set_uv2(Vector2(0. if g.shop.state.strata.has(key) else origins.get(key,0),0.))
 		var colors=g.SANDS[kind]
 		var col=Color(colors[2]).srgb_to_linear()
@@ -251,6 +257,7 @@ func draw(g):
 			var b=Vector3(p.x,.145,p.z)
 			var c=Vector3(q.x,.145,q.z)
 			for point in [p,b,c,p,c,q]: st.add_vertex(point)
+	material.set_shader_parameter("cells",ImageTexture.create_from_image(cells))
 	st.index()
 	st.generate_normals()
 	var node=MeshInstance3D.new()

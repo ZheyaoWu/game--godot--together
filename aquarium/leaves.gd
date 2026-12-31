@@ -5,11 +5,12 @@ func grow(parent,k):
 	for shoot in (1 if k==11 else 2):
 		st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_uv(Vector2.ZERO)
 		if k in [15,16]: floating(k)
 		for j in ([8,15,12,17][k-11] if k<15 else (24 if k==17 else 0)):
 			var v=Vector3(cos(j*2.4),0,sin(j*2.4))
 			var h=.72+.22*sin(3.7*j)
-			var base=v*(.05+.1*absf(sin(j)))
+			var base=v*(.05+.1*absf(sin(j+shoot*.72)))
 			if k==11:
 				var tip=base+Vector3.UP*.69*h+v*.09
 				stem(base,tip)
@@ -18,9 +19,9 @@ func grow(parent,k):
 					var c=Color("78283e").lerp(Color("f77b63"),i*.18)
 					leaf(base.lerp(tip,.21+i*.15),dir,.19,.056,.13,.06,c)
 			elif k==17:
-				leaf(base,v,.18+.22*sin(j*3.2),.015,.72*h,.14,Color("53882a").lightened(.092*(j%4)))
+				leaf(base,v,.26+.23*sin(j*2.81),.012,.77*h,.14,Color("53882a").lightened(.092*(j%4)))
 			elif k==14:
-				leaf(base,v,.19,.042,3.04*h,.06,Color("60aa39").lightened(.11*(j%3)),true)
+				leaf(base,v,.21+.31*absf(sin(j*1.3)),.034,3.04*h,.14,Color("18712e").lerp(Color("96cc36"),.22*(j%5)),true)
 			else:
 				var tip=base+Vector3.UP*h*(1.11 if k==12 else 1.23)+v*.08
 				stem(base,tip)
@@ -31,11 +32,8 @@ func grow(parent,k):
 					leaf(tip,v,.215,.104,.09,.075,Color("24612c").lightened(.09*(j%4)))
 		var model=MeshInstance3D.new()
 		model.mesh=st.commit()
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.roughness=.8 if k==13 else .91
-		mat.metallic_specular=.14
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://macrophyte.gdshader")
 		model.material_override=mat
 		if shoot:
 			model.name="Shoot"
@@ -50,7 +48,7 @@ func stem(a,b):
 func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 	var last=[]
 	var previous=[]
-	var steps=24 if ruffled else 10
+	var steps=24 if ruffled or tape else 13
 	for i in steps+1:
 		var t=float(i)/steps
 		var mid=base+dir*length_x*t*(t if tape else .68+.32*t)+Vector3.UP*(rise*t+arch*sin(t*PI))
@@ -80,10 +78,12 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 				var ns=[previous[j],normals[j],normals[j+1],previous[j+1]]
 				for index in [0,1,2,0,2,3]:
 					st.set_normal(ns[index])
+					st.set_uv(Vector2([-1.,-.065,.065,1.][j+int(index>=2)],t-(1./steps if index in [0,3] else 0.)))
 					st.set_color(tint.darkened(.18*(1.-t+(.1 if index in [0,3] else 0.))).srgb_to_linear())
 					st.add_vertex(points[index])
 		last=row
 		previous=normals
+	st.set_uv(Vector2.ZERO)
 
 func quad(a,b,c,d,dark,light):
 	var n=(c-a).cross(b-a).normalized()

@@ -29,7 +29,7 @@ func insert(button,tank,x,y,w,h):
 
 func signature(tank):
 	var details=[]
-	for field in ["decor","sand","strata","wet","devices","extras","back_removed","mounts","concealed","hide_gear","filter_type","lamp_type","programs","lid","ato","dividers"]:
+	for field in ["decor","sand","strata","wet","devices","extras","back_removed","mounts","concealed","hide_gear","filter_type","diffuser","gas_rate","gas_auto","daily_feed","lamp_type","programs","lid","ato","dividers"]:
 		details.append(tank.get(field))
 	details.append(roundi(tank.get("level",1.)*100.))
 	for mass in tank.get("film",{}).get("mass",[]): details.append(roundi(mass*10.))

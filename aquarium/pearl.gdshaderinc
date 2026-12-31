@@ -94,6 +94,13 @@ vec3 scale_satin(vec2 uv,vec3 n,vec3 eye,vec3 pos,mat4 camera,
  float alignment=dot(n.xz,h.xz)*inversesqrt(max(.0001,dot(n.xz,n.xz)*dot(h.xz,h.xz)));
  float sweep=pow(clamp(alignment,0.,1.),32.)*smoothstep(-.2,.44,n.y+.36);
  float band=sweep*(.63+.65*tilt+.83*grain);
+ // Thin overlapping scale lips and a second, broken reflection along the lateral line.
+ float lip=detail*exp(-200.*pow(abs(d.x+.20-.8*d.y*d.y),2.));
+ float row=1.-smoothstep(.02,.048,abs(uv.y+.035*uv.x*uv.x-.006));
+ float flash=pow(clamp(.5+.5*dot(n,h),0.,1.),35.);
+ fleck+=flash*(.62*lip+.35*row*grain)*(.28+.94*seed);
+ dust*=1.+detail*(.13*lip-.069*grain);
+ hue=mix(hue,vec3(.58,.86,.98),.24*row*flash);
  hue=mix(hue,edge,.25*sweep);
  return key_rgb*flux*smoothstep(-.08,.27,dot(n,light))*smoothstep(.01,.27,nv)*
         (hue*(dust+1.17*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.89*band)*points);

@@ -4,11 +4,11 @@ const NAMES=["日光原木","法式奶油","蕨影温室","岩石胡桃"]
 const PRICES=[0,360,540,720]
 # boards, walnut, limewash, lining, brass, foliage
 const INKS=[
-	["b88051","8c5635","ead9bd","a5bca4","deb273","59764b"],
+	["a47859","8c5635","ead9bd","a5bca4","deb273","59764b"],
 	["d4aa7c","9c6945","fff0d4","d5d6b9","c49756","6c904c"],
 	["936447","64452c","d4d7bd","275846","d29b5e","33774e"],
 	["665043","422d26","c3afa0","595856","cb9960","42644a"]]
-const DESC=["蜂蜜木地板 · 暖白灯槽","香槟线脚 · 乳白吊灯","绿植壁龛 · 垂藤花架","深木格栅 · 岩灰墙板"]
+const DESC=["人字橡木 · 睡莲浮雕","鱼骨浅木 · 香槟线脚","错缝木板 · 圆角灯槽","胡桃人字 · 水纹铜顶"]
 var room
 var shop
 var panel=Control.new()
@@ -32,6 +32,10 @@ func setup(host):
 	for part in room.receivers:
 		if part.material_override is ShaderMaterial:
 			timber.append([part.material_override,part.material_override.get_shader_parameter("honey"),part.material_override.shader==preload("res://joinery.gdshader")])
+	for node in [room.annex,room.annex.brood]:
+		for part in node.get_children():
+			if part is MeshInstance3D and part.material_override is ShaderMaterial and part.material_override.shader==preload("res://joinery.gdshader"):
+				timber.append([part.material_override,part.material_override.get_shader_parameter("honey"),true])
 	for piece in room.rear_wall+room.annex.get_children()+room.annex.brood.get_children():
 		if piece is MeshInstance3D and piece.mesh is BoxMesh and piece.mesh.size.y>8. and maxf(piece.mesh.size.z,piece.mesh.size.x)>4.:
 			walls.append([piece.material_override,piece.material_override.albedo_color])
@@ -110,6 +114,7 @@ func apply(i):
 	for piece in design.get_children(): piece.queue_free()
 	for item in timber:
 		var tint=item[1]
+		if item[2]: item[0].set_shader_parameter("cut",[1,2,3,1][i])
 		if i: tint=Color(palette[0 if item[2] else 1]).lerp(tint,.19)
 		item[0].set_shader_parameter("honey",tint)
 	for item in walls: item[0].albedo_color=Color(palette[2]) if i else item[1]
@@ -125,8 +130,7 @@ func apply(i):
 	start(Vector3.ZERO)
 	var back=room.back_z()-.17
 	var top=10.81+room.taller
-	for y in [top-.18,top-.49]:
-		box(Vector3(room.extent*.5,y,back),Vector3(room.extent+21.7,.13,.29),palette[1] if y>top-.4 else "fff1c1",y<top-.4)
+	preload("res://cornice.gd").new().dress(self,Vector3(room.extent*.5,top,(room.back_z()-8.)*.5),room.extent+22.,room.back_z()+8.)
 	for side in [-1.,1.]:
 		var edge=-10.88 if side<0 else x-.12
 		var span=absf(edge-a.opening)-10.1
@@ -188,7 +192,11 @@ func bake():
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.61
 		if key>=10: mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mesh.material=mat
+		if key>=20:
+			var relief=ShaderMaterial.new()
+			relief.shader=preload("res://plaster.gdshader")
+			mesh.material=relief
+		else: mesh.material=mat
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=mesh
@@ -231,20 +239,11 @@ func medallion(p,r):
 
 func wing(w,h,d,nursery):
 	var z0=-8. if nursery else 0.
-	var accent="819d76" if nursery else "487475"
+	var accent="819d76" if nursery else "907056"
 	var trim=palette[1]
 	var brass=palette[4]
 	var edge=z0+d-.23
-	var centre=Vector3(w*.5,h-.23,z0+d*.49)
-	# Luminous ceiling lantern with a recessed timber coffer.
-	var span=w*.72
-	box(centre,Vector3(span,.18,d*.46),trim)
-	box(centre-Vector3.UP*.105,Vector3(span-.45,.09,d*.46-.5),"fff3cf" if nursery else "e5f9f4",true)
-	for i in 9:
-		box(centre+Vector3((i-4)*span*.125,-.22,0),Vector3(.105,.19,d*.46),brass)
-	for side in [-1.,1.]:
-		box(centre+Vector3(0,-.34,side*d*.23),Vector3(span+.54,.44,.34),trim)
-		box(centre+Vector3(0,-.58,side*d*.23),Vector3(span+.41,.08,.24),"ffdc8f",true)
+	preload("res://cornice.gd").new().dress(self,Vector3(w*.5,h-.15,z0+d*.5),w,d)
 	for j in 2:
 		var z=edge if j else z0+.21
 		if not nursery and not j: continue
@@ -285,7 +284,7 @@ func wing(w,h,d,nursery):
 	zone.add_child(glow)
 	glow.position=Vector3(w*.5,h-3.,z0+d*.62)
 	glow.omni_range=maxf(21.,w*.71)
-	glow.light_color=Color("ffe1ac" if nursery else "e2faf5")
+	glow.light_color=Color("ffe1ac" if nursery else "ffdfb6")
 	glow.light_energy=4.4
 
 func dress_lounge(x,top,back):
@@ -293,9 +292,6 @@ func dress_lounge(x,top,back):
 	var span=x+11.
 	for side in [-1.,1.]:
 		var edge=-10.78 if side<0. else x-.22
-		for layer in 3:
-			var tint=[palette[1],palette[2],"ffdf9d"][layer]
-			box(Vector3(edge,top-.56+.22*layer,(back-8.)*.5),Vector3(.56+.3*layer,.22,back+8.),tint,layer==2)
 		# Paired arched wall panels with cap mouldings and opal sconces.
 		var count=maxi(2,roundi((back-16.)/10.))
 		var step=(back-16.)/count

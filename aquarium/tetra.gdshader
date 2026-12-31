@@ -429,9 +429,20 @@ void fragment(){
 		EMISSION+=body*pale*scale_satin(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,direct,glancing,veil,points,size);
 	}
 	EMISSION+=ALBEDO*.065*radiance;
-	SPECULAR=part==0?.125:.09;
+	if(part==0){
+		float gill=abs(x-.329-.047*y*y+.024*y);
+		float cover=(1.-smoothstep(.002,.011+fwidth(x),gill))*(1.-smoothstep(.48,.78,abs(y+.06)));
+		ALBEDO*=1.-.28*cover;
+		EMISSION+=cover*vec3(.064,.097,.091)*radiance*(.6+.4*sin(phase*2.));
+	}else if(part==1 || part==2){
+		float fine=1.-smoothstep(.013,.076,fwidth(UV.y));
+		float rib=pow(.5+.5*cos(UV.y*68.+.67*sin(UV.x*7.)),7.)*fine;
+		alpha*=.89+.23* rib;
+		ALBEDO+=vec3(.14,.114,.071)*rib;
+	}
+	SPECULAR=part==0?.27:.14;
 	ALPHA=min(1.,alpha);
-	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=(kind<14 && part==0)?.62:.76;
+	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=(kind<14 && part==0)?.48:.64;
 	if(stream_tint>0 && CAMERA_POSITION_WORLD.y>0.){
 		vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 		float path=clamp(-world.y/max(.24,normalize(CAMERA_POSITION_WORLD-world).y),0.,4.);

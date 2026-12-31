@@ -1,6 +1,7 @@
 shader_type spatial;
 uniform float board_width=1.;
 uniform vec3 honey:source_color=vec3(.69,.45,.27);
+uniform int cut=0;
 varying vec2 p;
 void vertex(){
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xz/board_width;
@@ -17,23 +18,49 @@ float grain(vec2 u){
 }
 void fragment(){
 	vec2 q=p+vec2(0.,.5);
-	q.x+=floor(q.y)*3.31;
-	vec2 id=floor(q/vec2(8.,1.));
-	vec2 uv=fract(q/vec2(8.,1.))*vec2(8.,1.);
+	vec2 board=vec2(8.,1.);
+	vec2 id,uv;
+	float pixel=max(length(dFdx(p)), length(dFdy(p)));
+	if(cut==1){
+		// Alternating six-plank diagonals. Each run terminates at the side of the next.
+		q=vec2(q.x+q.y,q.y-q.x)*.70710678;
+		bool crosscut=mod(floor(q.x)+floor(q.y),12.)>=6.;
+		if(crosscut) q=q.yx-vec2(6.,0.);
+		q.x+=floor(q.y);
+		id=floor(q/vec2(12.,1.))+float(crosscut)*347.;
+		uv=mod(q,vec2(12.,1.));
+		board.x=6.;
+	}else if(cut==2){
+		float row=floor(q.x/5.);
+		float sign_x=mod(row,2.)*2.-1.;
+		q.y=(q.y-sign_x*(q.x-5.*row))*.70710678;
+		q.x*=1.41421356;
+		board.x=7.0710678;
+		id=vec2(row,floor(q.y));
+		uv=mod(q,board);
+	}else{
+		q.x+=floor(q.y)*(cut==3? 2.66667:3.31);
+		id=floor(q/board);
+		uv=mod(q,board);
+	}
 	float seed=rand2(id);
+	q=uv+seed*79.;
 	vec2 d=(uv-vec2(1.+seed*5.8,.21+.55*rand2(id+1.)))*vec2(.34,1.);
 	float knot=length(d);
 	float v=uv.y+seed*18.+grain(q*vec2(.45,2.))*.11+.27*d.y*exp(-knot*4.);
 	float rings=v*85.+grain(vec2(q.x*.7,v*6.))*4.5;
-	float detail=1.-smoothstep(.01,.07,fwidth(q.y));
+	float detail=1.-smoothstep(.01,.07,pixel);
 	float threads=grain(vec2(q.x*3.,v*115.))-.5;
 	float lines=sin(rings)*.072+threads*.2+.04*sin(v*291.);
 	float tone=.86+seed*.22+detail*lines+.17*(grain(vec2(q.x*.67,v*9.))-.5);
 	tone-=exp(-knot*14.)*(.37+.2*cos(110.*knot));
-	vec2 border=min(uv,vec2(8.,1.)-uv);
+	vec2 border=min(uv,board-uv);
 	float edge=min(border.x,border.y);
-	float seam=smoothstep(.003,.013+min(fwidth(edge)*.45,.013),edge);
-	ALBEDO=honey*tone*mix(.29,1.,seam);
-	ROUGHNESS=.53+.09*threads;
-	NORMAL_MAP=vec3(.5,.5+detail*lines*.32,.99);
+	float seam=smoothstep(.001,.009+min(pixel*.36,.032),edge);
+	float rim=(1.-smoothstep(.002,.024,edge))*detail;
+	vec2 bevel=step(border,border.yx)*sign(board*.5-uv)*rim;
+	float line=mix(.35,.94,smoothstep(.008,.15,pixel));
+	ALBEDO=honey*tone*mix(line,1.,seam);
+	ROUGHNESS=.41+.09*threads+seed*.075;
+	NORMAL_MAP=vec3(.5-.11*bevel.x,.5+detail*lines*.24-.11*bevel.y,.99);
 }

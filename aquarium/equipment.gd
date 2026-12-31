@@ -15,6 +15,7 @@ const HVAC={1:["恒温加热棒","heat_on",30],7:["夹式降温风扇","cool_fan
 var thermal_labels={}
 var change_start=1.
 var pump=Node3D.new()
+var wheel=preload("res://ration_wheel.gd").new()
 var lamp_dot
 var gauge
 var report=AcceptDialog.new()
@@ -56,6 +57,7 @@ func _ready():
 	shop.state.merge({"devices":[false,false,false],"temp":22.0,"waste":16.0,"chlorine":0.0,"buffer":0.0})
 	shop.state.merge({"extras":[],"co2":3.0,"filter_size":0,"light_size":0})
 	var s=shop.state
+	s.merge({"diffuser":0,"gas_rate":2,"gas_auto":false})
 	s.merge({"stored":[],"concealed":[],"hide_gear":false,"lamp_type":0,"filter_type":0,"programs":[],"timer":false,"sunrise":8,"sunset":16})
 	for list in [s.stored,s.concealed]:
 		for n in list.size(): list[n]=int(list[n])
@@ -116,7 +118,15 @@ func _ready():
 		for a in [-1,1]:
 			instruments.rod(head,Vector3(.19*a,3.58,-.28),.065,.72,"6e999a")
 		if model_id==0:
-			instruments.rod(head,Vector3(0,2.59,-.49),.41,1.54,"2d5159",.34)
+			instruments.rod(head,Vector3(0,2.59,-.49),.41,1.54,"98a4a8",.58)
+			instruments.rod(head,Vector3(0,1.81,-.49),.45,.067,"2c3335",.63)
+			for side in [-1.,1.]:
+				var connector=Vector3(side*.19,3.64,-.29)
+				instruments.rod(head,connector,.103,.24,"213035",.36)
+				for j in 3: instruments.rod(head,connector+Vector3.UP*(j*.045-.04),.106,.014,"bdc7cd",.62)
+				tank.box(head,Vector3(side*.41,3.28,-.49),Vector3(.08,.28,.164),"354349")
+				instruments.face(head,Vector3(side*.41,3.31,-.399),.032,.026,"bac0c4")
+			instruments.text(head,Vector3(0,2.23,-.074),"A Q U A",.084,"f4ebe0")
 			for y in [1.94,2.89,3.24,3.4]:
 				instruments.rod(head,Vector3(0,y,-.49),.43,.091,"acc4b7",.6)
 			instruments.rod(head,Vector3(0,3.48,-.49),.42,.18,"144146",.21,.34)
@@ -127,6 +137,7 @@ func _ready():
 	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
 	if tank.has_meta("staged"): await get_tree().process_frame
 	instruments.setup(tank,devices)
+	wheel.build(instruments)
 	cooling.build(tank,instruments,devices[7],devices[8])
 	if tank.has_meta("staged"): await get_tree().process_frame
 	for x in [-3.36,3.36]:
@@ -262,6 +273,7 @@ func find_space(i):
 func sync():
 	var s=shop.state
 	instruments.refresh(s)
+	wheel.refresh(s,not shop.viewing and not shop.garden.editing and not s.hide_gear)
 	cooling.sync(s,instruments)
 	update_thermal()
 	water_status()
@@ -529,6 +541,15 @@ func management():
 		if mounted(i):
 			part.size.x=110
 			shop.btn(shop.put(part.get_parent(),Button.new(),136,100,128,43),"显示" if i in s.concealed else "隐藏",hide_part.bind(i))
+	wheel.card(self)
+	if 5 in s.extras:
+		var co=instruments.diffusion
+		var nozzles=offer("CO₂ · "+co.MODES[int(s.diffuser)],co.DETAIL[int(s.diffuser)]+"\n套装内含三种出气头",0,"",configure.bind("diffuser",(int(s.diffuser)+1)%3))
+		nozzles.text="换用"+co.MODES[(int(s.diffuser)+1)%3]
+		var rate=offer("供气量 · "+["暂停","轻缓","标准"][int(s.gas_rate)],"计泡器与缸内气泡同步\n随灯时，关灯自动停气",0,"",configure.bind("gas_rate",(int(s.gas_rate)+1)%3))
+		rate.size.x=118
+		rate.text="换挡"
+		shop.btn(shop.put(rate.get_parent(),Button.new(),139,100,126,43),"随灯开关" if s.gas_auto else "独立供气",configure.bind("gas_auto",not s.gas_auto),s.gas_auto)
 	for key in ["lamp_type","filter_type"]:
 		var lights=key=="lamp_type"
 		if not s.devices[2 if lights else 0]: continue
@@ -705,7 +726,7 @@ func exchange(previous,t):
 
 func _process(dt):
 	cooling.spin(shop.state,dt)
-	if devices[6].visible: instruments.bubble_motion(shop.state)
+	if devices[6].visible: instruments.diffusion.update(shop.state,dt,tank.surface[1].position.y,self)
 	var nav=shop.drawer
 	var over=nav and nav.tab and nav.tab.is_visible_in_tree() and not shop.viewing and not nav.menu.visible and not shop.tank_list.visible and nav.tab.get_global_rect().has_point(shop.get_viewport().get_mouse_position())
 	if over!=hovering:
@@ -721,7 +742,10 @@ func _process(dt):
 		settle(shop.now())
 		age_water(step)
 		if s.devices[0]: s.cycled=minf(60,s.cycled+step)
-		s.co2=move_toward(s.co2,20.0 if 5 in s.extras else 3.0,step*.45)
+		var gas=instruments.diffusion.rate(s)
+		if s.get("level",1.)*tank.FULL_DEPTH+.14 < (3. if s.diffuser==2 else 1.38): gas=0.
+		var exchange=[1.,1.28,1.54][int(s.diffuser)] if gas>0. else 1.
+		s.co2=move_toward(s.co2,3.+17.*gas,step*.45*exchange)
 		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*[1.,1.35,1.72][int(s.filter_type)]*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
 		var light=shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.
 		var carbon=clampf((s.co2-3)/17,0,1)

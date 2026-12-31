@@ -55,6 +55,9 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=41:
+		parlor(i,a,b)
+		return
 	if i>=29:
 		foliage=preload("res://botanical.gd").new().build_plant(self,i,v)
 		return
@@ -272,3 +275,88 @@ func panel(parent,p,w,h,design):
 
 func _process(dt):
 	if rotor: rotor.rotate_y(rpm*TAU/60.*dt)
+
+func contact(x,z,w,d,circular=false):
+	var patch=MeshInstance3D.new()
+	add_child(patch)
+	patch.mesh=PlaneMesh.new()
+	patch.mesh.size=Vector2(w+2.1,d+2.1)
+	patch.position=Vector3(x,.012,z)
+	patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shader=ShaderMaterial.new()
+	shader.shader=preload("res://contact.gdshader")
+	shader.set_shader_parameter("half_extent",Vector2(w,d)*.5)
+	shader.set_shader_parameter("circular",circular)
+	patch.material_override=shader
+
+func parlor(i,a,b):
+	if i==41:
+		contact(0,0,10.5,4.54)
+		Soft.soften(part(self,0,.42,0,10.6,.66,4.55,b),.19)
+		for j in 3:
+			var x=3.76*(j-1)
+			Soft.soften(part(self,x,1.23,0,3.74,1.45,5.16,a),.51,true)
+			Soft.soften(part(self,x,1.94,.38,3.7,.47,4.41,"f5e5cb"),.219,true)
+			Soft.soften(part(self,x,2.97,-1.88,3.69,2.37,1.17,a),.49,true).rotation.x=-.129
+		for side in [-1.,1.]:
+			Soft.soften(part(self,5.16*side,2.27,.17,1.,1.61,4.24,a),.46,true)
+			var cushion=Soft.soften(part(self,side*3.71,2.99,-.59,1.72,1.62,.78,"838570" if side>0 else "aa7055"),.36,true)
+			cushion.rotation=Vector3(-.29,side*-.2,side*.14)
+	elif i==42:
+		for j in 2:
+			var x=-1.36+j*3.14
+			var z=-.07+j*.52
+			var r=1.83-j*.47
+			var h=2.56-j*.68
+			contact(x,z,r*1.36,r*1.36,true)
+			round_part(self,x,.12,z,r*.67,.168,b)
+			round_part(self,x,h*.5,z,r*.59,h-.16,"392924",r*.37)
+			for k in 30:
+				var u=Vector3(cos(k*TAU/30),0,sin(k*TAU/30))*r
+				beam(self,Vector3(x,.21,z)+u*.59,Vector3(x,h-.13,z)+u*.37,.061,"82593c")
+			round_part(self,x,h-.14,z,r*.973,.058,b)
+			round_part(self,x,h,z,r,.218,a if not j else "d7bc95")
+		round_part(self,-1.36,2.69,0,.77,.043,b)
+		round_part(self,-1.36,2.74,0,.52,.05,"eae0cf",.55)
+		round_part(self,-1.36,2.97,0,.24,.41,"f6ead6",.34)
+		round_part(self,-1.36,3.178,0,.307,.006,"56301e")
+		var handle=part(self,-.996,3.,0,1,1,1,"eddcc9")
+		handle.mesh=TorusMesh.new()
+		handle.mesh.inner_radius=.107
+		handle.mesh.outer_radius=.16
+		handle.rotation.x=PI*.5
+		for k in 2:
+			var spine=-.26+k*.35
+			for j in 3:
+				var c=["576459","b87344"][k] if j!=1 else "ebdec7"
+				part(self,1.79,2.02+k*.179+j*.071,.51,1.28,.12 if j==1 else .026,1.63,c).rotation.y=spine
+	elif i==43:
+		contact(0,0,6.02,2.51)
+		Soft.soften(part(self,0,5.4,-1.12,6.18,10.8,.31,a),.07)
+		for side in [-1.,1.]:
+			part(self,2.98*side,5.4,0,.23,10.8,2.51,a)
+			part(self,1.41*side,1.35,.96,2.78,2.47,.32,"382b29")
+			part(self,side*.22,1.5,1.156,.069,.68,.12,b)
+			var pane=part(self,1.41*side,6.66,1.18,2.79,7.78,.047,"75929229")
+			pane.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part(self,.048*side,6.66,1.214,.068,7.81,.081,b)
+		for j in 4:
+			var y=2.63+j*2.68
+			part(self,0,y,0,5.89,.18,2.56,a)
+			if j==3: break
+			glow(part(self,0,y+2.54,-.54,5.63,.049,.15,"ffdda8"))
+			for k in 6:
+				var h=1.09+.57*absf(sin(k*3.9+j))
+				var book=part(self,(1 if j%2 else -1)*(.63+k*.33),y+.1+h*.5,0,.295,h,.95,["d6b594","6b746c","f6ddbb","88573b"][(j+k)%4])
+				for band in [.21,.33]: part(self,book.position.x,y+band,.49,.255,.041,.035,b)
+			var x=-1.26 if j%2 else 1.26
+			round_part(self,x,y+.38,0,.39,.57,"d1af85",.69)
+			round_part(self,x,y+.93,0,.69,.56,"e2bf90",.28)
+			round_part(self,x,y+1.32,0,.28,.26,b)
+			var led=OmniLight3D.new()
+			add_child(led)
+			led.position=Vector3(0,y+2.04,.49)
+			led.light_color=Color("ffbd75")
+			led.light_energy=.74
+			led.omni_range=3.42

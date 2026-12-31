@@ -87,6 +87,7 @@ static func decorate(hit,title,tip):
 
 # Share immutable mesh resources only. Never run the installed controllers here.
 static func copy_meshes(gear,node,parent,pose,id,model):
+	if id==6 and node in gear.instruments.diffusion.heads and not node.visible: return
 	if id==0 and node in gear.filter_box and model!=0: return
 	if id==0 and node in gear.filter_heads and gear.filter_heads.find(node)+1!=model: return
 	if node is Label3D:

@@ -29,6 +29,7 @@ var plant_point=Vector3.ZERO
 
 func clear_sprig():
 	twisting=false
+	studio.diagram.queue_redraw()
 	if sprig:
 		sprig.queue_free()
 		sprig=null
@@ -371,6 +372,43 @@ func nearest(p):
 			found=i
 	return found
 
+var plant_warning=""
+
+func placement_issue(p,k):
+	var key=cell(p)
+	var state=shop.state
+	if not mount_type and k in ROOTED and (not beds.has(key) or terrain.kind_at(self,p)<0):
+		return PLANTS[k]+"需要底砂或水草泥"
+	if not mount_type and k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
+		return PLANTS[k]+"请附着在石头或沉木上，保持根茎露出"
+	var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41,.34,0,.46,.46,.32,.5,.51,.44,.5,.5,.42,.38,.37,.36,.43][k]*unit
+	if mount_type==1:
+		pad=.2*unit
+		if p.y+.27*unit>waterline():
+			return "请把育苗杯放在水下"
+	if mount_type==2:
+		if absf(p.x)>4.1 or absf(p.z)>1.43:
+			return "请对准所选缸壁"
+		pad=.016
+		if p.y+.7<height_at(p)+.35 or p.y+.48>waterline():
+			return "这格尚未浸没或被底砂挡住"
+	if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
+		return "请离玻璃稍远一点"
+	for j in models.size():
+		if j==moving: continue
+		if state.decor[j].get("mount",0)==2 or mount_type==2:
+			if mount_type==2 and state.decor[j].get("mount",0)==2 and models[j].position.distance_to(p)<.5:
+				return "这格已有莫斯片"
+			continue
+		if (not mount_type and k in ATTACHED and models[j].has_meta("points")): continue
+		if (k in [15,16])!=(state.decor[j].kind in [15,16]): continue
+		if mount_type==1 and Vector2(p.x,p.z).distance_to(Vector2(models[j].position.x,models[j].position.z))<.39*unit:
+			return "请给杯口留一点空间"
+		if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k in [15,16] else .22,p.z))<.29*unit:
+			return "这里已经有东西了"
+	if moving<0 and not state.wet: return "请先给主缸注水再种植"
+	return ""
+
 func apply(p):
 	if tool in [2,3] or bar.visible: return
 	var state=shop.state
@@ -428,44 +466,10 @@ func apply(p):
 		return
 	else:
 		var k=int(state.decor[moving].kind) if moving>=0 else tool
-		if not mount_type and k in ROOTED and (not beds.has(key) or terrain.kind_at(self,p)<0):
-			tell(PLANTS[k]+"需要底砂或水草泥")
+		var reason=placement_issue(p,k)
+		if reason!="":
+			tell(reason)
 			return
-		if not mount_type and k in ATTACHED and (support<0 or support>=models.size() or not models[support].has_meta("points")):
-			tell(PLANTS[k]+"请附着在石头或沉木上，保持根茎露出")
-			return
-		var pad=[0,0,.48,.65,.28,.42,0,0,0,0,.31,.42,.42,.45,.39,.46,.41,.34,0,.46,.46,.32,.5,.51,.44,.5,.5][k]*unit
-		if mount_type==1:
-			pad=.2*unit
-			if p.y+.27*unit>waterline():
-				tell("请把育苗杯放在水下")
-				return
-		if mount_type==2:
-			if absf(p.x)>4.1 or absf(p.z)>1.43:
-				tell("请对准所选缸壁")
-				return
-			pad=.016
-			if p.y+.7<height_at(p)+.35 or p.y+.48>waterline():
-				tell("这格尚未浸没或被底砂挡住")
-				return
-		if abs(p.x)>4.15-pad or abs(p.z)>1.48-pad:
-			tell("请离玻璃稍远一点")
-			return
-		for j in models.size():
-			if j==moving: continue
-			if state.decor[j].get("mount",0)==2 or mount_type==2:
-				if mount_type==2 and state.decor[j].get("mount",0)==2 and models[j].position.distance_to(p)<.5:
-					tell("这格已有莫斯片")
-					return
-				continue
-			if (not mount_type and k in ATTACHED and models[j].has_meta("points")): continue
-			if (k in [15,16])!=(state.decor[j].kind in [15,16]): continue
-			if mount_type==1 and Vector2(p.x,p.z).distance_to(Vector2(models[j].position.x,models[j].position.z))<.39*unit:
-				tell("请给杯口留一点空间")
-				return
-			if models[j].position.distance_to(Vector3(p.x,p.y if k in ATTACHED or k in [15,16] else .22,p.z))<.29*unit:
-				tell("这里已经有东西了")
-				return
 		var planting=moving if moving>=0 else state.decor.size()
 		if moving>=0:
 			var e=state.decor[moving]
@@ -567,6 +571,8 @@ func _process(_dt):
 		if not twisting: plant_point=plant_at(overhead.get_viewport().get_mouse_position())
 		cursor.visible=absf(plant_point.x)<4.14 and absf(plant_point.z)<1.47
 		sprig.position=plant_point
+		plant_warning=placement_issue(plant_point,species)
+		studio.diagram.queue_redraw()
 		if mount_type:
 			if cursor.visible: grow_mount(sprig,species,0.)
 		elif species in Flora.GUIDE or species in [12,13,14]:
@@ -591,6 +597,9 @@ func _process(_dt):
 		var k=int(e.kind)
 		var left=maxi(0,ceili(e.ready-shop.now()))
 		tip=PLANTS[k]+"   ·   "+(method(k)+"倒计时 "+shop.clock_text(left) if left else "打开「打理水草」可"+method(k)+"或出售")
+	if sprig:
+		if plant_warning: tip=plant_warning+("  ·  V 切换种植方式" if moving<0 and species not in [15,16] else "")
+		if mount_type!=2: tip+="  ·  Shift 自由摆放"
 	info.text=message if Time.get_ticks_msec()<until else tip
 
 func _unhandled_input(event):
@@ -772,12 +781,21 @@ func grow_mount(holder,k,t):
 
 func update_growth():
 	var now=shop.now()
+	var s=shop.state
+	var devices=s.get("devices",[false,false,false])
+	var light=shop.Climate.intensity(s) if s.wet and devices[2] else 0.
+	var activity=clampf((s.get("co2",3.)-3.)*.08,0.,1.)*light
+	var current=(.57+.21*s.get("filter_type",0)) if devices[0] and s.wet else 0.
 	for i in models.size():
 		var e=shop.state.decor[i]
 		var k=int(e.kind)
 		if k<4: continue
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
+		for leaf in obj.get_children():
+			if leaf is MeshInstance3D and leaf.material_override is ShaderMaterial and leaf.material_override.shader==preload("res://macrophyte.gdshader"):
+				leaf.material_override.set_shader_parameter("activity",activity)
+				leaf.material_override.set_shader_parameter("flow",current if s.wet else -0.36)
 		if e.get("mount",0): grow_mount(obj,k,progress)
 		elif k in Flora.GUIDE:
 			Flora.stage(obj,k,progress,unit)
@@ -1384,10 +1402,12 @@ func pick_item(screen):
 func plant_at(screen):
 	support=-1
 	if species in [15,16]:
-		var water=studio.snap(studio.ray(screen,waterline()))
+		var water=studio.ray(screen,waterline())
+		if not Input.is_key_pressed(KEY_SHIFT): water=studio.snap(water)
 		water.y=waterline()
 		return water
-	var point=studio.snap(studio.floor_hit(screen))
+	var point=studio.floor_hit(screen)
+	if not Input.is_key_pressed(KEY_SHIFT) or mount_type==2: point=studio.snap(point)
 	point.y=height_at(point)
 	if mount_type==2:
 		var origin=overhead.project_ray_origin(screen)

@@ -41,6 +41,7 @@ var bases={}
 var salon=preload("res://salon.gd").new()
 var hidden_main=[]
 var awake=[]
+var displays=[]
 var built=false
 var locked=false
 var hud_time=0.
@@ -172,6 +173,7 @@ func _ready():
 		for layer in tank.get_children():
 			if layer is CanvasLayer and "garden" in layer:
 				awake.append(layer.clearance)
+				displays.append(layer.gear)
 				for plant in layer.garden.models:
 					if not plant.has_meta("points") and not plant.has_meta("sheet"):
 						plant.scale*=Vector3(1.,tank.scale.x/tank.scale.y,tank.scale.x/tank.scale.z)
@@ -321,16 +323,14 @@ func back_z(): return 16.+deeper
 func build_room():
 	var mid=extent*.5
 	var w=extent+22
-	for j in range(7,33+ceili(deeper)):
-		receivers.append(preload("res://floor_finish.gd").finish(block(Vector3(mid,-5.17,j-15),Vector3(w,.15,1.),"ba8558")))
+	var boards=block(Vector3(mid,-5.17,4.+deeper*.5),Vector3(w,.15,24.+deeper),"ba8558")
+	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 	coast.position.x=mid
 	await get_tree().process_frame
 	for i in range(-6,int(extent)+8,5):
-		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.29,.35,24.+deeper),"674632")
-		block(Vector3(i,10.50+taller,1),Vector3(.12,.05,7),"fff6cb")
 		if absf(i-mid)<w*.29: continue
 		var plant=Node3D.new()
 		preload("res://sill.gd").apply(plant,shop.state.get("sill",{}),0 if i<mid else 1)
@@ -556,7 +556,7 @@ func _process(dt):
 	for plant in window_plants:
 		preload("res://sill.gd").breeze(plant,wind)
 	for id in editor.nodes:
-		if editor.kinds[id]<29: continue
+		if editor.kinds[id]<29 or editor.kinds[id]>40: continue
 		var piece=editor.nodes[id]
 		if piece.visible:
 			var shelter=lerpf(1.,.28,smoothstep(-4.,14.,piece.position.z))
@@ -564,6 +564,9 @@ func _process(dt):
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
+	for gear in displays:
+		if gear.devices[6].visible:
+			gear.instruments.diffusion.update(gear.shop.state,dt,gear.tank.surface[1].position.y,gear)
 	climate.tick()
 	meter.tick()
 	var weather=get_parent().illuminate(sky_time,true)

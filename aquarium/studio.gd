@@ -145,6 +145,14 @@ func draw_support():
 		diagram.draw_arc(p,21,0,TAU,40,tint,2.5,true)
 		for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			diagram.draw_line(p+v*15,p+v*26,tint,3,true)
+	elif g.sprig and g.sprig.visible and not g.shade.visible:
+		var p=cam.unproject_position(g.plant_point)
+		var tint=Color("fb8866" if g.plant_warning else "a0ffb2")
+		var radius=clampf(105.*g.unit/cam.size,10.,34.)
+		diagram.draw_arc(p,radius,0.,TAU,48,Color("103536"),5.,true)
+		diagram.draw_arc(p,radius,0.,TAU,48,tint,2.5,true)
+		var tip=cam.unproject_position(g.plant_point+Vector3.BACK.rotated(Vector3.UP,g.sprig.rotation.y))
+		diagram.draw_line(p,p+p.direction_to(tip)*radius,tint,2.5,true)
 	elif g.ghost and contact_path.size()>=2:
 		var pts=PackedVector2Array()
 		for point in contact_path: pts.append(cam.unproject_position(point))
@@ -155,14 +163,14 @@ func draw_support():
 		diagram.draw_circle(p,5,Color("183333"))
 		diagram.draw_circle(p,3,tint)
 
-func preview_mount():
+func preview_mount(fine=true):
 	diagram.queue_redraw()
 	var wall=int(draft[0])
 	var span=4.18 if wall%2==0 else 1.5
 	var half=shop.gear.half_width(mount)
-	draft[1]=clampf(snappedf(draft[1],.15),half-span,span-half)
+	draft[1]=clampf(snappedf(draft[1],.025 if fine else .15),half-span,span-half)
 	var limit=[0.,.48,0.,.86,.86,.86,0.,0.,0.][mount]
-	draft[2]=clampf(snappedf(draft[2],.1),-limit,limit)
+	draft[2]=clampf(snappedf(draft[2],.025 if fine else .1),-limit,limit)
 	shop.gear.place(mount,draft)
 	wall_button.text=["后壁","左壁","前壁","右壁"][wall]+" ↻"
 	var d=shop.gear.devices[mount]
@@ -171,7 +179,7 @@ func preview_mount():
 	marker.visible=true
 	marker.position=d.position+Vector3.UP*.34+d.basis.z*.2
 	marker.material_override.albedo_color=Color("a9ef95" if valid else "f77857")
-	g.info.text=("沿壁拖动   ·   点壁名换边   ·   " if valid else "设备与造景或其他设备重叠，请移开   ·   ")+"右拖环绕   ·   滚轮缩放"
+	g.info.text=("方向键微调   ·   R 换边   ·   " if valid else "设备与造景或其他设备重叠，请移开   ·   ")+"右拖环绕   ·   滚轮缩放"
 
 func clear_mount(d):
 	var fixtures=shop.gear.devices.duplicate()
@@ -219,6 +227,13 @@ func cancel():
 	shop.show_page(3)
 
 func input(e):
+	if mount>=0 and e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+		remember()
+		var axis=1 if e.keycode in [KEY_LEFT,KEY_RIGHT] else 2
+		draft[axis]+=(.025 if not e.shift_pressed else .15)*(1. if e.keycode in [KEY_RIGHT,KEY_UP] else -1.)
+		preview_mount(true)
+		get_viewport().set_input_as_handled()
+		return true
 	if e is InputEventMouseButton and not e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT: orbit=false
 		if e.button_index==MOUSE_BUTTON_LEFT: dragging=false
@@ -234,7 +249,7 @@ func input(e):
 		var projected=Vector2(axis.dot(cam.basis.x),-axis.dot(cam.basis.y))
 		draft[1]=offset.x+(e.position-offset_to_screen).dot(projected)*step/maxf(.1,projected.length_squared())
 		draft[2]=offset.y-(e.position.y-offset_to_screen.y)*step/maxf(.4,cos(deg_to_rad(g.elevation)))
-		preview_mount()
+		preview_mount(e.shift_pressed)
 		return true
 	return false
 

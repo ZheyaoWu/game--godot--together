@@ -103,7 +103,30 @@ func flush_feed():
 		issue="余量未能保存，正在重试"
 		held=false
 
+var check_in=0.
+
+func scheduled_meal():
+	var s=shop.state
+	if not s.get("daily_feed",false) or not s.wet or today()!=0 or s.burden>=100: return
+	if shop.walking or shop.preview or shop.viewing or shop.page>=0 or shop.elapsed>=0: return
+	if selected>=0 or shop.garden.editing or shop.journal.shade.visible or shop.diary.shade.visible or not shop.visible: return
+	if fmod(s.playtime,1200.)<120. or shop.residents().is_empty(): return
+	if s.food[0]<1 or s.sprinkles.any(func(n): return n>0): return
+	# Go through the same inventory, growth, day limit and save transaction as hand feeding.
+	selected=0
+	finished=false
+	drop(Vector3(-3.78,surface_y(),-.8),false,true)
+	selected=-1
+	if today()!=1: return
+	shop.gear.wheel.advance()
+	hud.text="自动喂食 · 溪谷日粮 1 份 · 余 %d 份"%shop.state.food[0]
+	busy_until=Time.get_ticks_msec()+4000
+
 func _process(_dt):
+	check_in-=_dt
+	if check_in<=0.:
+		check_in=3.
+		scheduled_meal()
 	if flush_in>0:
 		if flush_in<=_dt: flush_feed()
 		else: flush_in-=_dt
@@ -253,7 +276,7 @@ func gesture(event):
 func confirm_feed():
 	if selected>=0: drop(target,true)
 
-func drop(p,confirmed=false):
+func drop(p,confirmed=false,automatic=false):
 	var i=selected
 	var s=shop.state
 	issue=""
@@ -282,7 +305,8 @@ func drop(p,confirmed=false):
 		warning.popup_centered()
 		return
 	var old=s.duplicate(true)
-	s.sprinkles[i]=0 if fatal else COUNTS[i]-1
+	if automatic: s.feed_slot=(int(s.get("feed_slot",0))+1)%28
+	s.sprinkles[i]=0 if fatal or automatic else COUNTS[i]-1
 	s.food[i]-=1
 	s.meal=stamp
 	s.fed_count=today()+1
@@ -320,6 +344,8 @@ func drop(p,confirmed=false):
 	if fatal:
 		leave()
 		surface(lost)
+	elif automatic:
+		for j in 4: scatter(i,p)
 	else: scatter(i,p)
 
 func scatter(i,p):

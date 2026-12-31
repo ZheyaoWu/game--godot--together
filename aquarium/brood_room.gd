@@ -41,17 +41,13 @@ func build(s):
 		stand(Vector3(x+w*.5,0,-6.9+w*.195),0.,w,[along[i][0]],7+i)
 		x+=w+1.2
 	var mid=length*.5
-	for i in ceili(length/2.):
-		var step=length/ceili(length/2.)
-		box(self,Vector3((i+.5)*step,-.095,4.),Vector3(step-.013,.18,24.),"c8996d" if i%3 else "d5aa7f")
+	var boards=box(self,Vector3(mid,-.095,4.),Vector3(length,.18,24.),"c8996d")
+	preload("res://floor_finish.gd").finish(boards,.85,"bf956e")
 	for z in [-8.,16.]:
 		box(self,Vector3(mid,8.,z),Vector3(length,16.,.21),"e8e0c6")
 		box(self,Vector3(mid,.45,z-signf(z)*.17),Vector3(length,.89,.18),"936849")
 	box(self,Vector3(length,8.,4.),Vector3(.19,16.,24.),"97b9a3")
 	box(self,Vector3(mid,16.,4.),Vector3(length,.21,24.),"ffefd6")
-	for z in [-2.,11.]:
-		var lamp=box(self,Vector3(mid,15.7,z),Vector3(length*.74,.17,.53),"fff6dc")
-		lamp.material_override.emission_enabled=true
 	for i in ceili(length/20.):
 		var glow=OmniLight3D.new()
 		add_child(glow)

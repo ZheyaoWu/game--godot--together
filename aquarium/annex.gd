@@ -181,15 +181,8 @@ func build_ward():
 		var extra=ward_center+ward_half-right
 		box(Vector3(right+extra*.5,mid.y,back),Vector3(extra,top+5.1,.2),"b4cec6")
 	box(Vector3(mid.x,top,mid.z),Vector3(width,.22,40.),"ecece1")
-	box(Vector3(mid.x,-5.2,mid.z),Vector3(width,.24,40.),"92aeac")
-	for i in range(-floori(ward_half/5.),floori(ward_half/5.)+1):
-		box(Vector3(mid.x+5.*i,-5.065,mid.z),Vector3(.045,.018,40.),"64827f")
-	for i in 8:
-		box(Vector3(mid.x,-5.063,back+i*5.),Vector3(width,.016,.045),"64827f")
-	for x in [mid.x-width*.23,mid.x+width*.23]:
-		var strip=box(Vector3(x,top-.24,mid.z),Vector3(1.,.17,22.),"ecffff")
-		strip.material_override.emission_enabled=true
-		strip.material_override.emission=Color("edffff")
+	var boards=box(Vector3(mid.x,-5.2,mid.z),Vector3(width,.24,40.),"bb9772")
+	preload("res://floor_finish.gd").finish(boards,.96,"b58b66")
 	gallery.cam.make_current()
 
 func build_nursery():

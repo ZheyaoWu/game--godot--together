@@ -4,6 +4,8 @@ uniform float sun=1.;
 uniform float wet=1.;
 uniform float turbidity=0.;
 uniform sampler2D masks : filter_linear, repeat_disable;
+uniform sampler2D cells:filter_nearest,repeat_disable;
+uniform vec4 pigments[6];
 uniform int cuts=0;
 uniform vec4 axes[8];
 uniform vec4 settings[8];
@@ -41,6 +43,37 @@ void fragment(){
 	float ridges=sin(29.*p.y+3.*sin(p.x*2.6)+mottling*4.);
 	vec3 tone=COLOR.rgb;
 	float soil=UV.x;
+	// Scatter grains either side of a rounded seam without moving the planting surface.
+	if(cuts==0 && UV.y>.9){
+		vec2 size=vec2(textureSize(cells,0));
+		vec2 coord=(pos.xz/vec2(8.28,2.934)+.5)*size-.5;
+		vec2 jitter=hash2(floor(pos.xz*54.))-.5;
+		coord+=(vec2(mottling,sand(p.yx*4.9)-.5)*.24+jitter*.16);
+		vec2 corner=floor(coord);
+		vec2 u=fract(coord);
+		float votes[6]=float[6](0.,0.,0.,0.,0.,0.);
+		float key=0.;
+		vec3 pigment=vec3(0.);
+		float dark=0.;
+		for(int j=0;j<4;j++){
+			vec2 off=vec2(float(j%2),float(j/2));
+			int id=int(texture(cells,(corner+off+.5)/size).r*255.+.5)-1;
+			if(id>=0 && id<6){
+				vec2 weight=1.-abs(off-u);
+				float g=weight.x*weight.y;
+				votes[id]+=g;
+				if(votes[id]>key){
+					key=votes[id];
+					pigment=pigments[id].rgb;
+					dark=id==5?1.:0.;
+				}
+			}
+		}
+		if(key>.0){
+			tone=pigment;
+			soil=dark;
+		}
+	}
 	float cover=UV2.x<.5?1.:0.;
 	for(int i=0;i<cuts;i++){
 		if(float(i+1)<UV2.x-.5) continue;
@@ -68,7 +101,8 @@ void fragment(){
 	vec2 b=fract(grain)-.5+.13*(hash2(floor(grain))-.5);
 	float dome=1.-smoothstep(.06,.45,length(b));
 	float clarity=1.-smoothstep(.18,.82,length(fwidth(pos.xz*22.)));
-	float pellet=(dome*(.31-.26*b.y)-.079)*clarity;
+	float pellet=(dome*(.62-.41*b.y)-.159)*clarity;
+	pellet+=.19*(hash2(floor(grain)).y-.5)*clarity;
 	base=mix(base,tone*(.91+pellet+.065*mottling+.04*grit),soil);
 	ALBEDO=base+vec3(.13,.095,.055)*speck*(1.-soil);
 	ROUGHNESS=mix(.92-.11*grit,.94,soil);
