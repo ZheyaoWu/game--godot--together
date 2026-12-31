@@ -9,6 +9,14 @@ var dive=-1.
 var start=Vector3.ZERO
 var focus=Vector3.ZERO
 var game
+var stage=SubViewportContainer.new()
+var inside=SubViewport.new()
+var requested=false
+var warmed=false
+var progress=ColorRect.new()
+var handed_over=false
+const WALL=.10 # 10 mm, 1 scene unit = 10 cm
+const INNER=Vector2(10.-2.*WALL,6.6-2.*WALL)
 const MAIN=preload("res://Main.tscn")
 var book
 var lounge
@@ -16,7 +24,19 @@ var news=CanvasLayer.new()
 var bgm=AudioStreamPlayer.new()
 
 func _ready():
-	add_child(world)
+	# Separate worlds let us draw the room behind the title for two warm-up
+	# frames without leaking its lights, cameras or controls into the orbit.
+	add_child(overlay)
+	overlay.layer=120
+	overlay.add_child(stage)
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.stretch=true
+	stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	inside.own_world_3d=true
+	inside.msaa_3d=get_viewport().msaa_3d
+	inside.scaling_3d_scale=get_viewport().scaling_3d_scale
+	stage.add_child(inside)
+	inside.add_child(world)
 	world.add_child(camera)
 	camera.fov=47
 	var env=Environment.new()
@@ -43,7 +63,7 @@ func _ready():
 	world.add_child(preload("res://shoal.gd").new())
 	var surface=MeshInstance3D.new()
 	surface.mesh=PlaneMesh.new()
-	surface.mesh.size=Vector2(10,6.6)
+	surface.mesh.size=INNER
 	surface.mesh.subdivide_width=150
 	surface.mesh.subdivide_depth=100
 	surface.material_override=ShaderMaterial.new()
@@ -51,16 +71,11 @@ func _ready():
 	surface.material_override.render_priority=3
 	surface.position.y=3.548
 	world.add_child(surface)
-	box(Vector3.ZERO,Vector3(10,.1,6.6),"41362b")
+	box(Vector3(0,-.04,0),Vector3(10,.1,6.6),"23575c")
+	box(Vector3(0,.029,0),Vector3(INNER.x,.042,INNER.y),"41362b")
 	for side in [-1,1]:
-		box(Vector3(side*5,3.58,0),Vector3(.023,.011,6.6),"bbfff873")
-		box(Vector3(0,3.58,side*3.3),Vector3(10,.011,.023),"bbfff873")
-		box(Vector3(side*5,1.78,0),Vector3(.027,3.6,6.6),"65dee30b")
-		box(Vector3(0,1.78,side*3.3),Vector3(10,3.6,.027),"65dee30b")
-		for z in [-3.3,3.3]:
-			box(Vector3(5*side,1.79,z),Vector3(.021,3.6,.021),"9fe8e69c")
-	add_child(overlay)
-	overlay.layer=120
+		wall(Vector3(side*(5.-WALL*.5),1.795,0),Vector3(WALL,3.57,INNER.y))
+		wall(Vector3(0,1.795,side*(3.3-WALL*.5)),Vector3(10,3.57,WALL))
 	var glow=ColorRect.new()
 	overlay.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -71,11 +86,17 @@ func _ready():
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	prompt.text="按下任意按钮开始游戏"
-	prompt.add_theme_font_size_override("font_size",29)
+	prompt.text="正在布置鱼缸房间…"
+	prompt.add_theme_font_size_override("font_size",22)
 	prompt.add_theme_color_override("font_shadow_color",Color("06242d"))
 	prompt.add_theme_constant_override("shadow_offset_y",3)
 	prompt.add_theme_constant_override("shadow_outline_size",6)
+	prompt.add_child(progress)
+	progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	progress.color=Color("c1ffeecc")
+	progress.set_anchors_preset(Control.PRESET_CENTER)
+	progress.position=prompt.size*.5+Vector2(-100.,28.)
+	progress.size=Vector2(4.,2.)
 	add_child(bgm)
 	bgm.stream=preload("res://soundscape.gd").recording("res://view0.ogg")
 	if bgm.stream:
@@ -84,6 +105,47 @@ func _ready():
 		bgm.volume_db=-12
 		bgm.play()
 	orbit()
+	prepare_room()
+
+func prepare_room():
+	for i in 4: await get_tree().process_frame
+	game=MAIN.instantiate()
+	game.set_meta("staged",true)
+	game.process_mode=Node.PROCESS_MODE_DISABLED
+	get_viewport().disable_3d=true
+	add_child(game)
+	while not game.get_meta("assembled",false): await get_tree().process_frame
+	for node in game.get_children():
+		if node is CanvasLayer and "journal" in node:
+			book=node.journal
+			book.shade.hide()
+	book.shop.enter_room()
+	lounge=book.shop.gallery_cache
+	game.remove_meta("staged")
+	if lounge:
+		await lounge.assembled
+		news.layer=75
+		add_child(news)
+		book.shade.reparent(news,false)
+		book.process_mode=Node.PROCESS_MODE_ALWAYS
+	get_viewport().disable_3d=false
+	for i in 2: await RenderingServer.frame_post_draw
+	warmed=true
+	get_viewport().disable_3d=true
+	progress.hide()
+	prompt.add_theme_font_size_override("font_size",29)
+	prompt.text="按下任意按钮开始游戏"
+
+func _exit_tree():
+	if not handed_over: get_viewport().disable_3d=false
+
+func wall(p,s):
+	var panel=box(p,s,"65dee30b")
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://glass.gdshader")
+	mat.set_shader_parameter("pane_center",p)
+	mat.render_priority=6
+	panel.material_override=mat
 
 func box(p,s,c):
 	var m=MeshInstance3D.new()
@@ -98,6 +160,7 @@ func box(p,s,c):
 		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.material_override=mat
 	world.add_child(m)
+	return m
 
 func orbit():
 	var u=fmod(clock,21.)/21.
@@ -113,56 +176,59 @@ func orbit():
 
 func _input(event):
 	if event is InputEventKey and event.keycode==KEY_F10: return
-	if dive<0 and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
-		dive=0.
-		start=camera.position
-		prompt.hide()
-		for i in 24:
-			get_tree().create_timer(.81+i*.036).timeout.connect(blip.bind(220.+fmod(i*317.,738.),.14+i*.004,-20.))
-		create_tween().tween_property(bgm,"volume_db",-55.,1.2)
-	if dive>=0: get_viewport().set_input_as_handled()
+	if not requested and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
+		requested=true
+		if not warmed: prompt.text="即将入缸…"
+	if requested: get_viewport().set_input_as_handled()
+
+func begin_dive():
+	dive=0.
+	start=camera.position
+	prompt.hide()
+	for i in 24:
+		get_tree().create_timer(.81+i*.036).timeout.connect(blip.bind(220.+fmod(i*317.,738.),.14+i*.004,-20.))
+	create_tween().tween_property(bgm,"volume_db",-55.,1.2)
 
 func _process(dt):
-	clock+=dt
+	# Keep the opening composition steady through first-use pipeline compilation.
+	# A press during this establishing shot is remembered, never replayed to the room.
+	if not warmed:
+		prompt.position.y=foam.size.y*.227
+		progress.position=prompt.size*.5+Vector2(-100.,28.)
+		var fraction=.02
+		if game: fraction=.08+.29*minf(1.,game.get_child_count()/48.)
+		if lounge:
+			fraction=.4+.29*lounge.tanks.size()/maxi(1,book.shop.state.order.size())
+			if lounge.coast: fraction=.74
+			if lounge.annex.is_inside_tree(): fraction=.83
+			if lounge.built: fraction=.96
+		progress.size.x=200.*fraction
+		return
+	if requested and dive<0: begin_dive()
+	clock+=minf(.05,dt)
 	if dive<0:
 		orbit()
 	else:
 		dive+=minf(dt,.05)
 		foam.time=dive
 		foam.fade=maxf(0.,foam.fade-dt*4.)
-		if not game:
+		if not handed_over:
 			var u=minf(1.,dive/1.22)
 			var dir=Vector3(start.x,0,start.z).normalized()
 			camera.position=start.lerp(Vector3.UP*2.32-dir*.74,u*u)+Vector3.UP*sin(u*PI)*(2.3 if start.y<4. else .67)
 			camera.look_at(focus-dir*(u*2.2))
 			camera.fov=47.+23.*u*u
 			if dive>=1.21:
-				overlay.get_child(0).hide()
-				world.hide()
-				world.process_mode=Node.PROCESS_MODE_DISABLED
+				handed_over=true
+				get_viewport().disable_3d=false
+				stage.queue_free()
+				overlay.get_child(1).hide()
 				bgm.stop()
-				game=MAIN.instantiate()
-				game.set_meta("staged",true)
-				game.process_mode=Node.PROCESS_MODE_DISABLED
-				add_child(game)
-				game.get_child(0).make_current()
-		elif not book and game.get_meta("assembled",false):
-			for node in game.get_children():
-				if node is CanvasLayer and "journal" in node:
-					book=node.journal
-					book.shade.hide()
-			game.process_mode=Node.PROCESS_MODE_INHERIT
-			world.queue_free()
-			book.shop.enter_room()
-			lounge=book.shop.gallery_cache
-			game.remove_meta("staged")
-			if lounge:
-				news.layer=75
-				add_child(news)
-				book.shade.reparent(news,false)
-				book.process_mode=Node.PROCESS_MODE_ALWAYS
-		if book and (not lounge or lounge.built): foam.reveal+=minf(dt,.04)
-		if book and foam.reveal>=1.46 and dive>=3.05:
+				game.process_mode=Node.PROCESS_MODE_INHERIT
+				book.shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
+				book.shop.soundscape.change(int(book.shop.state.vista))
+		if handed_over: foam.reveal+=minf(dt,.04)
+		if handed_over and foam.reveal>=1.46 and dive>=3.05:
 			book.shade.show()
 			book.shade.visibility_changed.connect(func():
 				if not book.shade.visible and lounge:

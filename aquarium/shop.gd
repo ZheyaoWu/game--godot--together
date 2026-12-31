@@ -785,7 +785,7 @@ func service(dt):
 				f.servicing=false
 				f.approach=false
 				f.choose_goal()
-	for f in residents(): f.ceiling=.14+3.28*ratio
+	for f in residents(): f.ceiling=tank.surface[1].position.y
 	action.text=("抽水中" if elapsed<7.4 else ("添加稳定剂" if elapsed<11.8 else "补水中"))+"   %d%%"%roundi(ratio*100)
 	if elapsed>=19.8:
 		elapsed=-1

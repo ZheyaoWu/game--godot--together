@@ -332,6 +332,7 @@ func build(parent,big,theme=0):
 	basin()
 	var rocks=preload("res://stone_batch.gd").new()
 	rim(rocks)
+	if linked: await host.get_tree().process_frame
 	plant()
 	detail.shoal(self,rocks)
 	var stone=MeshInstance3D.new()
@@ -341,7 +342,9 @@ func build(parent,big,theme=0):
 	host.add_child(stone)
 	detail.spout(self)
 	if linked:
+		await host.get_tree().process_frame
 		if theme in [0,3]: detail.orchard(self,theme)
+		await host.get_tree().process_frame
 		for j in 6:
 			detail.bed(Vector3(-4.43,.48,-2.76+j*1.09),Vector2(.85,1.02),theme)
 		for side in [-1,1]: detail.maple(Vector3(-4.11,0,side*2.86),.92,side<0 and theme!=3)

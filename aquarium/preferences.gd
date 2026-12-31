@@ -208,7 +208,7 @@ func _input(e):
 		else: close()
 	elif pending:
 		var key=e.keycode
-		if key in [KEY_TAB,KEY_ALT,KEY_B,KEY_C,KEY_R,KEY_L,KEY_G,KEY_N,KEY_T,KEY_H,KEY_F,KEY_1,KEY_2,KEY_3,KEY_4,KEY_NONE]:
+		if key in [KEY_TAB,KEY_ALT,KEY_B,KEY_C,KEY_R,KEY_L,KEY_G,KEY_N,KEY_T,KEY_H,KEY_F,KEY_1,KEY_2,KEY_3,KEY_4,KEY_F1,KEY_F10,KEY_NONE]:
 			buttons[pending].text="保留键"
 		else:
 			var other=keys.find_key(key)

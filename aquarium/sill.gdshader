@@ -7,8 +7,8 @@ instance uniform float offset=0.;
 void vertex(){
 	if(variety>=0 && wind>0.){
 		// Continuous displacement at leaf / stalk junctions, fixed roots.
-		float h=clamp(VERTEX.y*.32,0.,1.);
-		float wave=TIME*1.76+offset+.51*VERTEX.x+.29*VERTEX.z;
+		float h=clamp(abs(VERTEX.y)*(variety>=7 && variety<10 ? .18 : .32),0.,1.);
+		float wave=TIME*1.49+offset+dot(MODEL_MATRIX[3].xz,vec2(.37,.23))+.51*VERTEX.x+.29*VERTEX.z;
 		float gust=.72+.28*sin(.49*TIME+offset);
 		float blade=abs(UV.x)<=1. ? UV.y*UV.y : 0.;
 		float bend=(.155*h*h+.043*blade)*wind*gust;
@@ -41,6 +41,14 @@ void fragment(){
 			float feather=smoothstep(-.67,.65,cos(44.*t-8.*u+1.6*u*u));
 			c=mix(c,vec3(.27,.49,.135),.76*feather*(1.-smoothstep(.69,.95,u)));
 			c=mix(c,vec3(.75,.41,.2),vein*.72);
+		}else if(variety>=7){
+			float rib=pow(.5+.5*cos(66.*t-10.*u),9.);
+			c*=.91+.10*rib+.05*fleck;
+			if(variety==7 && u>.66 && abs(sin(19.*t+UV.x*1.3))<.105*(u-.66)*3.) discard;
+			if(variety==10) c=mix(c,vec3(.86,.81,.31),smoothstep(.61,.85,u));
+			if(variety==11) c+=vec3(.13,.105,.14)*smoothstep(.33,.65,sin(14.*t-6.*u)+.49*fleck);
+			if(variety==12) c=mix(c,vec3(.52,.66,.49),.74*smoothstep(1.18,1.61,sin(16.*t+11.*u)+cos(17.*u-8.*t)+.36*fleck));
+			c=mix(c,variety==9 ? vec3(.66,.28,.109) : vec3(.44,.67,.23),vein*.66);
 		}else if(variety>=4){
 			float ribs=t*(variety==6 ? 28. : 6.)-u*(1.23-.59*t)+.056*sin(13.*t+UV.x);
 			if(variety==4){

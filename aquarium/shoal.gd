@@ -21,9 +21,12 @@ func _ready():
 			for j in 14:
 				var off=Vector3(rng.randf_range(-.61,.61),0,rng.randf_range(-.61,.61))
 				if absf(x+off.x-1.1*sin((z+off.z)*.92))<.43: continue
-				stem(Vector3(x,.045,z)+off,high*(1.-off.length()*.45)*rng.randf_range(.77,1.16),tint,thin)
+				var root=Vector3(x,.045,z)+off
+				root.x=clampf(root.x,-4.51,4.51)
+				root.z=clampf(root.z,-2.81,2.81)
+				stem(root,high*(1.-off.length()*.45)*rng.randf_range(.77,1.16),tint,thin)
 	for j in 2100:
-		var p=Vector3(rng.randf_range(-4.95,4.95),.055,rng.randf_range(-3.26,3.26))
+		var p=Vector3(rng.randf_range(-4.74,4.74),.055,rng.randf_range(-3.04,3.04))
 		var r=rng.randf_range(.023,.092)
 		var c=Color("a28e65" if absf(p.x-1.1*sin(p.z*.92))<.55 else "47523a").srgb_to_linear()*rng.randf_range(.46,1.15)
 		for i in 5:
@@ -65,6 +68,10 @@ func stem(root,h,tint,thin):
 	var spin=rng.randf()*TAU
 	var c=tint.srgb_to_linear() * rng.randf_range(.71,1.12)
 	var lean=Vector3(cos(spin),0,sin(spin))*.26
+	# Reserve a leaf radius and the full wind excursion in both axes.
+	lean.x=clampf(lean.x,-4.52-root.x,4.52-root.x)
+	lean.z=clampf(lean.z,-2.82-root.z,2.82-root.z)
+	h=minf(h,2.99)
 	var last=root
 	var count=12 if h>.66 else 4
 	for j in count:
@@ -101,8 +108,8 @@ func _process(dt):
 		var rate=(.23+.036*(i%5))*(1 if i%3 else -1)
 		var a=clock*rate+2.4*i
 		var b=a+.22*sin(clock*.62+i)
-		var rx=1.37+.37*(i%6)
+		var rx=1.29+.31*(i%6)
 		var rz=.69+.2*(i%7)
-		f.position=Vector3(rx*cos(a),2.39+.33*sin(i*5.+clock*.52),rz*sin(b))
+		f.position=Vector3(rx*cos(a),2.51+.21*sin(i*5.+clock*.52)+.19*smoothstep(1.,2.2,absf(rx*cos(a))),rz*sin(b))
 		f.heading=atan2(-rz*cos(b)*rate,-rx*sin(a)*rate)
 		f.pitch=.12*cos(i*5.+clock*.52)

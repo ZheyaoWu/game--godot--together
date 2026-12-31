@@ -34,7 +34,7 @@ func _ready():
 	coins=voice("coins",-9)
 	get_tree().node_added.connect(watch)
 	for b in get_tree().root.find_children("*","BaseButton",true,false): watch(b)
-	change(int(get_parent().state.vista))
+	if not get_parent().get_parent().has_meta("staged"): change(int(get_parent().state.vista))
 
 func watch(b):
 	if b is BaseButton and not b.has_meta("press_feedback"):

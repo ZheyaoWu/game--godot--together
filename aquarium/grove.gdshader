@@ -3,8 +3,10 @@ render_mode cull_disabled;
 varying vec3 loc;
 void vertex(){
 	float y=VERTEX.y;
-	VERTEX.x+=.033*y*sin(TIME*1.16+VERTEX.z*2.+y);
-	VERTEX.z+=.015*y*sin(TIME*.85+VERTEX.x*1.7);
+	vec2 gap=vec2(4.9,3.2)-abs(VERTEX.xz);
+	float sway=smoothstep(.02,.32,min(gap.x,gap.y));
+	VERTEX.x+=sway*.033*y*sin(TIME*1.16+VERTEX.z*2.+y);
+	VERTEX.z+=sway*.015*y*sin(TIME*.85+VERTEX.x*1.7);
 	loc=VERTEX;
 }
 void fragment(){

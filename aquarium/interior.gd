@@ -31,7 +31,19 @@ const ITEMS=[
 	["陶土 · 四季柠檬",126,6.,6.,9.3,0,"ca7551","f8d4a0"],
 	["雾银 · 120 底柜",0,12.6,6.,5.,450,"79868f","333e49"],
 	["曜石 · 180 底柜",0,18.6,7.5,5.,980,"394758","192128"],
-	["云白 · 250 底柜",0,25.6,9.5,5.,2100,"dce4e6","637078"]
+	["云白 · 250 底柜",0,25.6,9.5,5.,2100,"dce4e6","637078"],
+	["砂陶 · 金边虎尾兰",38,2.7,2.7,5.,0,"c5714b","e6ca91"],
+	["青瓷 · 羽纹竹芋",46,3.7,3.7,4.3,0,"68aba0","e6ca91"],
+	["月白 · 花叶绿萝",36,3.1,3.1,3.,0,"ecdec1","e6ca91"],
+	["海青 · 龟背竹",66,4.,4.,4.6,0,"68aba0","e6ca91"],
+	["素瓷 · 琴叶榕",78,3.5,3.5,5.4,0,"ecdec1","e6ca91"],
+	["黛蓝 · 鸟巢蕨",52,3.6,3.6,3.9,0,"345875","e6ca91"],
+	["落地 · 天堂鸟",152,6.4,6.4,12.7,0,"ecdec1","e6ca91"],
+	["落地 · 散尾葵",168,6.4,6.4,12.,0,"c5714b","e6ca91"],
+	["落地 · 红鞘橡皮树",145,5.5,5.5,13.,0,"345875","e6ca91"],
+	["垂吊 · 金边吊兰",72,4.,4.,5.8,0,"ecdec1","e6ca91"],
+	["垂吊 · 爱之蔓",88,3.1,3.1,6.7,0,"c5714b","e6ca91"],
+	["垂吊 · 银斑葛",98,3.6,3.6,6.3,0,"68aba0","e6ca91"]
 ]
 const MASS=[8,30,80,160,390,880,1860]
 var room
@@ -51,7 +63,9 @@ var vista
 
 const RACK=[10,11]
 const WALL=[16,17]
-const HANG=[12,13,14]
+const HANG=[12,13,14,38,39,40]
+static func listings():
+	return range(29,ITEMS.size())+range(8,19)+range(6)+range(23,26)
 const HEIGHTS=[1.,5.9,10.8]
 const LIMITS=[180,110]
 var level=0
@@ -68,11 +82,11 @@ var start_y=0.
 
 static func catalog(host):
 	host.notice.text="在模型上按住右键拖动，旋转查看  ·  购买后在鱼缸房间点「布置」"
-	for i in range(8,19)+range(6)+range(23,26):
+	for i in listings():
 		var v=ITEMS[i]
-		var caption="承重 %d kg"%v[5] if v[5] else "落地"
+		var caption="承重 %d kg"%v[5] if v[5] else ("落地 · 随风摆叶" if i>=29 else "落地")
 		if i in RACK: caption="每层 %d kg · 总计 %d kg"%[LIMITS[i-10],v[5]]
-		elif i in HANG: caption="天花板"
+		elif i in HANG: caption="天花板 · 随风摆叶" if i>=38 else "天花板"
 		elif i in WALL: caption="背墙"
 		var p=Panel.new()
 		host.grid.add_child(p)
@@ -95,7 +109,7 @@ static func purchase(host,i):
 	if not host.family.persist(old):
 		host.notice.text=host.family.error
 		return
-	var idx=(range(8,19)+range(6)+range(23,26)).find(i)
+	var idx=listings().find(i)
 	if host.page==7 and idx>=0:
 		var desc=host.grid.get_child(idx).get_child(2)
 		desc.text=desc.text.replace("已购 %d"%(s.furnishings.count(i)-1),"已购 %d"%s.furnishings.count(i))
@@ -423,7 +437,7 @@ func choose(id):
 	remove.disabled=id.begins_with("D") or id in ["B","X"] or id.begins_with("T")
 	if not data.has(id):
 		if not nodes.has(id): model(id)
-		for z in range(10,-4,-1):
+		for z in range(floori(room.back_z()-1.) if kinds[id]>=29 else 10,-4,-1):
 			for x in range(-8,int(room.extent)+9):
 				var i=kinds[id]
 				data[id]=[float(x),wall_z(i),180.,5.8 if i==17 else 1.] if i in WALL else [float(x),float(z),0.]
@@ -447,7 +461,7 @@ func describe():
 			if not dragging: face_wall()
 			info.text="背墙安装   ·   左拖调整高度和左右位置   ·   俯视复位返回全景"
 			return
-		info.text="拖动摆放  ·  Shift + 滚轮旋转  ·  %d × %d cm  ·  %s  ·  %d°"%[v[2]*10,v[3]*10,"承重 %d kg"%v[5] if v[5] else "休闲家具",data[active][2]]
+		info.text="拖动摆放  ·  Shift + 滚轮旋转  ·  %d × %d cm  ·  %s  ·  %d°"%[v[2]*10,v[3]*10,"承重 %d kg"%v[5] if v[5] else ("悬挂绿植" if kinds[active]>=38 else "落地绿植" if kinds[active]>=29 else "休闲家具"),data[active][2]]
 
 func pack():
 	if remove.disabled: return

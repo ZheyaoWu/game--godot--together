@@ -1395,7 +1395,7 @@ func plant_at(screen):
 		var plane=Plane(Vector3.RIGHT,-4.085*wall_side) if wall_side else Plane(Vector3.BACK,-1.414)
 		if absf(plane.normal.dot(dir))>.18:
 			var hit=plane.intersects_ray(origin,dir)
-			if hit==null or hit.y<.15 or hit.y>3.42: return Vector3(9.,0.,9.)
+			if hit==null or hit.y<.15 or hit.y>tank.surface[1].position.y: return Vector3(9.,0.,9.)
 			var h=2.54 if hit.y>1.83 else 1.12
 			if wall_side: return Vector3(-4.085*wall_side,h,snappedf(hit.z,.82))
 			return Vector3((floorf(hit.x/.82)+.5)*.82,h,-1.414)

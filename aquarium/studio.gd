@@ -343,7 +343,7 @@ func balance():
 		if mass>0.:
 			var pivot_world=obj.transform*(weighted/mass)
 			center=Vector2(pivot_world.x,pivot_world.z)
-	if ceiling+lift>3.4: issue="高出水面"
+	if ceiling+lift>g.waterline()-.02: issue="高出水面"
 	touched.clear()
 	var patch=PackedVector2Array()
 	var seen={}

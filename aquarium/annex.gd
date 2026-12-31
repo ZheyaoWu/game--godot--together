@@ -41,9 +41,12 @@ func setup(g):
 			box(Vector3(LEFT,ceiling-height*.5,(ends.x+ends.y)*.5),Vector3(.23,height,ends.y-ends.x),"b8cabb")
 	box(Vector3(LEFT,(ceiling+8.75)*.5,GATE),Vector3(.23,ceiling-8.75,16),"b8cabb")
 	slider()
-	build_yard()
+	await get_tree().process_frame
+	await build_yard()
+	await get_tree().process_frame
 	choose_opening()
 	build_ward()
+	await get_tree().process_frame
 	build_nursery()
 
 func slider():
@@ -76,7 +79,8 @@ func build_yard():
 	pond.scale=Vector3.ONE*UNIT
 	court.linked=true
 	var theme=int(shop.state.vista)
-	court.build(pond,false,theme)
+	await court.build(pond,false,theme)
+	await get_tree().process_frame
 	var rail=["6c5040","3b5158","e5cda6","845534"][theme]
 	for s in [-1,1]:
 		for h in [.17,.98]:

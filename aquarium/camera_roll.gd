@@ -260,6 +260,16 @@ func _process(_dt):
 	var tank=get_parent()
 	var fixture=shop.gear.lamp
 	var mounted=not active and fixture.is_visible_in_tree() and fixture.light_energy>.001
+	var phase=fmod(shop.state.playtime,1200.)
+	var daylight=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
+	if enabled:
+		if active:
+			tank.light_path(lamp.position-Vector3.RIGHT*.06,lamp.position+Vector3.RIGHT*.06,lamp.light_color,lamp.light_energy,daylight)
+		else:
+			var strip=shop.gear.devices[2].transform
+			tank.light_path(strip*Vector3(-3.47,4.2,.18),strip*Vector3(3.47,4.2,.18),fixture.light_color,fixture.light_energy if mounted else 0.,daylight)
+	else:
+		tank.light_path(Vector3.ZERO,Vector3.ZERO,Color.BLACK,0.,daylight)
 	var p=lamp.global_position if active else (fixture.global_position if mounted else tank.sun.global_basis.z)
 	var strength=sliders[10].value*.016 if active else (.34+tank.sun.light_energy*.54+(.58*fixture.light_energy if mounted else 0.))
 	var key=Vector4(p.x,p.y,p.z,strength)

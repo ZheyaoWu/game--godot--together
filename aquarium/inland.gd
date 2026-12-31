@@ -44,6 +44,7 @@ func install(span,seed_value):
 		cabin(half)
 		woods()
 	else:
+		curtains_at(half)
 		for y in [-4.9,10.64]:
 			bar(self,Vector3(0,y,-8),Vector3(span,.85,.6),"333642")
 		for x in [-1.,-.65,.65,1.]:

@@ -1,5 +1,13 @@
 extends Node3D
 
+const FULL_DEPTH=3.60
+const SURFACE_Y=.14+FULL_DEPTH
+var optics=[]
+var panes=[]
+var pane_size=Vector3.ZERO
+# Nearest visual references: ADA Cube Garden and UNS standard tanks.
+const GLASS_MM={20:5.,40:5.,60:6.,80:8.,120:12.,180:15.,250:19.}
+var optical_key=[]
 var plants := []
 const Sill=preload("res://sill.gd")
 var light_preview=-1
@@ -75,12 +83,8 @@ func _ready():
 	box(self,Vector3(0,.11,0),Vector3(8.4,.08,3),"a7dcd4")
 	for side in [-1,1]:
 		pane(box(self,Vector3(side*4.18,2,0),Vector3(.04,3.8,3),"bdeae887"))
-		box(self,Vector3(side*4.18,3.9,0),Vector3(.055,.055,3),"dbfffacf")
-		for z in [-1.5,1.5]:
-			box(self,Vector3(side*4.18,2,z),Vector3(.045,3.8,.045),"85ded89f")
-		box(self,Vector3(0,3.9,side*1.5),Vector3(8.4,.046,.046),"befaf79f")
-	pane(box(self,Vector3(0,2,1.5),Vector3(8.36,3.8,.012),"bdfaff03"))
-	pane(box(self,Vector3(0,2,-1.505),Vector3(8.36,3.8,.012),"eaffff03"))
+		pane(box(self,Vector3(0,2,1.5*side),Vector3(8.36,3.8,.012),"bdfaff03"))
+	size_glass(Vector3(.2,.16,.14))
 	add_child(water)
 	var back = box(water,Vector3(0,1.78,-1.48),Vector3(8.34,3.28,.02),"ffffff")
 	var fx := ShaderMaterial.new()
@@ -113,24 +117,30 @@ void fragment(){
 	sheet.layers=2
 	sheet.material_override=ShaderMaterial.new()
 	sheet.material_override.shader=preload("res://shimmer.gdshader")
-	sheet.position.y=3.42
+	sheet.position.y=SURFACE_Y
 	sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.add_child(sheet)
-	box(water,Vector3(0,3.42,1.48),Vector3(8.32,.008,.012),"d8fff697")
+
 	surface = water.get_children()
 	pool = water.duplicate()
-	var clear=box(water,Vector3(0,1.78,0),Vector3(8.3,3.28,2.944),"ffffff")
+	# Nursery retains its original waterline and divider heights.
+	pool.get_child(1).position.y=3.42
+	var clear=box(water,Vector3(0,1.94,0),Vector3(8.3,FULL_DEPTH,2.944),"ffffff")
 	clear.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	clear.material_override=ShaderMaterial.new()
 	clear.material_override.shader=preload("res://water_view.gdshader")
 	clear.material_override.render_priority=-5
 	clear.layers=2
 	clear.name="ClearWater"
-	amber=box(water,Vector3(0,1.78,1.46),Vector3(8.28,3.28,.002),"ffb74400")
+	amber=box(water,Vector3(0,1.94,1.46),Vector3(8.28,FULL_DEPTH,.002),"ffb74400")
 	amber.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	amber.material_override.render_priority=10
 	pool.get_child(0).material_override=fx.duplicate()
 	surface[1].material_override=surface[1].material_override.duplicate()
+	optics.append(surface[1].material_override)
+	back.mesh=back.mesh.duplicate()
+	back.mesh.size.y=FULL_DEPTH
+	back.position.y=.14+FULL_DEPTH*.5
 	add_child(pool)
 	pool.hide()
 	for x in [-1.39,1.39]:
@@ -203,7 +213,8 @@ var hose := Node3D.new()
 var surface: Array
 
 func water_height(fraction):
-	var depth = 3.28*fraction
+	var depth = FULL_DEPTH*fraction
+	for mat in optics: mat.set_shader_parameter("water_y",.14+depth)
 	surface[1].material_override.set_shader_parameter("fill",smoothstep(.13,1.,fraction))
 	water.get_node("ClearWater").scale.y=fraction
 	water.get_node("ClearWater").position.y=.14+depth*.5
@@ -303,6 +314,7 @@ func illuminate(s,in_gallery=false):
 	if main_view:
 		var open=bool(wind_preview) if wind_preview>=0 else s.get("window_ajar",false)
 		wind_strength=move_toward(wind_strength,1. if open else 0.,get_process_delta_time()*.91)
+		if coast: coast.breeze(smoothstep(0.,1.,wind_strength))
 		for plant in plants: Sill.breeze(plant,smoothstep(0.,1.,wind_strength))
 		# Diffuse fill preserves detail in shaded foliage. Lamp and biology
 		# still use their actual programme, independent of this viewing preset.
@@ -315,7 +327,7 @@ func illuminate(s,in_gallery=false):
 		if get_viewport().get_camera_3d()!=get_child(0): morning=0.
 	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
-	surface[1].material_override.set_shader_parameter("sun",.27+.73*maxf(light,brightness))
+
 	if sediment: sediment.set_shader_parameter("sun",maxf(light*.8,brightness))
 	if in_gallery: sun.shadow_blur=1.35
 	var roam=in_gallery and int(s.vista)==3
@@ -338,10 +350,55 @@ func illuminate(s,in_gallery=false):
 	return Vector4(phase,light,glow,rain)
 
 func pane(mesh):
+	panes.append(mesh)
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://glass.gdshader")
 	mat.render_priority=6
+	mat.set_shader_parameter("pane_center",mesh.position)
+	optics.append(mat)
 	mesh.material_override=mat
+
+func size_glass(sizes):
+	if sizes==pane_size: return
+	pane_size=sizes
+	var mm=GLASS_MM.get(roundi(sizes.x*100.),10.)
+	# Keep the existing inner water/collision envelope, compensate for the
+	# different display scales along the length and depth of each room tank.
+	var dx=.00836*mm/sizes.x
+	var dz=.003*mm/sizes.z
+	for panel in panes:
+		if panel.position.x!=0.:
+			panel.position.x=signf(panel.position.x)*(4.16+dx*.5)
+			panel.mesh.size=Vector3(dx,3.76,2.96)
+		else:
+			panel.position.z=signf(panel.position.z)*(1.48+dz*.5)
+			panel.mesh.size=Vector3(8.32+dx*2.,3.76,dz)
+		panel.position.y=2.02
+		panel.material_override.set_shader_parameter("pane_center",panel.position)
+		panel.material_override.set_shader_parameter("thickness_mm",mm)
+
+# All ray calculations share the tank's local frame. Room tanks may be
+# rotated, moved onto a rack and scaled differently on all three axes.
+func current(centimetres,at,axis,strength):
+	var sizes=Vector3(float(centimetres[0]),float(centimetres[2]),float(centimetres[1]))*.01
+	size_glass(sizes)
+	for mat in optics:
+		mat.set_shader_parameter("basin",sizes)
+		mat.set_shader_parameter("jet",Vector4(at.x,at.z,axis.x,axis.z))
+		mat.set_shader_parameter("flow",strength)
+		mat.set_shader_parameter("outlet_y",at.y)
+
+func light_path(a,b,tint,gain,day):
+	var key=[a,b,tint,gain,day]
+	if key==optical_key: return
+	optical_key=key
+	var rgb=Vector3(tint.r,tint.g,tint.b)*minf(gain,2.4)
+	for mat in optics:
+		mat.set_shader_parameter("led_start",a)
+		mat.set_shader_parameter("led_end",b)
+		mat.set_shader_parameter("lamp_rgb",rgb)
+		mat.set_shader_parameter("daylight",day)
+	surface[1].material_override.set_shader_parameter("sun",.19+.81*maxf(day,minf(gain,1.)))
 
 func outlook(id,host,span,seed_value,surfaces,terrace=false):
 	var scene

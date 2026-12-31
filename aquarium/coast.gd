@@ -187,6 +187,13 @@ func sail(x,z,size):
 	boat.drift(0.,0.)
 	boats.append(boat)
 
+var curtains=[]
+func breeze(wind):
+	for drape in curtains:
+		if drape.get_meta("wind",-1.)!=wind:
+			drape.set_meta("wind",wind)
+			drape.material_override.set_shader_parameter("wind",wind)
+
 func window(span):
 	var half=span*.5
 	for y in [-4.72,10.54]:
@@ -196,16 +203,23 @@ func window(span):
 		bar(self,Vector3(side*(half-.85),3,-8),Vector3(1.8,15,.52),"ffe8bd")
 		for a in [.74,.96]:
 			bar(self,Vector3(side*(half-1.8)*a,3,-8),Vector3(.18,14.3,.27),"b57947")
+	curtains_at(half)
+	bar(self,Vector3(0,-4.08,-7.49),Vector3(span,.23,1.37),"e6ad75")
+	if span<30.: return
+	furnish(half)
+
+func curtains_at(half):
+	for side in [-1,1]:
 		var drape=QuadMesh.new()
 		drape.size=Vector2(half*.25,14.35)
 		drape.subdivide_width=84
 		drape.subdivide_depth=24
 		var cloth=ShaderMaterial.new()
 		cloth.shader=preload("res://linen.gdshader")
-		shape(self,drape,Vector3(side*(half*.86),2.86,-7.44),Vector3.ONE,cloth)
-	bar(self,Vector3(0,-4.08,-7.49),Vector3(span,.23,1.37),"e6ad75")
-	if span<30.: return
-	furnish(half)
+		cloth.set_shader_parameter("side",float(side))
+		var curtain=shape(self,drape,Vector3(side*(half*.86),2.86,-6.97),Vector3.ONE,cloth)
+		curtain.extra_cull_margin=1.6
+		curtains.append(curtain)
 
 var movable={}
 func furniture_group(id,first,center):

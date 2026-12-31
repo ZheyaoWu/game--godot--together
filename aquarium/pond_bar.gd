@@ -79,9 +79,9 @@ static func icon(parent,key,title,cb,pos,wide=42.,high=42.,captioned=false,accen
 	tex.size=Vector2.ONE*w
 	tex.position=Vector2(roundf((wide-w)*.5),9 if captioned else roundf((high-w)*.5))
 	tex.modulate=Color("113935" if accent else ("a7efd5" if captioned else "f5fff7"))
-	b.add_theme_stylebox_override("normal",surface("aceac3" if accent else ("f0fff50e" if captioned else "00000000"),12))
-	b.add_theme_stylebox_override("hover",surface("dbffd7" if accent else "73dfbd44",12,"bdffdc55"))
-	b.add_theme_stylebox_override("pressed",surface("8bd0b1" if accent else "52948499",12))
+	b.add_theme_stylebox_override("normal",surface("a6f2d2d9" if accent else ("d7fff512" if captioned else "102f30a0" if wide<=42 else "00000000"),13 if captioned else 21,"b5f9e571" if wide<=42 else "ffffff00"))
+	b.add_theme_stylebox_override("hover",surface("dbffd7ea" if accent else "176055cf",13 if captioned else 21,"beffebbc"))
+	b.add_theme_stylebox_override("pressed",surface("8bd0b1" if accent else "357a68e0",13 if captioned else 21))
 	if captioned:
 		var l=words(b,title,0,34,wide,26,13,"f6f6df")
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -130,10 +130,12 @@ func prepare(owner_shop):
 	stash.hide()
 	for p in [badge,bar,menu]:
 		add_child(p)
-		p.add_theme_stylebox_override("panel",surface("103431ed" if p!=menu else "102e2cf8",20,"bcffdf47",7))
+		p.add_theme_stylebox_override("panel",StyleBoxEmpty.new() if p==bar else surface("103332ad" if p==badge else "0a2c2bd8",23,"c2ffe360",4))
 	badge.position=Vector2(18,15)
 	badge.size=Vector2(305 if room else 354,46)
 	heading=words(badge,"",45,0,badge.size.x-55,46,15,"fff9df")
+	heading.add_theme_constant_override("outline_size",3)
+	heading.add_theme_color_override("font_outline_color",Color("0c242596"))
 	hint=words(self,"",21,65,530,22,13,"ffffff")
 	hint.add_theme_constant_override("outline_size",4)
 	hint.add_theme_color_override("font_outline_color",Color("0d2c29c7"))

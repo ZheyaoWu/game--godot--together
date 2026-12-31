@@ -58,7 +58,7 @@ func suspend_main():
 		hidden_main.append([part,part.process_mode,shown])
 		if part.get_parent()==main: part.process_mode=Node.PROCESS_MODE_DISABLED
 		if shown: part.hide()
-	shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
+	if not main.has_meta("staged"): shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
 	main.sun.show()
 
 func resume(selected):
@@ -201,7 +201,7 @@ func _ready():
 	taller=deeper*.22
 	await get_tree().process_frame
 	if progress: progress.text="正在布置房间…"
-	build_room()
+	await build_room()
 	await get_tree().process_frame
 	add_child(ui)
 	ui.layer=30
@@ -218,9 +218,11 @@ func _ready():
 	editor.setup(self)
 	add_child(annex)
 	await get_tree().process_frame
-	annex.setup(self)
+	await annex.setup(self)
+	await get_tree().process_frame
 	shell.append(annex)
 	climate.setup(self)
+	await get_tree().process_frame
 	meter.setup(self)
 	salon.setup(self)
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
@@ -241,9 +243,12 @@ func _ready():
 	tip.tooltip_text="Tab 切换光标 · 按住 Alt 临时操作"
 	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
 	look(focus)
-	overview()
+	overview(not opening)
+	await get_tree().process_frame
 	ui.add_child(nav)
 	nav.setup(self)
+	climate.visibility_changed.connect(panel_mode)
+	meter.visibility_changed.connect(panel_mode)
 	built=true
 	assembled.emit()
 	if curtain: curtain.queue_free()
@@ -311,6 +316,7 @@ func build_room():
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 	coast.position.x=mid
+	await get_tree().process_frame
 	for i in range(-6,int(extent)+8,5):
 		block(Vector3(i,10.7+taller,4+deeper*.5),Vector3(.24,.42,24.+deeper),"674632")
 		block(Vector3(i,10.46+taller,1),Vector3(.12,.05,7),"fff6cb")
@@ -415,6 +421,17 @@ func button(row,title,cb,on=false):
 	return b
 
 var alt_return=false
+var resume_look=false
+
+func panel_mode():
+	if leaving or orbit or locked or not built or not visible: return
+	if climate.visible or meter.visible:
+		resume_look=resume_look or following or alt_return
+		follow(false)
+	elif resume_look:
+		resume_look=false
+		if not nav.menu.visible and not editor.visible and not salon.panel.visible and not Input.is_key_pressed(KEY_ALT): follow(true)
+
 var following=false
 var deeper=0.
 var taller=0.
@@ -449,8 +466,8 @@ func look(tier):
 	orbit=true
 	frame()
 
-func overview():
-	follow(true)
+func overview(capture=true):
+	follow(capture)
 	walker.reset()
 	orbit=false
 	cam.fov=55
@@ -492,8 +509,16 @@ func _process(dt):
 	if hud_time<=0.: direction_buttons()
 	annex.tick(dt,feet)
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
+	var wind=smoothstep(0.,1.36,hinge.rotation.x)
+	if coast: coast.breeze(wind)
 	for plant in window_plants:
-		preload("res://sill.gd").breeze(plant,smoothstep(0.,1.36,hinge.rotation.x))
+		preload("res://sill.gd").breeze(plant,wind)
+	for id in editor.nodes:
+		if editor.kinds[id]<29: continue
+		var piece=editor.nodes[id]
+		if piece.visible:
+			var shelter=lerpf(1.,.28,smoothstep(-4.,14.,piece.position.z))
+			preload("res://sill.gd").breeze(piece.foliage,wind*shelter)
 	for lamp in lamps: lamp[1].visible=not lamp[1].get_meta("shelved",false) and not (orbit and focus==lamp[0] and tilt>.63)
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
@@ -509,6 +534,10 @@ func _process(dt):
 				if part[0]==tier: part[1].hide()
 		var lamp=bars[tier][0]
 		var light_pos=lamp.global_position
+		var display=tanks[tier]
+		var bar=display.to_local(bars[tier][1].global_position)
+		var extent_x=Vector3.RIGHT*3.37
+		display.light_path(bar-extent_x,bar+extent_x,lamp.light_color,lamp.light_energy/2.4 if data.wet and lamp.is_visible_in_tree() and bars[tier][1].is_visible_in_tree() else 0.,weather.y)
 		var key=Vector4(light_pos.x,light_pos.y,light_pos.z,lamp.light_energy*.49 if lamp.is_visible_in_tree() else 0.)
 		var tint=lamp.light_color
 		if skin_keys.get(tier)==[key,tint]: continue
@@ -529,8 +558,13 @@ func _process(dt):
 		get_parent().beams.hide()
 		for lamp in lamps: lamp[1].hide()
 		return
-	var v=Vector3(int(preload("res://preferences.gd").held(KEY_D))-int(preload("res://preferences.gd").held(KEY_A)),0,int(preload("res://preferences.gd").held(KEY_S))-int(preload("res://preferences.gd").held(KEY_W)))
-	if alt_return or climate.visible or meter.visible or nav.menu.visible: v=Vector3.ZERO
+	const P=preload("res://preferences.gd")
+	var v=Vector3(int(P.held(KEY_D))-int(P.held(KEY_A)),0,int(P.held(KEY_S))-int(P.held(KEY_W)))
+	if not orbit:
+		v.x+=int(Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_LEFT))
+		v.z+=int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))
+		v=v.sign()
+	if nav.menu.visible or (orbit and (climate.visible or meter.visible)): v=Vector3.ZERO
 	if v.length_squared()>0 and orbit: toggle()
 	if not orbit:
 		var fast=preload("res://preferences.gd").held(KEY_SHIFT)
@@ -545,21 +579,29 @@ func _process(dt):
 		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
 	if hud_time>0.: return
 	hud_time=.12
-	const P=preload("res://preferences.gd")
 	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]
 
 func _input(e):
-	if nav.menu.visible: return
 	if leaving or not built or locked: return
 	if salon.panel.visible:
 		if e.is_action_pressed("ui_cancel"):
 			salon.close()
 			get_viewport().set_input_as_handled()
 		return
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_G and not editor.visible and not climate.visible and not meter.visible:
-		get_viewport().set_input_as_handled()
-		enter_yard()
-		return
+	if e is InputEventKey and not editor.visible:
+		if not orbit and e.keycode in [KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT] and not nav.menu.visible:
+			get_viewport().set_input_as_handled()
+			return
+		if (climate.visible or meter.visible) and e.pressed and e.keycode==KEY_TAB:
+			climate.hide()
+			meter.hide()
+			if not orbit: follow(true)
+			get_viewport().set_input_as_handled()
+			return
+		if (not orbit or e.keycode==KEY_G) and nav.shortcut(e):
+			get_viewport().set_input_as_handled()
+			return
+	if nav.menu.visible: return
 	if not orbit and not editor.visible and not climate.visible and not meter.visible:
 		if e is InputEventKey and e.keycode==KEY_ALT and not e.echo:
 			if e.pressed:
@@ -597,6 +639,8 @@ func _unhandled_input(e):
 			return
 		back()
 		return
+	if not orbit and (climate.visible or meter.visible or not following):
+		if e is InputEventMouseMotion or climate.visible or meter.visible: return
 	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
 		if orbit:
 			yaw-=e.relative.x*.007

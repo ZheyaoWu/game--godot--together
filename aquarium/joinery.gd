@@ -1,5 +1,6 @@
 extends Node3D
 
+var foliage
 var rpm=7.
 var heads=[]
 var rotor
@@ -53,6 +54,9 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=29:
+		foliage=preload("res://botanical.gd").new().build_plant(self,i,v)
+		return
 	if i>=26:
 		part(self,0,h*.5,0,w-.24,h-.36,d-.24,b)
 		for y in [.24,h-.13]: part(self,0,y,0,w,.26,d,a)

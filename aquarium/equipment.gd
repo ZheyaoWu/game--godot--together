@@ -163,7 +163,7 @@ func level_step(dt):
 	var s=shop.state
 	if not s.wet or shop.elapsed>=0: return
 	var desired=s.get("level",1.)
-	var current=(tank.surface[1].position.y-.14)/3.28
+	var current=(tank.surface[1].position.y-.14)/tank.FULL_DEPTH
 	var v=move_toward(current,desired,.05*dt) if dt>0. else desired
 	if absf(v-current)>.0000001: tank.water_height(v)
 	for f in shop.previews.values(): f.ceiling=tank.surface[1].position.y
@@ -293,8 +293,7 @@ func sync():
 	for i in devices.size():
 		devices[i].visible=not shop.viewing and owned(i)
 		if shop.garden.studio.mount!=i: place(i,s.mounts[i])
-	var outlet=devices[0].transform*Vector3(.19,3.13,.38)
-	tank.surface[1].material_override.set_shader_parameter("flow_source",Vector2(outlet.x,outlet.z) if s.devices[0] else Vector2(20,20))
+	update_return()
 	shop.garden.terrain.material.set_shader_parameter("wet",float(s.wet and not shop.garden.editing))
 	for i in devices.size():
 		var hide_mesh=s.hide_gear or i in s.concealed
@@ -326,6 +325,13 @@ func offer(title,desc,price,locked,callback):
 	b.disabled=locked!=""
 	return b
 
+func update_return():
+	var s=shop.state
+	var tier=int(s.tier)
+	var rate=FLOW[int(s.filter_size)]*[1.,1.35,1.72][int(s.filter_type)] if s.devices[0] else 0.
+	var nozzle=devices[0].transform
+	tank.current(SIZE[tier].split("×"),nozzle*Vector3(.19,3.13,.38),nozzle.basis.z,rate/FLOW[tier])
+
 func place(i,data):
 	var wall=int(data[0])
 	var d=devices[i]
@@ -335,6 +341,7 @@ func place(i,data):
 		data[2]=0.
 		instruments.gauges.rotation.y=-d.rotation.y
 	d.position=Basis(Vector3.UP,d.rotation.y)*Vector3(data[1],data[2],-1.5 if wall%2==0 else -4.18)
+	if i==0 and shop.garden.studio.mount==0: update_return()
 
 func placement(b,i):
 	b.size.x=133
