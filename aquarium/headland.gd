@@ -1,6 +1,6 @@
 extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
-var batches=[[],[],[],[],[],[],[]]
+var batches=[[],[],[],[],[],[],[],[]]
 var outcrops=[]
 var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -53,14 +53,14 @@ func base(left,right,start,end):
 	piece(Vector3((right+left)*.5,-5.48,(start+end)*.5),Vector3(right-left+.48,.41,end-start+.48),"bfab87")
 
 func shutter(x,z,index):
-	var tint=["387370","417674","33635c","386668"][index]
+	var tint=["355865","345762","426363","375762"][index]
 	var flower=["ed4777","fff6df","e4496c","fe9061"][index]
 	piece(Vector3(x-.25,3.5,z),Vector3(.29,7.6,6.5),"563f33")
 	for s in [-1,1]:
 		piece(Vector3(x-.52,3.5,z+s*3.04),Vector3(.45,7.8,.36),"ac6744")
 		piece(Vector3(x-.52,3.5+s*3.82,z),Vector3(.54,.39,6.85),"f5d3a0")
 		for i in 13:
-			piece(Vector3(x-.43,.23+i*.54,z+s*1.5),Vector3(.28,.44,2.64),tint,Vector3(0,0,.46))
+			fitting(6,Vector3(x-.49,.23+i*.54,z+s*1.5),Vector3(.28,.44,2.64),tint,Vector3(0,0,.46))
 	piece(Vector3(x-.59,3.5,z),Vector3(.37,7.4,.28),"784431")
 	for s in [-1,1]:
 		for y in [.44,6.64]:
@@ -72,6 +72,11 @@ func shutter(x,z,index):
 				fitting(4,Vector3(x-.825,y,z+side*dz),Vector3(.105,.094,.105),"cdab78",Vector3(0,0,PI*.5))
 	fitting(5,Vector3(x-.61,7.66,z),Vector3(1.23,.26,7.33),"deccaa")
 	fitting(6,Vector3(x-.66,7.82,z),Vector3(1.31,.094,7.46),"796454")
+	for side in [-1.,1.]:
+		for k in [1.,2.87]:
+			fitting(6,Vector3(x-.717,3.5,z+side*k),Vector3(.11,7.18,.135),tint)
+		fitting(6,Vector3(x-.72,3.49,z+side*1.53),Vector3(.16,.24,2.81),tint)
+	fitting(7,Vector3(x-.65,-.56,z),Vector3(1.48,.24,7.29),"dbc9aa")
 	if index==2: return
 	piece(Vector3(x-.85,-.83,z),Vector3(1.46,1.09,6.97),"ac5234")
 	piece(Vector3(x-.85,-.36,z),Vector3(1.68,.24,7.26),"e18d5d")
@@ -110,6 +115,48 @@ func lantern(x,z):
 	glow.light_energy=1.22
 	glow.light_specular=.48
 
+func loggia(x):
+	var branches=preload("res://copse.gd").new()
+	var random=RandomNumberGenerator.new()
+	random.seed=30177
+	# Recessed soffit between limestone fascia and the existing glass rail.
+	fitting(7,Vector3(x-5.38,9.57,8.),Vector3(.39,.57,20.9),"eadcc6")
+	fitting(6,Vector3(x-5.36,9.22,8.),Vector3(.42,.137,20.8),"503c32")
+	for side in [-1.,1.]:
+		var z=8.+side*10.17
+		fitting(7,Vector3(x-2.79,9.57,z),Vector3(4.98,.57,.56),"e1d3bd")
+		fitting(6,Vector3(x-2.71,9.21,z),Vector3(5.04,.14,.53),"564237")
+		fitting(4,Vector3(x-4.64,9.21,8.+side*9.77),Vector3(.116,.36,.116),"ae8651")
+	for j in 29:
+		var z=8.+(j-14)*.69
+		fitting(6,Vector3(x-2.77,9.5,z),Vector3(5.11,.41,.239),"805b3e")
+		if j%7==0:
+			fitting(4,Vector3(x-3.32,9.272,z),Vector3(.26,.07,.26),"443e39")
+			fitting(2,Vector3(x-3.32,9.225,z),Vector3(.16,.03,.16),"ffe0ad")
+	# Clusters of three papery bracts gather at the sunlit tips.
+	for j in 34:
+		var z=-2.14+.61*j
+		var t=absf(z-8.)*.097
+		var base=Vector3(x-5.29,9.94,z)
+		branches.limb(base+Vector3(.54,-.38,0.),base,.081)
+		var count=int(2.+pow(t,3.)*random.randf_range(3.,12.))
+		for i in count:
+			var q=base+Vector3(-.31-.17*sin(i*1.33),.27-.32*i,.26*cos(i*1.12+j))
+			if i>0: branches.limb(base+Vector3(-.31-.17*sin((i-1)*1.33),.59-.32*i,.26*cos((i-1)*1.12+j)),q,.054)
+			else: branches.limb(base,q,.067)
+			branches.cluster(q,Vector3(1.39,1.67,1.45),Color(["506432","475b34","7c8a42"][i%3]),4)
+			if random.randf()>.32+.44*t: continue
+			for k in 7:
+				var bud=q+Vector3(-.33-.13*sin(k),.39*sin(2.4*k),.43*cos(2.4*k))
+				var hue=["cf3553","eb5874","cc3159","e86266"][(k+j)%4]
+				for l in 3:
+					var a=l*TAU/3.+k
+					piece(bud+Vector3(-.065,sin(a)*.085,cos(a)*.085),Vector3(.087,.145,.27),hue,Vector3(-a,.51,.28),true)
+				piece(bud+Vector3.LEFT*.094,Vector3.ONE*.064,"ffe5a5",Vector3.ZERO,true)
+	var foliage=ShaderMaterial.new()
+	foliage.shader=preload("res://sprigs.gdshader")
+	branches.bake(self,foliage,true)
+
 func facade(x,start,end,top,doors):
 	var length=end-start
 	var mid=(start+end)*.5
@@ -120,13 +167,19 @@ func facade(x,start,end,top,doors):
 		if width<=0.: continue
 		var low=8.83 if doors and is_equal_approx(bounds.x,-.2) else -5.11
 		var center=(bounds.x+bounds.y)*.5
-		fitting(5,Vector3(x-.177,(top+low)*.5,center),Vector3(.103,top-low,width),"e2d4bc")
+		fitting(5,Vector3(x-.177,(top+low)*.5,center),Vector3(.103,top-low,width),"806e5c")
+		# Independent dressed stone courses leave a real joint to the backing wall.
+		var rows=ceili((top-low)/3.65)
+		var rise=(top-low)/rows
+		for j in rows:
+			var cols=maxi(1,roundi(width/5.2))
+			for i in cols:
+				var dye=Color("dfd2bd").darkened(.044*sin(i*12.6+j*2.4+center))
+				fitting(7,Vector3(x-.251,low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
 		for y in [low+.21,top-.95]:
 			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")
-		if low>0.: continue
-		for i in int((top-low-1.)/1.3):
-			fitting(5,Vector3(x-.229,low+.52+1.3*i,center),Vector3(.017,.023,width),"b3a48d")
 	if doors:
+		loggia(x)
 		for z in [-1.32,17.32]:
 			if z<end-.55: lantern(x,z)
 		fitting(6,Vector3(x-.76,9.08,8.),Vector3(1.52,.28,17.78),"5e4333")

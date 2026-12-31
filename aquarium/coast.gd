@@ -221,6 +221,44 @@ func window(span):
 	bar(self,Vector3(0,-4.08,-7.49),Vector3(span,.23,1.37),"e6ad75")
 	if span<30.: return
 	furnish(half)
+	window_grove(half)
+
+func window_grove(half):
+	var grove=preload("res://copse.gd").new()
+	var gen=RandomNumberGenerator.new()
+	gen.seed=7257
+	# The front edge of the crown stays outside the arc of the top-hung glass.
+	var reach=window_head+.92
+	for side in [-1.,1.]:
+		var x=side*(half+.72)
+		var t=(reach+7.)/(-8.-bank(x,1.).z)
+		var base=bank(x,t)-Vector3.UP*1.21
+		var elbow=Vector3(x-side*2.28,.83,base.z-.6)
+		var fork=Vector3(x-side*5.23,window_head*.45,base.z+.31)
+		var knot=base.lerp(elbow,.66)+Vector3(side*1.31,.39,-.66)
+		grove.limb(base,knot,2.92)
+		grove.limb(knot,elbow,2.24)
+		grove.limb(elbow,fork,1.75)
+		for i in 13:
+			var f=i/12.
+			var a=fork.lerp(elbow,.57*f)
+			var b=a+Vector3(-side*(.37+f*half*.142),3.78+.76*cos(2.*i),3.1*sin(i*2.4))
+			var end=b+Vector3(-side*(.84+f*half*.139),3.56*sin(i*1.52)+1.38,.82*cos(i*2.17))
+			grove.limb(a,b,.85)
+			grove.limb(b,end,.47)
+			for j in 7:
+				var arm=end.lerp(b,.36)
+				var q=end+Vector3(2.86*cos(j*2.4),gen.randf_range(-.8,2.26),2.62*sin(j*2.4))
+				grove.limb(arm,q,.181)
+				for k in 4:
+					var p=q+Vector3(1.86*cos(k*2.4+j),gen.randf_range(-1.14,1.2),1.71*sin(k*2.4+j))
+					p.z=minf(p.z,-7.28-reach-3.56)
+					grove.limb(q,p,.066)
+					var hue=Color(["53672f","465633","798146","7a8937","44552d"][gen.randi_range(0,4)])
+					grove.cluster(p,Vector3(4.8,3.75,4.09),hue,4 if k%2 else 1)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://sprigs.gdshader")
+	grove.bake(self,mat,true)
 
 func curtains_at(half):
 	for side in [-1,1]:

@@ -137,22 +137,29 @@ func crown():
 	if meshes.has("crown"): return meshes.crown
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 69:
-		var t=(j+.5)/69.
-		var y=2.*t-1.
+	# Short fans face different directions so their edges do not line up in profile.
+	var r=RandomNumberGenerator.new()
+	r.seed=75323
+	for j in 52:
+		var y=2.*(j+.5)/52.-1.
 		var side=Vector3(cos(j*2.4),0.,sin(j*2.4))
 		var forward=side*sqrt(1.-y*y)+Vector3.UP*y
-		var right=side.cross(Vector3.UP)
+		var right=side.cross(Vector3.UP).rotated(forward,r.randf_range(-PI,PI))
 		var up=right.cross(forward)
-		var m=forward*(.74+.15*cos(j*8.19))
-		var end=m+forward*.27+Vector3.UP*.16
-		for s in [-1.,1.]:
-			var tip=m+right*s*(.34+.094*cos(j*5.8))+up*.18
-			for i in [0,1,2,1,3,2]:
-				var p=[m-up*.38-forward*.24,m+right*s*.23-up*.19,end,tip][i]
-				st.set_normal((forward+Vector3.UP*.31+right*s*.26).normalized())
-				st.set_uv([Vector2(0,0),Vector2(s,0),Vector2(0,1),Vector2(s,1)][i])
-				st.add_vertex(p)
+		var m=forward*r.randf_range(.37,.74)
+		for k in 3:
+			var dir=(forward*.71+up.rotated(forward,k*2.094)).normalized()
+			var across=dir.cross(forward).normalized().rotated(dir,r.randf_range(-.9,.9))
+			var tip=m+dir*r.randf_range(.46,.74)
+			var middle=m.lerp(tip,.52)
+			var width=r.randf_range(.15,.29)
+			var normal=(forward+dir*.31+Vector3.UP*.19).normalized()
+			for s in [-1.,1.]:
+				var edge=middle+across*width*s
+				st.set_normal((normal+across*.38*s).normalized())
+				for i in [0,1,2,1,3,2]:
+					st.set_uv([Vector2(0,0),Vector2(s,.19),Vector2(0,1),Vector2(s,.81)][i])
+					st.add_vertex([m,edge-dir*.16,tip,edge+dir*.16][i])
 	var mesh=st.commit()
 	meshes.crown=mesh
 	return mesh

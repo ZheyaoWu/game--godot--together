@@ -209,6 +209,13 @@ func bake():
 				mesh.bottom_radius=.36
 				mesh.height=1.
 				mesh.radial_segments=24
+			5:
+				mesh=CylinderMesh.new()
+				mesh.height=1.
+				mesh.radial_segments=96
+				mesh.rings=1
+			6:
+				mesh=folded_linen()
 			3:
 				mesh=SphereMesh.new()
 				mesh.radial_segments=48
@@ -222,7 +229,8 @@ func bake():
 		if key>=10:
 			var opal=ShaderMaterial.new()
 			opal.shader=preload("res://opal.gdshader")
-			mesh.material=opal
+			if mesh is ArrayMesh: mesh.surface_set_material(0,opal)
+			else: mesh.material=opal
 		if key>=20:
 			var relief=ShaderMaterial.new()
 			relief.shader=preload("res://plaster.gdshader")
@@ -232,6 +240,10 @@ func bake():
 			finish.shader=preload("res://villa_finish.gdshader")
 			finish.set_shader_parameter("kind",0 if key==4 else 2)
 			mesh.material=finish
+		elif key==5:
+			var painting=ShaderMaterial.new()
+			painting.shader=preload("res://harbour.gdshader")
+			mesh.material=painting
 		elif key<10: mesh.material=mat
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
@@ -244,7 +256,7 @@ func bake():
 		var batch=MultiMeshInstance3D.new()
 		zone.add_child(batch)
 		batch.multimesh=mm
-		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key>=10 or key in [0,4]: batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func pendants(p,n):
 	preload("res://luminaire.gd").new().cluster(zone,p,n)
@@ -259,12 +271,46 @@ func vine(p,seed):
 
 func medallion(p,r):
 	for i in 3:
-		piece(3,p-Vector3.BACK*i*.078,Vector3(r*2.-i*.18,r*2.-i*.18,.16),[palette[1],palette[4],"24564e"][i])
-	piece(3,p+Vector3(-.28,.29,-.11)*r,Vector3(r*.57,r*.57,.1),"ffdc90",Vector3.ZERO,true)
-	for i in 3:
-		var side=i-1
-		var q=p+Vector3(side*r*.35,-r*(.04+i*.11),-.36-i*.066)
-		piece(3,q,Vector3(r*(1.1 if not side else .84),.36*r,.11),["63867a","84b4a2","c6d6ab"][i],Vector3(0,0,.13*(1-i)))
+		piece(3,p-Vector3.BACK*i*.078,Vector3(r*2.-i*.18,r*2.-i*.18,.16),[palette[1],palette[4],"473122"][i])
+	piece(5,p-Vector3.BACK*.245,Vector3(2.*r-.43,.07,2.*r-.43),"ffffff",Vector3(-PI*.5,0,0))
+
+func folded_linen():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 97:
+		var angle=i*TAU/96.
+		var d=Vector3(cos(angle),0,sin(angle))
+		var r=.51 if i%2 else .47
+		for j in 2:
+			st.set_normal((d.rotated(Vector3.UP,.22 if i%2 else -.22)+Vector3.UP*.32).normalized())
+			st.add_vertex(d*r*(.61 if j else 1.)+Vector3.UP*(j-.5))
+		if i:
+			for n in [0,2,3,0,3,1]: st.add_index((i-1)*2+n)
+	return st.commit()
+
+func pool_of_light(p,dye,radius,energy):
+	var bulb=OmniLight3D.new()
+	zone.add_child(bulb)
+	bulb.position=p
+	bulb.light_color=Color(dye)
+	bulb.omni_range=radius
+	bulb.light_energy=energy
+	bulb.light_specular=.34
+	bulb.omni_attenuation=.88
+
+func lamp(p):
+	for y in [.05,.18,1.18,1.46,1.61]:
+		var width=.83 if y<1. else .31
+		piece(3,p+Vector3.UP*y,Vector3(width,.11,width),palette[4])
+	piece(3,p+Vector3.UP*.68,Vector3(.83,1.09,.83),palette[2])
+	for i in 26:
+		var a=TAU*i/26.
+		piece(3,p+Vector3(.35*cos(a),.68,.35*sin(a)),Vector3(.15,.82,.15),palette[2])
+	piece(2,p+Vector3.UP*1.56,Vector3(.129,.96,.129),palette[4])
+	piece(6,p+Vector3.UP*2.37,Vector3(1.67,1.24,1.67),"ffdda2",Vector3.ZERO,true)
+	piece(3,p+Vector3.UP*2.98,Vector3(1.02,.044,1.02),palette[4])
+	piece(3,p+Vector3.UP*3.05,Vector3.ONE*.123,palette[4])
+	pool_of_light(p+Vector3(.0,1.67,-.42),"ffc080",6.5,2.17)
 
 func wing(w,h,d,nursery):
 	var z0=-8. if nursery else 0.
@@ -319,30 +365,47 @@ func wing(w,h,d,nursery):
 # Narrow console under the relief. Stays within the wall margin.
 func console(p,w):
 	var length_v=minf(w*.83,12.6)
-	var anchor=p+Vector3(0,-4.85,-.47)
-	box(anchor,Vector3(length_v,1.41,.69),palette[1])
-	box(anchor+Vector3(0,.77,-.04),Vector3(length_v+.21,.15,.85),palette[2])
-	box(anchor+Vector3(0,-.73,-.34),Vector3(length_v-.27,.049,.085),"ffcf84",true)
+	var anchor=p+Vector3(0,-4.85,-.689)
+	box(anchor,Vector3(length_v,1.41,1.17),palette[1])
+	box(anchor+Vector3(0,.77,-.04),Vector3(length_v+.21,.15,1.39),palette[2])
+	box(anchor+Vector3(0,-.73,-.59),Vector3(length_v-.27,.049,.085),"ffcf84",true)
 	for j in 3:
-		var drawer=anchor+Vector3((j-1)*length_v/3.,0,-.37)
+		var drawer=anchor+Vector3((j-1)*length_v/3.,0,-.624)
 		box(drawer,Vector3(length_v/3.-.053,1.30,.088),palette[0])
 		piece(4,drawer+Vector3(0,.36,-.077),Vector3(.96,.065,.12),palette[4])
-	for side in [-1.,1.]:
-		var vase=anchor+Vector3(side*length_v*.36,.84,0)
-		for k in 2:
-			var h=1.04 if k==0 else .63
-			var base=vase+Vector3(-side*.71*k,0.,0.)
-			piece(3,base+Vector3.UP*.37*h,Vector3(.69,.85*h,.63),palette[2 if k==0 else 5])
-			piece(2,base+Vector3.UP*.84*h,Vector3(.25,.43*h,.25),palette[2 if k==0 else 5])
-			piece(3,base+Vector3.UP*1.06*h,Vector3(.26,.048,.26),palette[4])
-		for j in 3:
-			var axis=Vector3(.34*side*(j-1),1.,.026).normalized()
-			var rot=Vector3(0,0,-atan2(axis.x,axis.y))
-			var stem=vase+Vector3.UP*1.04
-			piece(0,stem+axis*.67,Vector3(.028,1.4,.028),"695232",rot)
-			for n in 5:
-				var sign_x=1 if n%2 else -1
-				piece(1,stem+axis*(.47+n*.21)+Vector3(.129*sign_x,0.,0.),Vector3(.15,.39,.075),palette[5],Vector3(.2,j*.32,sign_x*-.87))
+	var ledge=anchor+Vector3(0,.848,.0)
+	lamp(ledge+Vector3(length_v*.345,0.,0.))
+	for i in 4:
+		var center=ledge+Vector3(.41+.041*sin(2.*i),.097+.194*i,-.017)
+		var cover=["773c2c","f7e4b8","314a4c","bd8748"][i]
+		var width=1.42-.09*i
+		var rot=Vector3(0,.103*cos(i*2.34),0)
+		piece(0,center,Vector3(width-.032,.151,.719),"ead9b6",rot)
+		for sign_y in [-1.,1.]: piece(0,center+Vector3.UP*sign_y*.085,Vector3(width,.023,.78),cover,rot)
+		piece(0,center+Basis.from_euler(rot)*Vector3(0,0,-.378),Vector3(width,.185,.049),cover,rot)
+	pool_of_light(anchor+Vector3(0,-1.08,-.56),"ffc07b",7.9,1.72)
+	pool_of_light(p+Vector3(0,4.32,-2.6),"ffe2b6",9.9,5.3)
+	bouquet(anchor+Vector3(-length_v*.36,.84,0))
+
+func bouquet(vase):
+	var side=-1.
+	for k in 2:
+		var h=1.04 if k==0 else .63
+		var base=vase+Vector3(-side*.71*k,0.,0.)
+		piece(3,base+Vector3.UP*.37*h,Vector3(.69,.85*h,.63),palette[2 if k==0 else 5])
+		piece(2,base+Vector3.UP*.84*h,Vector3(.25,.43*h,.25),palette[2 if k==0 else 5])
+		piece(3,base+Vector3.UP*1.06*h,Vector3(.26,.048,.26),palette[4])
+	for j in 3:
+		var axis=Vector3(.34*side*(j-1),1.,.026).normalized()
+		var rot=Vector3(0,0,-atan2(axis.x,axis.y))
+		var stem=vase+Vector3.UP*1.04
+		for k in 7:
+			var a=k*2.4
+			piece(3,stem+axis*1.39+Vector3(.17*cos(a),.146*sin(a),-.094),Vector3(.23,.35,.23),"fff4dc",Vector3(.27,a,a))
+		piece(0,stem+axis*.67,Vector3(.028,1.4,.028),"695232",rot)
+		for n in 5:
+			var sign_x=1 if n%2 else -1
+			piece(1,stem+axis*(.47+n*.21)+Vector3(.129*sign_x,0.,0.),Vector3(.15,.39,.075),palette[5],Vector3(.2,j*.32,sign_x*-.87))
 
 func dress_lounge(x,top,back):
 	var fill=OmniLight3D.new()

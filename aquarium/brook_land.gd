@@ -21,6 +21,8 @@ const LIMIT=160.
 const BANK_LIMIT=27.
 var climate=0
 var relief=1.
+var understory=preload("res://understory.gd").new()
+var erosion=FastNoiseLite.new()
 var brush="586b32"
 
 func path_x(side,z):
@@ -144,7 +146,13 @@ func bottom_at(x:float,z:float,offset:float) -> float:
 	var bank=lerpf(inner,maxf(.24,shelf),smoothstep(1.04,1.62,absf(offset))*smoothstep(8.,19.,ax))
 	bank=lerpf(bank,trail,smoothstep(-4.,-1.,u)*(1.-smoothstep(1.,6.,u)))
 	var folded=sin(.071*z+.096*ax+side)+.43*sin(.29*ax-.22*z)+.18*cos(.73*z+.55*ax)
-	return bank+smoothstep(27.,81.,ax)*(7.+relief*(11.+6.*folded)+3.*ridge)
+	var soil=erosion.get_noise_2d(x*5.,z*5.)
+	bank+=smoothstep(1.,1.38,absf(offset))*(.046+.41*smoothstep(.67,3.,absf(u)))*soil
+	if ax<27.: return bank
+	var fold=erosion.get_noise_2d(x*.63,z*.53)
+	var cliff=1.-absf(erosion.get_noise_2d(x,z*.83))
+	var ridge_height=7.+relief*(9.+5.*folded+13.*fold+5.*cliff*cliff)+3.*ridge
+	return bank+smoothstep(27.,78.+11.*fold,ax)*maxf(3.,ridge_height)+smoothstep(28.,48.,ax)*soil*1.8
 
 func channel_floor(x,z,offset):
 	var r=absf(offset)
@@ -180,7 +188,20 @@ func piece(kind,p,scale_v,tint,rot=Vector3.ZERO):
 			p.x=signf(p.x)*(BANK_LIMIT+scale_v.x+.8)
 			p.y=ground(p.x,p.z)-.12
 		trunks.append([p,maxf(scale_v.x,scale_v.z)*.93])
-	if kind=="boulder" and scale_v.x>.31: kind="crag"
+	if kind=="boulder" and scale_v.x>.31:
+		kind="crag"
+		if scale_v.y>1.5:
+			# Split slab faces and a skirt of talus at the foot of each exposure.
+			if not batches.has(kind): batches[kind]=[]
+			for j in 7:
+				var a=j*2.4+p.z
+				var size=.18+.26*(.5+.5*cos(3.*a))
+				var v=scale_v*Vector3(size, size*(.49+.42*sin(a)+.37),size*1.32)
+				if absf(p.x)<BANK_LIMIT: v.y=minf(.72,v.y)
+				var q=p+Vector3(.83*cos(a)*scale_v.x,0.,.87*sin(a)*scale_v.z)
+				q.y=ground(q.x,q.z)-.19*v.y
+				if absf(q.x-path_x(signf(q.x),q.z))>v.x+1.:
+					batches[kind].append([Transform3D(Basis.from_euler(Vector3(.23,a,.19)).scaled_local(v),q),Color(tint).darkened(.14*sin(a))])
 	if kind=="leaf" and scale_v.x>.24 and scale_v.y>.14:
 		kind="crown"
 	if not batches.has(kind): batches[kind]=[]
@@ -190,8 +211,13 @@ func piece(kind,p,scale_v,tint,rot=Vector3.ZERO):
 		for j in 4:
 			var a=j*2.4+p.x
 			var q=p+Vector3(.81*cos(a),.52*sin(a*2.),.82*sin(a))*scale_v
+			if absf(q.x-path_x(signf(q.x),q.z))<scale_v.x+.93 and q.y-scale_v.y<ground(q.x,q.z)+2.05: continue
 			var shade=Color(tint).lightened(.09*maxf(0.,sin(a*2.)))
-			batches[kind].append([Transform3D(Basis.from_euler(Vector3(.2,a,.23)).scaled_local(scale_v*(.33+.14*cos(a*3.))),q),shade])
+			var tilt=Basis.from_euler(Vector3(.59*cos(a),a,.51*sin(a)))
+			batches[kind].append([Transform3D(tilt.scaled_local(scale_v*(.33+.14*cos(a*3.))),q),shade])
+			if j%2==1:
+				if not batches.has("shoot"): batches.shoot=[]
+				batches.shoot.append([Transform3D(tilt.scaled_local(scale_v*.65),q),shade.srgb_to_linear()])
 
 func limb(a,b,r,tint):
 	var y=(b-a).normalized()
@@ -201,7 +227,9 @@ func limb(a,b,r,tint):
 func flush():
 	for key in batches:
 		var mesh
-		if key=="crown": mesh=flora.crown()
+		if key in ["scree","tuft","herbage","duff","rice"]: mesh=understory.mesh_for(key)
+		elif key=="shoot": mesh=preload("res://copse.gd").spray(4)
+		elif key=="crown": mesh=flora.crown()
 		elif key=="blade": mesh=flora.rosette_blade()
 		elif key in ["timber","scar"]: mesh=BoxMesh.new()
 		elif key in ["willow","ribbon","whorl","pondweed","sedge"]:
@@ -217,8 +245,8 @@ func flush():
 			mesh=SphereMesh.new()
 			mesh.radius=1.
 			mesh.height=2.
-			mesh.radial_segments=22 if key=="crag" else 9 if key=="boulder" else 6
-			mesh.rings=13 if key=="crag" else 4 if key=="boulder" else 3
+			mesh.radial_segments=29 if key=="crag" else 9 if key=="boulder" else 6
+			mesh.rings=18 if key=="crag" else 4 if key=="boulder" else 3
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.94
@@ -226,18 +254,33 @@ func flush():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
-		mm.use_custom_data=key in ["petal","blade"]
+		mm.use_custom_data=key in ["petal","blade","shoot"]
 		mm.mesh=mesh
 		mm.instance_count=batches[key].size()
 		for j in mm.instance_count:
 			var pair=batches[key][j]
 			mm.set_instance_transform(j,pair[0])
-			mm.set_instance_color(j,pair[1])
+			if key=="shoot": mm.set_instance_custom_data(j,pair[1])
+			else: mm.set_instance_color(j,pair[1])
 			if key in ["petal","blade"] and pair[0].origin.y<0.:
 				var v=current(pair[0].origin)
 				mm.set_instance_custom_data(j,Color(v.x,v.z,1.,0.))
 		var patch=MultiMeshInstance3D.new()
 		patch.multimesh=mm
+		if key in ["scree","tuft","herbage","duff","rice"]:
+			patch.visibility_range_end=32. if key in ["scree","duff"] else 47.
+			patch.visibility_range_end_margin=4.
+			patch.material_override=ShaderMaterial.new()
+			patch.material_override.shader=preload("res://understory.gdshader")
+			patch.material_override.set_shader_parameter("mineral",key=="scree")
+			patch.material_override.set_shader_parameter("fallen",key=="duff")
+			if key=="duff": patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key=="shoot":
+			patch.visibility_range_end=43.
+			patch.visibility_range_end_margin=4.
+			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			patch.material_override=ShaderMaterial.new()
+			patch.material_override.shader=preload("res://sprigs.gdshader")
 		if key=="crown":
 			patch.material_override=ShaderMaterial.new()
 			patch.material_override.shader=preload("res://river_crown.gdshader")
@@ -262,15 +305,22 @@ func tree_at(x,z):
 	var base=Vector3(x,ground(x,z)-.32,z)
 	var h=rand(5.,15.)
 	var r=h*rand(.018,.04)
+	if absf(x-path_x(signf(x),z))<6.8:
+		h=maxf(h,ground(path_x(signf(x),z),z)-base.y+9.1)
 	var wood=["795037","513d39","674332","956844"][rng.randi()%4]
 	var top=base+Vector3(rand(-.85,.85),h,rand(-.75,.75))
-	limb(base,top,r,wood)
+	var kink=Vector3(sin(x+z),0.,cos(z*1.41))*.78
+	var fork=base.lerp(top,.41)+kink*.46
+	var elbow=base.lerp(top,.76)-kink*.34
+	limb(base,fork+Vector3.UP*.045,r,wood)
+	limb(fork-Vector3.UP*.055,elbow+Vector3.UP*.045,r*.73,wood)
+	limb(elbow-Vector3.UP*.05,top,r*.53,wood)
 	if absf(x)<BANK_LIMIT+1.: trunks.append([base,r])
 	if not local and absf(x)<19. and cos(z*3.71)>.22: Reach.fringe(self,base,top,r)
 	for j in 4:
 		var root=base+Vector3.FORWARD.rotated(Vector3.UP,j*1.57+rand(0.,.6))*r*3.
 		root.y=ground(root.x,root.z)-.16
-		limb(base+Vector3.UP*r*3.,root,r*.52,wood)
+		limb(base+Vector3.UP*r*2.32,root,r*.39,wood)
 	if rng.randf()<.34 and local:
 		for j in 4:
 			var size=h*(.197-.032*j)
@@ -279,9 +329,16 @@ func tree_at(x,z):
 		for j in 6:
 			var axis=Vector3.FORWARD.rotated(Vector3.UP,j*2.4+x)
 			var tip=base.lerp(top,rand(.66,.99))+axis*rand(.55,2.6)
-			limb(base.lerp(top,.44+.07*j),tip,r*.45,wood)
-			var s=rand(1.9,3.6)
-			piece("leaf",tip,Vector3(s,s*.63,s*.93),["508346","357250","95b640","638f3d","78aa4a"][rng.randi()%5],Vector3(.1,j,.14))
+			var junction=fork.lerp(elbow,.097*j)
+			var crook=junction.lerp(tip,.56)+axis*.34
+			limb(junction,crook,r*.43,wood)
+			limb(crook,tip,r*.29,wood)
+			var offshoot=crook+axis.rotated(Vector3.UP,1.13)*1.31+Vector3.UP*.93
+			limb(crook,offshoot,r*.16,wood)
+			if j%2==0:
+				piece("crown",offshoot,Vector3(.95,.76,.89),Color(brush).darkened(.25),Vector3(.2,x,.16))
+			var s=minf(h*.32,rand(1.9,3.6))
+			piece("leaf",tip,Vector3(s,s*.63,s*.93),["52733e","365937","96a14a","60783f","809342"][rng.randi()%5],Vector3(.1,j,.14))
 
 func stone(x,z,size):
 	var p=Vector3(x,ground(x,z),z)
@@ -309,10 +366,15 @@ func plants(x,z,deep):
 		piece("petal",bud+Vector3.UP*.035,Vector3.ONE*.044,"ffb635")
 
 func terrain():
+	erosion.seed=4714+climate*119
+	erosion.frequency=.078
+	erosion.fractal_octaves=5
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const W=197
 	var span=LIMIT+30.
+	understory.stride=W
+	understory.half_rows=int(span*2.)
 	for iz in int(span*4.)+1:
 		var z=iz*.5-span
 		var cx=bend(z)
@@ -322,6 +384,7 @@ func terrain():
 			var dx=ix-98.
 			var x=dx*.5+signf(dx)*maxf(0.,absf(dx)-58.)*.32+signf(dx)*pow(maxf(0.,absf(dx)-70.),2.)*.095
 			var y=bottom_at(x,z,(x-cx)/width_here)
+			understory.heights.append(y)
 			st.set_uv(Vector2(x-path_x(signf(x),z),absf((x-cx)/width_here)))
 			st.add_vertex(Vector3(x,y,z))
 			if ix and iz:
@@ -516,15 +579,16 @@ func terraces():
 					var size=rand(.15,.42)
 					piece("boulder",Vector3(x,ground(x,z)-.09,z),Vector3(size,.68*size,.79*size),"918671",Vector3(.12,z,.16))
 			# Lower, wind-pruned trees behind the first row break up the far ridge.
-			for j in 22:
+			for j in 57:
 				var z=sector*24.+rand(0.,24.)
-				var x=side*rand(39.,83.)
-				var s=rand(2.3,5.4)
-				piece("leaf",Vector3(x,ground(x,z),z),Vector3(s,s*1.39,s),Color(brush).darkened(rand(.18,.49)),Vector3(.12,x,.12))
+				var x=side*rand(35.,98.)
+				var s=rand(1.35,4.1)
+				piece("leaf",Vector3(x,ground(x,z),z),Vector3(s,s*rand(.94,1.83),s),Color(brush).darkened(rand(.18,.49)),Vector3(.12,x,.12))
 		flush()
 
 func finish_scene(cam):
 	terraces()
+	understory.dress(self)
 	# Sample the same flow as swimmers, after all upstream stones are in place.
 	var plane=stream_plane
 	var a=plane.mesh.get_mesh_arrays()
@@ -597,7 +661,7 @@ func water_light(mix_water,power,density):
 	env.ambient_light_color=Color("d5eafa").lerp(Color("ffe5bc" if river else "cefff4"),mix_water)
 	env.ambient_light_energy=lerpf(.43,.68*power,mix_water)
 	env.fog_light_color=Color("ffd9a9" if river else "c1d7dc").lerp(hue,mix_water)
-	env.fog_density=lerpf(Tributary.HAZE[reach_id] if reach_id>=0 else (.009 if river else .013),density,mix_water)
+	env.fog_density=lerpf(.79*(Tributary.HAZE[reach_id] if reach_id>=0 else (.009 if river else .013)),density,mix_water)
 	if reach_id in [4,6]: env.fog_light_color=Color("f6c291").lerp(hue,mix_water)
 	env.fog_sky_affect=lerpf(.08,.74,mix_water)
 	sun.light_energy=1.1*lerpf(1.,power,mix_water)

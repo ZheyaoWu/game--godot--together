@@ -21,6 +21,15 @@ void fragment(){
 	}else if(kind==1){
 		ROUGHNESS=.89;
 		ALBEDO*=.96+.088*cloud+.119*dust*detail;
+	}else if(kind==3){
+		vec2 stone=uv+cloud*.27+cut*.035;
+		float grain=field(stone*4.6)+.59*field(stone*13.)+.26*field(stone*31.);
+		float pores=smoothstep(.69,.92,field(uv*65.)+.14*cut)*detail;
+		float bed=field(vec2(stone.x*1.33,stone.y*12.));
+		ALBEDO*=.785+.19*grain+.156*cloud+.08*bed-.24*pores;
+		ALBEDO+=vec3(.038,.026,.011)*smoothstep(1.02,1.29,grain);
+		ROUGHNESS=.77+.116*cut+.09*pores;
+		NORMAL=normalize(NORMAL+vec3(dust,cut,0.)*(.119+.25*pores)*detail);
 	}else{
 		float oak=field(vec2(uv.x*.44,uv.y*8.4+cloud*1.09+cut*.24));
 		ALBEDO*=.91+.19*oak+.13*cut+.037*cloud;

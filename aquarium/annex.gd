@@ -77,7 +77,7 @@ func slider():
 			for y in [-1.,-.81]:
 				box(Vector3(0,y,0),Vector3(.06,.042,3.94),"fff9da70",frame)
 	for side in [-1,1]:
-		sign_at(Vector3(LEFT+side*.117,4.49,-3.32),side*PI*.5,"庭院鱼池" if side>0 else "鱼缸房间")
+		sign_at(Vector3(LEFT+(.117 if side>0 else -.298),4.49,-3.32 if side>0 else -4.51),side*PI*.5,"庭院鱼池" if side>0 else "鱼缸房间")
 
 func build_yard():
 	add_child(pond)

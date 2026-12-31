@@ -60,9 +60,16 @@ static func dress(w,k):
 						for i in 9:
 							var u=bank+side*(1.8+i*1.16)
 							var q=Vector3(u,w.ground(u,z),z)
-							w.piece("litter",q,Vector3(.85,.42,.54),"ceb339" if i%3 else "a5ad34",Vector3(0,z,.14*side))
+							var size=.73+.14*sin(2.2*z+i)
+							w.piece("tuft",q,Vector3(.78,size*1.57,.84),"899537",Vector3(0,z,.14*side))
 							for l in 4:
-								w.piece("petal",q+Vector3(w.rand(-.4,.4),.38,.13*l),Vector3(.053,.26,.044),"ffd657",Vector3(.3,l,.41))
+								var a=u+w.rand(-.42,.42)
+								var b=z+.14*l-.22
+								var root=Vector3(a,w.understory.height(a,b)-.035,b)
+								var turn=Vector3(.06,l*2.4+z,.13*side)
+								var height=size+.091*cos(l+z*4.)
+								w.piece("tuft",root,Vector3(.54,height*1.23,.61),"b5a83d" if l%2 else "97a134",turn)
+								w.piece("rice",root,Vector3.ONE*height,"e9bc53" if i%3 else "d8b855",turn)
 					5:
 						if j%12==3: banyan(w,p,side)
 					6:
