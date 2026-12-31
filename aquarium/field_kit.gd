@@ -45,8 +45,8 @@ var wardrobe
 var walk_button
 var walking_preview=false
 var walk_speed=0.
-const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊"]
-const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋"]
+const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊","海风领航员"]
+const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋","男角色 · 旅行披肩与罗盘扣"]
 
 static func initialize(s):
 	s.merge({"outfit":{"wear":[0,0,0,0,1,1,1,0,0],"paid":[]}})
@@ -141,7 +141,7 @@ func _ready():
 	fill.light_energy=.36
 	fill.light_color=Color("d5edff")
 	shop.caption(shop.put(self,heading,453,77,258,41),"",19,"28493e")
-	for j in 3:
+	for j in LOOKS.size():
 		var row=[]
 		var x=460
 		var y=122+j*119
@@ -242,24 +242,38 @@ func toggle_walk():
 	walk_button.text="停下脚步" if walking_preview else "走动预览"
 	shop.paint(walk_button,walking_preview)
 
+func layout_offers(looks):
+	for j in offers.size():
+		var row=offers[j]
+		for k in 3:
+			var b=row[k]
+			b.visible=looks or j<3
+			if looks:
+				b.position=Vector2([460,460,619][k],123+j*89+[0,42,0][k])
+				b.size=Vector2([154,244,85][k],40)
+			else:
+				b.position=Vector2(471 if k==2 else 460,122+j*119+k*36)
+				b.size=Vector2(222 if k==2 else 244,35 if k==1 else 37)
+
 func show_looks():
 	if choice==-1:
 		select(0)
 		return
 	choice=-1
 	walk_button.show()
+	layout_offers(true)
 	zoom_step=0
 	heading.text="日常衣橱   /   试穿"
 	wardrobe.text="返回装备"
 	shop.paint(wardrobe,true)
-	note.text="在鱼缸房间和庭院穿着，出发野采时自动换回装备。"
+	note.text="选择角色和穿搭，出发野采时自动换回潜水装备。"
 	for b in slots: shop.paint(b,false)
 	for k in LOOKS.size():
 		var row=offers[k]
 		row[0].text=LOOKS[k]
 		row[1].text=DETAILS[k]
 		var active=k==shop.state.outfit.daily
-		row[2].text="穿着中" if active else "换上这套"
+		row[2].text="已选" if active else "换上"
 		row[2].disabled=active
 		shop.paint(row[2],active)
 	inspect(shop.state.outfit.daily+1)
@@ -267,6 +281,7 @@ func show_looks():
 func select(i):
 	if walking_preview: toggle_walk()
 	walk_button.hide()
+	layout_offers(false)
 	walk_speed=0.
 	wardrobe.text="日常衣橱"
 	shop.paint(wardrobe,false)
@@ -320,7 +335,7 @@ func buy(j):
 func inspect(j):
 	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 	test_level=j
-	for k in 3: shop.paint(offers[k][0],k+1==j)
+	for k in offers.size(): shop.paint(offers[k][0],k+1==j)
 	if sample: sample.free()
 	sample=Node3D.new()
 	pivot.add_child(sample)
@@ -339,6 +354,7 @@ func inspect(j):
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
 	player.field_face(null,wear)
+	player.set_navigator(shop.state.outfit.daily==player.COAST)
 	ready_tool=.26
 	if choice>=4 and (j or choice==9):
 		gear=Node3D.new()
@@ -377,7 +393,7 @@ func pose(dt=0.):
 				for j in [1,2,4]: pair[j].rotation=Vector3.ZERO
 		curious=smoothstep(.18,.66,sin(seconds*.94))
 		for pair in player.limbs:
-			pair[0].rotation.z=pair[3]*(.128+.011*breath)
+			pair[0].rotation.z=pair[3]*((.214 if player.daily==player.COAST else .128)+.011*breath)
 			pair[1].rotation.y=pair[3]*.095
 	player.neck.rotation=Vector3(.018*breath,.029*sin(seconds*1.31)+.037*curious,.013*breath+.046*curious)
 	player.body.rotation.x=.005*breath

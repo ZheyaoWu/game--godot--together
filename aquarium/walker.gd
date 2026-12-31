@@ -213,18 +213,25 @@ func portrait():
 var collar_skin
 var trim=[]
 var daily=-1
-const CLOTHES=["res://mint.res","res://sailor.res","res://atelier.res"]
+const CLOTHES=["res://mint.res","res://sailor.res","res://atelier.res","res://coast.res"]
+const COAST=3
 
 # Daywear and dive gear share the same bind pose, wrist and ankle sockets.
+func set_navigator(coast):
+	if not face_mesh: return
+	face_mesh.mesh=load("res://cedar_head.res" if coast else "res://mio_head.res")
+	face_mesh.material_override.set_shader_parameter("coast",coast)
+
 func dress(index):
 	index=clampi(index,0,CLOTHES.size()-1)
 	if daily==index: return
 	var fitted=load(CLOTHES[index])
 	if not fitted: return
 	daily=index
+	set_navigator(index==COAST)
 	# Preserve contact height, shoulder sockets and rig rest matrices.
-	body.scale=Vector3(.86,1.,.882)
-	neck.scale=Vector3(1.086,.934,1.043)
+	body.scale=Vector3(.982,1.,.968) if index==COAST else Vector3(.86,1.,.882)
+	neck.scale=Vector3(1.01,1.,1.) if index==COAST else Vector3(1.078,.934,1.043)
 	neck.position.y=1.431
 	for part in trim: part.hide()
 	collar_skin.material_override=ShaderMaterial.new()
@@ -250,7 +257,7 @@ func dress(index):
 					if not shoe.has_meta("welt"):
 						shoe.set_meta("welt",shoe.material_override.get_shader_parameter("dye")==Color("342f31"))
 					var dark=shoe.get_meta("welt")
-					shoe.material_override.set_shader_parameter("dye",Color(("dfdad2" if index!=1 else "31293c") if dark else ["60867f","714550","435270"][index]))
+					shoe.material_override.set_shader_parameter("dye",Color(["dfdad2","31293c","dfdad2","302728"][index] if dark else ["60867f","714550","435270","634339"][index]))
 
 func _ready():
 	add_child(body)
@@ -410,7 +417,7 @@ func secondary_motion(delta):
 	face_mesh.set_instance_shader_parameter("locks",hair)
 	if daily>=0:
 		outfit_mesh.set_instance_shader_parameter("drape",cloth)
-		if daily==1:
+		if daily==1 or daily==COAST:
 			# Distances swept by the two upper legs, in garment space.
 			var leg_l=limbs[0][1]
 			var leg_r=limbs[1][1]
@@ -640,7 +647,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 	if daily>=0: body.position.x+=.013*advancing*sin(beat-.29)
 	for pair in limbs:
 		var swing=cos(beat-.31)*weight*pair[3]
-		pair[0].rotation.z=pair[3]*(.14+.04*weight if daily>=0 else .158)
+		pair[0].rotation.z=pair[3]*(.214+.038*weight if daily==COAST else .128+.046*weight if daily>=0 else .158)
 		var stroke=sin(beat-.42)*pair[3]
 		var arm_swing=-swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
 		pair[0].rotation.x=lerpf(arm_swing,1.78+stroke*(.12+.38*weight),wet_pose)

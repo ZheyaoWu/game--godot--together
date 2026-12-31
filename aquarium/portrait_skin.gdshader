@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+uniform bool coast=false;
 instance uniform bool studio = false;
 instance uniform bool still = false;
 instance uniform bool throat = false;
@@ -20,9 +21,10 @@ void vertex(){
 		}
 		if (UV.x>.5 && UV.x<1.5 && !still) {
 			float long_lock=UV2.y;
-			float tip=1.-smoothstep(1.405,1.568,VERTEX.y);
+			float tip=1.-smoothstep(coast ? 1.46 : 1.405,1.568,VERTEX.y);
 			float fringe=(1.-smoothstep(1.548,1.647,VERTEX.y))*(1.-tip);
 			float w=(.55+.45*long_lock)*(.74+.42*UV2.x)*(tip+.18*fringe);
+			if(coast) w*=.45;
 			VERTEX.xz+=w*(locks.xy+locks.z*vec2(VERTEX.z,-VERTEX.x));
 			VERTEX.y+=w*(locks.w+.12*abs(locks.x));
 		}
@@ -40,6 +42,7 @@ float disc(vec2 p,float r,float blur){
 // Surface stays fixed. The irises move independently of the reflected sky.
 vec3 iris(vec3 p, vec4 mood){
 	vec2 q=vec2((p.x-sign(p.x)*.0409)/.01695,(p.y-1.543)/.01665);
+	if(coast) q=vec2((p.x-sign(p.x)*.03513)/.01131,(p.y-1.5365)/.01214);
 	vec2 v=q-mood.xy;
 	float aa=clamp(fwidth(v.x)*.6,.012,.12);
 	float r=length(v);
@@ -53,6 +56,12 @@ vec3 iris(vec3 p, vec4 mood){
 	purple=mix(purple,vec3(.058,.02,.058),smoothstep(.79,.96,r));
 	purple=mix(purple,vec3(.029,.012,.044),disc((v-vec2(0.,.03))*vec2(1.27,1.),.407,aa));
 	purple+=vec3(.33,.16,.12)*disc((v+vec2(.02,.559))*vec2(.81,2.95),.33,.09);
+	if(coast){
+		purple=mix(vec3(.012,.046,.043),vec3(.204,.514,.209),shade);
+		purple+=arc*vec3(.177,.219,.052)*(.48+.62*fibers);
+		purple+=smoothstep(.32,.95,-v.y)*vec3(.49,.34,.052);
+		purple=mix(purple,vec3(.014,.027,.023),max(disc(v*vec2(1.14,1.),.431,aa),smoothstep(.812,.98,r)));
+	}
 	vec3 white=mix(vec3(1.,.958,.929),vec3(.586,.443,.545),smoothstep(.12,.56,q.y));
 	vec3 tint=mix(white,purple,1.-smoothstep(1.-aa,1.+aa,r));
 	vec2 h=q-mood.xy*.53;

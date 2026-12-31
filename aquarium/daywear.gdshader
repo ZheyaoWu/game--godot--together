@@ -7,6 +7,25 @@ instance uniform bool studio = false;
 instance uniform vec4 drape=vec4(0.);
 instance uniform vec4 stride=vec4(0.);
 void vertex() {
+	if(cut==3 && UV2.y>2.5){
+		bool long_coat=UV2.y<3.5;
+		float fall=long_coat ? 1.-smoothstep(.16,.982,UV.y) : .3*(1.-smoothstep(1.07,1.326,UV.y));
+		VERTEX.xz+=fall*(drape.xy+drape.z*vec2(UV2.x,-UV.x));
+		VERTEX.y+=fall*drape.w;
+		if(long_coat){
+			float dir=sign(UV2.x);
+			float reach=mix(stride.x,stride.y,smoothstep(-.21,.21,UV.x));
+			float open=smoothstep(.005,.126,abs(UV2.x));
+			// Wrap each front panel around the leading thigh and knee.
+			float knee=1.-smoothstep(.423,.966,UV.y);
+			float lead=max(0.,max(stride.x,stride.y));
+			float sweep=max(0.,-reach*dir);
+			if(dir<0.) sweep=mix(sweep,lead,.47);
+			VERTEX.z+=dir*open*knee*(.294*sweep+.054*stride.w)-fall*.135*stride.z;
+			VERTEX.y+=fall*(.144-.45*UV2.x)*stride.z;
+			VERTEX.x+=sign(UV.x)*fall*(.028*stride.w+.052*stride.z);
+		}
+	}
 	if (cut==1 && COLOR.a>.5 && UV.y<1.079) {
 		float lower=1.-smoothstep(.68,1.041,UV.y);
 		float wave=sin(UV.x*33.+UV2.x*13.);
@@ -46,7 +65,9 @@ void fragment() {
 	vec3 gilt = vec3(.88,.48,.134);
 	vec3 mint = vec3(.188,.536,.502);
 	vec3 shade;
-	if (cut==0){
+	if (cut==3){
+		shade=COLOR.rgb;
+	} else if (cut==0){
 		float line = y-.938-.007*sin(36.*x+z*8.);
 		shade = mix(navy,mint,smoothstep(-.002,.002,line));
 		shade = mix(shade,vec3(.09,.298,.32),hem(line-.017,.017));
@@ -74,6 +95,11 @@ void fragment() {
 	}
 	float pattern=field(vec2(UV.x+z*.41,y*.93)*335.);
 	shade = mix(shade,COLOR.rgb,COLOR.a)*(.95+.091*pattern);
+	if(cut==3 && UV2.y>2.5){
+		float seam=sin(atan(UV.x,-z+.0001)*11.+UV.y*1.8);
+		float occlusion=UV2.y>3.5 ? smoothstep(1.27,1.386,UV.y) : smoothstep(.77,1.01,UV.y);
+		shade*=1.04+.049*seam-.18*occlusion;
+	}
 	vec3 n = mat3(INV_VIEW_MATRIX)*NORMAL*(FRONT_FACING ? 1. : -1.);
 	float key = dot(n,normalize(vec3(-.37,.77,-.51)));
 	float lighting = .71 + .305*smoothstep(-.116,.047,key) + .124*smoothstep(.5,.79,key);
