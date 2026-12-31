@@ -23,11 +23,15 @@ func split_edge(a,b):
 	var offset=Vector3(sin(8.*p.y+1.9*p.z),cos(p.x*4.1-p.z*5.),sin(p.y*3.+p.x*1.4))
 	return p+offset*a.distance_to(b)*.083
 
-func shard(a,b,c):
+func shard(a,b,c,split):
 	var ab=split_edge(a,b)
 	var bc=split_edge(b,c)
 	var ca=split_edge(c,a)
-	for v in [a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca]: reef.add_vertex(v)
+	if split:
+		for tri in [[a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]]:
+			shard(tri[0],tri[1],tri[2],false)
+	else:
+		for v in [a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca]: reef.add_vertex(v)
 
 func basalt(p,r):
 	var rings=[]
@@ -40,9 +44,9 @@ func basalt(p,r):
 		var ring=[]
 		for j in 9:
 			var a=j*TAU/9.+twist
-			var h=[-.55,-.04,.29,.46,.57][layer]
-			var span=widths[j]*[.79,.74,.62,.44,.0][layer]*rng.randf_range(.92,1.1)
-			var rough=rng.randf_range(-.044,.044) if layer<4 else 0.
+			var h=[-1.13,-.065,.21,.43,.51][layer]
+			var span=widths[j]*[.66,.77,.69,.42,.0][layer]*rng.randf_range(.92,1.1)
+			var rough=rng.randf_range(-.091,.091) if layer<4 else 0.
 			ring.append(p+r*Vector3(cos(a)*span+shear*h,h+sin(a)*span*.27+rough,sin(a)*span*scale_z))
 		rings.append(ring)
 	for layer in 4:
@@ -52,10 +56,10 @@ func basalt(p,r):
 			var b=rings[layer][k]
 			var c=rings[layer+1][k]
 			var d=rings[layer+1][j]
-			var tint=Color(["292a32","474344","675851","887463"][layer]).lerp(Color("636c5e"),rng.randf_range(.0,.36))
+			var tint=Color(["484848","646464","797979","818181"][layer]).lerp(Color("717171"),rng.randf_range(.0,.36))
 			reef.set_color(tint.srgb_to_linear())
-			shard(a,b,c)
-			if layer<3: shard(a,c,d)
+			shard(a,b,c,r>2.6)
+			if layer<3: shard(a,c,d,r>2.6)
 
 func build(shore,g):
 	room=g
@@ -103,7 +107,15 @@ func build(shore,g):
 	vegetation.finish()
 	var resume=rng.state
 	for rock in island.outcrops:
-		basalt(rock[0],rock[1]*1.34)
+		var p=rock[0]
+		var r=rock[1]
+		basalt(p-Vector3.UP*r*.14,r*1.29)
+		for i in 3:
+			var a=p.x+i*2.4
+			var q=p+Vector3(cos(a),0,sin(a))*r*.94
+			q.y=island.land(q.x,q.z)-.078*r
+			if absf(q.x-island.lane(q.z))>7.9 and absf(q.y-p.y)<r:
+				basalt(q,r*(.39+.18*i))
 	for rock in rocks:
 		basalt(rock[0],rock[1]*.75)
 	for center in island.POOLS:
@@ -141,6 +153,7 @@ func build(shore,g):
 		plumes.append([plume,surf,sin(j*4.)*.35])
 
 	reef.generate_normals()
+	reef.index()
 	var cliffs=art(reef.commit(),Vector3.ZERO)
 	cliffs.material_override=ShaderMaterial.new()
 	cliffs.material_override.shader=preload("res://basalt.gdshader")

@@ -167,7 +167,9 @@ func joint(parent,p):
 	j.position=p
 	return j
 
+var head_proxies=[]
 func portrait():
+	for proxy in head_proxies: proxy.hide()
 	preload("res://portrait_mesh.gd").new().build(body)
 
 func _ready():
@@ -177,7 +179,7 @@ func _ready():
 	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
 	var kit=preload("res://field_models.gd")
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.071,.046,.014),"c99351",.59)
-	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.48,0),.081,"d79870",.063)
+	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.48,0),.074,"b57b58",.058)
 	kit.bar(body,Vector3(0,1.371,0),Vector3(0,1.421,0),.101,"165357",.092)
 	kit.hoop(body,Vector3(0,1.416,0),.093,.005,"ffc46e")
 	for side in [-1.,1.]:
@@ -189,6 +191,7 @@ func _ready():
 	for pair in [[1.53,"e8aa83"],[1.632,"54392d"]]:
 		var h=oval(body,Vector3(0,pair[0],0),Vector3(.27,.25,.28),pair[1])
 		h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		head_proxies.append(h)
 	for side in [-1.,1.]:
 		var panel=joint(body,Vector3(side*.098,1.231,-.133))
 		panel.rotation.y=-side*.41

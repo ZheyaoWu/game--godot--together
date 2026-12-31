@@ -126,7 +126,7 @@ func plant(p,h,tree,far=false):
 				cluster(twig,size*(.69+.13*cos(j+k*2.)),c.lightened(r.randf_range(-.09,.09)),(kind+j%2)%4)
 			cluster(knuckle.lerp(tip,.4),size*.93,c.darkened(.19),kind)
 
-func bake(parent,mat):
+func bake(parent,mat,coastal=false):
 	var trunk=CylinderMesh.new()
 	trunk.height=1.
 	trunk.bottom_radius=.61
@@ -150,4 +150,8 @@ func bake(parent,mat):
 		parent.add_child(node)
 		node.multimesh=mm
 		node.material_override=mat
-		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Reserve shadow work for trunks and the lighter outer canopy batches.
+		if not coastal or i<4:
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED

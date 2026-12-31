@@ -39,6 +39,7 @@ var turning=0
 var manual_angle=false
 var camera=Camera3D.new()
 var pitch=.077
+var zoom_step=0
 var heading=Label.new()
 
 static func initialize(s):
@@ -85,7 +86,7 @@ func _ready():
 	studio.background_mode=Environment.BG_COLOR
 	studio.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	studio.ambient_light_color=Color("ffeedd")
-	studio.ambient_light_energy=.49
+	studio.ambient_light_energy=.37
 	camera.environment=studio
 	pivot=Node3D.new()
 	view.add_child(pivot)
@@ -99,11 +100,11 @@ func _ready():
 		view.add_child(sun)
 		sun.rotation_degrees=Vector3(-32,145 if side<0 else -36,0)
 		sun.light_color=Color("ffe6cd" if side<0 else "aff5ff")
-		sun.light_energy=1.52 if side<0 else 1.92
+		sun.light_energy=1.04 if side<0 else 1.29
 	var fill=DirectionalLight3D.new()
 	view.add_child(fill)
 	fill.rotation_degrees=Vector3(-12,-130,0)
-	fill.light_energy=.55
+	fill.light_energy=.36
 	fill.light_color=Color("d5edff")
 	shop.caption(shop.put(self,heading,453,77,258,41),"",19,"28493e")
 	for j in 3:
@@ -115,7 +116,7 @@ func _ready():
 		row.append(shop.btn(shop.put(self,Button.new(),x+11,y+72,222,37),"",buy.bind(j+1)))
 		offers.append(row)
 	shop.caption(shop.put(self,note,18,489,892,35),"",16,"42574a")
-	shop.caption(shop.put(self,Label.new(),18,526,892,31),"左右键拖动旋转 · 上下拖动俯仰 · 双击回正 · 每档永久解锁 · 面罩与供气数值仅用于游戏",15,"896943")
+	shop.caption(shop.put(self,Label.new(),18,526,892,31),"拖动旋转 · 滚轮近看 · 双击复位 · 每档永久解锁 · 面罩与供气数值仅用于游戏",15,"896943")
 	select(0)
 
 func _unhandled_input(event):
@@ -131,11 +132,15 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: turning=0
 
 func rotate_model(e):
-	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if not e.pressed: return
+		zoom_step=clampi(zoom_step+(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1),0,8)
+	elif e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 		if e.pressed and e.double_click:
 			turning=0
 			pivot.rotation.y=0.
 			pitch=.077
+			zoom_step=0
 			manual_angle=true
 		else:
 			turning=e.button_index if e.pressed else 0
@@ -149,12 +154,20 @@ func rotate_model(e):
 		pivot.rotation.y=wrapf(pivot.rotation.y-e.relative.x*.016,-PI,PI)
 		pitch=clampf(pitch+e.relative.y*.007,-.36,.68)
 	else: return
-	var center=Vector3.UP*.89
+	frame_model()
+
+func frame_model():
+	var t=zoom_step/8.
+	camera.size=lerpf(2.05,.62,t)
+	var center=Vector3.UP*lerpf(.89,1.556,t)+pivot.basis.z*.135*t
 	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 	camera.position=center+Vector3(0,sin(pitch),-cos(pitch))*3.5
 	camera.look_at(center)
 
 func select(i):
+	if i!=choice and i not in [0,3]:
+		zoom_step=0
+		frame_model()
 	choice=i
 	var wear=shop.state.outfit.wear
 	for k in SLOTS.size():
@@ -198,11 +211,16 @@ func inspect(j):
 	sample=Node3D.new()
 	pivot.add_child(sample)
 	if not manual_angle: pivot.rotation.y=2.45 if choice==1 else -.28
+	frame_model()
 	var player=preload("res://walker.gd").new()
 	sample.add_child(player)
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
 	Art.kit(player,wear,true)
+	# A viewport drawn only on input must never freeze midway through a blink.
+	for part in player.body.get_children():
+		if part.has_meta("eyelids"):
+			part.set_instance_shader_parameter("still",true)
 	if choice==9:
 		var mesh=Node3D.new()
 		sample.add_child(mesh)

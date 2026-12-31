@@ -141,6 +141,10 @@ func ground(p):
 	if dip(p.x,p.z)>1.2: return "wade"
 	return "grass"
 
+# A ridged field cuts projecting ribs and sediment pockets into the cliff.
+# Keep the walking strip, foundations and all tidal depressions on their
+# original grade. Plant and rock placement samples this very same surface.
+var erosion=FastNoiseLite.new()
 func land(x,z):
 	var west=1.-smoothstep(-39.,-11.,x)
 	var lip=lerpf(rear+9.,39.,west)+4.*sin(x*.14)+2.*sin(x*.33)
@@ -161,19 +165,33 @@ func land(x,z):
 	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(29.,32.,z)
 	strength*=1.-smoothstep(-30.,-13.,x)
 	y=lerpf(y,path_y,strength)
+	var mask=smoothstep(7.,14.,d)*smoothstep(lip-2.,lip+8.,z)*(1.-smoothstep(128.,142.,z))
+	if mask>0.:
+		var seam=erosion.get_noise_2d(x+.28*z,z*.61)
+		var spurs=erosion.get_noise_2d(x*2.1-z*.31,z*1.6)
+		var ridge=1.-absf(seam+.23*spurs)
+		var band=y*.98+.26*x-.32*z+spurs*.71
+		var shelf=sin(band)+.24*sin(2.*band+.5)
+		var gully=absf(erosion.get_noise_2d(x*1.67,z+.39*x))
+		y+=mask*(8.1*(ridge-.74)+2.1*spurs+.6*shelf+3.5*(gully-.28))
 	return lerpf(y,-66.,smoothstep(radius-46.,radius,absf(x-mid_x)))
 
 func beach():
+	erosion.seed=89014
+	erosion.frequency=.069
+	erosion.fractal_octaves=4
+	erosion.fractal_gain=.48
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var xs=[]
 	for i in range(-int(radius/4.),int(radius/4.)):
 		var x=mid_x+i*4.
 		xs.append(x)
-		if x>=-104. and x<=-19.: xs.append_array([x+.5,x+1.,x+1.5,x+2.,x+2.5,x+3.,x+3.5])
+		if x>=-112. and x<=-10.: xs.append_array([x+.5,x+1.,x+1.5,x+2.,x+2.5,x+3.,x+3.5])
+		elif x<115.: xs.append_array([x+1.,x+2.,x+3.])
 	xs.append(mid_x+radius)
-	for j in 215:
-		var z=-8.+j*2. if j<74 else 140.+(j-74)*.5
+	for j in 361:
+		var z=-8.+j*2. if j<22 else (36.+(j-22)*.5 if j<314 else 182.+(j-314))
 		for i in xs.size():
 			var x=xs[i]
 			var y=land(x,z)
@@ -189,7 +207,7 @@ func beach():
 			if j*i>0:
 				var idx=j*xs.size()+i
 				for k in [-xs.size()-1,-xs.size(),0,0,-1,-xs.size()-1]: st.add_index(idx+k)
-		if j%40==0: await get_tree().process_frame
+		if j%22==0: await get_tree().process_frame
 	st.generate_normals()
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
@@ -198,6 +216,7 @@ func beach():
 	node.material_override=mat
 	add_child(node)
 	var bush=preload("res://copse.gd").new()
+	var herbs=preload("res://garden_detail.gd").new(self)
 	for i in 245:
 		var x=rng.randf_range(-96.,-24.)
 		var z=rng.randf_range(143.,173.)
@@ -214,7 +233,8 @@ func beach():
 		var y=land(x,z)
 		if y< -58. or absf(x-lane(z))<14.: continue
 		var p=Vector3(x,y,z)
-		if y< -36. or rng.randf()<.22:
+		var cliff=absf(land(x+1.,z)-land(x-1.,z))+absf(land(x,z+1.)-land(x,z-1.))
+		if y< -36. or rng.randf()<.22 or cliff>2.6:
 			outcrops.append([p,rng.randf_range(2.,6.)])
 		else:
 			var tree=i%5==0
@@ -224,16 +244,64 @@ func beach():
 		var side=-1. if i%2 else 1.
 		var x=lane(z)+side*rng.randf_range(8.,17.)
 		var p=Vector3(x,land(x,z),z)
-		var tree=i%17==0
-		bush.plant(p,rng.randf_range(9.,16.) if tree else rng.randf_range(1.2,4.9),tree,i%3==0)
-		if i%3==0: flowers(p+Vector3(-side*1.9,0,0),i)
+		var tree=i%17==0 and absf(land(x+.7,z)-land(x-.7,z))<1.4
+		var height=rng.randf_range(9.,16.) if tree else rng.randf_range(1.2,4.9)
+		# Keep spreading branches out of bends in the walkable corridor.
+		var clearance=minf(absf(x-lane(z)),minf(absf(x-lane(z-2.)),absf(x-lane(z+2.))))-5.65
+		height=minf(height,maxf(1.15,clearance)*(.99 if not tree else 1.77))
+		bush.plant(p-Vector3.UP*.23,height,tree,i%3==0)
+		if i%3==0: flowers(herbs,p+Vector3(-side*1.9,0,0),i)
+	coastal_scrub(bush)
 	var foliage=ShaderMaterial.new()
 	foliage.shader=preload("res://sprigs.gdshader")
-	bush.bake(self,foliage)
+	bush.bake(self,foliage,true)
+	herbs.finish()
 	wrack()
 	path()
 
-# Independent sequence keeps the original trees, lamps and collectibles in place.
+# Build clusters on the contours. A canopy is made of several tinted sprays
+# and shares the same multimeshes as the near trees.
+func coastal_scrub(bush):
+	var dice=RandomNumberGenerator.new()
+	dice.seed=8951
+	for i in 500:
+		var x=dice.randf_range(-110.,18.)
+		var z=dice.randf_range(42.,137.)
+		var dist=absf(x-lane(z))
+		if dist<9. or (x> -15. and z<rear+7.): continue
+		var y=land(x,z)
+		if y< -54. or y> -6.3: continue
+		var dx=land(x+.7,z)-land(x-.7,z)
+		var dz=land(x,z+.7)-land(x,z-.7)
+		var slope=Vector2(dx,dz).length()*.714
+		var fertility=erosion.get_noise_2d(x*.78,z*1.4+412.)
+		if slope>1.36 or fertility<-.37:
+			if dist>14. and slope<5.:
+				var reach=dice.randf_range(1.3,5.7)
+				outcrops.append([Vector3(x,y-.19*reach,z),reach])
+				# Scrub follows small ledges around the rock shoulders.
+				if i%3!=1:
+					for k in 5:
+						var ledge=Vector2(x,z)+Vector2.from_angle(i*2.4+k*.74)*reach*.68
+						var h=land(ledge.x,ledge.y)
+						if absf(h-y)>reach*.53:continue
+						var scale_b=reach*(.54+.25*cos(i*2.8+k))
+						var c=Color("384728").lerp(Color("7f963c"),.46+.38*cos(i+k))
+						bush.cluster(Vector3(ledge.x,h+.12*scale_b,ledge.y),Vector3(1.23,.97,1.)*scale_b,c,4+k%2)
+			continue
+		var base=Color("293f30").lerp(Color("839149"),dice.randf_range(.01,.7))
+		var radius_b=dice.randf_range(1.3,3.6)
+		if i%9==0 and dist>12. and slope<.5:
+			bush.plant(Vector3(x,y-.39,z),dice.randf_range(5.,10.),true,true)
+		for j in 6:
+			var q=Vector2(x,z)+Vector2.from_angle(j*2.4)*sqrt(j)*radius_b*.64
+			var floor_y=land(q.x,q.y)
+			if floor_y< -55. or absf(floor_y-y)>3.: continue
+			var r=radius_b*dice.randf_range(.71,1.31)
+			var p=Vector3(q.x,floor_y,q.y)
+			bush.cluster(p+Vector3.UP*r*.115,Vector3(1.3,.86,1.21)*r,base.darkened(.31),5)
+			bush.cluster(p+Vector3.UP*r*.32,Vector3(1.13,1.,1.09)*r,base.lerp(Color("a69550"),dice.randf_range(.02,.29)),4)
+
 func wrack():
 	var scatter=RandomNumberGenerator.new()
 	scatter.seed=8804
@@ -263,16 +331,50 @@ func wrack():
 				grass.rosette(Vector3(p.x,land(p.x,p.y)-.06,p.y),.74,true)
 	grass.finish()
 
-func flowers(root,index):
+func flowers(herbs,root,index):
 	for k in 6:
 		var p=root+Vector3(rng.randf_range(-1.,1.),0,rng.randf_range(-1.,1.))
 		p.y=land(p.x,p.z)
 		var h=rng.randf_range(.74,1.61)
-		piece(p+Vector3.UP*h*.5,Vector3(.046,h,.045),"598043")
-		for j in 5:
-			var a=j*TAU/5.
-			piece(p+Vector3(sin(a)*.21,h,cos(a)*.21),Vector3(.27,.17,.45),["fff1dc","ff8f7e","ffbf53"][index%3],Vector3(.4,a,0),true)
-		piece(p+Vector3.UP*(h+.09),Vector3(.25,.17,.25),"d78c27",Vector3.ZERO,true)
+		if absf(p.x-lane(p.z))<5.65: continue
+		var wind=Vector3(.18+.12*cos(k),0,.19*sin(index+k))
+		var tip=p+Vector3.UP*h+wind
+		var prev=p-Vector3.UP*.08
+		var green=Color("647441")
+		for j in range(1,6):
+			var t=j/5.
+			var q=p.lerp(tip,t)+wind*.52*sin(t*PI)
+			var w=Vector3.RIGHT*(.017-.008*t)
+			for axis in [w,w.rotated(Vector3.UP,PI*.5)]:
+				herbs.facet(prev-axis,q-axis,q+axis,green,.26)
+				herbs.facet(prev-axis,q+axis,prev+axis,green,.26)
+			if j<4:
+				var d=Vector3(cos(j*2.4+k),.31,sin(j*2.4+k))
+				herbs.blade(q,d*h*.32,.079,green.lightened(.058*j),.26)
+			prev=q
+		herbs.bloom(tip,.151+.04*sin(k*7.3),["fff3d8","eca28b","e7b454"][int(index/3)%3])
+		if k%3==0: fronds(herbs,p,index+k)
+
+# Arching fronds with progressively shorter paired leaflets.
+func fronds(herbs,base,seed_id):
+	for i in 5:
+		var angle=i*2.4+seed_id
+		var d=Vector3(cos(angle),0,sin(angle))
+		var across=d.cross(Vector3.UP)
+		var r=1.14+.38*sin(seed_id*4.71+i)
+		var p=base-Vector3.UP*.12
+		var c=Color("3e622c").lerp(Color("a9bd65"),.46+.31*cos(angle))
+		for j in range(1,12):
+			var t=j/11.
+			var mid=base+(d*(t*.84)+Vector3.UP*(1.97*t-1.57*t*t))*r
+			var w=across*r*(.012-.009*t)
+			herbs.facet(p-w,mid-w,mid+w,c,.49)
+			herbs.facet(p-w,mid+w,p+w,c,.49)
+			if j>1:
+				for s in [-1.,1.]:
+					var shoot=(across*s+d*(.33+t*.41)+Vector3.UP*(.21-.39*t))*(.032+.16*sin(t*PI))*r
+					herbs.blade(mid,shoot,.029*r,c.lightened(.17*t),.49)
+			p=mid
 
 func path():
 	for j in 82:
