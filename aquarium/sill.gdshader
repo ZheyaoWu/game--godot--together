@@ -67,9 +67,10 @@ void fragment(){
 			c=mix(c,vec3(.66,.77,.24),.84*smoothstep(.86,1.34,pale));
 			c+=vec3(.12,.16,.045)*vein;
 		}
-		ROUGHNESS=.56+.14*u;
+		ROUGHNESS=.69+.12*u;
 		SPECULAR=.21;
-		EMISSION=c*.105;
+		c*=mix(vec3(.54,.63,.52),vec3(.82,.88,.69),t);
+		EMISSION=c*.023;
 		BACKLIGHT=c*.38;
 	}else{
 		ROUGHNESS=.83;

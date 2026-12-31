@@ -22,6 +22,28 @@ static func options(data):
 static func location(cfg,i,ratio):
 	return Vector2(cfg.get("x",(2*i-1)*(5.16+.61*ratio)),cfg.get("z",.35-1.54*ratio))
 
+# Cache child bounds in planter space. Allow a full gust at the tips.
+static func clear_walls(pot,extent,back,base_scale=1.):
+	if not pot.has_meta("canopy"):
+		var bounds=AABB()
+		for m in pot.find_children("*","MeshInstance3D",true,false):
+			var xf=m.transform
+			var parent=m.get_parent()
+			while parent!=pot:
+				xf=parent.transform*xf
+				parent=parent.get_parent()
+			var local=m.get_aabb()
+			if m.name=="Leaves": local=local.grow(.28)
+			bounds=bounds.merge(xf*local)
+		pot.set_meta("canopy",bounds)
+	var shape=pot.get_meta("canopy")
+	var b=Transform3D(Basis(Vector3.UP,pot.rotation.y),Vector3.ZERO)*shape
+	var p=pot.position
+	var fit=base_scale
+	for d in [Vector2(p.x+10.48,-b.position.x),Vector2(extent+10.48-p.x,b.end.x),Vector2(p.z+7.17,-b.position.z),Vector2(back-.54-p.z,b.end.z)]:
+		if d.y>.001: fit=minf(fit,d.x/d.y)
+	pot.scale=Vector3(maxf(fit,.01),base_scale,maxf(fit,.01))
+
 static func breeze(pot,amount):
 	if pot.get_child_count()<2: return
 	var leaves=pot.get_child(1)
@@ -159,13 +181,13 @@ func foliage(k):
 			var spread
 			if k==0:
 				center=base+Vector3.UP*length*t+out*(reach*pow(t,1.74)-.089*wave)
-				spread=(.31+.69*pow(maxf(0.,wave),.57))*(1.-smoothstep(.78,1.01,t))
+				spread=(.31+.69*pow(maxf(0.,wave),.57))*sqrt(1.-smoothstep(.86,1.01,t))
 			elif k==1:
 				center=base+Vector3.UP*(length*(1.12-.81*rank)*t+.41*wave-.16*t*t)+out*reach*t
-				spread=pow(maxf(0.,wave),.66)
+				spread=pow(maxf(0.,wave),.49)
 			else:
 				center=base+Vector3.UP*(length*(.87-1.33*rank)*t+.25*wave)+out*reach*t*(1.-.48*t*rank)
-				spread=pow(maxf(0.,wave),.65)*(1.28-.78*t)
+				spread=pow(maxf(0.,wave),.51)*(1.28-.78*t)
 			center+=side*twist*.25*wave
 			var across=side.rotated(Vector3.UP,twist*(2.*t-.46))
 			for col in 11:

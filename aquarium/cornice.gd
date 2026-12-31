@@ -90,6 +90,9 @@ func band(a,b):
 			st.add_vertex((outer if j<2 else inner)[i-(j%2)])
 
 func rosette(c,r):
+	var span=minf(4.32,r*.92)
+	preload("res://luminaire.gd").new().chandelier(salon.zone,c,span,[9,12,9,9][salon.index])
+	r*=.48
 	var count=[16,24,12,16][salon.index]
 	var porcelain=tint.lightened(.1)
 	for j in 5:
@@ -106,11 +109,10 @@ func rosette(c,r):
 		salon.piece(1,p-Vector3.UP*.085,Vector3(.46*r,.037,w*.23),gold,Vector3(0,-a,.031),2)
 		if salon.index==1:
 			salon.piece(1,c+axis*r*1.06-Vector3.UP*.05,Vector3.ONE*.15,gold,Vector3.ZERO,true)
-	salon.piece(3,c-Vector3.UP*.21,Vector3(.51*r,.31,.51*r),gold,Vector3.ZERO,true)
-	salon.piece(3,c-Vector3.UP*.32,Vector3(.416*r,.56,.416*r),"fff0c6",Vector3.ZERO,true)
 	var bulb=OmniLight3D.new()
 	salon.zone.add_child(bulb)
-	bulb.position=c-Vector3.UP*.78
+	bulb.position=c-Vector3.UP*(span*.63+.88)
 	bulb.light_color=Color("ffdda2")
-	bulb.omni_range=14.
-	bulb.light_energy=1.65
+	bulb.omni_range=23.
+	bulb.omni_attenuation=.79
+	bulb.light_energy=4.65

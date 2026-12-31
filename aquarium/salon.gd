@@ -4,7 +4,7 @@ const NAMES=["日光原木","法式奶油","蕨影温室","岩石胡桃"]
 const PRICES=[0,360,540,720]
 # boards, walnut, limewash, lining, brass, foliage
 const INKS=[
-	["a47859","8c5635","ead9bd","a5bca4","deb273","59764b"],
+	["876750","715143","e1d5c2","859687","deb273","59764b"],
 	["d4aa7c","9c6945","fff0d4","d5d6b9","c49756","6c904c"],
 	["936447","64452c","d4d7bd","275846","d29b5e","33774e"],
 	["665043","422d26","c3afa0","595856","cb9960","42644a"]]
@@ -21,6 +21,7 @@ var zone
 var design=Node3D.new()
 var timber=[]
 var walls=[]
+var skylight
 var prior=false
 var selected=-1
 
@@ -38,7 +39,11 @@ func setup(host):
 				timber.append([part.material_override,part.material_override.get_shader_parameter("honey"),true])
 	for piece in room.rear_wall+room.annex.get_children()+room.annex.brood.get_children():
 		if piece is MeshInstance3D and piece.mesh is BoxMesh and piece.mesh.size.y>8. and maxf(piece.mesh.size.z,piece.mesh.size.x)>4.:
-			walls.append([piece.material_override,piece.material_override.albedo_color])
+			var lime=ShaderMaterial.new()
+			lime.shader=preload("res://lime.gdshader")
+			lime.set_shader_parameter("height",piece.mesh.size.y*.5)
+			piece.material_override=lime
+			walls.append([lime])
 	apply(int(shop.state.finish))
 	room.ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -115,9 +120,9 @@ func apply(i):
 	for item in timber:
 		var tint=item[1]
 		if item[2]: item[0].set_shader_parameter("cut",[1,2,3,1][i])
-		if i: tint=Color(palette[0 if item[2] else 1]).lerp(tint,.19)
+		tint=Color(palette[0 if item[2] else 1]).lerp(tint,.16 if i or item[2] else .48)
 		item[0].set_shader_parameter("honey",tint)
-	for item in walls: item[0].albedo_color=Color(palette[2]) if i else item[1]
+	for item in walls: item[0].set_shader_parameter("wash",Color(palette[2] if i!=3 else "51463f"))
 	var a=room.annex
 	var x=a.right_edge
 	start(Vector3(x,-5.1,0))
@@ -151,7 +156,7 @@ func apply(i):
 			medallion(p+Vector3(0,1.25,-.33),2.7)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,6.82,-.44),j)
-	pendants(Vector3(x-3.,top,room.back_z()-3.),3)
+	pendants(Vector3(x-5.,top,room.back_z()-5.),3)
 	dress_lounge(x,top,back)
 	bake()
 
@@ -191,12 +196,15 @@ func bake():
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.61
-		if key>=10: mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		if key>=10:
+			var opal=ShaderMaterial.new()
+			opal.shader=preload("res://opal.gdshader")
+			mesh.material=opal
 		if key>=20:
 			var relief=ShaderMaterial.new()
 			relief.shader=preload("res://plaster.gdshader")
 			mesh.material=relief
-		else: mesh.material=mat
+		elif key<10: mesh.material=mat
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=mesh
@@ -204,29 +212,22 @@ func bake():
 		mm.instance_count=packs[key].size()
 		for i in mm.instance_count:
 			mm.set_instance_transform(i,packs[key][i][0])
-			mm.set_instance_color(i,packs[key][i][1])
+			mm.set_instance_color(i,packs[key][i][1].srgb_to_linear())
 		var batch=MultiMeshInstance3D.new()
 		zone.add_child(batch)
 		batch.multimesh=mm
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func pendants(p,n):
-	for i in n:
-		var a=i*2.4
-		var stem=p+Vector3(cos(a),0,sin(a))
-		var h=1.14+.51*i
-		box(stem-Vector3.UP*h*.5,Vector3(.04,h,.04),palette[1])
-		var end=stem-Vector3.UP*h
-		piece(2,end,Vector3(.4,.43,.4),palette[4])
-		piece(3,end-Vector3.UP*.68,Vector3.ONE*1.22,"ffe8b6",Vector3.ZERO,true)
+	preload("res://luminaire.gd").new().cluster(zone,p,n)
 
 func vine(p,seed):
-	var count=9+posmod(seed*7,17)
+	var count=12+posmod(seed*7,18)
 	for j in count:
-		var q=p+Vector3(.18*sin(j*.53+seed),-.18*j,.17*cos(j*.4))
+		var q=p+Vector3(.18*sin(j*.53+seed),-.157*j,.17*cos(j*.4))
 		box(q,Vector3(.039,.28,.04),"50673c")
 		var side=1 if j%2 else -1
-		piece(1,q+Vector3.RIGHT*.146*side,Vector3(.29,.59,.095),[palette[5],"50843d","92b74b","639048"][(j+seed)%4],Vector3(.37,seed,.69*side))
+		piece(1,q+Vector3.RIGHT*.146*side,Vector3(.32+.08*sin(j),.41+.19*cos(j*.57),.074),[palette[5],"50843d","92b74b","639048"][(j+seed)%4],Vector3(.43+.3*cos(j),seed+.47*sin(j*2.76),(.71+.4*cos(j*2.1))*side))
 
 func medallion(p,r):
 	for i in 3:
@@ -262,7 +263,7 @@ func wing(w,h,d,nursery):
 		var p=Vector3(w*.39,7.6,edge-.2)
 		box(p,Vector3(10.2,9.4,.35),palette[2])
 		medallion(p-Vector3.BACK*.32,3.6)
-		pendants(Vector3(w*.24,h-.1,-2.),3)
+		pendants(Vector3(4.5,h-.15,-3.5),3)
 	else:
 		for side in [-1.,1.]:
 			var x=w*.5+side*(w*.5-.32)
@@ -272,14 +273,14 @@ func wing(w,h,d,nursery):
 				box(p+Vector3(0,.0,-2.),Vector3(.41,12.9,.12),brass)
 				box(p+Vector3(-.11*side,1.,.0),Vector3(.19,7.8,.136),"fff1c2",true)
 				vine(p+Vector3(-side*.42,6.16,.8),j+4)
-			pendants(Vector3(x-side*3.,h,17.),3)
+			pendants(Vector3(x-side*4.6,h-.15,17.),3)
 			for i in 4:
-				var pot=Vector3(x-side*1.28,1.,4.+i*5.)
+				var pot=Vector3(x-side*2.12,1.,4.+i*5.)
 				piece(2,pot,Vector3(1.84,2.,1.84),palette[2])
 				for k in 21:
 					var angle=2.4*k
 					var tip=Vector3(cos(angle),0,sin(angle))*(.43+.39*sin(k))
-					piece(1,pot+tip+Vector3.UP*(1.94+.4*cos(k)),Vector3(.51,3.16,.185),[palette[5],"7eab46","347855"][k%3],Vector3(.35,angle,.52+.34*cos(k)))
+					piece(1,pot+tip+Vector3.UP*(1.94+.4*cos(k)),Vector3(.42,2.41,.112),[palette[5],"7eab46","347855"][k%3],Vector3(.35,angle,.52+.34*cos(k)))
 	var glow=OmniLight3D.new()
 	zone.add_child(glow)
 	glow.position=Vector3(w*.5,h-3.,z0+d*.62)
@@ -288,6 +289,15 @@ func wing(w,h,d,nursery):
 	glow.light_energy=4.4
 
 func dress_lounge(x,top,back):
+	var fill=OmniLight3D.new()
+	zone.add_child(fill)
+	skylight=fill
+	fill.position=Vector3((x-11.)*.5,5.,-5.)
+	fill.omni_range=34.
+	fill.light_color=Color("d6eaff")
+	fill.light_energy=6.
+	fill.omni_attenuation=.72
+	fill.light_specular=.31
 	var mid=(x-11.)*.5
 	var span=x+11.
 	for side in [-1.,1.]:
@@ -299,28 +309,30 @@ func dress_lounge(x,top,back):
 			var z=16.+step*(j+.5)
 			var r=step*.39
 			var cap=top-2.1-r
-			for k in 19:
-				var a=PI*k/18.
-				piece(0,Vector3(edge,cap+sin(a)*r,z+cos(a)*r),Vector3(.24,r*.186,.21),palette[2],Vector3(-a,0,0))
-			for signum in [-1,1]:
-				box(Vector3(edge,(cap-4.7)*.5,z+signum*r),Vector3(.22,cap+4.7,.19),palette[2])
+			preload("res://boiserie.gd").new().build(self,edge,side,z,r,cap)
 			for y in [-4.66,-.27,.03]:
-				box(Vector3(edge,y,z),Vector3(.28,.19,step),palette[1] if y<0 else palette[4])
+				box(Vector3(edge,y,z),Vector3(.28,.19,step),(palette[1] if index==3 else palette[2]) if y<0 else palette[4])
 			if j%2==0:
 				var p=Vector3(edge-side*.38,6.38,z)
-				piece(3,p,Vector3(1.,2.1,2.1),palette[4])
-				piece(3,p-Vector3.RIGHT*side*.46,Vector3.ONE*1.43,"ffe2a0",Vector3.ZERO,true)
+				piece(3,p,Vector3(.48,1.94,1.94),palette[4])
+				piece(3,p-Vector3.RIGHT*side*.46,Vector3(.95,1.32,1.32),"ffe2a0",Vector3.ZERO,true)
 				if j==0:
 					var glow=OmniLight3D.new()
 					zone.add_child(glow)
 					glow.position=p-Vector3.RIGHT*side*1.4
 					glow.light_color=Color("ffbf7c")
 					glow.omni_range=9.
-					glow.light_energy=1.27
+					glow.light_energy=1.87
+					glow.omni_attenuation=.94
 			else:
-				var p=Vector3(edge-side*.37,6.7,z)
+				var p=Vector3(edge-side*.49,6.7,z)
 				box(p,Vector3(1.,.36,r*1.65),palette[1])
-				for k in 3: vine(p+Vector3(-side*.46,.2,(k-1)*r*.55),k+j)
+				for k in 3:
+					var pot=p+Vector3(0,.59,(k-1)*r*.55)
+					piece(2,pot,Vector3(.83,.84,.83),["b99679","d6c9b8","726559"][k])
+					for n in 9:
+						piece(1,pot+Vector3(.21*sin(n*2.4),.56,.21*cos(n*2.4)),Vector3(.23,.59,.092),["496348","688457","768760"][n%3],Vector3(.89,n*2.4,.19))
+					vine(pot+Vector3(-side*.49,.38,0),k+j)
 	for y in [10.52,top-.52]:
 		box(Vector3(mid,y,-7.58),Vector3(span,.36,.65),palette[1])
 		box(Vector3(mid,y+.23,-7.27),Vector3(span,.095,.22),"ffe3ab",true)
@@ -334,5 +346,5 @@ func dress_lounge(x,top,back):
 			var p=anchor+Vector3(2.39*k-3.62,.9,0)
 			piece(2,p,Vector3(1.7,1.38,1.7),[palette[4],"b96040",palette[2]][k%3])
 			for n in 11:
-				piece(1,p+Vector3(.61*cos(n*2.4),1.,.61*sin(n*2.4)),Vector3(.62,1.68,.29),[palette[5],"719244","356349"][n%3],Vector3(.75,n*2.4,.28))
+				piece(1,p+Vector3(.61*cos(n*2.4),1.,.61*sin(n*2.4)),Vector3(.48,1.56+.47*sin(n*2.),.185),[palette[5],"719244","356349"][n%3],Vector3(.18+.75*sin(n),n*2.4,.28+.26*cos(n)))
 			vine(p+Vector3(0,.6,.86),k)

@@ -288,6 +288,8 @@ func apply():
 		if not n.visible: continue
 		n.position=Vector3(data[id][0],0 if kinds[id] in [6,7] else bottom(id),data[id][1])
 		n.rotation.y=angle(id)
+		if kinds[id] in [23,24,25] or kinds[id] in range(29,41):
+			preload("res://sill.gd").clear_walls(n,room.extent,room.back_z())
 	for k in room.tanks:
 		var id="T"+str(k)
 		var desk=data[id][0]

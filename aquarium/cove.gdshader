@@ -13,7 +13,7 @@ void fragment(){
 	vec2 d=abs(pos)-half_span+corner;
 	float inset=corner-length(max(d,vec2(0.)))-min(max(d.x,d.y),0.);
 	float falloff=max(0.,inset-2.18);
-	vec3 base=plaster*(.68+.13*cos(pos.y*.11)+.07*cos(pos.x*.23));
+	vec3 base=plaster*(.28+.057*cos(pos.y*.11)+.065*cos(pos.x*.16)+.19*exp(-.2*length(pos)));
 	base*=.85+.15*smoothstep(0.,.63,falloff);
 	if(bronze){
 		vec2 k=pos*3.2;
@@ -22,5 +22,5 @@ void fragment(){
 		base+=vec3(.55,.31,.12)*exp(-rim*3.)*(.58+.42*cos(wave*6.));
 	}
 	vec3 bounce=vec3(1.,.59,.235)*(1.24*exp(-falloff*1.81)+.22*exp(-falloff*.42));
-	ALBEDO=mix(COLOR.rgb,base+bounce,COLOR.a);
+	ALBEDO=mix(COLOR.rgb*(.42+.49*exp(-abs(inset-2.)*4.)),base+bounce,COLOR.a);
 }

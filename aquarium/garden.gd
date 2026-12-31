@@ -817,6 +817,14 @@ func update_growth():
 			var shoot=obj.get_node("Shoot")
 			shoot.visible=progress>.2
 			shoot.scale=Vector3.ONE*maxf(.01,progress-.2)
+		# Pass the local horizontal axes after growth, independent of the room transform.
+		if k in PLANTS and not e.get("mount",0) and not k in [15,16]:
+			for blade in obj.get_children():
+				if not blade is MeshInstance3D or not blade.material_override is ShaderMaterial: continue
+				if blade.material_override.shader!=preload("res://macrophyte.gdshader"): continue
+				var xf=obj.transform*blade.transform
+				blade.set_instance_shader_parameter("bed_x",Vector3(xf.basis.x.x,xf.basis.z.x,xf.origin.x))
+				blade.set_instance_shader_parameter("bed_z",Vector3(xf.basis.x.z,xf.basis.z.z,xf.origin.z))
 	if shade.visible:
 		for row in rows:
 			if row[0]>=shop.state.decor.size(): continue

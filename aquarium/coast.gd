@@ -234,7 +234,15 @@ func furniture_group(id,first,center):
 	var pieces=get_children().slice(first)
 	add_child(group)
 	group.position=center
-	for piece in pieces: piece.reparent(group)
+	for piece in pieces:
+		piece.reparent(group)
+		if piece is MeshInstance3D and id!="Rug":
+			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if piece.mesh is BoxMesh and id in ["Seat","Coffee"] and piece.material_override is StandardMaterial3D:
+				var wood=ShaderMaterial.new()
+				wood.shader=preload("res://wood.gdshader")
+				wood.set_shader_parameter("honey",piece.material_override.albedo_color.lerp(Color("684432"),.49))
+				piece.material_override=wood
 	movable[id]=group
 
 const Soft=preload("res://upholstery.gd")
@@ -251,7 +259,7 @@ func furnish(half):
 	for i in 19:
 		bar(self,Vector3(x-3.,-4.1,.39*i-2.82),Vector3(.067,.89,.19),"845339")
 	for j in 3:
-		var pillow=Soft.soften(bar(self,Vector3(x+1.46,-1.59,j*2.05-1.34),Vector3(1.26,2.46,2.01),["42766a","efd292","ba6449"][j]),.54,true)
+		var pillow=Soft.soften(bar(self,Vector3(x+1.46,-1.59,j*2.05-1.34),Vector3(1.26,2.46,2.01),["495a54","d2c6b4","905643"][j]),.54,true)
 		pillow.rotation.z=-.31
 		pillow.rotation.x=(j-1)*.13
 		shape(pillow,orb,Vector3(-.625,0,0),Vector3(.08,.21,.21),paint("d5ad6a"))
@@ -264,7 +272,7 @@ func furnish(half):
 		var disk=CylinderMesh.new()
 		disk.radial_segments=64
 		disk.height=.018
-		shape(self,disk,Vector3(x-1.5,-5.072+i*.013,3.6),Vector3(radius,1,radius),paint(["713f31","eac885","457469","f4d698","904c35","d9af7c"][i]))
+		shape(self,disk,Vector3(x-1.5,-5.072+i*.013,3.6),Vector3(radius,1,radius),paint(["6d5144","b59d82","63584c","d2c2ab","896653","c9ac8c"][i]))
 	for i in 36:
 		var a=i*TAU/36.
 		var knot=bar(self,Vector3(x-1.5+sin(a)*4.6,-5.02,3.6+cos(a)*4.6),Vector3(.174,.016,.174),"eec389")

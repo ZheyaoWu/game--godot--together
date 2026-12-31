@@ -18,7 +18,7 @@ func part(parent,x,y,z,w,h,d,c):
 	mat.roughness=.43 if metal else .72
 	mat.metallic=.47 if metal else .03
 	m.material_override=mat
-	if c in ["8c5034","966044","ba7644","814431","c5874f","d4975e","a5683c","593727"]:
+	if c in ["8c5034","966044","ba7644","814431","c5874f","d4975e","a5683c","593727","563927","382b29","82593c","392924","57392f"]:
 		var grain=ShaderMaterial.new()
 		grain.shader=preload("res://wood.gdshader")
 		grain.set_shader_parameter("honey",Color(c))
@@ -29,7 +29,7 @@ func part(parent,x,y,z,w,h,d,c):
 func round_part(parent,x,y,z,r,h,c,top=-1.):
 	var m=part(parent,x,y,z,1,1,1,c)
 	m.mesh=CylinderMesh.new()
-	m.mesh.radial_segments=24
+	m.mesh.radial_segments=56
 	m.mesh.top_radius=top if top>=0 else r
 	m.mesh.bottom_radius=r
 	m.mesh.height=h
@@ -173,12 +173,20 @@ func detail(i,w,h,d,a,b):
 	elif i in [12,13,14]:
 		round_part(self,0,h-.09,0,.55,.18,b)
 		if i==12:
-			for s in [-1,1]: beam(self,Vector3(0,h-.12,0),Vector3(s*2.,.99,0),.065,b)
-			part(self,0,.91,0,w,.37,.55,a)
+			for s in [-1,1]: beam(self,Vector3(0,h-.12,0),Vector3(s*2.,1.2,0),.065,b)
+			Soft.soften(part(self,0,1.03,0,w,.31,.55,a),.069)
+			for s in [-1.,1.]:
+				round_part(self,s*2.,1.21,0,.15,.12,brass)
 			for x in [-2.,0.,2.]:
-				round_part(self,x,.61,0,.18,.34,brass)
-				round_part(self,x,.38,0,.72,.43,b,.27)
-				glow(round_part(self,x,.15,0,.66,.08,"ffe4a1"))
+				round_part(self,x,.79,0,.146,.29,brass)
+				round_part(self,x,.71,0,.167,.074,"42362e")
+				round_part(self,x,.51,0,.735,.37,b,.212)
+				round_part(self,x,.326,0,.746,.05,brass)
+				var diffuser=part(self,x,.314,0,1,1,1,"ffe4a1")
+				diffuser.mesh=SphereMesh.new()
+				diffuser.mesh.radius=.587
+				diffuser.mesh.height=.489
+				glow(diffuser)
 		elif i==13:
 			round_part(self,0,h*.66,0,.09,h*.66,b)
 			round_part(self,0,.57,0,.69,.68,a)
@@ -296,8 +304,8 @@ func parlor(i,a,b):
 		for j in 3:
 			var x=3.76*(j-1)
 			Soft.soften(part(self,x,1.23,0,3.74,1.45,5.16,a),.51,true)
-			Soft.soften(part(self,x,1.94,.38,3.7,.47,4.41,"f5e5cb"),.219,true)
-			Soft.soften(part(self,x,2.97,-1.88,3.69,2.37,1.17,a),.49,true).rotation.x=-.129
+			Soft.soften(part(self,x,1.94,.38,3.7,.58,4.41,"f5e5cb"),.219,true)
+			Soft.soften(part(self,x,2.97,-1.88,3.69,2.37,1.17,a),.49,true).rotation.x=-.146+.022*(j%2)
 		for side in [-1.,1.]:
 			Soft.soften(part(self,5.16*side,2.27,.17,1.,1.61,4.24,a),.46,true)
 			var cushion=Soft.soften(part(self,side*3.71,2.99,-.59,1.72,1.62,.78,"838570" if side>0 else "aa7055"),.36,true)
@@ -315,7 +323,11 @@ func parlor(i,a,b):
 				var u=Vector3(cos(k*TAU/30),0,sin(k*TAU/30))*r
 				beam(self,Vector3(x,.21,z)+u*.59,Vector3(x,h-.13,z)+u*.37,.061,"82593c")
 			round_part(self,x,h-.14,z,r*.973,.058,b)
-			round_part(self,x,h,z,r,.218,a if not j else "d7bc95")
+			var slab=round_part(self,x,h,z,r,.218,a if not j else "d7bc95")
+			var stone=ShaderMaterial.new()
+			stone.shader=preload("res://marble.gdshader")
+			stone.set_shader_parameter("pale",j==1)
+			slab.material_override=stone
 		round_part(self,-1.36,2.69,0,.77,.043,b)
 		round_part(self,-1.36,2.74,0,.52,.05,"eae0cf",.55)
 		round_part(self,-1.36,2.97,0,.24,.41,"f6ead6",.34)
@@ -351,12 +363,18 @@ func parlor(i,a,b):
 				var book=part(self,(1 if j%2 else -1)*(.63+k*.33),y+.1+h*.5,0,.295,h,.95,["d6b594","6b746c","f6ddbb","88573b"][(j+k)%4])
 				for band in [.21,.33]: part(self,book.position.x,y+band,.49,.255,.041,.035,b)
 			var x=-1.26 if j%2 else 1.26
-			round_part(self,x,y+.38,0,.39,.57,"d1af85",.69)
-			round_part(self,x,y+.93,0,.69,.56,"e2bf90",.28)
-			round_part(self,x,y+1.32,0,.28,.26,b)
+			var vase=part(self,x,y+.74,0,1.,1.,1.,["c2ab8e","79948c","d3b995"][j])
+			vase.mesh=SphereMesh.new()
+			vase.mesh.radius=.626
+			vase.mesh.height=1.29
+			vase.material_override.roughness=.24
+			round_part(self,x,y+.157,0,.33,.114,"9b856c",.36)
+			round_part(self,x,y+1.431,0,.267,.32,"c6ae91",.184)
+			round_part(self,x,y+1.604,0,.21,.038,b)
+			round_part(self,x,y+1.624,0,.164,.008,"291d17")
 			var led=OmniLight3D.new()
 			add_child(led)
 			led.position=Vector3(0,y+2.04,.49)
 			led.light_color=Color("ffbd75")
-			led.light_energy=.74
+			led.light_energy=1.18
 			led.omni_range=3.42

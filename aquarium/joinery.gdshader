@@ -3,7 +3,10 @@ uniform float board_width=1.;
 uniform vec3 honey:source_color=vec3(.69,.45,.27);
 uniform int cut=0;
 varying vec2 p;
+uniform vec2 floor_half=vec2(0.);
+varying vec2 edge_dist;
 void vertex(){
+	edge_dist=VERTEX.xz;
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xz/board_width;
 }
 float rand2(vec2 a){
@@ -52,7 +55,7 @@ void fragment(){
 	float detail=1.-smoothstep(.01,.07,pixel);
 	float threads=grain(vec2(q.x*3.,v*115.))-.5;
 	float lines=sin(rings)*.072+threads*.2+.04*sin(v*291.);
-	float tone=.86+seed*.22+detail*lines+.17*(grain(vec2(q.x*.67,v*9.))-.5);
+	float tone=.79+seed*.316+detail*lines+.17*(grain(vec2(q.x*.67,v*9.))-.5);
 	tone-=exp(-knot*14.)*(.37+.2*cos(110.*knot));
 	vec2 border=min(uv,board-uv);
 	float edge=min(border.x,border.y);
@@ -61,6 +64,12 @@ void fragment(){
 	vec2 bevel=step(border,border.yx)*sign(board*.5-uv)*rim;
 	float line=mix(.35,.94,smoothstep(.008,.15,pixel));
 	ALBEDO=honey*tone*mix(line,1.,seam);
-	ROUGHNESS=.41+.09*threads+seed*.075;
-	NORMAL_MAP=vec3(.5-.11*bevel.x,.5+detail*lines*.24-.11*bevel.y,.99);
+	if(floor_half.x>0.){
+		vec2 d=floor_half-abs(edge_dist);
+		float inset=min(d.x,d.y);
+		ALBEDO*=.54+.23*smoothstep(0.,1.1,inset)+.23*smoothstep(.4,5.5,inset);
+	}
+	ROUGHNESS=.47+.066*threads*detail+seed*.071;
+	SPECULAR=.31;
+	NORMAL_MAP=vec3(.5-.11*bevel.x,.5+detail*lines*.103-.11*bevel.y,.99);
 }

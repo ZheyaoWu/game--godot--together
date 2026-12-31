@@ -30,13 +30,27 @@ func facet(a,b,c,tint,flex):
 
 func blade(p,axis,w,tint,flex=1.):
 	var side=axis.cross(Vector3.UP).normalized()*w
-	var mid=p+axis*.48+Vector3.UP*w*.65
-	var tip=p+axis
-	var rib=mid+Vector3.UP*w*.39
-	for s in [-1.,1.]:
-		var edge=mid+side*s
-		facet(p,rib,edge,tint*.81,flex)
-		facet(edge,rib,tip,tint*(1.+.08*s),flex)
+	var left=p
+	var right=p
+	var ridge=p
+	var steps=6 if flex<.4 else 2
+	for i in range(1,steps+1):
+		var t=float(i)/steps
+		var profile=pow(maxf(0.,sin(PI*t)),.57)
+		var center=p+axis*t+Vector3.UP*(4.*t*(1.-t)*w*1.42)
+		var l=center-side*profile
+		var r=center+side*profile*(1.+.13*t)
+		var rib=center+Vector3.UP*w*.31*profile
+		var c=tint*(.55+.45*t)
+		if i>1:
+			facet(left,ridge,l,c,flex)
+			facet(ridge,right,r,c*.89,flex)
+		if i<steps:
+			facet(l,ridge,rib,c,flex)
+			facet(ridge,r,rib,c*.89,flex)
+		left=l
+		right=r
+		ridge=rib
 
 func rosette(p,size,wet=false):
 	for i in 13:
@@ -104,7 +118,7 @@ func orchard(court,theme):
 	for i in 21:
 		var point=Vector3(-5.62,-.54,-3.31+i*.48)
 		rosette(point,1.07+.26*cos(i*2.4))
-		rosette(Vector3(-4.85+i*.49,-.54,4.27),1.15+.25*sin(i))
+		rosette(Vector3(-4.85+i*.434,-.54,4.27),1.15+.25*sin(i))
 		if i%2==0: bloom(point+Vector3.UP*.82,.14,"ffe3a1")
 
 func shoal(court,rocks):

@@ -95,15 +95,26 @@ void fragment(){
 	if(cover<.5) discard;
 	vec3 base=tone*(.70+.26*grit+.22*mottling+.047*ridges);
 	float speck=smoothstep(.85,.97,grit);
-	// Soft pellets fade to the mean substrate colour below pixel scale.
-	vec2 grain=pos.xz*22.+pos.y*vec2(5.,18.);
-	grain.x+=mod(floor(grain.y),2.)*.5;
-	vec2 b=fract(grain)-.5+.13*(hash2(floor(grain))-.5);
-	float dome=1.-smoothstep(.06,.45,length(b));
-	float clarity=1.-smoothstep(.18,.82,length(fwidth(pos.xz*22.)));
-	float pellet=(dome*(.62-.41*b.y)-.159)*clarity;
-	pellet+=.19*(hash2(floor(grain)).y-.5)*clarity;
-	base=mix(base,tone*(.91+pellet+.065*mottling+.04*grit),soil);
+	// A jittered aggregate, sampled in the bed and front section.
+	vec2 grain=(pos.xz+pos.y*vec2(.25,.94))*27.;
+	grain+=vec2(mottling,sand(p*7.))*.93;
+	float nearest=2.;
+	float tint=.5;
+	vec2 b=vec2(0.);
+	for(int y=-1;y<=1;y++){
+		for(int x=-1;x<=1;x++){
+			vec2 off=vec2(float(x),float(y));
+			vec2 seed=hash2(floor(grain)+off);
+			vec2 v=fract(grain)-off-.5-(seed-.5)*.84;
+			float gap=length(v)*(.8+.44*seed.x);
+			if(gap<nearest){nearest=gap; b=v; tint=seed.y;}
+		}
+	}
+	float clarity=1.-smoothstep(.26,1.08,length(fwidth(grain)));
+	float pellet=(1.-smoothstep(.24,.59,nearest))*(.52-.44*b.y)-.28;
+	float chips=clarity*(.59*pellet+.35*(tint-.5));
+	base*=1.+chips*.43+.28*(sand(p*48.)-.5);
+	base=mix(base,tone*(.62+chips+.131*mottling+.073*grit),soil);
 	ALBEDO=base+vec3(.13,.095,.055)*speck*(1.-soil);
 	ROUGHNESS=mix(.92-.11*grit,.94,soil);
 	SPECULAR=.22;

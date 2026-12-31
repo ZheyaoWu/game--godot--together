@@ -112,87 +112,129 @@ func moss(k,phase):
 					quad(q,mid-edge,end,mid+edge,c,c.lerp(fresh,.58))
 			last=p
 
-# Paired oval leaves, finely dissected whorls, and ruffled rosettes.
+# A curved rachis carries alternate, tapered pinnae. Keep the tip translucent.
+func feather(p,d,size,lift,c):
+	var side=d.cross(Vector3.UP)
+	var last=p
+	var roll=rng.randf_range(-.66,.66)
+	for i in 6:
+		var t=(i+1.)/6.
+		var q=p+d*size*t+Vector3.UP*(lift*t+size*.18*sin(t*PI))
+		var w=side*(.008-.004*t)
+		quad(last-w,q-w,q+w,last+w,c.darkened(.14),c)
+		if i<5:
+			var across=side.rotated(d,roll+.26*sin(4.*t))
+			for signum in [-1.,1.]:
+				var root=q.lerp(last,.28 if signum>0 else .53)
+				var wing=across*signum*size*(.41-.255*t)
+				var shoulder=root+wing*.66+d*size*.083+Vector3.UP*(.019+.038*t)
+				var tip=root+wing+d*size*.237+Vector3.UP*(.025+lift*.25)
+				var r=d*.009
+				quad(root-r*.56,shoulder-r,shoulder+r,root+r*.56,c,c)
+				quad(shoulder-r,tip-r*.15,tip+r*.15,shoulder+r,c,c.lightened(.058))
+		last=q
+
+func shoot(k,p,axis,h,nodes,young=false):
+	var age=rng.randf()
+	var root=p
+	var last=p
+	var drift=axis.cross(Vector3.UP)*rng.randf_range(-.29,.29)
+	var spread=rng.randf_range(.24,.51) if not young else .26
+	var azimuth=rng.randf_range(0.,TAU)
+	var colors={
+		27:["134a30","9ec454"],28:["481831","b63b38"],30:["164637","74ae52"],
+		31:["153f2a","69934a"],10:["175136","9fc34c"],25:["592e39","b94f43"],26:["16432a","86bb49"]}
+	var old=Color(colors[k][0])
+	var fresh=Color(colors[k][1]).lerp(Color("c98253" if k in [25,28] else "d5da71"),age*.29)
+	for n in nodes:
+		var t=(n+1.)/nodes
+		var f=t+.17*sin(PI*t)/PI
+		var tip=root+Vector3.UP*h*f+axis*spread*(t+.32*sin(4.*t))
+		tip+=drift*(sin(t*5.)*.49+t*t)+axis*(.038*sin(t*11.+age*4.)*t)
+		stem(last,tip)
+		last=tip
+		if not young and n==int(nodes*lerpf(.22,.48,age)):
+			shoot(k,tip,axis.rotated(Vector3.UP,1.52+age),h*rng.randf_range(.25,.43),maxi(4,nodes/2),true)
+		var whorl={27:6,28:2,30:5,31:1,10:2,25:2,26:2}[k]
+		azimuth+=(2.86 if k==31 else 1.51)+rng.randf_range(-.31,.31)
+		var flush=smoothstep(.74,1.,t)
+		var size=(.8 if young else 1.)*(1.-.46*flush)*(.79+.21*sin(PI*t))
+		for i in whorl:
+			var d=axis.rotated(Vector3.UP,azimuth+TAU*i/whorl+rng.randf_range(-.14,.14))
+			var s=size*rng.randf_range(.8,1.22)
+			var lift=rng.randf_range(-.043,.102)+.094*t+.103*flush
+			var c=old.lerp(fresh,clampf(.11+.81*t+rng.randf_range(-.15,.105),0.,1.))
+			if k==27:
+				feather(tip,d,.408*s,lift,c)
+			else:
+				var length_x={28:.335,30:.241,31:.49,10:.297,25:.32,26:.312}[k]
+				var width={28:.089,30:.021,31:.062,10:.046,25:.116,26:.093}[k]
+				var petiole=tip+d*.035*s+Vector3.UP*.022
+				stem(tip,petiole)
+				leaf(petiole,d,length_x*s,width*sqrt(s),lift*.82,.038+.051*s,c,false,k==31)
+
 func wetland(k,phase):
 	for j in (1 if k==29 else 2):
-		var angle=phase*2.4+j*PI+rng.randf_range(-.21,.21)
+		var angle=phase*2.4+j*PI+rng.randf_range(-.45,.45)
 		var out=Vector3(cos(angle),0,sin(angle))
-		var base=out*(.08+.19*phase)
+		var base=out*(.08+.137*phase)
 		if k==29:
-			for n in 15:
-				var u=n/15.
+			for n in 18:
+				var u=n/18.
 				var dir=out.rotated(Vector3.UP,n*2.4)
-				leaf(base,dir,.56-.41*u,.075,.17+.45*u,.11,Color("428925").lerp(Color("b9ec45"),u),false,true)
+				leaf(base,dir,(.56-.41*u)*rng.randf_range(.69,1.13),.069,.07+.47*u,.103,Color("285c2e").lerp(Color("afcb4b"),u),false,true)
 			continue
-		var h=rng.randf_range(2.4,4.3)*(1.-.105*phase)
-		var last=base
-		var count=12 if k==28 else 16
-		for n in count:
-			var t=(n+1.)/count
-			var tip=base+Vector3.UP*h*(1.26*t-.26*t*t)+out*(.33*t*t+.075*sin(6.*t))
-			stem(last,tip)
+		var h=rng.randf_range(2.7,4.36)*(1.-.11*phase)
+		shoot(k,base,out,h,rng.randi_range(12,16))
+
+func meadow(p,v):
+	# Narrow grass culms need an arch and a round bend, not a broad midrib.
+	for i in 23:
+		var d=v.rotated(Vector3.UP,i*2.4)
+		var side=d.cross(Vector3.UP)
+		var width=rng.randf_range(.004,.009)
+		var h=rng.randf_range(.32,.98)
+		var s=rng.randf_range(.062,.416)
+		var c=Color("215338").lerp(Color("94c449"),rng.randf())
+		var q=p+d*rng.randf_range(.01,.068)
+		var last=q
+		var w=side*width
+		for n in 9:
+			var t=(n+1.)/9.
+			var tip=q+d*s*t*t+side*h*.057*sin(PI*t)+Vector3.UP*h*(t+.13*sin(PI*t)-.47*s*t*t*t)
+			var r=side*width*(1.-.9*pow(t,3.))
+			quad(last-w,tip-r,tip+r,last+w,c.darkened(.48*(1.-t)),c.darkened(.39*(1.-t)))
+			w=r
 			last=tip
-			var whorl={27:7,28:2,30:5,31:1}[k]
-			for i in whorl:
-				var d=out.rotated(Vector3.UP,i*TAU/whorl+n*(PI-.11 if k==31 else 1.54))
-				var c=Color("205f36").lerp(Color("b3ef41"),t)
-				if k==28:
-					leaf(tip,d,.29,.098,.14+.069*t,.061,Color("702035").lerp(Color("ff3847"),t))
-				elif k==30: leaf(tip,d,.195,.022,.103,.029,c.darkened(.22))
-				elif k==31: leaf(tip,d,.52,.061,.27,.08,c.darkened(.18),false,true)
-				else:
-					var arm=d*(.37-.15*pow(t,6))+Vector3.UP*(.06+.117*t)
-					var side=d.cross(Vector3.UP)
-					quad(tip-side*.006,tip+side*.006,tip+arm+side*.004,tip+arm-side*.004,c,c)
-					for m in 4:
-						var f=.14+.19*m
-						var a=tip+arm*f
-						for sign_x in [-1,1]:
-							var b=a+arm*.28+side*sign_x*(.093-.06*f)+Vector3.UP*.026
-							quad(a-d*.009,a+d*.009,b+d*.004,b-d*.004,c,c.lightened(.17))
 
 func herb(k,phase):
-	for j in (5 if k in [23,24,5] else 2):
-		var a=j*2.4+phase*1.63
+	for j in (6 if k in [23,24,5] else 2):
+		var a=j*2.4+phase*1.63+rng.randf_range(-.29,.29)
 		var v=Vector3(cos(a),0,sin(a))
-		var foot=v*(.07+phase*.124)
-		var h=rng.randf_range(.68,1.)
+		var foot=v*(.05+phase*.126)
+		var h=rng.randf_range(.6,1.04)
 		if k==24:
-			for i in 13:
-				leaf(foot,v.rotated(Vector3.UP,i*2.4),rng.randf_range(.05,.32),.009,rng.randf_range(.52,1.),.082,Color("579925").lerp(Color("a7cb49"),rng.randf()))
+			meadow(foot,v)
 		elif k==5:
-			leaf(foot,v,.49,.13,3.46*h,.29,Color("19602b").lerp(Color("62a132"),rng.randf()),true)
-		else:
-			var red=k==25
-			var carpet=k==23
-			var top={10:4.38,23:.16,25:1.35,26:1.21}[k]*h
+			var axis=v.rotated(Vector3.UP,rng.randf_range(-.36,.36))
+			var petiole=foot+axis*.096+Vector3.UP*rng.randf_range(.2,.54)
+			stem(foot,petiole)
+			var c=Color("0f4325").lerp(Color("55993e"),rng.randf())
+			leaf(petiole,axis,.31+.64*(1.-h),rng.randf_range(.059,.119),h*rng.randf_range(2.18,3.46),.23,c,true)
+		elif k==23:
 			var last=foot
-			var count=16 if k==10 else (4 if carpet else 6)
-			for n in count:
-				var t=(n+1.)/count
-				var p=foot+v*(.54 if carpet else .24)*t+Vector3.UP*top*t
-				if k==10:
-					p+=v*(.55*t*t*t)+Vector3.UP*(.32*sin(PI*t))
-					if n in [6,10]:
-						var side=v.rotated(Vector3.UP,n*.69)
-						var bud=p
-						for b in 4:
-							var next=bud+side*.079+Vector3.UP*.15
-							stem(bud,next)
-							for sign_x in [-1,1]:
-								leaf(next,side.rotated(Vector3.UP,1.57*b)*sign_x,.17,.036,.103,.042,Color("69b938"))
-							bud=next
-				if carpet: p.y=.035+.016*sin(n+a)
+			for n in 6:
+				var dir=v.rotated(Vector3.UP,rng.randf_range(-.51,.51))
+				var p=last+dir*.084
+				p.y=.024+.017*sin(n+a)
 				stem(last,p)
-				for sign_x in [-1,1]:
-					var dir=v.rotated(Vector3.UP,n*1.57)*sign_x
-					var c=Color("79213e").lerp(Color("e45154"),t) if red else Color("265b27").lerp(Color("99d749"),t)
-					var w={10:.044,23:.055,25:.106,26:.099}[k]
-					if carpet:
-						var stalk=p+dir*.073+Vector3.UP*(.04+.14*h+.065*sin(a+n)+.077*phase)
-						stem(p,stalk)
-						leaf(stalk,dir,.15,.083,.051,.033,c)
-					else:
-						var length_x=(.25 if k==10 else .34)*rng.randf_range(.77,1.13)
-						leaf(p,dir,length_x,w,rng.randf_range(.1,.24),.074,c)
+				for signum in [-1.,1.]:
+					var d=dir.rotated(Vector3.UP,signum*1.25)
+					var stalk=p+d*.051+Vector3.UP*rng.randf_range(.04,.17)*h+Vector3.UP*.043*phase
+					stem(p,stalk)
+					var c=Color("286331").lerp(Color("a3cd53"),rng.randf_range(.13,.97))
+					var size=rng.randf_range(.68,1.13)
+					leaf(stalk,d,.117*size,.065*size,rng.randf_range(.024,.087),.026,c)
 				last=p
+		else:
+			shoot(k,foot,v,{10:4.38,25:1.35,26:1.21}[k]*h,17 if k==10 else 7)

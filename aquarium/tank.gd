@@ -101,7 +101,11 @@ void fragment(){
 	float rays=pow(.5+.5*sin(p+sin(p*2.3)),5.0);
 	ALBEDO=mix(vec3(.092,.42,.34),vec3(.006,.062,.08),UV.y)+vec3(.13,.16,.082)*rays*(1.0-UV.y);
 	ALBEDO*=.72+.28*cos((UV.x-.5)*4.8);
-	if(blue){ALBEDO=mix(ALBEDO,vec3(.015,.13,.42),.66);}
+	if(blue){
+		float sky=pow(1.-UV.y,1.8)*(.68+.32*cos((UV.x-.5)*5.));
+		ALBEDO=mix(vec3(.002,.012,.019),vec3(.065,.252,.38),sky);
+		ALBEDO+=vec3(.012,.021,.028)*rays*sky;
+	}
 	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
 	ALBEDO=mix(ALBEDO,vec3(.64,.38,.035)+.08*rays,1.-pow(1.-yellow,1.65));
 	ALBEDO*=mix(vec3(.34,.42,.67),vec3(1.),daylight);
@@ -284,8 +288,6 @@ func exchange(t):
 	refill.position=Vector3(1.86,5.7-3.82*(smoothstep(11.8,13.2,t)-smoothstep(18.4,19.8,t)),-.28)
 
 func illuminate(s,in_gallery=false):
-	if not in_gallery and display_data.is_empty():
-		sun.shadow_enabled=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
 	var phase=fmod(s.playtime,1200.)
 	var light=smoothstep(0.,12.,phase)*(1.-smoothstep(708.,720.,phase))
 	var glow=maxf(1.-smoothstep(0.,22.,minf(phase,1200.-phase)),1.-smoothstep(0.,20.,absf(phase-716.)))
@@ -310,7 +312,7 @@ func illuminate(s,in_gallery=false):
 	env.ambient_light_color=Color("9caeed").lerp(Color("fff4e7"),light)
 	env.ambient_light_energy=.28+.31*light
 	env.adjustment_enabled=true
-	env.adjustment_saturation=1.1
+	env.adjustment_saturation=.94 if in_gallery else .97
 	if main_view:
 		var open=bool(wind_preview) if wind_preview>=0 else s.get("window_ajar",false)
 		wind_strength=move_toward(wind_strength,1. if open else 0.,get_process_delta_time()*.91)
@@ -321,15 +323,36 @@ func illuminate(s,in_gallery=false):
 		sun.shadow_blur=1.65
 		sun.light_energy-=light*([.38,.29,.18][tone]+.38*rain)
 		sun.light_color=sun.light_color.lerp(Color("fff5ea") if tone!=2 else Color("ffdeb3"),.56*light)
-		env.ambient_light_energy+=light*(.045+.075*rain)
-		env.adjustment_saturation=1.055
+		env.ambient_light_energy-=light*(.159-.121*rain)
+		env.ambient_light_color=env.ambient_light_color.lerp(Color("e4f2ff"),light*.66)
 		morning*=[0.,.79,1.36][tone]*(1.-.95*rain)
 		if get_viewport().get_camera_3d()!=get_child(0): morning=0.
 	var brightness=preload("res://climate.gd").intensity(s) if s.devices[2] else 0.
 	surface[0].material_override.set_shader_parameter("daylight",maxf(.72*brightness,light))
 
 	if sediment: sediment.set_shader_parameter("sun",maxf(light*.8,brightness))
-	if in_gallery: sun.shadow_blur=1.35
+	# The window faces -Z. Use the full room depth for the shadow cascade.
+	var quality=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure=1.01 if in_gallery else .97
+	env.tonemap_white=5.
+	env.ssao_enabled=quality and (main_view or in_gallery)
+	env.ssao_radius=1.14 if in_gallery else .17
+	env.ssao_intensity=1.92 if in_gallery else 1.47
+	env.ssao_power=1.24
+	env.ssao_light_affect=.38
+	sun.shadow_enabled=quality
+	sun.directional_shadow_max_distance=87. if in_gallery else 42.
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if in_gallery else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1=.15 if in_gallery else .39
+	sun.light_angular_distance=1.38 if in_gallery and quality else 0.
+	if in_gallery:
+		sun.shadow_blur=2.1
+		sun.rotation_degrees=Vector3(-12.-20.*sin(PI*minf(1.,phase/720.)),180.+43.*cos(PI*minf(1.,phase/720.)),0)
+		sun.light_energy=(.065+1.96*light)*(1.-.84*rain)*(1. if quality else .28)
+		sun.light_color=Color("b2ceff").lerp(Color("fff4de"),light).lerp(Color("ffad70"),glow)
+		env.ambient_light_color=Color("a4b7d5").lerp(Color("d5e2f3"),light)
+		env.ambient_light_energy=.118+light*(.227+.056*rain)
 	var roam=in_gallery and int(s.vista)==3
 	beams.material.set_shader_parameter("roaming",roam)
 	if roam:

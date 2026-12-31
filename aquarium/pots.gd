@@ -17,7 +17,7 @@ func leaf(origin,angle,slope,length,width,species,index):
 					for corner in [Vector2i(0,0),Vector2i(0,1),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(1,0)]:
 						var t=(j+corner.x)/32.
 						var u=(k+corner.y)*.25
-						var span=pow(maxf(0.,sin(t*PI)),.7)
+						var span=pow(maxf(0.,sin(t*PI)),.52)
 						if species==0:
 							span=pow(span,.59)*(1.18-.45*t)
 							if j+corner.x in [7,13,18,23,27]: span*=.38

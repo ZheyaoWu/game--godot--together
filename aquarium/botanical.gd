@@ -36,9 +36,9 @@ func blade(base,tip,wide,width,arch,tint,shape,twist=0.):
 		var arc=maxf(0.,sin(PI*v))
 		var dir=across.rotated(axis,twist*v)
 		var origin=base.lerp(tip,v)+arch*arc
-		var span=width*pow(arc,.64)
+		var span=width*pow(arc,.49)
 		if shape==7: span*=1.+.11*sin(v*9.)+.046*sin(v*26.)
-		if shape==10: span=width*(.7+.3*arc)*(1.-smoothstep(.66,1.,v))
+		if shape==10: span=width*(.7+.3*arc)*(sqrt(1.-smoothstep(.72,1.,v)))
 		if shape>=11: span*=1.68-1.35*v
 		for col in 7:
 			var u=(col-3)/3.

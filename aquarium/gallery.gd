@@ -131,7 +131,7 @@ func _ready():
 	add_child(walker)
 	walker.scale=Vector3.ONE*6.8
 	cam.environment=main.env
-	cam.fov=55
+	cam.fov=50
 	cam.make_current()
 	process_priority=4
 	main.sun.show()
@@ -326,7 +326,7 @@ func build_room():
 	var boards=block(Vector3(mid,-5.17,4.+deeper*.5),Vector3(w,.15,24.+deeper),"ba8558")
 	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	var start_shell=get_child_count()
-	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
 	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
 	coast.position.x=mid
 	await get_tree().process_frame
@@ -338,7 +338,7 @@ func build_room():
 		window_plants.append(plant)
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)
-		plant.scale=Vector3.ONE*.92
+		preload("res://sill.gd").clear_walls(plant,extent,back_z(),.92)
 	if taller>0.:
 		block(Vector3(mid,10.95+taller*.5,-8),Vector3(w,taller+.2,.32),"f5e1c0")
 	windows(mid,w)
@@ -416,7 +416,7 @@ func walk_from(pos,target):
 	walker.reset()
 	feet=pos
 	cam.position=feet
-	cam.fov=55.
+	cam.fov=50.
 	cam.look_at(target)
 	climate.hide()
 	meter.hide()
@@ -467,7 +467,7 @@ func _exit_tree():
 func look(tier):
 	follow(false)
 	focus=tier
-	cam.fov=55
+	cam.fov=50
 	for k in buttons: shop.paint(buttons[k],k==focus)
 	origin=centers[tier]
 	radius=shop.gear.LENGTH[tier]*.067+1.6
@@ -481,7 +481,7 @@ func overview(capture=true):
 	follow(capture)
 	walker.reset()
 	orbit=false
-	cam.fov=55
+	cam.fov=50
 	var target=centers[focus]
 	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+15.+shop.gear.LENGTH[focus]*.066))
 	feet=cam.position
@@ -570,6 +570,7 @@ func _process(dt):
 	climate.tick()
 	meter.tick()
 	var weather=get_parent().illuminate(sky_time,true)
+	if salon.skylight: salon.skylight.light_energy=.41+weather.y*5.7
 	if coast: coast.tide(weather.x,weather.y,weather.z,weather.w)
 	annex.court.sunlight(weather.y)
 	for tier in bars:
@@ -691,7 +692,7 @@ func _unhandled_input(e):
 			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.005,-1.52,1.52)
 	if not e is InputEventMouseButton or not e.pressed: return
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		cam.fov=clampf(cam.fov+(4 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -4),15.,79.)
+		cam.fov=clampf(cam.fov+(4 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -4),15.,70.)
 	if annex.shore.pools and not orbit and feet.x< -11. and feet.z>=137. and following:
 		if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			annex.shore.pools.collect(e.button_index==MOUSE_BUTTON_RIGHT)
