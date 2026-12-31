@@ -16,13 +16,19 @@ float grain(vec2 u){
 	return mix(mix(rand2(id),rand2(id+vec2(1,0)),r.x),mix(rand2(id+vec2(0,1)),rand2(id+vec2(1)),r.x),r.y);
 }
 
+#include "res://district.gdshaderinc"
+varying flat vec2 bays;
 varying vec3 pos;
 varying vec3 local;
 varying vec3 norm;
 varying flat vec4 info;
 float hash(vec2 p){return fract(sin(dot(p,vec2(27.34,74.56)))*13754.17);}
 void vertex(){
-	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz*.2+vec3(0.,4.368,0.);
+	pos=((MODEL_MATRIX*vec4(VERTEX,1.)).xyz-district.xyz)/district.w;
+	vec3 dim=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz))/district.w;
+	float height=max(.8,dim.y-2.975);
+	float span=abs(NORMAL.z)>.5?dim.x:dim.z;
+	bays=vec2(max(3.,round(span/(.95+.53*INSTANCE_CUSTOM.r))),max(1.,round(height/1.82))/height);
 	norm=MODEL_NORMAL_MATRIX*NORMAL;
 	info=INSTANCE_CUSTOM;
 	local=VERTEX;
@@ -30,11 +36,13 @@ void vertex(){
 void fragment(){
 	vec3 n=normalize(norm);
 	vec2 uv=vec2(abs(n.z)>.5?pos.x:pos.z,pos.y)/vec2(.85+info.r*.67,1.63+info.g*.34);
+	if(info.a<.24)uv=vec2(((abs(n.z)>.5?local.x:local.z)+.5)*bays.x,(pos.y+41.025)*bays.y);
 	vec2 id=floor(uv);
 	vec2 edge=abs(fract(uv)-.5);
 	vec2 aa=min(fwidth(uv)*.44,vec2(.29));
 	vec2 panes=1.-smoothstep(vec2(.34,.29)-aa,vec2(.34,.29)+aa,edge);
 	float window=panes.x*panes.y;
+	if(info.a<.24 && info.b>.53)window=1.-smoothstep(.423,.48,max(edge.x,edge.y));
 	float fac=hash(id+info.xy*17.);
 	float strip=hash(vec2(id.y,info.r));
 	float lights=1.-smoothstep(.11,.9,day-gold*.31);
@@ -101,6 +109,34 @@ void fragment(){
 		fabric*=1.-.34*window*reveal*fine;
 		c=mix(c,fabric*shadow,day);
 	}
+	if(info.a<.24 && abs(n.y)<.5 && length(VERTEX)<district.w*115.){
+		vec3 eye=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz);
+		vec3 r=reflect(-eye,n);
+		vec2 side=vec2(abs(n.z)>.5?r.x:r.z,r.y)/max(.25,dot(n,eye));
+		vec2 room=fract(uv)+side*.37;
+		float inner=step(.08,room.x)*step(room.x,.92)*step(.09,room.y)*step(room.y,.88);
+		float shades=step(.59,fac)*step(1.11-.64*fac,fract(uv.y));
+		float slat=.75+.24*smoothstep(.21,.89,fract(uv.y*28.));
+		vec3 inside=mix(vec3(.074,.06,.044)*(1.-.81*inner),vec3(.29,.256,.215)*slat,shades);
+		vec3 outside=city_image(pos+.32*n,r,lights);
+		vec3 pane=inside*(.22+.78*day)+outside*(.28+.37*pow(1.-abs(dot(n,eye)),3.));
+		float trim=info.b>.53?.46:.343;
+		float frame=max(edge.x,edge.y*(info.b>.53?1.:1.17));
+		float grout=smoothstep(.477,.497,max(edge.x,edge.y));
+		float grainy=grain(pos.xy*9.+pos.z*7.);
+		float stain=grain(vec2((pos.x+pos.z)*4.,pos.y*.74));
+		vec3 plaster=mix(vec3(.315,.25,.198),vec3(.68,.646,.57),info.g);
+		plaster*=.85+.124*grainy+.146*stain-.21*grout;
+		float sun=exposure_at(pos+.34*n)*max(0.,dot(n,normalize(vec3(.23+1.19*sun_x,1.,.62+gold*.72))));
+		plaster*=vec3(.34,.4,.48)*day+vec3(.058,.072,.101)+day*sun*vec3(1.3,1.14,.98);
+		float border=smoothstep(trim-.028,trim,frame)*(1.-smoothstep(trim+.014,trim+.034,frame));
+		float rail=(1.-smoothstep(.007,.018,edge.x))*window;
+		float recess=smoothstep(.26,.49,fract(uv.y)-.5);
+		vec3 surface=mix(plaster,pane+warm*lit*lights*.49*(1.-.6*shades)*(1.-.76*quiet),window);
+		surface*=1.-.52*recess-.14*smoothstep(.33,.49,edge.x);
+		surface=mix(surface,vec3(.034,.04,.047)*(.29+day),max(border,rail));
+		c=mix(c,surface,1.-smoothstep(.08,.42,max(aa.x,aa.y)));
+	}
 	if(abs(n.y)>.5) c=wall*.55+day*vec3(.095,.092,.085);
 	if(abs(n.x)>.5) c*=.69;
 	if(info.b>.69 && abs(n.y)<.5){
@@ -110,7 +146,7 @@ void fragment(){
 	if(info.a>.45 && info.a<.5) c=info.rgb*(.076+.73*day)*(.69+.27*n.y+.16*n.z);
 	if(info.a>.5) c=mix(vec3(.93,.46,.102),vec3(.24,.68,1.),step(.61,info.g))*(.22+lights);
 	if(info.a>.9) c=vec3(1.,.025,.013)*(.68+.32*sin(TIME*2.7+info.r*10.));
-	float fog=smoothstep(68.,485.,length(VERTEX)*.2);
+	float fog=smoothstep(68.,485.,length(VERTEX)/district.w);
 	vec3 haze=mix(vec3(.055,.078,.19),vec3(.54,.685,.78),day);
 	haze=mix(haze,vec3(.68,.34,.27),gold);
 	ALBEDO=mix(c,haze,clamp(.61*fog+.19*rain+.014*quiet,0.,.96));

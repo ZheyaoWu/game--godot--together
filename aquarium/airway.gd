@@ -88,7 +88,7 @@ func coachwork(rows,tint,tag):
 
 func car(k):
 	start()
-	var enamel=["e3e9ef","ac2930","318aa2","eab767","55647e"][k]
+	var enamel=["d2d2ca","792329","24515c","c99950","394450"][k]
 	var high=.09 if k==2 or k==4 else 0.
 	var length=2.23+high
 	var aft=[-.46,-.38,-.77,-.51,-.69][k]
@@ -158,10 +158,22 @@ func roads(city):
 	var road_bounds=AABB(Vector3(-495,-45,-335),Vector3(990,13,355))
 	var spill=city.material(preload("res://headlights.gdshader"))
 	spill.set_shader_parameter("lift",city.BRIDGE_LIFT)
+	city.bind_street(paintwork)
 	var lamps=[]
 	for k in groups.size():
-		var node=city.batch(car(k),paintwork,groups[k])
-		node.custom_aabb=road_bounds
+		var close=[]
+		var distant=[]
+		for item in groups[k]:
+			var road=item[1].b
+			if road< -600. or road==509. or road==-68.:
+				close.append(item)
+			else:
+				distant.append(item)
+		if close:
+			var model=preload("res://automobile.gd").new().build(k)
+			city.batch(model,paintwork,close).custom_aabb=road_bounds
+		if distant:
+			city.batch(car(k),paintwork,distant).custom_aabb=road_bounds
 		lamps.append_array(groups[k])
 	var patch=PlaneMesh.new()
 	patch.size=Vector2(6.5,1.78)

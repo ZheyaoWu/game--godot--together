@@ -41,7 +41,7 @@ func clump(parent,k,variation):
 			if k>=27: wetland(k,phase)
 			elif k in MOSS: moss(k,phase)
 			else: herb(k,phase)
-			parts.append(st.commit())
+			parts.append(finish_mesh())
 		cache[key]=parts
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://macrophyte.gdshader")
@@ -147,8 +147,8 @@ func shoot(k,p,axis,h,nodes,young=false):
 	var spread=rng.randf_range(.24,.51) if not young else .26
 	var azimuth=rng.randf_range(0.,TAU)
 	var colors={
-		27:["134a30","9ec454"],28:["49212a","ab3927"],30:["164637","74ae52"],
-		31:["153f2a","69934a"],10:["154331","8db643"],25:["59323e","ac6349"],26:["16432a","86bb49"]}
+		27:["134a30","9ec454"],28:["422533","a72e24"],30:["164637","74ae52"],
+		31:["153f2a","69934a"],10:["154331","8db643"],25:["482039","a94d40"],26:["16432a","86bb49"]}
 	var old=Color(colors[k][0])
 	var red=k in [25,28]
 	var stalk_tint=Color("803832" if red else "446630")
@@ -173,6 +173,18 @@ func shoot(k,p,axis,h,nodes,young=false):
 					strand=rootlet
 		if not young and n==int(nodes*lerpf(.22,.48,age)):
 			shoot(k,tip,axis.rotated(Vector3.UP,1.52+age),h*rng.randf_range(.25,.43),maxi(4,nodes/2),true)
+		# Short axillary shoots break the alternating pairs on mature stems.
+		if not young and k in [10,25,26,28] and n%4==2 and t>.27 and t<.89:
+			var d=axis.rotated(Vector3.UP,azimuth+age*.67)
+			var node=tip
+			for m in 3:
+				var tip_dir=d.rotated(Vector3.UP,1.61*m)
+				var bud=node+d*(.047-.011*m)+Vector3.UP*(.036+.018*age)
+				var tint=old.lerp(fresh,.39+.49*t+.05*m)
+				stem(node,bud,stalk,.0039,.83)
+				for side in [-1.,1.]:
+					leaf(bud,tip_dir*side,.124-.031*m,.023-.004*m,.045+.019*m,.018,tint)
+				node=bud
 		var whorl={27:6,28:2,30:5,31:1,10:2,25:2,26:2}[k]
 		azimuth+=(2.86 if k==31 else 1.51)+rng.randf_range(-.31,.31)
 		var flush=smoothstep(.74,1.,t)
@@ -186,7 +198,7 @@ func shoot(k,p,axis,h,nodes,young=false):
 				feather(tip,d,.408*s,lift,c)
 			else:
 				var length_x={28:.335,30:.241,31:.49,10:.297,25:.32,26:.312}[k]
-				var width={28:.088,30:.021,31:.062,10:.041,25:.095,26:.077}[k]
+				var width={28:.076,30:.021,31:.062,10:.041,25:.095,26:.077}[k]
 				var petiole=tip+d*(.032+.015*sin(n*4.+age))*s+Vector3.UP*.019
 				stem(tip,petiole,stalk,.0041,.71)
 				leaf(petiole,d,length_x*s,width*s*(.97+.095*cos(n*3.+age)),lift*.92,.019+.04*s+.017*sin(azimuth+n),c,false,k==31)

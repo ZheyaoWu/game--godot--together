@@ -1,12 +1,45 @@
 extends RefCounted
 var st
 var vertex_count=0
+var blades=[]
 
 func start_mesh():
+	blades.clear()
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_uv(Vector2.ZERO)
 	vertex_count=0
+
+# Cache the clump's overhead light with its mesh. Only the laminae participate.
+# A sparse height field avoids rasterizing thousands of stem and bubble triangles.
+func finish_mesh():
+	if blades.is_empty():return st.commit()
+	var data=st.commit_to_arrays()
+	var points=data[Mesh.ARRAY_VERTEX]
+	var colors=data[Mesh.ARRAY_COLOR]
+	var overhead={}
+	for strip in blades:
+		for j in range(strip.x,strip.x+strip.y,2):
+			var p=points[j]
+			var key=Vector2i(floori(p.x*31.),floori(p.z*31.))
+			overhead[key]=maxf(overhead.get(key,-1.),p.y)
+	for strip in blades:
+		for j in range(strip.x,strip.x+strip.y):
+			var p=points[j]
+			var key=Vector2i(floori(p.x*31.),floori(p.z*31.))
+			var shade=0.
+			for off in [Vector2i.ZERO,Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+				var gap=overhead.get(key+off,-1.)-p.y
+				shade+=smoothstep(.064,.21,gap)*(1.-.65*smoothstep(.41,1.8,gap))
+			var c=colors[j]
+			c.r*=1.-.112*shade
+			c.g*=1.-.087*shade
+			c.b*=1.-.059*shade
+			colors[j]=c
+	data[Mesh.ARRAY_COLOR]=colors
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	return mesh
 
 func patch(a,b,c,d):
 	for index in [a,b,c,a,c,d]: st.add_index(index)
@@ -39,7 +72,7 @@ func grow(parent,k):
 				else:
 					leaf(tip,v,.215,.104,.09,.075,Color("24612c").lightened(.09*(j%4)))
 		var model=MeshInstance3D.new()
-		model.mesh=st.commit()
+		model.mesh=finish_mesh()
 		var mat=ShaderMaterial.new()
 		mat.shader=preload("res://macrophyte.gdshader")
 		model.material_override=mat
@@ -90,7 +123,7 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 	var fine=width<.025
 	var steps=26 if ruffled or tape else (11 if fine else 18)
 	var seed=base.x*34.+base.z*11.7+dir.z*4.+rise*7.5
-	var roll=sin(seed)*.52
+	var roll=sin(seed)*.69
 	var copper=c.r>c.g*1.28 and not tape
 	var crimp=.5+.5*sin(seed*1.87)
 	var offset=dir.cross(Vector3.UP)
@@ -100,6 +133,7 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 	var round_leaf=not tape and length_x<.159 and width>.034
 	var scar=fposmod(seed*1.36,1.)
 	var older=clampf(.85-rise*2.1+roll*.36,0.,1.)
+	var twist=.19*sin(seed*4.71)
 	var previous_mid=base
 	var last=[]
 	var bead=fposmod(seed*7.731,1.)
@@ -114,14 +148,14 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 		if not tape:
 			# The younger lamina uncurls at the tip. Old leaves sag at the outer third.
 			mid.y+=span*(.085*crimp-.149*older)*t*t*t
-			mid+=offset*(width*.19*sin(seed+4.7*t)*t*t)
+			mid+=offset*(width*.31*sin(seed+4.7*t)*t*t)
 		var axis=offset
 		if tape:
 			axis=axis.rotated(Vector3.UP,(1.37+roll*2.1 if width>.05 else 4.2+roll)*t)
 			mid+=axis*(.041+.039*roll)*sin(t*TAU)
 			mid+=dir*(.068*sin(t*8.+seed)*bow+.09*sin(seed)*t*t)
 		var tangent=(dir*length_x*(2.*t if tape else .74+.52*t)+Vector3.UP*(rise+PI*arch*cos(t*PI))).normalized()
-		axis=axis.rotated(tangent,roll*t+.13*sin(t*5.+seed)+.19*crimp*bow)
+		axis=axis.rotated(tangent,roll*t+.13*sin(t*5.+seed)+.19*crimp*bow+twist*sin(PI*t*1.64))
 		var up=axis.cross(tangent).normalized()
 		if i>0 and mid.distance_squared_to(previous_mid)>.000000001:
 			tangent=(mid-previous_mid).normalized()
@@ -131,7 +165,7 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 		var outline=pow(maxf(.0001,bow),.71+.18*roll)*(1.03-.18*t)
 		if round_leaf: outline=pow(maxf(.0001,bow),.45)*(.71+.52*t)
 		elif copper:
-			outline=pow(maxf(.0001,bow),.56+.085*roll)*(.68+.49*t)
+			outline=pow(maxf(.0001,bow),.71+.19*roll)*(.71+.41*t+.22*crimp*bow)
 			outline*=1.-.14*smoothstep(.88,1.,t)
 		elif not tape and not fine:
 			outline=pow(maxf(.0001,bow),.64+.09*roll)*(.82+.34*t)
@@ -141,8 +175,9 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 		if ruffled: w*=1.+.13*sin(t*32.)
 		var row=[]
 		var row_start=vertex_count
+		if not fine:blades.append(Vector2i(row_start,columns.size()))
 		var cupping=.19*sin(seed+2.6*t)-.1+.12*bow+.19*float(round_leaf)
-		cupping+=.21*smoothstep(.09,.23,rise)*bow-.12*older*t
+		cupping+=.16*sin(seed*2.34+t*3.)+.21*smoothstep(.09,.23,rise)*bow-.12*older*t
 		var tint=c.darkened(.18*(1.-t)).srgb_to_linear()
 		var vein_tint=Color("d68a59" if copper else "a6b948").srgb_to_linear()
 		for f in columns:
@@ -150,7 +185,7 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 			var x=f*(1.+.14*f*sin(t*5.+seed))
 			var notch=1.-smoothstep(.01,.09,absf(t-.33-.4*scar))
 			if scar<.31 and f>.64: x*=1.-.18*older*notch
-			var lip=sin(t*36.+3.2*f+seed)*.029
+			var lip=sin(t*36.+3.2*f+seed)*.047+twist*.34*t*f
 			var fold=cupping*f*f-.119*absf(f)+(ripple+lip)*f*f+.024*float(f==0.)*bow
 			var p=mid+w*(axis*x+up*fold-tangent*(.06+.22*float(round_leaf))*f*f)
 			var n=(up+axis*(.119*signf(f)-2.*f*(cupping+ripple+lip))).normalized()
@@ -170,6 +205,10 @@ func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
 		if i>0:
 			for j in columns.size()-1:
 				patch(prev_start+j,row_start+j,row_start+j+1,prev_start+j+1)
+			if not fine and bead>.86 and i%3==0 and t>.22 and t<.89:
+				var lip_point=row[0 if roll>0 else -1]
+				var size=.0022+.0039*fposmod(seed*1.51+i*.731,1.)
+				pearl(lip_point[0]+lip_point[1]*size*.77,size,.47+.46*t)
 			if not fine and bead<.185 and old_t<.41+bead*2.4 and t>=.41+bead*2.4:
 				var at=row[1 if roll>0 else -2]
 				var r=.004+.009*fposmod(seed*2.13,1.)

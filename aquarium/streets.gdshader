@@ -6,9 +6,7 @@ uniform float rain;
 uniform float quiet;
 uniform float sun_x;
 uniform bool asphalt=false;
-uniform vec4 district=vec4(0.,-21.84,0.,5.);
-uniform sampler2D tree_shade : filter_linear,repeat_disable;
-uniform sampler2D buildings : filter_linear,repeat_disable;
+#include "res://district.gdshaderinc"
 varying flat vec4 info;
 varying vec3 p;
 varying vec3 n;
@@ -26,24 +24,15 @@ void vertex(){
 	p=((MODEL_MATRIX*vec4(VERTEX,1.)).xyz-district.xyz)/district.w;
 	size=vec2(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[2].xyz))/district.w;
 }
-float tower(vec2 uv){return textureLod(buildings,(uv+vec2(160.,233.))/320.,0.).r*96.;}
 float shade(vec3 pos){
 	if(abs(pos.x)>159. || pos.z< -231. || pos.z>86.)return .7;
-	float h=pos.y+44.;
-	float cover=0.;
 	vec2 dir=vec2(.23+1.19*sun_x,.62+gold*.72);
-	float stride=.51;
-	for(int i=0;i<9;i++){
-		float y=tower(pos.xz+dir*stride)-h-stride;
-		cover=max(cover,smoothstep(-.54,.78,y));
-		stride*=1.64;
-	}
 	vec2 tc=(pos.xz+vec2(160.,233.))/320.;
 	float leaf=textureLod(tree_shade,tc+dir*.0054,0.).r;
 	float pool=textureLod(tree_shade,tc,0.).r;
 	float dapple=hash(floor(pos.xz*8.));
 	float contact=tower(pos.xz+.46)+tower(pos.xz-.46)+tower(pos.xz+vec2(.46,-.46))+tower(pos.xz+vec2(-.46,.46));
-	return (1.-cover*.86)*(1.-.8*smoothstep(.1,14.,contact))*(1.-.69*pool)*(1.-leaf*(.62+.36*dapple));
+	return exposure_at(pos)*(1.-.8*smoothstep(.1,14.,contact))*(1.-.69*pool)*(1.-leaf*(.62+.36*dapple));
 }
 void fragment(){
 	vec2 g=p.xz;
@@ -92,15 +81,35 @@ void fragment(){
 		base*=1.-.27*fine*step(.946,fract(2.7*(g.x+g.y)))*strip;
 	}else if(kind==2.){
 		float span=abs(n.z)>.5?g.x:g.y;
-		float idx=hash(floor(vec2(span*.67,g.y*.67+g.x*.15)));
-		float blind=step(.86,fract((local.y+.5)*13.));
-		float reveal=smoothstep(.11,.46,abs(local.y));
-		base=mix(vec3(.022,.058,.067),vec3(.16,.235,.257),smoothstep(-.21,.4,local.y));
-		vec3 reflected=reflect(normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.)).xyz),n);
-		float horizon=smoothstep(.037,.22,reflected.y+.096*sin(14.*reflected.x+9.*reflected.z));
-		base=mix(base,vec3(.38,.49,.55),.48*horizon);
-		base*=.57+.57*idx-.31*reveal+.09*blind;
-		glow=vec3(.87,.5,.22)*night*(.23+.77*idx)*(1.-reveal)*(.55+.45*blind);
+		vec3 eye=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz);
+		vec3 r=reflect(-eye,n);
+		vec2 dir=vec2(abs(n.z)>.5?r.x:r.z,r.y)/max(.17,abs(dot(n,eye)));
+		vec2 uv=vec2(span*.68,local.y+.5);
+		vec2 room=uv+dir*.8;
+		float idx=hash(vec2(floor(room.x),floor((g.x+g.y-span))));
+		vec2 f=fract(room);
+		float rows=fract(room.y*4.);
+		float shelf=step(.89,rows);
+		float item=step(rows,.57)*step(.25,fract(f.x*11.));
+		float frame=step(.94,f.x);
+		float signboard=step(.64,room.y);
+		float spot=exp(-38.*pow(abs(f.x-.5),2.)-8.*abs(room.y-.67));
+		float under=1.-smoothstep(.67,.93,uv.y);
+		vec3 shop=mix(vec3(.055,.037,.021),vec3(.37,.27,.162),idx)*(.43+spot);
+		shop*=1.-.75*frame-.49*max(item,shelf)*(1.-signboard);
+		vec3 image=city_image(p+.23*n,r,night);
+		float ceiling=step(.86,room.y);
+		float bulbs=1.-smoothstep(.011,.028,length(vec2((f.x-.47)*.48,room.y-.75)));
+		float bars=smoothstep(.7,.9,rows)*step(.43,idx);
+		shop*=1.-.76*ceiling-.41*bars;
+		base=shop*.43+image*.22;
+		glow=(shop+.44*spot*vec3(1.,.69,.4))*under*(.27+night*1.53);
+		glow+=vec3(1.,.74,.39)*bulbs*.94;
+		glow+=image*(.082+.33*pow(1.-abs(dot(n,eye)),3.));
+	}else if(kind==11.){
+		sun=exposure_at(p+.3*n);
+		base*=.9+.13*hash(floor((p.xy+p.z)*24.));
+		if(n.y<-.5)base*=.48;
 	}else if(kind==3.)glow=base*(night+.09);
 	else if(kind>=4. && kind<10.){
 		float k=mod(kind-4.,3.);

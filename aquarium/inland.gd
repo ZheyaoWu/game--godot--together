@@ -62,7 +62,6 @@ func tide(phase,day,gold,rain):
 	super.tide(phase,day,gold,rain)
 	if city_skin:
 		var sun=cos(PI*phase/720.)
-		city_skin.set_shader_parameter("sun_x",sun)
 		var frame=district.global_transform
 		for mat in street_materials:
 			mat.set_shader_parameter("district",Vector4(frame.origin.x,frame.origin.y,frame.origin.z,frame.basis.y.length()))
@@ -194,7 +193,7 @@ func build_city():
 						piece(blocks,Vector3(rib_x,roof-.5*h,z+d*.5+.06),Vector3(.082,h,.173),trim)
 					for k in range(1,int(h/9.)):
 						piece(blocks,Vector3(x,roof-k*9.,z),Vector3(w+.19,.21,d+.23),shade)
-				if data.b<=.49:
+				if data.b<=.49 and not streets.detailed(x,z):
 					for k in range(1,mini(9,int(h/2.))):
 						var level=Vector3(x,roof-1.82*k,z+d*.5+.21)
 						piece(blocks,level,Vector3(.76*w,.135,.64),trim)
@@ -286,9 +285,15 @@ func build_city():
 	for s in [-1.,1.]:
 		beam(blocks,Vector3(-18.+s*2.4,-41.,-150.),Vector3(-18.+s*.91,9.,-150.),.29,Color(.7,.14,.3,.32))
 	street_materials=streets.build()
+	bind_street(facade)
 	waterfront(blocks)
 	batch(orb,facade,spire)
 	batch(BoxMesh.new(),facade,blocks)
+
+func bind_street(mat):
+	for key in ["buildings","tree_shade"]:
+		mat.set_shader_parameter(key,street_materials[0].get_shader_parameter(key))
+	street_materials.append(mat)
 
 func beam(group,a,b,width,c):
 	var d=b-a

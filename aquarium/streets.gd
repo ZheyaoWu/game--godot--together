@@ -23,6 +23,41 @@ func box(p,size,hex,kind=0.,basis=Basis.IDENTITY):
 	color.a=kind
 	city.piece(parts,p,size,color,basis)
 
+func detailed(x,z):
+	return absf(x)<70. and (z>=-57. or z==-151.)
+
+# Use the same bay and floor pitch as the glazing shader, starting at the shop canopy.
+func elevation(origin,b,span,height,tint,j,stone):
+	if height<.8:return
+	var office=tint.b>.53
+	var count=maxi(1,roundi(height/1.82))
+	var pitch=height/count
+	var bays=maxi(3,roundi(span/(.95+.53*tint.r)))
+	var trim="43464a" if office else stone
+	var o=origin+b.y*1.72
+	for k in bays+1:
+		var p=o+b.x*span*(float(k)/bays-.5)+b.y*height*.5
+		var wide=k%3==0 or k==bays
+		box(p+b.z*.032,Vector3(.118 if wide else .043,height,.19 if wide else .105),trim if wide else IRON,11.,b)
+	for k in count+1:
+		var p=o+b.y*k*pitch
+		box(p+b.z*.035,Vector3(span+.13,.098 if office else .175,.221),trim,11.,b)
+		box(p+b.y*.082+b.z*.135,Vector3(span+.175,.036,.105),"b7b2a6",11.,b)
+		if k==count or office or j!=0 or k%4==3:continue
+		var length=span*(.67 if tint.g>.43 else .47)
+		p+=b.x*span*(.12 if tint.r>.5 else -.12)
+		box(p+b.z*.36,Vector3(length,.108,.73),stone,11.,b)
+		box(p+b.y*.49+b.z*.69,Vector3(length,.035,.038),IRON,11.,b)
+		for m in 7:
+			box(p+b.y*.25+b.z*.69+b.x*length*(m/6.-.5),Vector3(.027,.49,.029),IRON,11.,b)
+		for sign_x in [-1.,1.]:
+			box(p+b.y*.49+b.z*.38+b.x*sign_x*length*.5,Vector3(.034,.031,.65),IRON,11.,b)
+		if (k+j)%3==1:
+			var pot=p+b.x*length*.31+b.y*.14+b.z*.42
+			box(pot,Vector3(.72,.19,.275),"805342",11.,b)
+			for n in 4:
+				city.piece(leaves,pot+b.x*(n-1.5)*.158+b.y*.17,Vector3(.34,.31,.34),Color(.09,.21,.05,1.))
+
 # Populate a building height map, independent of the camera and sun.
 func lot(col,x,z,w,d,h,tint):
 	var rect=Rect2i(floori((x-w*.5+160.)*3.),floori((z-d*.5+233.)*3.),ceili(w*3.),ceili(d*3.))
@@ -54,6 +89,7 @@ func lot(col,x,z,w,d,h,tint):
 		var space=[front-z-d*.5,east-x-w*.5,z-back-d*.5,x-west-w*.5][j]
 		var roof=minf(.74,space*.54)
 		var stone=["aaa497","716660","b7b7ab","8f8377"][int(tint.g*3.99)]
+		if detailed(x,z):elevation(origin,b,span,h-44.-WALK-1.72,tint,j,stone)
 		box(origin+b.y*.79,Vector3(span+.06,1.58,.086),"192e34",2.,b)
 		box(origin+b.y*1.63,Vector3(span+.13,.19,.15),stone,0.,b)
 		box(origin+b.y*.083,Vector3(span+.14,.165,.16),IRON,0.,b)
@@ -156,6 +192,7 @@ func build():
 	city.batch(BoxMesh.new(),detail,parts)
 	var mat=city.material(preload("res://landscape.gdshader"))
 	mat.set_shader_parameter("distance_scale",.2)
+	mat.set_shader_parameter("grove",true)
 	city.batch(BoxMesh.new(),mat,posts)
 	city.batch(preload("res://copse.gd").spray(4),mat,leaves)
 	return [ground,detail]

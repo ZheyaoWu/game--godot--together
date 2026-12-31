@@ -49,13 +49,14 @@ func village(land):
 		# A bank of tilted beds, jointed blocks below, small wash at the toe.
 		for j in 3:
 			var p=Vector3(x+stone.randf_range(-1.4,1.4),0,shelf+stone.randf_range(-2.6,2.))
-			var h=maxf(1.,height*stone.randf_range(.46,.91))
-			p.y=h*.41-.31
-			piece(1,p,Vector3(stone.randf_range(2.,6.),h,stone.randf_range(3.,7.)),palette[stone.randi_range(0,4)],Vector3(stone.randf_range(-.31,.22),stone.randf_range(-.94,.92),pitch))
+			var h=maxf(1.,height*stone.randf_range(.31,.73))
+			p.y=h*.28-.31
+			piece(1,p,Vector3(stone.randf_range(2.6,8.),h,stone.randf_range(3.,7.)),palette[stone.randi_range(0,4)],Vector3(stone.randf_range(-.31,.22),stone.randf_range(-.94,.92),pitch))
+		# Split smaller talus into fans below each gully.
 		for j in 14:
-			var r=stone.randf_range(.17,1.92) if j<11 else stone.randf_range(1.92,3.5)
+			var r=stone.randf_range(.12,1.44) if j<12 else stone.randf_range(1.7,3.5)
 			var p=Vector3(x+stone.randf_range(-2.,2.),-.14+r*.21,shelf+stone.randf_range(1.,8.))
-			piece(1,p,Vector3(1.3,.74,1.12)*r,palette[stone.randi_range(1,5)],Vector3(stone.randf_range(-.44,.51),j*1.872,pitch+.18))
+			piece(1,p,Vector3(1.3,.51+.26*sin(x),1.12)*r,palette[stone.randi_range(1,5)],Vector3(stone.randf_range(-.44,.51),j*1.872,pitch+.18))
 		for j in 5:
 			var z=shelf-stone.randf_range(5.5,43.)
 			var root=Vector3(x,land.altitude(x,z)-.28,z)

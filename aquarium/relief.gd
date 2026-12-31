@@ -25,9 +25,12 @@ func altitude(x,z):
 	var h=clampf((-x-31.)*.196,0.,28.)+2.8*sin(x*.132)
 	var g=bed.get_noise_2d(x,z)
 	var fault=scree.get_noise_2d(x*1.15,z*.52)
-	var foot=smoothstep(-1.8,4.7,dist+1.64*fault)
-	var bluff=foot*.56+.44*smoothstep(-2.,16.,dist)
+	var ravine=scree.get_noise_2d(x*.48+z*.27,z*.21)
+	var foot=smoothstep(-2.1,7.6,dist+2.31*fault+3.8*ravine)
+	var bluff=foot*.41+.59*smoothstep(-3.,17.,dist+2.7*ravine)
 	var y=-2.8+bluff*(6.+h+5.2*g+1.26*fault)+smoothstep(18.,52.,dist)*(6.6+g*12.)
+	# Grain and drainage at two scales, fading into the graded villa plots.
+	y+=bluff*(.74*scree.get_noise_2d(x*2.32+z,z*1.23)+1.67*ravine-.73)
 	y=lerpf(y,-2.,smoothstep(54.,69.,dist))
 	y*=smoothstep(25.,47.,-x)
 	if x> -42.:y-=3.*(1.-smoothstep(25.,42.,-x))
@@ -54,20 +57,20 @@ func point(side,radius,bearing,peak,t,u):
 	var arc=bed.get_noise_2d(t*316.,peak)*.062
 	var x=side*radius*(bearing+t*1.46+u*.086+arc*.21)
 	var z=radius*(-.915+.54*t+.071*sin(t*11.)+arc-.43*u)
-	var rim=.54+bed.get_noise_2d(x,peak)*.19
-	var cover=pow(maxf(0.,1.-absf(u-rim)*1.94),.68)*smoothstep(0.,.16,u)*(1.-smoothstep(.78,1.,u))
+	var rim=.54+bed.get_noise_2d(x*.61,peak)*.145
+	var cover=pow(maxf(0.,1.-pow(absf(u-rim)*1.94,1.48)),1.1)*smoothstep(0.,.16,u)*(1.-smoothstep(.78,1.,u))
 	var ridge=scree.get_noise_2d(x*.42+z*.19,z*.18)
-	var ridge_height=.91+.19*sin(t*14.+bearing*7.)+.48*bed.get_noise_2d(x*.58,z*.43)+.21*ridge
+	var ridge_height=.91+.19*sin(t*14.+bearing*7.)+.39*bed.get_noise_2d(x*.48,z*.37)+.16*ridge
 	var h=peak*pow(t,.59)*ridge_height*(1.-.67*smoothstep(.78,1.,t))
-	return Vector3(x,-2.4+cover*(h+3.1)+.94*ridge,z)
+	return Vector3(x,-2.4+cover*(h+3.1)+.94*ridge+cover*(1.36*scree.get_noise_2d(x*.94,z*.78)-.6),z)
 
 # The four contours are identical in all rooms. Share their immutable geometry.
 static var ridges={}
 func mass(side=0,radius=0.,bearing=0.,peak=0.):
 	var key=Vector4(side,radius,bearing,peak)
 	if ridges.has(key):return ridges[key]
-	var columns=345 if not side else 269
-	var rows=109 if not side else 67
+	var columns=541 if not side else 321
+	var rows=159 if not side else 91
 	var vertices=PackedVector3Array()
 	var normals=PackedVector3Array()
 	var indices=PackedInt32Array()
@@ -89,6 +92,16 @@ func mass(side=0,radius=0.,bearing=0.,peak=0.):
 			var across=vertices[k+columns*int(i<rows-1)]-vertices[k-columns*int(i>0)]
 			var normal=along.cross(across).normalized()
 			normals.append(-normal if normal.y<0. else normal)
+			# Bake soft sky occlusion into the concave parts of the terrain.
+			var occlusion=0.
+			for step in [3,11]:
+				var left=vertices[k-mini(step,j)]
+				var right=vertices[k+mini(step,columns-j-1)]
+				var behind=vertices[k+columns*mini(step,rows-i-1)]
+				var front=vertices[k-columns*mini(step,i)]
+				var valley=(left.y+right.y+behind.y+front.y)*.25-vertices[k].y
+				occlusion+=maxf(0.,valley)/(step*.36)
+			colors[k].a=clampf(1.-occlusion*.58,.36,1.)
 			if i*j>0:
 				for index in [k-columns-1,k-columns,k,k,k-1,k-columns-1]:indices.append(index)
 	var arrays=[]

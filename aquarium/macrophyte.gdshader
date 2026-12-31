@@ -99,7 +99,7 @@ void fragment(){
 	c*=1.+.15*water*light;
 	// Derive the relief from the actual vein field. Work in screen derivatives
 	// so the highlight follows both the rolled surface and current deformation.
-	float cuticle=.061*veins+.032*branches+.135*rib+.035*cells+.014*pore;
+	float cuticle=.044*veins+.018*branches+.087*rib+.014*cells+.005*pore;
 	vec3 vx=dFdx(VERTEX), vy=dFdy(VERTEX);
 	vec3 normal=faceforward(NORMAL,-VIEW,NORMAL);
 	vec3 dx=cross(vy,normal),dy=cross(normal,vx);
@@ -110,20 +110,28 @@ void fragment(){
 	float thickness=clamp(.49+.29*(1.-t)+.24*rib-.23*edge+.16*stain,.13,1.);
 	vec3 warm=mix(vec3(1.24,1.06,.58),vec3(1.08,.91,.54),copper);
 	vec3 vein_color=mix(vec3(.19,.216,.045),vec3(.34,.141,.067),copper);
-	float vein_mask=clamp(.32*veins+.14*branches+.41*rib+.18*margin,0.,.8)*leaf;
+	float vein_mask=clamp(.24*veins+.083*branches+.49*rib+.089*margin,0.,.8)*leaf;
 	c=mix(c,vein_color*shade*(.71+.38*canopy)*(1.-shadow*.74),vein_mask);
 	float light_age=clamp((.71-canopy)+.28*stain+.21*(1.-t),0.,1.);
 	c=mix(c,c*vec3(.82,1.19,1.22)+vec3(.002,.004,.003),copper*.79);
 	c=mix(c,c*vec3(1.17,.93,.74),light_age*.52);
+	// Thinner shoulders pass more light than the centre of each blade.
+	float tissue=smoothstep(.16,.78,across)*(1.-smoothstep(.84,1.,across));
+	float mottling=grain(u*vec2(3.6,6.1)+.11*line+.12*cells);
+	float speck=smoothstep(.69,.84,mottling)*smoothstep(.51,.81,pore);
+	float filtered=clamp(.69*light+.45*mottling-.51*shadow,0.,1.);
+	c*=1.+leaf*(.25*(mottling-.5)+.19*filtered*tissue-.36*speck*resolved);
+	c*=mix(vec3(1.),vec3(.78,.95,.84),leaf*(1.-filtered)*(1.-copper));
+	c*=mix(vec3(1.),vec3(1.03,.76,.86),leaf*copper);
 	vec3 transmission=c*warm*(1.-.54*shadow)*(.93-.64*thickness);
 	float down=dot((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz,normalize(vec3(.23,1.,.19)));
 	float back=max(0.,-down);
 	float curl=clamp(.89+.17*down+.13*abs(down)+.13*light,.71,1.21);
 	ALBEDO=c*(curl+.084*edge);
-	BACKLIGHT=transmission*(.79+.32*light);
-	SPECULAR=.052+.084*margin+.026*stain;
-	ROUGHNESS=.68-.071*veins-.126*stain+.076*cells;
-	EMISSION=c*.014+transmission*(.044+.22*back+.093*pow(1.-facing,3.))*leaf;
+	BACKLIGHT=transmission*(.83+.47*filtered+.34*tissue);
+	SPECULAR=.033+.054*margin+.026*stain;
+	ROUGHNESS=.73-.067*veins-.118*stain+.071*cells;
+	EMISSION=c*.014+transmission*(.032+.32*back+.14*pow(1.-facing,3.))*leaf;
 	if(UV.x>2.){
 		vec3 n=dot(VIEW,NORMAL)<0.?-NORMAL:NORMAL;
 		float rim=pow(1.-facing,2.);
