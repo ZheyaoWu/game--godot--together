@@ -80,7 +80,7 @@ var quarantine_page=0
 var upgrade_pool=Button.new()
 var feeding=preload("res://feeding.gd").new()
 var family=preload("res://family.gd").new()
-var journal=preload("res://journal.gd").new()
+var journal
 var CAP = 3
 var guide=preload("res://guide.gd").new()
 var file := "user://shop_v1.json"
@@ -100,7 +100,7 @@ var tabs := []
 var water:Node3D
 var selling := -1
 var last := -1
-var diary=preload("res://diary.gd").new()
+var diary
 var previews := {}
 var icons := HBoxContainer.new()
 
@@ -111,14 +111,14 @@ func level():
 	return 1+int(state.xp/50.0)
 
 var preview=false
-var creek_button=Button.new()
+var creek_button
 var drawer
 var day_clock
 var settings_button
 var tank_picker
 var tank_list
 var photos
-var room_button=Button.new()
+var room_button
 var walking=false
 var storage
 var med=preload("res://medicine.gd").new()
@@ -297,7 +297,8 @@ func enter_room(focus=-1):
 			gallery_cache.resume(selected)
 			return
 		gallery_cache.queue_free()
-	var room=preload("res://gallery.gd").new()
+	var room=pending_room if pending_room else preload("res://gallery.gd").new()
+	pending_room=null
 	gallery_cache=room
 	room.shop=self
 	room.focus=selected
@@ -412,9 +413,15 @@ func gear_button(host,x,y):
 		b.draw_circle(c,2.7,ink,true,-1.,true))
 	return b
 
+var pending_room
 signal assembled
 func _ready():
 	var staged=get_parent().has_meta("staged")
+	if not preview:
+		room_button=Button.new()
+		creek_button=Button.new()
+		journal=preload("res://journal.gd").new()
+		diary=preload("res://diary.gd").new()
 	water = get_parent().water
 	if not preview and file=="user://shop_v1.json":
 		file="user://shop_v2.json"
@@ -470,6 +477,9 @@ func _ready():
 	var catches=0 if preview else preload("res://creek_log.gd").receive(self)
 	hatch.away_seconds=maxi(away,now()-int(state.get("resting_since",now())))
 	state.erase("resting_since")
+	if not preview and get_parent().has_meta("prepare_room"):
+		pending_room=preload("res://gallery.gd").new()
+		pending_room.prepare(self)
 	var spawn_start=Time.get_ticks_usec()
 	for i in state.owned.size():
 		if state.owned[i].inside: spawn(i)
@@ -537,6 +547,7 @@ func _ready():
 	setup_breeding()
 	add_child(garden)
 	if staged: await garden.planted
+	if pending_room: pending_room.prepare_view()
 	add_child(gear)
 	if staged: await gear.built
 	add_child(med)
@@ -585,11 +596,14 @@ func _ready():
 	if catches>0 or away>0 or not state.has("saved_at"): save_game()
 	rotate_stock(day_key())
 	show_page(-1)
+	if preview:
+		assembled.emit()
+		return
 	add_child(journal)
 	if staged: await get_tree().process_frame
 	add_child(diary)
 	if staged: await get_tree().process_frame
-	if not preview and has_node("/root/Preferences"):
+	if has_node("/root/Preferences"):
 		add_to_group("localized_hud")
 		settings_button=gear_button(self,0,176)
 		settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
@@ -601,20 +615,18 @@ func _ready():
 	if catches:
 		gear.message="野采归来 · %d 尾检疫中"%catches
 		gear.message_end=now()+8
-	if not preview:
-		storage=preload("res://stockroom.gd").new()
-		add_child(storage)
-		if staged: await get_tree().process_frame
-	if staged and not preview: add_child(soundscape)
-	if not preview:
-		creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
-		creek_button.offset_left=-240
-		creek_button.offset_right=-134 if settings_button else -91
-		creek_button.offset_top=176
-		creek_button.offset_bottom=218
-		drawer=preload("res://tank_drawer.gd").new()
-		add_child(drawer)
-		setup_picker()
+	storage=preload("res://stockroom.gd").new()
+	add_child(storage)
+	if staged: await get_tree().process_frame
+	if staged: add_child(soundscape)
+	creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
+	creek_button.offset_left=-240
+	creek_button.offset_right=-134 if settings_button else -91
+	creek_button.offset_top=176
+	creek_button.offset_bottom=218
+	drawer=preload("res://tank_drawer.gd").new()
+	add_child(drawer)
+	setup_picker()
 	assembled.emit()
 
 func fish_scale(fish):
@@ -1086,7 +1098,8 @@ func admit(i):
 	if now()>=entry.until and elapsed<0: storage.choose_home(SalePrice.CHECK,[entry.uid])
 
 func _process(_dt):
-	room_button.visible=not preview and page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
+	if preview: return
+	room_button.visible=page<0 and not viewing and not garden.editing and elapsed<0 and not journal.shade.visible and not diary.shade.visible and not feeding.death_layer.visible
 	if settings_button: settings_button.visible=room_button.visible and feeding.selected<0
 	if tank_picker:
 		tank_picker.visible=room_button.visible and feeding.selected<0 and not drawer.closed
@@ -1172,7 +1185,7 @@ func clock_text(seconds):
 	return "%02d:%02d"%[int(seconds/60.0),int(seconds)%60]
 
 func tick_breeding():
-	if journal.is_inside_tree(): family.tick()
+	if journal and journal.is_inside_tree(): family.tick()
 	nursery_btn.text="回主缸" if nursery else tr("育苗区")+"  "+str(state.fry.size())
 
 var next_group=Button.new()
@@ -1327,7 +1340,7 @@ func day_key():
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and room_return: room_return.capture=false
 	if not preview and not walking and what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"):
-		if diary.is_inside_tree(): diary.save()
+		if diary and diary.is_inside_tree(): diary.save()
 		save_game()
 
 const VIEWS=["晴空","城市景","海景","森林景"]

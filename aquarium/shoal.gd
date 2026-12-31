@@ -55,6 +55,8 @@ func stock():
 		var data=preload("res://shop.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
 		var f=preload("res://fish_models.gd").make(data[0])
 		f.palette=data
+		await preload("res://scene_work.gd").run(self,f.build_fish)
+		f.model_built=true
 		add_child(f)
 		f.scale=Vector3.ONE*(.59 if n in [0,8] else rng.randf_range(.31,.44))
 		preload("res://fish_models.gd").light_skin(f,Vector4(1.1,5.4,2.5,1.13),1.)

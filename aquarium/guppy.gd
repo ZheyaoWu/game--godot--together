@@ -290,7 +290,12 @@ func scaled_body(rings):
 	bodies[key]=mesh
 	return mesh
 
+var model_built=false
+
 func _ready():
+	if not model_built: build_fish()
+
+func build_fish():
 	scale = Vector3.ONE * .75
 	# 从尾柄到吻部的横截面
 	var rings = [[-.49,.046,.025],[-.28,.081,.02],[-.07,.118,.015],[.16,.14,.009],[.34,.121,.021],[.452,.047,.056]]

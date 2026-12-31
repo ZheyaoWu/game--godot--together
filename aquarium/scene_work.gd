@@ -2,14 +2,20 @@ extends Node
 # Only supply detached objects. Attach and touch the live scene on the main thread.
 var task=-1
 
-static func run(host,job:Callable):
+static func start(host,job:Callable):
 	var guard=new()
 	host.add_child(guard)
 	guard.task=WorkerThreadPool.add_task(job)
-	while not WorkerThreadPool.is_task_completed(guard.task):
-		await host.get_tree().process_frame
-	guard.join()
-	guard.queue_free()
+	return guard
+
+static func run(host,job:Callable):
+	await start(host,job).finish()
+
+func finish():
+	while task>=0 and not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	join()
+	queue_free()
 
 func join():
 	if task>=0:

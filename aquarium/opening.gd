@@ -97,15 +97,21 @@ func setup_title():
 	prompt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	prompt.text="即将入缸…" if requested else "正在布置鱼缸房间…"
-	prompt.add_theme_font_size_override("font_size",22)
+	prompt.add_theme_font_size_override("font_size",21)
+	prompt.add_theme_color_override("font_color",Color("fff7df"))
 	prompt.add_theme_color_override("font_shadow_color",Color("06242d"))
 	prompt.add_theme_constant_override("shadow_offset_y",3)
 	prompt.add_theme_constant_override("shadow_outline_size",6)
-	prompt.add_child(progress)
+	var track=ColorRect.new()
+	prompt.add_child(track)
+	track.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	track.color=Color("b8e4d850")
+	track.set_anchors_preset(Control.PRESET_CENTER)
+	track.position=prompt.size*.5+Vector2(-100.,28.)
+	track.size=Vector2(200.,2.)
+	track.add_child(progress)
 	progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	progress.color=Color("c1ffeecc")
-	progress.set_anchors_preset(Control.PRESET_CENTER)
-	progress.position=prompt.size*.5+Vector2(-100.,28.)
+	progress.color=Color("ffdc9c")
 	progress.size=Vector2(4.,2.)
 	add_child(bgm)
 	bgm.stream=preload("res://soundscape.gd").recording("res://view0.ogg")
@@ -141,6 +147,7 @@ func prepare_room():
 	page.finish()
 	game=room_scene.instantiate()
 	game.set_meta("staged",true)
+	game.set_meta("prepare_room",true)
 	game.process_mode=Node.PROCESS_MODE_DISABLED
 	get_viewport().disable_3d=true
 	add_child(game)
@@ -152,6 +159,7 @@ func prepare_room():
 	book.shop.enter_room()
 	lounge=book.shop.gallery_cache
 	game.remove_meta("staged")
+	game.remove_meta("prepare_room")
 	if lounge:
 		await lounge.assembled
 		news.layer=75
@@ -162,7 +170,7 @@ func prepare_room():
 	for i in 2: await RenderingServer.frame_post_draw
 	warmed=true
 	get_viewport().disable_3d=not requested
-	progress.hide()
+	progress.get_parent().hide()
 	prompt.add_theme_font_size_override("font_size",29)
 	prompt.text="按下任意按钮开始游戏"
 
@@ -194,16 +202,15 @@ func box(p,s,c):
 	return m
 
 func orbit():
-	var u=fmod(clock,21.)/21.
-	var top=int(clock/21.)%2==0
-	var angle=PI*u-.66+(0. if top else PI)
+	# One continuous track, including the change between overhead and side views.
+	var angle=clock*.135-.66+.085*sin(clock*.37)
+	var high=.5+.5*cos(clock*.213)
 	var dir=Vector3(sin(angle),0,cos(angle))
-	camera.position=dir*(5.85 if top else 8.7)+Vector3.UP*((7.1 if top else 3.56)+.28*sin(clock*.32))
-	focus=Vector3(0,1.87 if top else 1.96,0)
+	camera.position=dir*lerpf(8.7,5.85,high)+Vector3.UP*(3.56+3.54*high+.18*sin(clock*.34))
+	focus=Vector3(.28*sin(clock*.36),1.96-.09*high,.17*cos(clock*.31))
 	camera.look_at(focus)
-	foam.fade=maxf(smoothstep(.94,1.,u),1.-smoothstep(0.,.06,u) if clock>=21. else 0.)
-	prompt.position.y=foam.size.y*.227
-	prompt.modulate.a=.72+.28*cos(clock*1.75)
+	prompt.position.y=foam.size.y*.305
+	prompt.modulate.a=.92+.08*cos(clock*1.75)
 
 func _input(event):
 	if event is InputEventMouseMotion and swimming and dive<0 and stage.size.x>0 and stage.size.y>0:
@@ -235,7 +242,6 @@ func _process(dt):
 	if not warmed:
 		orbit()
 		foam.animate()
-		progress.position=prompt.size*.5+Vector2(-100.,28.)
 		var fraction=.02
 		var task="安顿水草和小鱼"
 		if game: fraction=.08+.29*minf(1.,game.get_child_count()/48.)
@@ -260,11 +266,11 @@ func _process(dt):
 		foam.time=dive
 		foam.fade=maxf(0.,foam.fade-dt*4.)
 		if not handed_over:
-			var u=minf(1.,dive/1.22)
+			var u=smoothstep(0.,1.22,dive)
 			var dir=Vector3(start.x,0,start.z).normalized()
-			camera.position=start.lerp(Vector3.UP*2.32-dir*.74,u*u)+Vector3.UP*sin(u*PI)*(2.3 if start.y<4. else .67)
+			camera.position=start.lerp(Vector3.UP*2.32-dir*.74,u)+Vector3.UP*sin(u*PI)*lerpf(2.35,.67,smoothstep(3.6,7.,start.y))
 			camera.look_at(focus-dir*(u*2.2))
-			camera.fov=47.+23.*u*u
+			camera.fov=47.+23.*u
 			if dive>=1.21:
 				handed_over=true
 				get_viewport().disable_3d=false

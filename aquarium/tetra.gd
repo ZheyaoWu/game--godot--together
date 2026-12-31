@@ -32,7 +32,7 @@ var jaw=Node3D.new()
 # Share only immutable vertex buffers. Each fish has its own animated material.
 static var shapes={}
 
-func _ready():
+func build_fish():
 	rng.randomize()
 	elite=palette.size()>8 and palette[8]
 	goby=kind in [15,16]

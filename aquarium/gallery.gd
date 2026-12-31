@@ -129,7 +129,41 @@ func park():
 		"ward": shop.toggle_pool()
 		"nursery": shop.toggle_nursery()
 
+var garden_job
+var view_job
+var coast_job
+var window_view
+
+# Compute the footprint from the save. No live room nodes are needed for these jobs.
+func prepare(s):
+	shop=s
+	extent=28. if shop.state.order.size()<=3 else 38.
+	for k in shop.state.order:
+		if k<4: continue
+		var width=shop.gear.LENGTH[k]*.1
+		extent=maxf(extent,46.)
+		bases[k]=extent+width*.5+3.
+		extent+=width+4.
+	deeper=22.+clampf((extent-38.)*.32,0.,32.)
+	taller=6.+(deeper-22.)*.16
+	var theme=int(shop.state.vista)
+	annex.shore=preload("res://headland.gd").new()
+	if theme==2:
+		coast_job=preload("res://scene_work.gd").start(shop,annex.shore.prepare_sea.bind(extent,back_z()))
+
+# Stagger first-use shader creation across planting, lighting and tank setup.
+# Launching the three workers in the same frame can block the render thread.
+func prepare_view():
+	var theme=int(shop.state.vista)
+	window_view=shop.get_parent().scenery(theme,[],false,10.17+taller)
+	view_job=preload("res://scene_work.gd").start(shop,window_view.install.bind(extent+22.,shop.state.cloud_seed))
+
 func _ready():
+	if not view_job:
+		prepare(shop)
+		prepare_view()
+	annex.court.linked=true
+	garden_job=preload("res://scene_work.gd").start(shop,annex.court.build.bind(annex.pond,false,int(shop.state.vista)))
 	opened=shop.state.get("window_ajar",false)
 	var main=get_parent()
 	var opening=main.has_meta("staged")
@@ -216,17 +250,8 @@ func _ready():
 			if lamp[0]==tier: lamp[1].reparent(pivot)
 		key.reparent(pivot)
 		x+=10.
-	extent=28. if tanks.size()<=3 else 38.
-	for k in shop.state.order:
-		if k<4: continue
-		var width=shop.gear.LENGTH[k]*.1
-		extent=maxf(extent,46.)
-		bases[k]=extent+width*.5+3.
-		extent+=width+4.
 	bench(14.,3)
 	if tanks.size()>3: bench(34.,1)
-	deeper=22.+clampf((extent-38.)*.32,0.,32.)
-	taller=6.+(deeper-22.)*.16
 	await get_tree().process_frame
 	if curtain: curtain.advance("推开窗，迎接清风",.56)
 	await build_room()
@@ -249,16 +274,17 @@ func _ready():
 	if curtain: curtain.advance("打理庭院与池塘",.72)
 	annex.brood.set_process(false)
 	await annex.setup(self)
+	shell.append(annex)
+	salon.setup(self)
 	if curtain: curtain.advance("安顿育苗室的小鱼",.84)
 	await annex.brood.grow(true)
 	annex.brood.set_process(true)
 	await get_tree().process_frame
-	shell.append(annex)
 	climate.setup(self)
 	await get_tree().process_frame
 	meter.setup(self)
 	if curtain: curtain.advance("点亮房间",.91)
-	await salon.setup(self)
+	while not salon.decorated: await get_tree().process_frame
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
@@ -347,8 +373,12 @@ func build_room():
 	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
-	var view=get_parent().scenery(int(sky_time.vista),receivers,false,10.17+taller)
-	await preload("res://scene_work.gd").run(self,view.install.bind(w,sky_time.cloud_seed))
+	await view_job.finish()
+	var view=window_view
+	if "receivers" in view:
+		view.receivers=receivers
+		if view.flecks:
+			for part in receivers: part.material_override.next_pass=view.flecks
 	add_child(view)
 	coast=view
 	coast.position.x=mid

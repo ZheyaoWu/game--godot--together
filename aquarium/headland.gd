@@ -607,6 +607,17 @@ func veranda(_annex):
 	plaque.modulate=Color("ffedbe")
 	plaque.no_depth_test=false
 
+func prepare_sea(extent,back):
+	rng.seed=631
+	sea=true
+	rear=back+40.
+	mid_x=extent*.5
+	radius=ceili(maxf(195.,(extent+22.)*1.7)/4.)*4.
+	beach()
+	pools=preload("res://tidepool.gd").new()
+	add_child(pools)
+	pools.prepare(self)
+
 func build(a):
 	rng.seed=631
 	var left=a.ward_center-a.ward_half
@@ -622,11 +633,6 @@ func build(a):
 	facade(-11.,-8.,a.back,11.+a.gallery.taller,true)
 	if sea:
 		facade(left,a.back,rear,a.ward_top,false)
-		mid_x=a.gallery.extent*.5
-		radius=ceili(maxf(195.,(a.gallery.extent+22.)*1.7)/4.)*4.
-		await preload("res://scene_work.gd").run(a,beach)
-		pools=preload("res://tidepool.gd").new()
-		add_child(pools)
-		await pools.build(self,a.gallery)
+		pools.bind_room(a.gallery)
 	veranda(a)
 	finish()

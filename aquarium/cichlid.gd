@@ -22,7 +22,7 @@ var centre=Vector3.ZERO
 var company=0
 var sample_in=0.
 
-func _ready():
+func build_fish():
 	rng.randomize()
 	add_child(jaw)
 	phase=rng.randf()*TAU

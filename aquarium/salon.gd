@@ -25,6 +25,8 @@ var skylight
 var prior=false
 var selected=-1
 
+var decorated=false
+
 func setup(host):
 	room=host
 	shop=room.shop
@@ -65,6 +67,7 @@ func setup(host):
 		shop.caption(shop.put(b,Label.new(),211,13,215,43),DESC[i],15)
 		buttons.append(shop.btn(shop.put(b,Button.new(),436,12,182,45),"",choose.bind(i)))
 	panel.hide()
+	decorated=true
 
 func open():
 	prior=room.following

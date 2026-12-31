@@ -61,10 +61,13 @@ func basalt(p,r):
 			shard(a,b,c,r>2.6)
 			if layer<3: shard(a,c,d,r>2.6)
 
-func build(shore,g):
-	room=g
+func prepare(shore):
 	island=shore
 	rng.seed=85071
+	build_reef()
+
+func bind_room(g):
+	room=g
 	room.shop.state.merge({"strand":{"bag":[0,0,0,0],"seen":[0,0,0,0],"found":{}},"gathered":{}})
 	line=g.nav.words(g.ui,"",0,0,690,36,17,"fff6dc")
 	basket=g.nav.words(g.ui,"",0,0,720,33,15,"ccffe9")
@@ -74,7 +77,6 @@ func build(shore,g):
 		l.hide()
 	add_child(swash)
 	swash.stream=preload("res://soundscape.gd").recording("res://swash.ogg")
-	await preload("res://scene_work.gd").run(g,build_reef)
 
 func build_reef():
 	foam.shader=preload("res://tidal.gdshader")
