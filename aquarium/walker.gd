@@ -8,8 +8,14 @@ var speed=0.
 var held=false
 signal footfall(surface,fast)
 var ground="oak"
-var samples={}
-var foot=AudioStreamPlayer.new()
+var foot=preload("res://foot_audio.gd").new()
+var velocity=Vector3.ZERO
+var local_dir=Vector3.FORWARD
+var pace=0.
+var landing=0.
+var settling=0.
+var idle=0.
+var sway=0.
 var body=Node3D.new()
 var offset=0.
 var grips=[]
@@ -281,24 +287,37 @@ func _ready():
 			kit.shape(shoe,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
 		limbs.append([arm,leg,knee,side,boot,elbow,relaxed])
 	add_child(foot)
-	foot.max_polyphony=4
-	for key in ["oak","grass","grass2","wade","rock"]:
-		var path="res://step_"+key+".ogg"
-		samples[key]=load(path) if ResourceLoader.exists(path) else AudioStreamOggVorbis.load_from_file(path)
 
-func step(fast):
-	var key="grass2" if ground=="grass" and floori(beat/PI)%2 else ground
-	if foot.stream!=samples[key]: foot.stream=samples[key]
-	foot.volume_db=(-7 if fast else -11)+randf_range(-1.,1.)
+func step(fast,impact=0.):
 	footfall.emit(ground,fast)
-	foot.pitch_scale=(1.03 if fast else .88)+.05*cos(beat)+randf_range(-.035,.035)
-	if ground=="rock":
-		foot.volume_db-=3.
-		foot.pitch_scale*=.94
-	foot.play()
+	foot.contact(ground,pace,crouch,signf(cos(beat)),impact)
+
+# Exact integral of the velocity response over the frame. Quicker braking
+# than acceleration, with enough traction to change direction in a doorway.
+func travel(input,heading,fast,dt):
+	var target=input.normalized()
+	target.x*=.87
+	if target.z>0.: target.z*=.77
+	target=target.rotated(Vector3.UP,heading)*lerpf(15. if fast else 7.8,3.8,crouch)
+	var rate=9.8 if fast else 11.
+	if target.is_zero_approx(): rate=16.
+	elif velocity.dot(target)<0.: rate=14.
+	if rise>0.: rate=3.8
+	var delta=velocity-target
+	var k=1.-exp(-rate*dt)
+	velocity-=delta*k
+	if target.is_zero_approx() and velocity.length_squared()<.0004: velocity=Vector3.ZERO
+	return target*dt+delta*(k/rate)
 
 var crouch=0.
 func reset():
+	velocity=Vector3.ZERO
+	pace=0.
+	beat=0.
+	landing=0.
+	settling=0.
+	sway=0.
+	idle=0.
 	crouch=0.
 	speed=0.
 	rise=0.
@@ -307,8 +326,37 @@ func reset():
 	held=preload("res://preferences.gd").held(KEY_SPACE)
 	hide()
 
-func pose(dt,eye,heading,distance,wet,fast):
+# Stance travels backwards against the ground. During recovery lift the toe
+# and bring the boot forward; solve a bent two-link knee in the walking plane.
+func plant_leg(pair,stride,run,drop,bob):
+	var cycle=fposmod(beat/TAU+(.5 if pair[3]<0. else 0.),1.)
+	var stance=lerpf(.60,.42,run)
+	var swing=clampf((cycle-stance)/(1.-stance),0.,1.)
+	var phase=.5-cycle/stance if cycle<stance else smoothstep(0.,1.,swing)-.5
+	var lift=sin(PI*swing)*weight
+	var reach=local_dir*phase*minf(.575,stride*2.*stance)*weight
+	var ankle=reach+Vector3.DOWN*(.748-drop+bob-.109*lift-.12*run*lift-.044*weight)
+	ankle.y=minf(ankle.y,-.128)
+	var length=clampf(ankle.length(),.095,.7508)
+	var axis=ankle.normalized()
+	var d=(.401*.401-.35*.35+length*length)/(2.*length)
+	var upper=axis*d+Vector3.FORWARD.slide(axis).normalized()*sqrt(maxf(.0,.401*.401-d*d))
+	var lower=axis*length-upper
+	var thigh=pair[1]
+	var knee=pair[2]
+	thigh.quaternion=Quaternion(Vector3.DOWN,upper.normalized())
+	knee.quaternion=Quaternion(Vector3.DOWN,(thigh.basis.inverse()*lower).normalized())
+	var roll=.105*weight*exp(-cycle*29.)-.29*lift*(1.-swing)
+	pair[4].basis=(thigh.basis*knee.basis).inverse()*Basis(Vector3.RIGHT,roll)
+
+func pose(dt,eye,heading,motion,wet,fast):
 	var unit=scale.x
+	var distance=motion.length()/unit
+	var actual=distance/maxf(dt,.0001)
+	pace=lerpf(pace,actual,1.-exp(-dt*13.))
+	if distance>.00001:
+		var facing=motion.rotated(Vector3.UP,-heading).normalized()
+		local_dir=local_dir.lerp(facing,1.-exp(-dt*17.))
 	var down=preload("res://preferences.gd").held(KEY_SPACE)
 	if wet:
 		rise=0.
@@ -316,17 +364,33 @@ func pose(dt,eye,heading,distance,wet,fast):
 	elif down and not held and rise<=0.:
 		speed=2.85
 	held=down
+	var landed=false
 	if speed!=0. or rise>0.:
+		rise+=speed*dt-5.*dt*dt
 		speed-=10.*dt
-		rise=maxf(0.,rise+speed*dt)
 		if rise<=0.:
-			step(true)
+			landing=clampf(-speed/3.,0.,1.)
+			settling=0.
+			landed=true
+			rise=0.
+			step(fast,landing)
 			speed=0.
+	settling+=dt
+	var run=smoothstep(1.45,2.85,pace)
+	var stride=lerpf(.48,.69,smoothstep(.16,1.55,pace))+.33*run+.13*maxf(0.,pace-3.)
 	var old=floori(beat/PI)
-	weight=move_toward(weight,1. if distance>.00001 else 0.,dt*7.)
-	beat+=distance/unit*PI/(.91 if fast else .63)
-	if not wet and rise==0. and floori(beat/PI)!=old: step(fast)
-	var bob=-.013*cos(beat*2.)*weight if not wet and rise==0. else 0.
+	weight=lerpf(weight,smoothstep(.03,.85,actual),1.-exp(-dt*14.))
+	if wet: beat+=dt*4.42
+	elif rise==0.:
+		beat+=distance*PI/stride
+		if not landed and idle<=0. and actual>.12 and floori(beat/PI)!=old:
+			step(fast)
+			idle=.18
+	if landed: idle=.23
+	idle=maxf(0.,idle-dt)
+	var bob=-cos(beat*2.)*weight*(.011+.009*run) if not wet and rise==0. else 0.
+	bob-=landing*.045*sin(minf(PI,settling*13.))*exp(-settling*5.)
+	sway=.012*sin(beat)*weight*unit if not wet and rise==0. else 0.
 	var target=1. if not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
 	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
 	var bend=1.28*crouch
@@ -336,20 +400,22 @@ func pose(dt,eye,heading,distance,wet,fast):
 	rotation.y=heading
 	show()
 	wet_pose=lerpf(wet_pose,1. if wet else 0.,1.-exp(-dt*7.))
-	body.rotation.x=-wet_pose*(.83 if carried else 1.12)
-	body.rotation.z=.028*sin(beat)*weight-.036*action
+	body.rotation.x=-wet_pose*(.83 if carried else 1.12)-(.043+.064*run)*weight*(1.-wet_pose)
+	body.rotation.z=.019*sin(beat)*weight-.036*action
 	if carried:
 		var aim=clampf(lens.rotation.x-body.rotation.x,-.58,.71)
 		neck.rotation.x=lerpf(neck.rotation.x,aim*(.48 if dive_mask else .91),1.-exp(-dt*10.))
 		body.rotation.y=lerpf(body.rotation.y,-.127*action,1.-exp(-dt*11.))
 		neck.rotation.y=-body.rotation.y
-	body.position=Vector3(0.,1.55,.135)-body.basis.y*1.55
+	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose),.135)-body.basis.y*1.55
 	for pair in limbs:
-		var swing=sin(beat)*weight*pair[3]
-		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*.45+rise*1.6
+		var swing=cos(beat-.31)*weight*pair[3]
+		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
 		pair[4].rotation.x=bend+.21*weight*maxf(.0,cos(beat)*pair[3])
 		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92
 		pair[2].rotation.x=-2.*bend-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2
+		if wet_pose<=.01 and rise==0.:
+			plant_leg(pair,stride,run,drop,bob)
 		if wet_pose>.01:
 			var kick=sin(beat+(.55 if pair[3]>0 else PI+.55))
 			pair[1].rotation.x=lerpf(pair[1].rotation.x,kick*.32*weight,wet_pose)

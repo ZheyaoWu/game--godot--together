@@ -10,6 +10,7 @@ var back
 var opening
 var rack
 var ward_center
+var ward_top
 var ward_half
 var panels=[]
 var slide=0.
@@ -48,6 +49,10 @@ func setup(g):
 	build_ward()
 	await get_tree().process_frame
 	build_nursery()
+	await get_tree().process_frame
+	var shore=preload("res://headland.gd").new()
+	add_child(shore)
+	shore.build(self)
 
 func slider():
 	for y in [-5.03,8.69]:
@@ -160,6 +165,7 @@ func build_ward():
 	rack.position=Vector3(ward_center,-5.,back+31.)
 	rack.rebuild()
 	var top=maxf(ceiling,rack.rack_height*unit-2.)
+	ward_top=top
 	var width=2.*ward_half
 	var mid=Vector3(ward_center,(top-5.1)*.5,back+20.)
 	for s in [-1,1]:

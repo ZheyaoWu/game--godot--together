@@ -28,10 +28,10 @@ func voice(file,volume,repeat=false):
 	return player
 
 func _ready():
-	tap=voice("tap",-14)
-	release=voice("tap",-23)
+	tap=voice("tap",-18)
+	release=voice("tap",-28)
 	if release: release.pitch_scale=1.44
-	coins=voice("coins",-9)
+	coins=voice("coins",-15)
 	get_tree().node_added.connect(watch)
 	for b in get_tree().root.find_children("*","BaseButton",true,false): watch(b)
 	if not get_parent().get_parent().has_meta("staged"): change(int(get_parent().state.vista))
@@ -44,7 +44,9 @@ func watch(b):
 
 func feedback(b,down):
 	var player=tap if down else release
-	if player: player.play()
+	if player:
+		player.pitch_scale=randf_range(.94,1.038) if down else randf_range(1.24,1.38)
+		player.play()
 	if not b.is_inside_tree(): return
 	if b.has_meta("press_tween"): b.get_meta("press_tween").kill()
 	b.pivot_offset=b.size*.5+Vector2(0,22)

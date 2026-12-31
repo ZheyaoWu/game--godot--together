@@ -19,7 +19,7 @@ func _ready():
 	add_child(pop)
 	exhale.stream=clip("res://regulator.wav")
 	pop.stream=clip("res://surface_pop.wav")
-	exhale.volume_db=-11.
+	exhale.volume_db=-16.
 	pop.volume_db=-19.
 
 func step(r,base,v,dt):
@@ -28,11 +28,13 @@ func step(r,base,v,dt):
 	var wet=.63*smoothstep(.01,.58,depth)+.37*smoothstep(.58,1.48,depth)
 	var speed=lerpf(4.8 if r.fast else 2.15,2.82 if r.fast else 1.29,wet)
 	if r.world.submerged: speed=(2.23 if r.fast else 1.37)*(1.+.1*r.dive.wear[2])
-	var rate=3.45 if r.world.submerged else lerpf(25.,5.1,wet)
+	var rate=3.45 if r.world.submerged else lerpf(16. if v.is_zero_approx() else 10.5,5.1,wet)
 	var stroke=1.+.071*sin(time*5.4) if r.world.submerged else 1.
-	velocity=velocity.lerp(v*speed*stroke,1.-exp(-rate*dt))
+	var target=v*speed*stroke
+	var drift=(velocity-target)*(1.-exp(-rate*dt))
+	velocity-=drift
 	recoil*=exp(-dt*5.)
-	return (velocity+recoil)*dt
+	return (target+recoil)*dt+drift/rate
 
 func bubble(r):
 	var pos=r.cam.position-r.cam.basis.z*.39+r.cam.basis.x*randf_range(.06,.17)-Vector3.UP*.115
@@ -62,7 +64,7 @@ func tick(r,dt):
 			preload("res://lid.gd").splash(self,Vector3(b.position.x,.012,b.position.z),.26)
 			splash_at=time+.36
 			if not pop.playing:
-				pop.volume_db=-17.-minf(22.,r.cam.position.distance_to(b.position)*4.)
+				pop.volume_db=-22.-minf(22.,r.cam.position.distance_to(b.position)*4.)
 				pop.play()
 		drops.erase(entry)
 		b.queue_free()

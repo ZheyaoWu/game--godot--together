@@ -425,11 +425,11 @@ func walk(dt):
 	elif fishing.phase=="fly": exertion=1.-smoothstep(.07,.43,fishing.timer)
 	walker.action=lerpf(walker.action,exertion,1.-exp(-dt*14.))
 	walker.release_grips()
-	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector2(p.x-base.x,p.z-base.z).length(),h<-.7,fast)
+	cam.position=p+Vector3.UP*walker.pose(dt,p,cam.rotation.y,Vector3(p.x-base.x,0.,p.z-base.z),h<-.7,fast)
 	if world.submerged!=(p.y<-.025): world.light(p.y<-.025)
 	motion.tick(self,dt)
-	audio.volume_db=move_toward(audio.volume_db,-13. if world.submerged else -65.,dt*90.)
-	ambient.volume_db=move_toward(ambient.volume_db,-65. if world.submerged else -22.,dt*90.)
+	audio.volume_db=move_toward(audio.volume_db,-18. if world.submerged else -65.,dt*46.)
+	ambient.volume_db=move_toward(ambient.volume_db,-65. if world.submerged else -25.,dt*46.)
 
 # A shared route per original shoal. Use stable slot ids so netting a fish
 # does not shuffle the others' phase or their home reach.

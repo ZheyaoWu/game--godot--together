@@ -1,6 +1,7 @@
 extends Node3D
 signal assembled
 var nav=preload("res://room_drawer.gd").new()
+var surf=AudioStreamPlayer.new()
 var walker=preload("res://walker.gd").new()
 var feet=Vector3.ZERO
 var meter=preload("res://power_panel.gd").new()
@@ -62,6 +63,7 @@ func suspend_main():
 	main.sun.show()
 
 func resume(selected):
+	if surf.stream: surf.stream_paused=false
 	opened=shop.state.get("window_ajar",false)
 	leaving=false
 	destination=""
@@ -79,6 +81,7 @@ func resume(selected):
 	overview()
 
 func park():
+	if surf.stream: surf.stream_paused=true
 	nav.dismiss()
 	hide()
 	ui.hide()
@@ -130,6 +133,13 @@ func _ready():
 	cam.make_current()
 	process_priority=4
 	main.sun.show()
+	add_child(surf)
+	if int(shop.state.vista)==2:
+		surf.stream=preload("res://soundscape.gd").recording("res://cove.ogg")
+		if surf.stream:
+			surf.stream.loop=true
+			surf.volume_db=-65.
+			surf.play()
 	sky_time={"climates":shop.state.climates,"tier":shop.state.tier,"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
 	var x=4.
 	for tier in shop.state.order:
@@ -499,6 +509,24 @@ func frame():
 	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-6.5),Vector3(extent+9.6,9.9+taller,back_z()-.7))
 	cam.look_at(origin)
 
+func floor_at(p):
+	if p.x< -11.: return "deck"
+	if p.z>back_z(): return "rock"
+	if editor.data.has("Rug") and editor.point("Rug").distance_squared_to(Vector2(p.x,p.z))<25.: return "rug"
+	return "oak"
+
+func move_player(v,fast,dt):
+	var start=feet
+	var motion=walker.travel(v,cam.rotation.y,fast,dt)
+	for axis in [0,2]:
+		var p=feet
+		p[axis]+=motion[axis]
+		if annex.can_walk(p): feet=p
+		else: walker.velocity[axis]=0.
+	walker.ground=floor_at(feet)
+	var height=walker.pose(dt,feet,cam.rotation.y,feet-start,false,fast)
+	cam.position=feet+Vector3.UP*height+cam.basis.x*walker.sway
+
 func _process(dt):
 	if leaving or not built or locked: return
 	if salon.panel.visible: return
@@ -511,6 +539,11 @@ func _process(dt):
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
 	var wind=smoothstep(0.,1.36,hinge.rotation.x)
 	if coast: coast.breeze(wind)
+	if surf.stream:
+		var outside=1.-smoothstep(-15.,-8.,cam.position.x)
+		var air=maxf(wind*(1.-smoothstep(-7.,13.,cam.position.z)),annex.slide*(1.-smoothstep(-11.,4.,cam.position.x)))
+		var volume=lerpf(lerpf(-46.,-29.,air),-22.,outside)
+		surf.volume_db=lerpf(surf.volume_db,volume,1.-exp(-dt*2.6))
 	for plant in window_plants:
 		preload("res://sill.gd").breeze(plant,wind)
 	for id in editor.nodes:
@@ -568,15 +601,8 @@ func _process(dt):
 	if v.length_squared()>0 and orbit: toggle()
 	if not orbit:
 		var fast=preload("res://preferences.gd").held(KEY_SHIFT)
-		var start=feet
-		if preload("res://preferences.gd").held(KEY_CTRL): fast=false
-		dt=minf(.06,dt)
-		var motion=Basis(Vector3.UP,cam.rotation.y)*v.normalized()*dt*(15. if fast else 7.8-4.*walker.crouch)
-		for axis in [0,2]:
-			var p=feet
-			p[axis]+=motion[axis]
-			if annex.can_walk(p): feet=p
-		cam.position=feet+Vector3.UP*walker.pose(dt,feet,cam.rotation.y,feet.distance_to(start),false,fast)
+		if P.held(KEY_CTRL): fast=false
+		move_player(v,fast,minf(.06,dt))
 	if hud_time>0.: return
 	hud_time=.12
 	label.text=error if error else "#%d   ·   %s cm   |   %s   %s   ·   %s %s   %s %s   %s %s    ·    %s    ·    %s"%[shop.state.order.find(focus)+1,shop.gear.SIZE[focus],tr("环绕") if orbit else tr("行走"),P.movement(),P.key_name(KEY_CTRL),tr("下蹲"),P.key_name(KEY_SHIFT),tr("快跑"),P.key_name(KEY_SPACE),tr("跳跃"),tr("滚轮缩放"),tr("双击管理")]

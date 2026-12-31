@@ -12,6 +12,7 @@ uniform bool quiet=false;
 uniform float swell;
 uniform vec4 fleet[3];
 varying vec3 world;
+uniform float ocean_center=-1075.;
 varying vec2 shore_pos;
 varying vec3 eye;
 float hash(vec2 v){return fract(sin(dot(v,vec2(61.91,22.41)))*12451.43);}
@@ -39,7 +40,7 @@ float billow(vec2 q){
 }
 void vertex(){
 	eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
-	shore_pos=VERTEX.xz+vec2(0.,-1075.);
+	shore_pos=VERTEX.xz+vec2(0.,ocean_center);
 	if(water){
 		VERTEX.y+=.72*sin(dot(shore_pos,vec2(.024,.049))+swell)+.35*sin(dot(shore_pos,vec2(-.058,.034))+1.5*swell);
 		VERTEX.y+=.17*sin(VERTEX.z*.84+TIME*1.35+sin(VERTEX.x*.25))+.1*sin(dot(VERTEX.xz,vec2(.35,.63))+TIME);
@@ -80,7 +81,7 @@ void fragment(){
 	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);
 	if(!inland && (water || d.y<-.009)){
 		vec2 q=d.xz*(eye.y+57.)/max(.005,-d.y);
-		if(water){q=shore_pos-eye.xz+vec2(0.,1075.);}
+		if(water){q=shore_pos-eye.xz+vec2(0.,-ocean_center);}
 		float nearest=1.-smoothstep(148.,520.,length(q));
 		vec2 v=(water?shore_pos:q+eye.xz)*.17;
 		float t=TIME*.63;

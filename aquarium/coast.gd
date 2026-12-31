@@ -56,6 +56,7 @@ const METRE=6.8 # Same scale as the 1.55 m eye height in gallery.
 const SEA=-57.
 const TIDE_LINE=-147.
 var cape
+var island_half=0.
 
 func install(span,seed_value):
 	atmosphere(seed_value)
@@ -63,10 +64,14 @@ func install(span,seed_value):
 	ocean.set_shader_parameter("water",true)
 	ocean.set_shader_parameter("quiet",span<30. and not terrace)
 	var waves=PlaneMesh.new()
-	waves.size=Vector2(4300,2150)
+	var wrap=span>30. and not terrace
+	if wrap:
+		island_half=ceili(maxf(195.,span*1.7)/4.)*4.
+		ocean.set_shader_parameter("ocean_center",0.)
+	waves.size=Vector2(4300,4300 if wrap else 2150)
 	waves.subdivide_width=280
-	waves.subdivide_depth=200
-	shape(self,waves,Vector3(0,SEA,-1075),Vector3.ONE,ocean)
+	waves.subdivide_depth=400 if wrap else 200
+	shape(self,waves,Vector3(0,SEA,0 if wrap else -1075),Vector3.ONE,ocean)
 	cape=preload("res://cape.gd").new()
 	add_child(cape)
 	cape.position.y=SEA
@@ -91,7 +96,9 @@ func bank(x,t):
 	var z=lerpf(-8.,TIDE_LINE+swell,t)
 	var undulation=(sin(x*.104+4.*t)*1.3+sin(x*.35+t)*.63)*sin(PI*t)
 	var y=-5.14-44.*minf(t/.64,1.)-7.86*maxf(0.,(t-.64)/.36)
-	return Vector3(x,y+undulation,z)
+	y+=undulation
+	if island_half>0.: y=lerpf(y,-66.,smoothstep(island_half-46.,island_half,absf(x)))
+	return Vector3(x,y,z)
 
 func shore(span):
 	var half=maxf(195.,span*1.7)

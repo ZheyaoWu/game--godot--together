@@ -14,6 +14,7 @@ var buttons={}
 var quality
 var language
 var resolution
+var step_bus
 var volume
 var percentage
 
@@ -96,8 +97,23 @@ func _ready():
 		buttons[k]=add_button(panel,key_name(k),603,y,176,bind_key.bind(k))
 		index+=1
 	label(panel,"按键重复时自动互换",430,458,358,15)
-	add_button(panel,"恢复默认按键",35,404,342,reset_keys)
-	label(panel,"F10   ·   Esc",35,458,320,16)
+	AudioServer.add_bus()
+	step_bus=AudioServer.bus_count-1
+	AudioServer.set_bus_name(step_bus,"Footsteps")
+	label(panel,"脚步声",35,399,138)
+	var steps=place(panel,HSlider.new(),172,399,143)
+	var value=label(panel,"",323,399,67)
+	steps.value=option("footsteps",70)
+	set_steps(steps.value,value,false)
+	steps.value_changed.connect(set_steps.bind(value))
+	add_button(panel,"恢复默认按键",35,456,211,reset_keys)
+	label(panel,"F10  ·  Esc",263,456,145,15)
+
+func set_steps(amount,value,persist=true):
+	value.text="%d%%"%roundi(amount)
+	AudioServer.set_bus_volume_db(step_bus,linear_to_db(maxf(.001,amount*.01)))
+	AudioServer.set_bus_mute(step_bus,amount<=0.)
+	if persist: save("footsteps",amount)
 
 func box(c,r):
 	var b=StyleBoxFlat.new()

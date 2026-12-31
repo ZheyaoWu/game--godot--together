@@ -52,6 +52,7 @@ const ROWS="""
 关闭|關閉|Close|閉じる|닫기|Cerrar
 语言|語言|Language|言語|언어|Idioma
 音乐|音樂|Music|音楽|음악|Música
+脚步声|腳步聲|Footsteps|足音|발소리|Pasos
 画质|畫質|Graphics|画質|그래픽|Gráficos
 分辨率|解析度|Resolution|解像度|해상도|Resolución
 流畅|流暢|Performance|軽量|성능|Rendimiento
