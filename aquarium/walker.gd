@@ -198,6 +198,48 @@ func portrait():
 	for proxy in head_proxies: proxy.hide()
 	preload("res://portrait_mesh.gd").new().build(body)
 
+var collar_skin
+var trim=[]
+var daily=-1
+const CLOTHES=["res://mint.res","res://sailor.res","res://atelier.res"]
+
+# Daywear and dive gear share the same bind pose, wrist and ankle sockets.
+func dress(index):
+	index=clampi(index,0,CLOTHES.size()-1)
+	if daily==index: return
+	var fitted=load(CLOTHES[index])
+	if not fitted: return
+	daily=index
+	# Preserve contact height, shoulder sockets and rig rest matrices.
+	body.scale=Vector3(.86,1.,.882)
+	neck.scale=Vector3(1.086,.934,1.043)
+	neck.position.y=1.431
+	for part in trim: part.hide()
+	collar_skin.material_override=ShaderMaterial.new()
+	collar_skin.material_override.shader=preload("res://portrait_skin.gdshader")
+	collar_skin.set_instance_shader_parameter("throat",true)
+	collar_skin.set_instance_shader_parameter("studio",lens==null)
+	var suit=rig.get_node("TidalSuit")
+	suit.mesh=fitted
+	suit.material_override.shader=preload("res://daywear.gdshader")
+	suit.material_override.set_shader_parameter("cut",index)
+	suit.set_instance_shader_parameter("studio",lens==null)
+	for pair in limbs:
+		pair[6].get_child(0).set_instance_shader_parameter("studio",lens==null)
+		pair[4].scale=Vector3(.929,1.,.954)
+		for base in [pair[2],pair[4].get_child(0)]:
+			for shoe in base.get_children():
+				if base==pair[2] and shoe is MeshInstance3D and not shoe.has_meta("trimmed"):
+					shoe.set_meta("trimmed",true)
+					shoe.position.y=-.366+(shoe.position.y+.366)*.75
+					if not shoe.mesh is CylinderMesh: shoe.scale.y*=.75
+				if shoe is MeshInstance3D and shoe.material_override is ShaderMaterial:
+					shoe.scale.x=.915
+					if not shoe.has_meta("welt"):
+						shoe.set_meta("welt",shoe.material_override.get_shader_parameter("dye")==Color("342f31"))
+					var dark=shoe.get_meta("welt")
+					shoe.material_override.set_shader_parameter("dye",Color(("dfdad2" if index!=1 else "31293c") if dark else ["60867f","714550","435270"][index]))
+
 func _ready():
 	add_child(body)
 	body.position.z=.135
@@ -205,23 +247,29 @@ func _ready():
 	var kit=preload("res://field_models.gd")
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.061,.033,.009),"d6a969",.64)
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.144),Vector3(.046,.02,.005),"21403e",.29)
-	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.043,"f0bc9f",.037)
+	trim.append_array(body.get_children())
+	collar_skin=kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.044,"f0bc9f",.038)
+	var collar_start=body.get_child_count()
 	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.412,.072,.073],[1.426,.066,.064],[1.427,.042,.042]],"28756f")
 	kit.hoop(body,Vector3(0,1.424,0),.066,.0034,"142527")
 	kit.shape(body,BoxMesh.new(),Vector3(0,1.38,-.096),Vector3(.013,.018,.006),"af895d",.77)
 	kit.bar(body,Vector3(0,1.38,-.1),Vector3(.006,1.35,-.104),.0036,"a98d63")
+	trim.append_array(body.get_children().slice(collar_start))
 	for pair in [[1.53,"e8aa83"],[1.632,"54392d"]]:
 		var h=oval(body,Vector3(0,pair[0],0),Vector3(.27,.25,.28),pair[1])
 		h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		head_proxies.append(h)
 	for side in [-1.,1.]:
+		var loop_start=body.get_child_count()
 		for x in [.065,.158]:
 			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.19,2))),Vector3(.014,.04,.013),"273642").rotation.y=-side*asin(x/.2)
+		trim.append_array(body.get_children().slice(loop_start))
 		var arm=joint(body,Vector3(side*.167,1.317,0))
 		var elbow=joint(arm,Vector3(0,-.29,0))
 		elbow.rotation.x=.34
 		garment(elbow,[[-.262,.034,.035],[-.255,.043,.043],[-.222,.046,.047],[-.219,.044,.044]],"eeb658")
 		kit.hoop(elbow,Vector3(0,-.242,0),.043,.002,"18312f")
+		trim.append_array(elbow.get_children())
 		arm.rotation.z=side*.166
 		var relaxed=joint(elbow,Vector3.ZERO)
 		grips.append(mitten(side))

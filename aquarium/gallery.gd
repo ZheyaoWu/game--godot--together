@@ -64,6 +64,7 @@ func suspend_main():
 	main.sun.show()
 
 func resume(selected):
+	walker.dress(int(shop.state.outfit.get("daily",0)))
 	if surf.stream: surf.stream_paused=false
 	opened=shop.state.get("window_ajar",false)
 	leaving=false
@@ -177,6 +178,7 @@ func _ready():
 	add_child(cam)
 	add_child(walker)
 	walker.field_face(cam,[0,0,0,0],false)
+	walker.dress(int(shop.state.outfit.get("daily",0)))
 	walker.scale=Vector3.ONE*6.8
 	cam.environment=main.env
 	cam.fov=50

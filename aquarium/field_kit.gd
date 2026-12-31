@@ -41,9 +41,13 @@ var camera=Camera3D.new()
 var pitch=.077
 var zoom_step=0
 var heading=Label.new()
+var wardrobe
+const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊"]
+const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋"]
 
 static func initialize(s):
 	s.merge({"outfit":{"wear":[0,0,0,0,1,1,1,0,0],"paid":[]}})
+	s.outfit.daily=clampi(int(s.outfit.get("daily",0)),0,LOOKS.size()-1)
 	while s.outfit.wear.size()<SLOTS.size(): s.outfit.wear.append(0)
 	for i in SLOTS.size(): s.outfit.wear[i]=int(s.outfit.wear[i])
 
@@ -66,6 +70,8 @@ func _ready():
 	money.add_theme_stylebox_override("normal",shop.style("fff4d7","ecdbb7",18))
 	shop.caption(shop.put(self,money,592,15,176,39),"",18,"935929")
 	shop.btn(shop.put(self,Button.new(),788,13,120,45),"返回",close)
+	wardrobe=shop.btn(shop.put(self,Button.new(),427,13,145,44),"日常衣橱",show_looks)
+	wardrobe.tooltip_text="试穿房间里的日常服装，野采时自动换回装备"
 	for i in SLOTS.size():
 		var left=i<4 or i==9
 		var b=shop.btn(shop.put(self,Button.new(),18 if left else 718,78+(4 if i==9 else i if left else i-4)*81,194,73),"",select.bind(i))
@@ -200,7 +206,7 @@ func frame_model():
 	var t=zoom_step/8.
 	# Focus in model space so the selected piece stays in frame while rotating.
 	var focus=Vector3(0.,1.556,.135)
-	var size_v=.62
+	var size_v=.56 if choice==-1 else .62
 	match choice:
 		1:
 			focus=Vector3(0,1.242,.322)
@@ -225,7 +231,30 @@ func frame_model():
 	camera.position=center+Vector3(0,sin(pitch),-cos(pitch))*3.5
 	camera.look_at(center)
 
+func show_looks():
+	if choice==-1:
+		select(0)
+		return
+	choice=-1
+	zoom_step=0
+	heading.text="日常衣橱   /   试穿"
+	wardrobe.text="返回装备"
+	shop.paint(wardrobe,true)
+	note.text="在鱼缸房间和庭院穿着，出发野采时自动换回装备。"
+	for b in slots: shop.paint(b,false)
+	for k in LOOKS.size():
+		var row=offers[k]
+		row[0].text=LOOKS[k]
+		row[1].text=DETAILS[k]
+		var active=k==shop.state.outfit.daily
+		row[2].text="穿着中" if active else "换上这套"
+		row[2].disabled=active
+		shop.paint(row[2],active)
+	inspect(shop.state.outfit.daily+1)
+
 func select(i):
+	wardrobe.text="日常衣橱"
+	shop.paint(wardrobe,false)
 	if i!=choice and i not in [0,3]:
 		zoom_step=0
 		frame_model()
@@ -252,6 +281,15 @@ func buy(j):
 	var s=shop.state
 	var old=s.duplicate(true)
 	var i=choice
+	if i==-1:
+		s.outfit.daily=j-1
+		if not shop.save_game():
+			shop.state=old
+			note.text="保存失败，仍保留原来的穿搭"
+			return
+		choice=0
+		show_looks()
+		return
 	if not has_item(s,i,j):
 		if s.coins<COST[i][j]: return
 		s.coins-=COST[i][j]
@@ -272,15 +310,20 @@ func inspect(j):
 	sample=Node3D.new()
 	pivot.add_child(sample)
 	if not manual_angle:
-		pivot.rotation.y=[-.23,2.45,-.67,-.52,-.08,-.15,-.56,-.56,-.13,-.12][choice]
+		pivot.rotation.y=-.18 if choice==-1 else [-.23,2.45,-.67,-.52,-.08,-.15,-.56,-.56,-.13,-.12][choice]
 		pitch=.35 if choice==2 else .077
 	frame_model()
 	player=preload("res://walker.gd").new()
 	sample.add_child(player)
+	gear=null
+	if choice==-1:
+		player.field_face(null,[0,0,0,0],false)
+		player.dress(j-1)
+		pose()
+		return
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
 	player.field_face(null,wear)
-	gear=null
 	ready_tool=.26
 	if choice>=4 and (j or choice==9):
 		gear=Node3D.new()
@@ -302,7 +345,13 @@ func inspect(j):
 
 func pose():
 	var breath=sin(seconds*2.13)
-	player.neck.rotation=Vector3(.018*breath,.029*sin(seconds*1.31),.013*breath)
+	var curious=0.
+	if choice==-1:
+		curious=smoothstep(.18,.66,sin(seconds*.94))
+		for pair in player.limbs:
+			pair[0].rotation.z=pair[3]*(.128+.011*breath)
+			pair[1].rotation.y=pair[3]*.095
+	player.neck.rotation=Vector3(.018*breath,.029*sin(seconds*1.31)+.037*curious,.013*breath+.046*curious)
 	player.body.rotation.x=.005*breath
 	player.body.position.y=.003*breath
 	player.follow_hose()

@@ -43,7 +43,7 @@ func section(points,width,depth,axis,nail=false):
 			var a=TAU*k/24.
 			var n=(along*sin(a)+out*cos(a)).normalized()
 			var pos=path[j]+(along*w*sin(a)+out*d*cos(a))*fold
-			var tint=Color("d79b7c").lerp(Color("cb816e"),.22+.15*cos(a))
+			var tint=Color("f3cab5").lerp(Color("e2a698"),.22+.15*cos(a))
 			if nail:
 				var plate=pow(absf(u-.815)*7.9,3.)+pow(absf(minf(k,24-k))*.333,3.)
 				var strength=1.-smoothstep(.63,1.26,plate)
