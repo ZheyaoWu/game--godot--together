@@ -14,10 +14,15 @@ func _ready():
 	Art.oval(stick,Vector3.ZERO,Vector3.ONE*.125,"ff4623")
 	Art.bar(stick,Vector3.ZERO,Vector3(.67,-.72,.55),.017,"daae6c")
 	Art.bar(stick,Vector3(.65,-.7,.54),Vector3(1.,-1.1,.86),.046,"462722")
+	for j in 5:
+		var d=Vector3(.35,-.40,.32).normalized()
+		var p=Vector3(.65,-.7,.54)+d*(.111*j+.053)
+		Art.bar(stick,p,p+d*.016,.049,"cda770")
 	for side in [-1,1]:
 		Art.shape(rim,BoxMesh.new(),Vector3(0,0,1.49*side),Vector3(8.44,.059,.083),"21252c",.51)
 		Art.shape(rim,BoxMesh.new(),Vector3(4.18*side,0,0),Vector3(.084,.061,3.05),"21252c",.51)
 		for z in [-1,1]:
+			Art.bar(rim,Vector3(4.11*side,.056,z*1.415),Vector3(4.11*side,.068,z*1.415),.046,"adbdba")
 			Art.oval(rim,Vector3(4.11*side,.018,z*1.415),Vector3(.23,.091,.23),"121921")
 	Art.oval(rim,Vector3(0,.026,1.48),Vector3(.36,.102,.17),"27333d")
 	var grid=Art.shape(rim,PlaneMesh.new(),Vector3.ZERO,Vector3(4.16,1.,1.47),"ffffff")

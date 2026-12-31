@@ -1,6 +1,6 @@
 extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
-var batches=[[],[],[],[]]
+var batches=[[],[],[],[],[],[],[]]
 var outcrops=[]
 var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -18,6 +18,12 @@ func finish():
 		m.transform_format=MultiMesh.TRANSFORM_3D
 		m.use_colors=true
 		m.mesh=orb if k==1 else BoxMesh.new()
+		if k==4:
+			var pipe=CylinderMesh.new()
+			pipe.radial_segments=20
+			pipe.height=1.
+			pipe.rings=1
+			m.mesh=pipe
 		m.instance_count=batches[k].size()
 		for i in m.instance_count:
 			m.set_instance_transform(i,batches[k][i][0])
@@ -28,7 +34,12 @@ func finish():
 		paint.vertex_color_use_as_albedo=true
 		paint.roughness=.92
 		if k==2: paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		if k==3:
+		if k>=4:
+			var mat=ShaderMaterial.new()
+			mat.shader=preload("res://villa_finish.gdshader")
+			mat.set_shader_parameter("kind",k-4)
+			node.material_override=mat
+		elif k==3:
 			var oak=ShaderMaterial.new()
 			oak.shader=preload("res://boardwalk.gdshader")
 			node.material_override=oak
@@ -54,6 +65,13 @@ func shutter(x,z,index):
 	for s in [-1,1]:
 		for y in [.44,6.64]:
 			piece(Vector3(x-.75,y,z+s*2.61),Vector3(.12,.21,1.14),"543c2e")
+	for side in [-1.,1.]:
+		fitting(6,Vector3(x-.65,3.5,z+side*3.32),Vector3(.39,8.26,.16),"f2e1c1")
+		for y in [.44,6.64]:
+			for dz in [2.26,2.94]:
+				fitting(4,Vector3(x-.825,y,z+side*dz),Vector3(.105,.094,.105),"cdab78",Vector3(0,0,PI*.5))
+	fitting(5,Vector3(x-.61,7.66,z),Vector3(1.23,.26,7.33),"deccaa")
+	fitting(6,Vector3(x-.66,7.82,z),Vector3(1.31,.094,7.46),"796454")
 	if index==2: return
 	piece(Vector3(x-.85,-.83,z),Vector3(1.46,1.09,6.97),"ac5234")
 	piece(Vector3(x-.85,-.36,z),Vector3(1.68,.24,7.26),"e18d5d")
@@ -72,9 +90,58 @@ func shutter(x,z,index):
 					piece(bud+Vector3(0,sin(b),cos(b))*.16,Vector3(.19,.28,.43),flower,Vector3(-b,.25,.18),true)
 				piece(bud+Vector3.LEFT*.08,Vector3.ONE*.21,"ffba42",Vector3.ZERO,true)
 
+func fitting(type,p,size,tint,rotation_v=Vector3.ZERO):
+	batches[type].append([Transform3D(Basis.from_euler(rotation_v).scaled_local(size),p),Color(tint).srgb_to_linear()])
+
+func lantern(x,z):
+	var p=Vector3(x-.91,5.46,z)
+	fitting(6,p+Vector3(.39,0,0),Vector3(.24,2.67,.74),"4c4439")
+	for s in [-1.,1.]:
+		fitting(6,p+Vector3(.012,s*.97,0),Vector3(1.18,.18,1.05),"5b4633")
+		fitting(4,p+Vector3(.0,s*.82,0),Vector3(.71,.13,.71),"c5a169")
+		for t in [-1.,1.]:
+			fitting(4,p+Vector3(.4*t,0,s*.36),Vector3(.055,1.86,.055),"645343")
+	fitting(2,p,Vector3(.61,1.55,.62),"ffdfa4")
+	var glow=OmniLight3D.new()
+	add_child(glow)
+	glow.position=p+Vector3.LEFT*.76
+	glow.light_color=Color("ffca86")
+	glow.omni_range=6.4
+	glow.light_energy=1.22
+	glow.light_specular=.48
+
 func facade(x,start,end,top,doors):
 	var length=end-start
 	var mid=(start+end)*.5
+	# Recessed lime render with timber reveals and a continuous copper rain channel.
+	var bronze="655344"
+	for bounds in ([Vector2(start,-.2),Vector2(16.2,end),Vector2(-.2,16.2)] if doors else [Vector2(start,end)]):
+		var width=bounds.y-bounds.x
+		if width<=0.: continue
+		var low=8.83 if doors and is_equal_approx(bounds.x,-.2) else -5.11
+		var center=(bounds.x+bounds.y)*.5
+		fitting(5,Vector3(x-.177,(top+low)*.5,center),Vector3(.103,top-low,width),"e2d4bc")
+		for y in [low+.21,top-.95]:
+			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")
+		if low>0.: continue
+		for i in int((top-low-1.)/1.3):
+			fitting(5,Vector3(x-.229,low+.52+1.3*i,center),Vector3(.017,.023,width),"b3a48d")
+	if doors:
+		for z in [-1.32,17.32]:
+			if z<end-.55: lantern(x,z)
+		fitting(6,Vector3(x-.76,9.08,8.),Vector3(1.52,.28,17.78),"5e4333")
+		fitting(2,Vector3(x-1.12,8.934,8.),Vector3(.19,.041,16.59),"ffe6b8")
+		for z in [-.24,16.24]:
+			fitting(6,Vector3(x-.41,1.93,z),Vector3(.53,14.,.48),"79553e")
+			fitting(4,Vector3(x-.69,1.93,z),Vector3(.078,14.,.078),"d1a268")
+	fitting(4,Vector3(x-2.21,top-.05,mid),Vector3(.38,length+.87,.38),bronze,Vector3(PI*.5,0,0))
+	var drain=end-.74
+	fitting(4,Vector3(x-1.,(top-5.2)*.5,drain),Vector3(.29,top+5.2,.29),bronze)
+	fitting(4,Vector3(x-1.59,top-.18,drain),Vector3(.31,1.52,.31),bronze,Vector3(0,0,1.39))
+	for j in 5:
+		var y=-4.+j*(top+3.)*.235
+		fitting(4,Vector3(x-1.,y,drain),Vector3(.38,.11,.38),"a5845e")
+		fitting(6,Vector3(x-.64,y,drain),Vector3(.57,.093,.12),bronze)
 	piece(Vector3(x-.51,top+.18,mid),Vector3(2.52,.54,length+.83),"6b4731")
 	piece(Vector3(x-.47,top-.66,mid),Vector3(.79,1.17,length),"b26a3c")
 	piece(Vector3(x-.92,top-.29,mid),Vector3(.22,.19,length+.22),"ffdb9d")
@@ -82,6 +149,7 @@ func facade(x,start,end,top,doors):
 	for i in count:
 		var z=start+(i+.5)*length/count
 		piece(Vector3(x-.84,top+.55,z),Vector3(2.85,.39,length/count+.04),["b75c40","d6794c","c06043"][rng.randi_range(0,2)],Vector3(0,0,.24))
+		fitting(4,Vector3(x-.84,top+.73,z),Vector3(.44,2.97,.44),["96543b","aa6044","b86a49"][i%3],Vector3(0,0,-1.33))
 		if i%3==0: piece(Vector3(x-.95,top-.4,z),Vector3(1.56,.41,.36),"62402c",Vector3(0,0,.26))
 	for i in 5:
 		var z=start+i*length/4.
@@ -498,8 +566,8 @@ func build(a):
 	for s in [-1,1]:
 		base(-78.9,-11.1,7.+s*22.68,9.+s*22.68)
 		base(-46.+s*32.9,-44.+s*32.9,-13.8,29.8)
+	facade(-11.,-8.,a.back,11.+a.gallery.taller,true)
 	if sea:
-		facade(-11.,-8.,a.back,11.+a.gallery.taller,true)
 		facade(left,a.back,rear,a.ward_top,false)
 		mid_x=a.gallery.extent*.5
 		radius=ceili(maxf(195.,(a.gallery.extent+22.)*1.7)/4.)*4.

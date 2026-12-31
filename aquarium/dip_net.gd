@@ -100,6 +100,7 @@ static func build(net,k):
 			jaw.rotation.y=-side*1.14
 	var socket=Vector3(WIDTH[k]*.6,-HEIGHT[k]*.8,.008)
 	art.oval(net,socket,Vector3.ONE*.064,"ce9145",.47)
+	art.bar(net,socket+Vector3.FORWARD*.036,socket+Vector3.BACK*.036,.013,"b9c5c6")
 	var pole=Node3D.new()
 	pole.name="Shaft"
 	net.add_child(pole)
@@ -114,6 +115,9 @@ static func build(net,k):
 	for i in 12:
 		art.hoop(handle,Vector3.BACK*(i*.021-.116),.024,.002,RIM[k] if i in [0,11] else "476162").rotation.x=PI*.5
 	art.bar(handle,Vector3.BACK*.125,Vector3.BACK*.144,.028,RIM[k])
+	for i in 3:
+		art.hoop(pole,Vector3.BACK*(i/3.+.039),.017+.002*i,.0022,"bfac74").rotation.x=PI*.5
+	art.hoop(handle,Vector3(.0,-.021,.163),.029,.004,"768a87").rotation.z=PI*.5
 	handle.position=socket+Vector3(.08,-.44,1.1)
 	handle.basis=Basis.looking_at((socket-handle.position).normalized())
 	pole.position=socket

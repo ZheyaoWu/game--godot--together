@@ -18,6 +18,18 @@ var local=false
 var river=false
 
 const LIMIT=160.
+const BANK_LIMIT=27.
+var climate=0
+var relief=1.
+var brush="586b32"
+
+func path_x(side,z):
+	return side*(23.7+1.24*sin(z*.095+side*2.+climate)+.59*cos(z*.223+side))
+
+func clear_path(x,z):
+	var line=path_x(signf(x),z)
+	return line+signf(x)*2.25 if absf(x-line)<1.8 else x
+
 const Reach=preload("res://estuary.gd")
 func bend(z):
 	if reach_id>=0:
@@ -116,6 +128,25 @@ func ground(x,z):
 	return bottom_at(x,z,(x-bend(z))/width(z))
 
 func bottom_at(x:float,z:float,offset:float) -> float:
+	var core=channel_floor(x,z,offset)
+	if absf(offset)<=1.: return core
+	var side=signf(x)
+	var ax=absf(x)
+	# A low ridge between the flood bank and a continuous side trail.
+	var u=ax-absf(path_x(side,z))
+	var ridge=sin(z*.089+side+climate)+.43*cos(.27*z-.32*ax)
+	var arm=sin(.31*ax+.15*z+climate)*sin(.127*z-.49*ax)
+	var trail=.48+relief*(1.27+.45*ridge+.31*cos(.18*z+side))
+	var outcrop=smoothstep(1.,6.,absf(u))
+	var shelf=trail+outcrop*(.21*arm+relief*(.67*arm+.39*ridge))
+	var ascent=clampf(core-.64,0.,4.)
+	var inner=minf(core,.64+ascent/(1.+.23*ascent))
+	var bank=lerpf(inner,maxf(.24,shelf),smoothstep(1.04,1.62,absf(offset))*smoothstep(8.,19.,ax))
+	bank=lerpf(bank,trail,smoothstep(-4.,-1.,u)*(1.-smoothstep(1.,6.,u)))
+	var folded=sin(.071*z+.096*ax+side)+.43*sin(.29*ax-.22*z)+.18*cos(.73*z+.55*ax)
+	return bank+smoothstep(27.,81.,ax)*(7.+relief*(11.+6.*folded)+3.*ridge)
+
+func channel_floor(x,z,offset):
 	var r=absf(offset)
 	if reach_id>=0:
 		var pool=.5+.5*cos(z*.165+reach_id)
@@ -144,11 +175,19 @@ func bottom_at(x:float,z:float,offset:float) -> float:
 func rand(a,b): return rng.randf_range(a,b)
 
 func piece(kind,p,scale_v,tint,rot=Vector3.ZERO):
+	if kind=="boulder" and scale_v.y>1.08 and absf(p.x)<BANK_LIMIT+4. and absf(p.z)<LIMIT+4.:
+		if absf(p.x-path_x(signf(p.x),p.z))<scale_v.x+1.5:
+			p.x=signf(p.x)*(BANK_LIMIT+scale_v.x+.8)
+			p.y=ground(p.x,p.z)-.12
+		trunks.append([p,maxf(scale_v.x,scale_v.z)*.93])
+	if kind=="boulder" and scale_v.x>.31: kind="crag"
+	if kind=="leaf" and scale_v.x>.24 and scale_v.y>.14:
+		kind="crown"
 	if not batches.has(kind): batches[kind]=[]
 	batches[kind].append([Transform3D(Basis.from_euler(rot).scaled_local(scale_v),p),Color(tint)])
 	# Break the skyline up without drawing from the world-generation RNG.
-	if kind=="leaf" and scale_v.x>1. and absf(p.x)<22.:
-		for j in 6:
+	if kind=="crown" and scale_v.x>1. and absf(p.x)<28.:
+		for j in 4:
 			var a=j*2.4+p.x
 			var q=p+Vector3(.81*cos(a),.52*sin(a*2.),.82*sin(a))*scale_v
 			var shade=Color(tint).lightened(.09*maxf(0.,sin(a*2.)))
@@ -162,7 +201,9 @@ func limb(a,b,r,tint):
 func flush():
 	for key in batches:
 		var mesh
-		if key in ["timber","scar"]: mesh=BoxMesh.new()
+		if key=="crown": mesh=flora.crown()
+		elif key=="blade": mesh=flora.rosette_blade()
+		elif key in ["timber","scar"]: mesh=BoxMesh.new()
 		elif key in ["willow","ribbon","whorl","pondweed","sedge"]:
 			mesh=flora.mesh_for(key)
 		elif key=="stem" or key=="fir":
@@ -176,8 +217,8 @@ func flush():
 			mesh=SphereMesh.new()
 			mesh.radius=1.
 			mesh.height=2.
-			mesh.radial_segments=10 if key=="boulder" else 6
-			mesh.rings=5 if key=="boulder" else 3
+			mesh.radial_segments=22 if key=="crag" else 9 if key=="boulder" else 6
+			mesh.rings=13 if key=="crag" else 4 if key=="boulder" else 3
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.94
@@ -185,27 +226,30 @@ func flush():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
-		mm.use_custom_data=key=="petal"
+		mm.use_custom_data=key in ["petal","blade"]
 		mm.mesh=mesh
 		mm.instance_count=batches[key].size()
 		for j in mm.instance_count:
 			var pair=batches[key][j]
 			mm.set_instance_transform(j,pair[0])
 			mm.set_instance_color(j,pair[1])
-			if key=="petal" and pair[0].origin.y<0.:
+			if key in ["petal","blade"] and pair[0].origin.y<0.:
 				var v=current(pair[0].origin)
 				mm.set_instance_custom_data(j,Color(v.x,v.z,1.,0.))
 		var patch=MultiMeshInstance3D.new()
 		patch.multimesh=mm
-		if key in ["scar","boulder","stem","leaf","fir","litter","bamboo"]:
+		if key=="crown":
+			patch.material_override=ShaderMaterial.new()
+			patch.material_override.shader=preload("res://river_crown.gdshader")
+		if key in ["scar","crag","boulder","stem","leaf","fir","litter","bamboo"]:
 			patch.material_override=ShaderMaterial.new()
 			patch.material_override.shader=preload("res://bank_surface.gdshader")
-			patch.material_override.set_shader_parameter("surface",0 if key=="boulder" else 1 if key=="stem" else 2)
+			patch.material_override.set_shader_parameter("surface",0 if key in ["boulder","crag"] else 1 if key=="stem" else 3 if key=="scar" else 2)
 		if key in ["willow","ribbon","whorl","pondweed","sedge"]:
 			patch.visibility_range_end=69. if key=="willow" else 42.
 			patch.visibility_range_end_margin=4.
 			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if key!="willow" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if key=="petal":
+		if key in ["petal","blade"]:
 			patch.visibility_range_end=47.
 			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			patch.material_override=ShaderMaterial.new()
@@ -214,13 +258,14 @@ func flush():
 	batches.clear()
 
 func tree_at(x,z):
+	x=clear_path(x,z)
 	var base=Vector3(x,ground(x,z)-.32,z)
 	var h=rand(5.,15.)
 	var r=h*rand(.018,.04)
 	var wood=["795037","513d39","674332","956844"][rng.randi()%4]
 	var top=base+Vector3(rand(-.85,.85),h,rand(-.75,.75))
 	limb(base,top,r,wood)
-	if absf(x)<22: trunks.append([base,r])
+	if absf(x)<BANK_LIMIT+1.: trunks.append([base,r])
 	if not local and absf(x)<19. and cos(z*3.71)>.22: Reach.fringe(self,base,top,r)
 	for j in 4:
 		var root=base+Vector3.FORWARD.rotated(Vector3.UP,j*1.57+rand(0.,.6))*r*3.
@@ -229,7 +274,7 @@ func tree_at(x,z):
 	if rng.randf()<.34 and local:
 		for j in 4:
 			var size=h*(.197-.032*j)
-			piece("fir",base.lerp(top,.48+j*.145),Vector3(size,h*.43,size),["235949","2f7354","46855a","79a957"][j])
+			piece("crown",base.lerp(top,.48+j*.145),Vector3(size,h*.184,size),["235949","2f7354","46855a","79a957"][j])
 	else:
 		for j in 6:
 			var axis=Vector3.FORWARD.rotated(Vector3.UP,j*2.4+x)
@@ -243,7 +288,6 @@ func stone(x,z,size):
 	var c=["756e62","b5a788","768788","665d54","a19580"][rng.randi()%5]
 	piece("boulder",p,Vector3(size,size*.71,size*.91),c,Vector3(.18,x,.2))
 	if size>.32:
-		if p.y>-.65: piece("boulder",p+Vector3.UP*size*.29,Vector3(size*.94,size*.5,size*.83),"7a9b42",Vector3(.15,x,.2))
 		rocks.append([p,size])
 		bucket(wakes,p,[p,size])
 
@@ -253,9 +297,10 @@ func plants(x,z,deep):
 	var h=rand(.19,.66) if not deep else rand(.35,1.1)
 	for j in 7:
 		var angle=j*2.4
-		var axis=Vector3.FORWARD.rotated(Vector3.UP,angle)
 		var col=["578931","a4bf49","629c40","8fb14b"][rng.randi()%4] if not deep else ["2d916c","6cbd58","49a964","9ec94f"][rng.randi()%4]
-		piece("petal",p+axis*h*.21+Vector3.UP*h*.33,Vector3(h*.074,h*rand(.32,.68),h*.042),col,Vector3(-rand(.2,1.),angle,0.))
+		var length_v=h*rand(.65,1.22)
+		var lean=rand(.04,.61)
+		piece("blade",p,Vector3(h*.065,length_v,length_v),col,Vector3(-lean,angle+.18*sin(x+j),.11*cos(z+j)))
 	if not deep and rng.randf()<.22:
 		var bud=p+Vector3.UP*h
 		limb(p,bud,.013,"708e3c")
@@ -266,7 +311,7 @@ func plants(x,z,deep):
 func terrain():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const W=121
+	const W=197
 	var span=LIMIT+30.
 	for iz in int(span*4.)+1:
 		var z=iz*.5-span
@@ -274,9 +319,10 @@ func terrain():
 		var width_here=width(z)
 		for ix in W:
 			# Maintain the half-metre grid in the water and use a coarser outer bank.
-			var dx=ix-60.
-			var x=dx*.5+signf(dx)*maxf(0.,absf(dx)-40.)*.5
+			var dx=ix-98.
+			var x=dx*.5+signf(dx)*maxf(0.,absf(dx)-58.)*.32+signf(dx)*pow(maxf(0.,absf(dx)-70.),2.)*.095
 			var y=bottom_at(x,z,(x-cx)/width_here)
+			st.set_uv(Vector2(x-path_x(signf(x),z),absf((x-cx)/width_here)))
 			st.add_vertex(Vector3(x,y,z))
 			if ix and iz:
 				var i=iz*W+ix
@@ -286,6 +332,7 @@ func terrain():
 	land.mesh=st.commit()
 	bed.shader=preload("res://gravel.gdshader")
 	bed.set_shader_parameter("silt",river)
+	bed.set_shader_parameter("herb",Color(brush))
 	land.material_override=bed
 	add_child(land)
 	var plane=stream_plane
@@ -303,6 +350,9 @@ func terrain():
 
 func build(cam):
 	reach_id=preload("res://watersheds.gd").SITES.keys().find(route)
+	climate=reach_id if reach_id>=0 else (7 if river else 8 if local else 9)
+	relief=[1.28,2.35,.52,.76,1.19,1.75,.23,.57,2.45,1.05][climate]
+	brush=["627d39","436940","99864b","649247","aea344","326044","61733d","a18b49","536937","657e36"][climate]
 	if reach_id>=0:
 		rng.seed=8103+reach_id*107
 		terrain()
@@ -333,7 +383,7 @@ func outlying(direction):
 		var z=direction*rand(71.,119.)
 		var side=-1 if j%2 else 1
 		var w=width(z)
-		var x=bend(z)+side*(w+rand(2.,16.))
+		var x=clear_path(bend(z)+side*(w+rand(2.,16.)),z)
 		var foot=Vector3(x,ground(x,z)-.15,z)
 		if river:
 			if j%13==0: flora.willow(self,foot,side)
@@ -444,7 +494,37 @@ func creek_banks():
 			reach(bank,section)
 			flush()
 
+func terraces():
+	# Independent seed keeps catches, river obstacles and shoals stable.
+	rng.seed=28017+climate*91
+	for sector in range(-7,7):
+		for side in [-1.,1.]:
+			for j in 44:
+				var z=sector*24.+rand(0.,24.)
+				var x=path_x(side,z)+side*rand(-5.,6.)
+				if j%6==0:
+					tree_at(side*rand(29.,45.),z)
+				if absf(x-path_x(side,z))<.87: continue
+				var height=rand(.19,.71)
+				var col=Color(brush).lightened(rand(0.,.16))
+				for i in 6:
+					var a=x+rand(-.48,.48)
+					var b=z+rand(-.42,.42)
+					var size=height*rand(.47,1.32)
+					piece("sedge",Vector3(a,ground(a,b)-.035,b),Vector3.ONE*size,col,Vector3(.06,a,.07))
+				if j%4==1:
+					var size=rand(.15,.42)
+					piece("boulder",Vector3(x,ground(x,z)-.09,z),Vector3(size,.68*size,.79*size),"918671",Vector3(.12,z,.16))
+			# Lower, wind-pruned trees behind the first row break up the far ridge.
+			for j in 22:
+				var z=sector*24.+rand(0.,24.)
+				var x=side*rand(39.,83.)
+				var s=rand(2.3,5.4)
+				piece("leaf",Vector3(x,ground(x,z),z),Vector3(s,s*1.39,s),Color(brush).darkened(rand(.18,.49)),Vector3(.12,x,.12))
+		flush()
+
 func finish_scene(cam):
+	terraces()
 	# Sample the same flow as swimmers, after all upstream stones are in place.
 	var plane=stream_plane
 	var a=plane.mesh.get_mesh_arrays()
@@ -473,7 +553,14 @@ func finish_scene(cam):
 	sun.light_color=Color("fff0c1")
 	sun.light_energy=1.10
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=35.
+	sun.directional_shadow_max_distance=53.
+	sun.light_angular_distance=.62
+	sun.shadow_normal_bias=.74
+	sun.directional_shadow_blend_splits=true
+	env.ssao_enabled=true
+	env.ssao_radius=.87
+	env.ssao_intensity=1.47
+	env.ssao_detail=.52
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var sky=ProceduralSkyMaterial.new()
@@ -491,10 +578,11 @@ func finish_scene(cam):
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure=.76 if river else .83
 	env.adjustment_enabled=true
-	env.adjustment_contrast=1.09
-	env.adjustment_saturation=1.13
+	env.adjustment_contrast=1.035
+	env.adjustment_saturation=.93
 	env.fog_light_energy=.62
 	env.fog_enabled=true
+	env.fog_sun_scatter=.21
 	env.fog_sky_affect=.08
 	cam.environment=env
 	light(false)
@@ -508,7 +596,7 @@ func water_light(mix_water,power,density):
 	if reach_id>=0: hue=Color(preload("res://watersheds.gd").SITES[route][7])
 	env.ambient_light_color=Color("d5eafa").lerp(Color("ffe5bc" if river else "cefff4"),mix_water)
 	env.ambient_light_energy=lerpf(.43,.68*power,mix_water)
-	env.fog_light_color=Color("ffd9a9" if river else "89b9ad").lerp(hue,mix_water)
+	env.fog_light_color=Color("ffd9a9" if river else "c1d7dc").lerp(hue,mix_water)
 	env.fog_density=lerpf(Tributary.HAZE[reach_id] if reach_id>=0 else (.009 if river else .013),density,mix_water)
 	if reach_id in [4,6]: env.fog_light_color=Color("f6c291").lerp(hue,mix_water)
 	env.fog_sky_affect=lerpf(.08,.74,mix_water)
@@ -519,7 +607,7 @@ func gorge():
 	for side in [-1,1]:
 		for j in 19:
 			var z=rand(-46.,46.)
-			piece("boulder",Vector3(side*rand(19.,29.),6,z),Vector3(9,rand(11.,24.),8),"507e72",Vector3(.07,z,.18))
+			piece("boulder",Vector3(side*rand(43.,55.),5,z),Vector3(9,rand(11.,24.),8),"507e72",Vector3(.07,z,.18))
 		for j in 56:
 			var z=rand(-34.,34.)
 			var x=bend(z)+side*width(z)*rand(1.26,1.93)
@@ -670,7 +758,7 @@ func floodplain():
 	for side in [-1.,1.]:
 		for i in 14:
 			var z=i*11.45-74.+rand(-3.,3.)
-			var x=bend(z)+side*rand(15.8,19.6)
+			var x=clear_path(bend(z)+side*rand(15.8,19.6),z)
 			if side<0 and absf(z-16.)<4.: continue
 			var p=Vector3(x,ground(x,z),z)
 			if i%3==0: Reach.poplar(self,p)
@@ -696,7 +784,8 @@ func floodplain():
 		flush()
 	Reach.valley(self)
 	for i in 4:
-		var p=Vector3(25.+2.*sin(i),1.,-25.-11.*i)
+		var p=Vector3(32.+2.*sin(i),0.,-25.-11.*i)
+		p.y=ground(p.x,p.z)-.2
 		var hub=p+Vector3(0,9.,0)
 		limb(p,hub,.24,"fff6df")
 		for k in 3:
@@ -705,6 +794,7 @@ func floodplain():
 	# A truss bridge frames the upstream bend, clear of the towpath.
 	for z in [-58.,-55.]:
 		for x in [-20.,-15.,15.,20.]:
+			trunks.append([Vector3(x,0,z),.45])
 			limb(Vector3(x,-2,z),Vector3(x,6,z),.43,"846553")
 		for i in 16:
 			var p=Vector3(i*2.5-20,6,z)
@@ -716,7 +806,7 @@ func floodplain():
 			limb(p,a,.063,"d58952")
 			limb(p,c,.076,"aa522f")
 			limb(p,p+Vector3(0,0,1.5 if z< -57. else -1.5),.16,"785345")
-	var site=Vector3(23,3.2,27)
+	var site=Vector3(32,ground(32.,27.)+.4,27)
 	for i in 5:
 		var p=site+Vector3.UP*1.64*i
 		var w=2.2-.22*i

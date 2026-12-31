@@ -1,6 +1,18 @@
 shader_type spatial;
 uniform bool silt=false;
+uniform vec3 herb : source_color;
 varying vec3 p;
+float seed2(vec2 v){
+	vec3 a=fract(v.xyx*vec3(.1031,.11369,.13787));
+	a+=dot(a,a.yzx+19.19);
+	return fract((a.x+a.y)*a.z);
+}
+float fb(vec2 v){
+	vec2 i=floor(v), f=fract(v);
+	f=f*f*(3.-2.*f);
+	return mix(mix(seed2(i),seed2(i+vec2(1.,0.)),f.x),mix(seed2(i+vec2(0.,1.)),seed2(i+1.),f.x),f.y);
+}
+
 float hash(vec2 point){return fract(sin(dot(point,vec2(62.9,117.2)))*43758.54);}
 void vertex(){p=VERTEX;}
 void fragment(){
@@ -45,5 +57,21 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,mix(vec3(.274,.195,.058),vec3(.152,.209,.042),.5+.21*shade)*(.95+.15*grit),dry);
 		ALBEDO=mix(ALBEDO,loess+.087*caustic,moisture*(.46+.34*shoal));
 		ROUGHNESS=.86;
+	}
+	if(p.y>.01){
+		vec2 q0=p.xz+.27*p.y;
+		float patches=fb(q0*.39)+.44*fb(q0*1.43)+.24*fb(q0*5.);
+		float fine=fb(q0*39.);
+		float soil=fb(q0*9.)*.47+fine*.53;
+		float wear=1.-smoothstep(.34,.96,abs(UV.x)+.32*(patches-.81)+.27*(soil-.5));
+		float crowd=smoothstep(.47,1.17,patches+.49*(soil-.5))*(1.-wear);
+		vec3 loam=mix(vec3(.12,.072,.042),vec3(.36,.263,.148),clamp(patches*.53+.39*wear,0.,1.));
+		vec3 coat=mix(loam,herb*(.51+.62*patches),crowd);
+		coat*=.65+.71*soil+.24*(fine-.5);
+		coat=mix(coat,stones,pebble*(.29+.41*wear));
+		float fade=smoothstep(.03,.43,p.y);
+		ALBEDO=mix(ALBEDO,coat,fade);
+		ROUGHNESS=mix(ROUGHNESS,.89,fade);
+		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(fine-.5,0.,soil-.5)*.46*fade*detail);
 	}
 }

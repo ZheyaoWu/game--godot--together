@@ -173,6 +173,7 @@ func apply(i):
 					box(Vector3(center,-.694,back-.052),Vector3(width,.084,.13),palette[4])
 					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
 			medallion(p+Vector3(0,1.25,-.33),2.7)
+			console(p,w)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,6.82,-.44),j)
 	pendants(Vector3(x-5.,top,room.back_z()-5.),3)
@@ -226,6 +227,11 @@ func bake():
 			var relief=ShaderMaterial.new()
 			relief.shader=preload("res://plaster.gdshader")
 			mesh.material=relief
+		elif key in [0,4]:
+			var finish=ShaderMaterial.new()
+			finish.shader=preload("res://villa_finish.gdshader")
+			finish.set_shader_parameter("kind",0 if key==4 else 2)
+			mesh.material=finish
 		elif key<10: mesh.material=mat
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
@@ -310,6 +316,34 @@ func wing(w,h,d,nursery):
 	glow.light_color=Color("ffe1ac" if nursery else "ffdfb6")
 	glow.light_energy=4.4
 
+# Narrow console under the relief. Stays within the wall margin.
+func console(p,w):
+	var length_v=minf(w*.83,12.6)
+	var anchor=p+Vector3(0,-4.85,-.47)
+	box(anchor,Vector3(length_v,1.41,.69),palette[1])
+	box(anchor+Vector3(0,.77,-.04),Vector3(length_v+.21,.15,.85),palette[2])
+	box(anchor+Vector3(0,-.73,-.34),Vector3(length_v-.27,.049,.085),"ffcf84",true)
+	for j in 3:
+		var drawer=anchor+Vector3((j-1)*length_v/3.,0,-.37)
+		box(drawer,Vector3(length_v/3.-.053,1.30,.088),palette[0])
+		piece(4,drawer+Vector3(0,.36,-.077),Vector3(.96,.065,.12),palette[4])
+	for side in [-1.,1.]:
+		var vase=anchor+Vector3(side*length_v*.36,.84,0)
+		for k in 2:
+			var h=1.04 if k==0 else .63
+			var base=vase+Vector3(-side*.71*k,0.,0.)
+			piece(3,base+Vector3.UP*.37*h,Vector3(.69,.85*h,.63),palette[2 if k==0 else 5])
+			piece(2,base+Vector3.UP*.84*h,Vector3(.25,.43*h,.25),palette[2 if k==0 else 5])
+			piece(3,base+Vector3.UP*1.06*h,Vector3(.26,.048,.26),palette[4])
+		for j in 3:
+			var axis=Vector3(.34*side*(j-1),1.,.026).normalized()
+			var rot=Vector3(0,0,-atan2(axis.x,axis.y))
+			var stem=vase+Vector3.UP*1.04
+			piece(0,stem+axis*.67,Vector3(.028,1.4,.028),"695232",rot)
+			for n in 5:
+				var sign_x=1 if n%2 else -1
+				piece(1,stem+axis*(.47+n*.21)+Vector3(.129*sign_x,0.,0.),Vector3(.15,.39,.075),palette[5],Vector3(.2,j*.32,sign_x*-.87))
+
 func dress_lounge(x,top,back):
 	var fill=OmniLight3D.new()
 	zone.add_child(fill)
@@ -344,6 +378,9 @@ func dress_lounge(x,top,back):
 				piece(3,p-Vector3.RIGHT*side*.095,Vector3(.41,1.69,1.69),palette[1])
 				piece(3,p-Vector3.RIGHT*side*.185,Vector3(.38,1.5,1.5),palette[4])
 				piece(3,p-Vector3.RIGHT*side*.46,Vector3(.95,1.32,1.32),"ffe2a0",Vector3.ZERO,true)
+				for k in 24:
+					var a=k*TAU/24.
+					piece(4,p+Vector3(-side*.346,.72*sin(a),.72*cos(a)),Vector3(.091,.045,.152),palette[4],Vector3(-a,0,0))
 				if j==0:
 					var glow=OmniLight3D.new()
 					zone.add_child(glow)

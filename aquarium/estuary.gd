@@ -33,7 +33,7 @@ static func poplar(w,p):
 	var h=w.rand(4.1,10.)
 	var lean=Vector3(w.rand(-.64,.64),h,w.rand(-.53,.53))
 	w.limb(p-Vector3.UP*.37,p+lean*.93,h*.023,"715140")
-	if absf(p.x)<19.: w.trunks.append([p,h*.023])
+	if absf(p.x)<w.BANK_LIMIT+1.: w.trunks.append([p,h*.023])
 	var hue=Color(["aca32b","718638","c28631","839839","b66926"][w.rng.randi()%5])
 	for i in 9:
 		var d=Vector3(cos(i*2.4),0.,sin(i*2.4))
@@ -86,7 +86,7 @@ static func valley(w):
 	for side in [-1.,1.]:
 		for i in 76:
 			var z=w.rand(-106.,104.)
-			var x=side*w.rand(21.,37.)
+			var x=w.clear_path(side*w.rand(21.,37.),z)
 			poplar(w,Vector3(x,w.ground(x,z)-.12,z))
 			if i%3==1: reeds(w,shore(w,side,z,w.rand(.94,1.08)))
 		for i in 185:
@@ -113,7 +113,7 @@ static func valley(w):
 			var z=i-190.
 			var spine=11.+5.*sin(.058*z+2.*side)+2.6*cos(.135*z)+1.23*sin(.42*z)
 			for j in W:
-				var x=24.+j*2.55+2.*sin(.093*z+j*.2)
+				var x=31.+j*2.55+2.*sin(.093*z+j*.2)
 				var scar=sin(1.22*z+j*.19)+.68*cos(z*.68-j*.31)
 				var y=spine*smoothstep(1.1,6.2,j+scar*.62)+maxf(0.,j-8.)*(.76+.62*cos(z*.08+side))+.45*scar
 				var hue=Color("ab5931").lerp(Color("e0aa62"),.5+.34*sin(y*3.2+.31*z)+.11*scar)
@@ -138,6 +138,8 @@ static func extend(w,d):
 		var side=1 if j%2 else -1
 		var z=d*w.rand(109.,184.)
 		var p=shore(w,side,z,w.rand(1.24,2.32 if w.river else 2.13))
+		p.x=w.clear_path(p.x,z)
+		p.y=w.ground(p.x,z)
 		var edge=shore(w,side,z,w.rand(.76,1.08))
 		if j%9==0:
 			var cover=shore(w,side,z,.34)
@@ -150,7 +152,7 @@ static func extend(w,d):
 			if j%15==0: w.flora.willow(w,p,side)
 			elif j%3==0: poplar(w,p)
 			if j%3==1 or (d>0. and side>0): reeds(w,edge)
-			if d<0 and side==1 and p.x>19.:
+			if d<0 and side==1 and p.x>29.:
 				var h=w.rand(3.,7.6)+3.*sin(z*.17)
 				for k in 5:
 					var root=p+Vector3(.65*sin(k*4.),h*(k*.415-1.),.57*cos(k))

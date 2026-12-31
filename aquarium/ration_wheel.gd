@@ -15,6 +15,12 @@ func build(g):
 	g.rod(self,Vector3.UP*.16,.447,.22,"18262d",.42)
 	g.rod(self,Vector3.UP*.275,.365,.043,"626d71",.56)
 	g.rod(self,Vector3.UP*.302,.29,.018,"24282f",.28)
+	for r in [.287,.365,.697]:
+		var band=TorusMesh.new()
+		band.inner_radius=r-.009
+		band.outer_radius=r+.009
+		band.rings=72
+		g.part(self,band,Vector3.UP*(.081 if r>.4 else .294),"a3b1b0",.67)
 	add_child(tray)
 	for j in 28:
 		var a=j*TAU/28.
@@ -26,6 +32,8 @@ func build(g):
 		if j%3!=0:
 			var pellet=g.ball(tray,axis.rotated(Vector3.UP,PI/28.)*.56+Vector3.UP*.118,.045,["bc8044","7c3e20","b04d21"][j%3])
 			pellet.scale.z=1.32
+			pellet.scale.y=.83
+			pellet.rotation.y=a+j*2.37
 		var tick=t.box(self,axis*.326+Vector3.UP*.303,Vector3(.011,.015,.06 if j%7==0 else .026),"ffedc6")
 		tick.rotation.y=a
 	g.text(self,Vector3(0,.32,0),"D A I L Y",.081,"eadcc7").rotation.x=-PI*.5

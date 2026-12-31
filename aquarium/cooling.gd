@@ -16,6 +16,7 @@ func build(tank,tools,fan,chiller):
 		tank.box(fan,Vector3(side*.54,4.24,0),Vector3(.07,.65,.14),"29475a")
 		var pin=tools.rod(fan,Vector3(side*.54,4.55,0),.086,.15,"87afa9",.4)
 		pin.rotation.z=PI*.5
+		tools.rod(fan,pin.position+Vector3.RIGHT*side*.076,.048,.018,"2c3942",.54).rotation.z=PI*.5
 	tank.box(fan,Vector3(0,3.99,0),Vector3(1.14,.09,.16),"29475a")
 	fan_led=tools.ball(fan,Vector3(0,3.98,.145),.044,"83ffe3")
 	var head=Node3D.new()
@@ -26,7 +27,8 @@ func build(tank,tools,fan,chiller):
 	head.add_child(rotor)
 	for i in 7:
 		var a=i*TAU/7.
-		var blade=tank.box(rotor,Vector3(.274,0,0).rotated(Vector3.BACK,a),Vector3(.31,.125,.034),"6ac9c4")
+		var blade=tools.ball(rotor,Vector3(.271,0,0).rotated(Vector3.BACK,a),.164,"579d9c")
+		blade.scale=Vector3(1.08,.52,.097)
 		blade.rotation=Vector3(.32,0,a+.36)
 	for i in 24:
 		var a=i*TAU/24.

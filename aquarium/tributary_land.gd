@@ -36,7 +36,7 @@ static func dress(w,k):
 					var tx=bank+side*w.rand(1.5,6.9)
 					if k not in [2,3,4] or j%18==0: w.tree_at(tx,z)
 					if k in [1,5,0,6]: w.tree_at(tx+side*6.,z)
-					var far_x=side*w.rand(23.,33.)
+					var far_x=side*w.rand(44.,59.)
 					var h=w.rand(5.,16.)+4.*cos(section)
 					w.piece("boulder",Vector3(far_x,w.ground(far_x,z)-3.,z),Vector3(9.,h,11.),"558776" if k!=2 else "859fa5",Vector3(.2,z,.18))
 				var p=Vector3(bank+side*.85,0,z)
@@ -110,11 +110,15 @@ static func palm(w,p,side):
 		var a=j*2.4
 		var dir=Vector3(sin(a),0,cos(a))
 		var rise=w.rand(.33,1.)
-		for i in 10:
-			var t=i*.1
+		var prev=last
+		for i in 13:
+			var t=i/12.
 			var q=last+dir*(2.75*t)+Vector3.UP*(3.9*t*(rise-t*.98))
+			if i: w.limb(prev,q,.038*(1.-t*.78),"727d3e")
+			prev=q
 			for sign_v in [-1.,1.]:
-				w.piece("litter",q+dir.cross(Vector3.UP)*sign_v*.15,Vector3(.125,.049,.38*(1.-t*.69)),"72a239" if j%2 else "47854a",Vector3(.8*t,a+sign_v*.87,0))
+				var l=(1.-t*.84)*.91
+				w.piece("blade",q,Vector3(.111*l,l,l),"749943" if j%2 else "477745",Vector3(-1.13-t*.45,a+PI+sign_v*.97,0))
 
 static func banyan(w,p,side):
 	var top=p+Vector3(side,7.,.64)
@@ -124,7 +128,13 @@ static func banyan(w,p,side):
 	for i in 7:
 		var toe=p+Vector3(1.98*cos(i),0,1.89*sin(i))
 		toe.y=w.ground(toe.x,toe.z)-.29
-		w.limb(toe,p.lerp(top,.33),.23,"684732")
+		var knee=toe.lerp(p,.47)+Vector3.UP*.42
+		w.limb(toe,knee,.161,"614131")
+		w.limb(knee,p.lerp(top,.30),.239,"684732")
+		for j in 4:
+			var root=toe.lerp(p,.34+.16*j)
+			root.y=w.ground(root.x,root.z)-.22
+			w.limb(root,knee.lerp(p.lerp(top,.30),.21*j),.15+.057*j,"593928")
 	var branch=top+Vector3(-side*5.,-.67,0)
 	w.limb(top,branch,.22,"493a30")
 	for i in 3:

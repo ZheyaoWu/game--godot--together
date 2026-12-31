@@ -160,8 +160,29 @@ func rotate_model(e):
 
 func frame_model():
 	var t=zoom_step/8.
-	camera.size=lerpf(2.05,.62,t)
-	var center=Vector3.UP*lerpf(.89,1.556,t)+pivot.basis.z*.135*t
+	# Focus in model space so the selected piece stays in frame while rotating.
+	var focus=Vector3(0.,1.556,.135)
+	var size_v=.62
+	match choice:
+		1:
+			focus=Vector3(0,1.242,.322)
+			size_v=.87
+		2:
+			focus=Vector3(0,.11,-.124)
+			size_v=1.14
+		3: focus=Vector3(-.10,1.573,.055)
+		4,5:
+			focus=Vector3(.02,.68,-.60)
+			size_v=1.43 if choice==4 else 1.28
+		6,7: focus=Vector3(.215,.805,-.19)
+		8:
+			focus=Vector3(.31,.61,-.19)
+			size_v=.79
+		9:
+			focus=Vector3(.255,1.14,-.39)
+			size_v=1.17
+	camera.size=lerpf(2.05,size_v,t)
+	var center=(Vector3.UP*.89).lerp(pivot.basis*focus,t)
 	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 	camera.position=center+Vector3(0,sin(pitch),-cos(pitch))*3.5
 	camera.look_at(center)
@@ -212,7 +233,9 @@ func inspect(j):
 	if sample: sample.free()
 	sample=Node3D.new()
 	pivot.add_child(sample)
-	if not manual_angle: pivot.rotation.y=2.45 if choice==1 else -.28
+	if not manual_angle:
+		pivot.rotation.y=[-.28,2.45,-.67,-.52,-.08,-.15,-.84,-.84,-.31,-.28][choice]
+		pitch=.35 if choice==2 else .077
 	frame_model()
 	var player=preload("res://walker.gd").new()
 	sample.add_child(player)

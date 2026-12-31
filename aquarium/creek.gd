@@ -157,8 +157,8 @@ func _ready():
 	free_space=shop.state.bays-shop.quarantine_count()
 	add_child(cam)
 	cam.near=.035
-	cam.far=115.
-	cam.fov=70
+	cam.far=157.
+	cam.fov=59
 	cam.make_current()
 	add_child(world)
 	world.build(cam)
@@ -388,15 +388,17 @@ func walk(dt):
 	if not world.submerged: v*=1.-.6*walker.crouch
 	var travel=motion.step(self,base,v,dt)
 	var p=base+Vector3(travel.x,0,travel.z)+dive.drift(base,v,dt)
-	p.x=clampf(p.x,-19.,19.)
+	p.x=clampf(p.x,-Land.BANK_LIMIT,Land.BANK_LIMIT)
 	p.z=clampf(p.z,-Land.LIMIT,Land.LIMIT)
 	for tree in world.trunks:
 		var d=Vector2(p.x-tree[0].x,p.z-tree[0].z)
-		if absf(d.y)>1.5: continue
+		if absf(d.y)>tree[1]+.26: continue
 		if d.length()<tree[1]+.26:
 			d=d.normalized()*(tree[1]+.26)
 			p.x=tree[0].x+d.x
 			p.z=tree[0].z+d.y
+	p.x=clampf(p.x,-Land.BANK_LIMIT,Land.BANK_LIMIT)
+	p.z=clampf(p.z,-Land.LIMIT,Land.LIMIT)
 	var h=footing(p)
 	var vertical=float(preload("res://preferences.gd").held(KEY_E))-float(preload("res://preferences.gd").held(KEY_Q))
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: vertical=0.

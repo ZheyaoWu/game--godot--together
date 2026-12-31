@@ -2,10 +2,21 @@ shader_type spatial;
 uniform int surface;
 varying vec3 pos;
 varying vec3 axis;
+float seed2(vec2 v){
+	vec3 a=fract(v.xyx*vec3(.1031,.11369,.13787));
+	a+=dot(a,a.yzx+19.19);
+	return fract((a.x+a.y)*a.z);
+}
+float fb(vec2 v){
+	vec2 i=floor(v), f=fract(v);
+	f=f*f*(3.-2.*f);
+	return mix(mix(seed2(i),seed2(i+vec2(1.,0.)),f.x),mix(seed2(i+vec2(0.,1.)),seed2(i+1.),f.x),f.y);
+}
 void vertex(){
 	vec3 origin=MODEL_MATRIX[3].xyz;
 	if(surface==0){
 		float s=origin.x*1.7+origin.z;
+		VERTEX=sign(VERTEX)*pow(abs(VERTEX),vec3(.86,.78,.86));
 		VERTEX*=1.+.089*sin(4.*VERTEX.z+s)*cos(3.6*VERTEX.x-s)+.053*sin(VERTEX.y*6.+s);
 		VERTEX.x+=.09*VERTEX.y*VERTEX.y;
 	}
@@ -25,14 +36,21 @@ void fragment(){
 		float seam=smoothstep(.63,.94,beds);
 		c*=.78+.082*warp+.064*grain+.19*axis.y-.098*seam;
 	}else if(surface==0){
-		float vein=sin(21.*pos.y+pos.x*4.+warp+.32*grain);
+		vec2 v=pos.xz+pos.y*vec2(.41,1.73);
+		float fracture=fb(v*2.8)+.48*fb(v*9.)+.27*fb(v*35.);
+		float crystal=fb(v*103.)-.5;
+		float vein=sin(13.*pos.y+pos.x*3.+warp*.46+fracture*2.6);
+		float close=1.-smoothstep(.008,.071,length(fwidth(v)));
+		vec3 face=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+		NORMAL=normalize(mix(NORMAL,face,.38)+vec3(crystal,.5-fb(v*66.),0.)*.28*close);
+		c*=.62+.43*fracture+.31*crystal*close;
 		float light=pow(abs(vein),19.);
-		float moss=smoothstep(.47,.94,axis.y+warp*.24+.11*grain)*smoothstep(-.19,.24,pos.y);
-		c=mix(c*(.86+.092*warp+.062*grain)+.065*light,vec3(.124,.209,.046)*(.83+.24*grain),moss*.76);
+		float moss=smoothstep(.47,.94,axis.y+warp*.13+.77*(fracture-1.12))*smoothstep(-.19,.24,pos.y);
+		c=mix(c*(.86+.092*warp+.062*grain)+.065*light,vec3(.082,.137,.037)*(.83+.24*grain),moss*.76);
 		c*=.74+.26*smoothstep(-.61,.45,axis.y);
 	}else if(surface==1){
 		float bark=sin(163.*UV.x+1.3*warp+.44*grain);
-		c*=.85+.12*bark+.08*grain;
+		c*=.62+.12*bark+.08*grain+.39*fb(vec2(UV.x*85.,pos.y*2.3));
 	}else{
 		c*=.86+.17*axis.y+.12*warp+.06*grain;
 		BACKLIGHT=.22*c;

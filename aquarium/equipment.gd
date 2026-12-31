@@ -108,6 +108,10 @@ func _ready():
 		instruments.rod(f,Vector3(x,low,.24),.096,.24,"234451")
 		instruments.rod(f,Vector3(x,low+.155,.24),.083,.054,"9bb2b6",.42)
 	tank.box(f,Vector3(.19,3.13,.38),Vector3(.37,.1,.31),"38585a")
+	for sgn in [-1.,1.]:
+		for y in [2.79,3.693]:
+			instruments.face(f,Vector3(.323*sgn,y,-.631),.024,.029,"b3c6bc")
+		tank.box(f,Vector3(.351*sgn,3.791,-.636),Vector3(.079,.151,.063),"1c3034")
 	for m in f.get_children():
 		if m is MeshInstance3D and m.position.z<-.3: filter_box.append(m)
 	# Replace the hang-on housing while retaining the inlet and return tubes.
@@ -133,6 +137,10 @@ func _ready():
 		else:
 			tank.box(head,Vector3(0,1.87,-.35),Vector3(.71,2.9,.5),"263841")
 			for j in 9: tank.box(head,Vector3((j-4)*.078,3.43,-.16),Vector3(.04,.24,.12),"3c5a62")
+			for side in [-1.,1.]:
+				tank.box(head,Vector3(side*.284,2.16,-.093),Vector3(.041,2.21,.029),"889b9b")
+			for j in 6:
+				tank.box(head,Vector3(0,1.25+j*.081,-.091),Vector3(.46,.029,.032),"111e25")
 			tank.box(head,Vector3(0,.71,-.36),Vector3(.79,.65,.57),"83afa6")
 	for i in 5: instruments.rod(f,Vector3(-.19,1.+.05*i,.24),.111,.019,"7b9b95")
 	if tank.has_meta("staged"): await get_tree().process_frame
@@ -166,6 +174,7 @@ func _ready():
 	tank.box(pump,Vector3(0,-.52,.21),Vector3(.23,.15,.21),"ebfaf5")
 	lamp_dot=tank.box(pump,Vector3(0,0,.34),Vector3(.22,.045,.025),"73ffca")
 	lamp_dot.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	instruments.hardware(devices,pump)
 	level_step(0.)
 	sync()
 	built.emit()

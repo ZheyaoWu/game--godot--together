@@ -18,10 +18,17 @@ func part(d,mesh,p,color,metal=0.):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(color)
 	mat.metallic=metal
-	mat.roughness=.24
+	mat.roughness=lerpf(.49,.21,metal)
+	mat.metallic_specular=.34
+	if metal>.26:
+		mat.clearcoat_enabled=true
+		mat.clearcoat=.16
+		mat.clearcoat_roughness=.23
 	if mat.albedo_color.a<1:
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.render_priority=3
+		mat.roughness=.108
+		mat.metallic_specular=.62
 		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.material_override=mat
 	d.add_child(m)
@@ -32,7 +39,7 @@ func rod(d,p,r,h,c,metal=0.,top=-1.):
 	mesh.top_radius=r if top<0 else top
 	mesh.bottom_radius=r
 	mesh.height=h
-	mesh.radial_segments=32
+	mesh.radial_segments=48 if r>.112 else 24
 	mesh.rings=1
 	return part(d,mesh,p,c,metal)
 
@@ -150,3 +157,74 @@ func refresh(s):
 	for label in display: label.text="%.1f°C"%s.temp if s.wet else "— °C"
 	for label in quality: label.text="%.1f"%clampf(100-s.waste-s.chlorine,0,100) if s.wet else "—"
 	dye.material_override.albedo_color=Color("206dcf").lerp(Color("8ccf42"),clampf((s.co2-3.)/17.,0.,1.))
+
+# Same outer dimensions as the original case. Share the rounded shell only,
+# so indicators, switch colours and preview materials remain independent.
+static var shells={}
+static func shell(size):
+	if shells.has(size): return shells[size]
+	var r=minf(.046,minf(size.x,minf(size.y,size.z))*.19)
+	var cube=BoxMesh.new()
+	cube.size=size
+	cube.subdivide_width=5
+	cube.subdivide_height=5
+	cube.subdivide_depth=5
+	var a=cube.get_mesh_arrays()
+	var vertices=a[Mesh.ARRAY_VERTEX]
+	var normals=a[Mesh.ARRAY_NORMAL]
+	var inner=size*.5-Vector3.ONE*r
+	for j in vertices.size():
+		var q=vertices[j]
+		for axis in 3:
+			var step=roundi(absf(q[axis])*6./size[axis])
+			if step==1: q[axis]=signf(q[axis])*inner[axis]
+			elif step==2: q[axis]=signf(q[axis])*(inner[axis]+r*.41)
+		var core=q.clamp(-inner,inner)
+		normals[j]=(q-core).normalized()
+		vertices[j]=core+normals[j]*r
+	a[Mesh.ARRAY_VERTEX]=vertices
+	a[Mesh.ARRAY_NORMAL]=normals
+	var result=ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	shells[size]=result
+	return result
+
+func polish(root):
+	for m in root.find_children("*","MeshInstance3D",true,false):
+		if not m.mesh is BoxMesh or not m.material_override is StandardMaterial3D: continue
+		var size=m.mesh.size
+		if size.length()<.166 or minf(size.x,minf(size.y,size.z))<.023: continue
+		m.mesh=shell(size)
+		var mat=m.material_override
+		mat.roughness=.406
+		mat.metallic_specular=.39
+		mat.metallic=.14
+		mat.clearcoat_enabled=true
+		mat.clearcoat=.14
+		mat.clearcoat_roughness=.29
+
+func hardware(devices,pump):
+	for sign_x in [-1.,1.]:
+		for side in [-1.,1.]:
+			face(devices[3],Vector3(sign_x*.322,2.206,side*.081),.013,.011,CHROME)
+			face(devices[4],Vector3(sign_x*.292,2.329,.1+side*.11),.012,.01,INK)
+		rod(devices[4],Vector3(sign_x*.13,2.077,.12),.052,.024,BRASS,.58)
+		for y in [2.79,3.52]:
+			face(devices[8],Vector3(sign_x*.571,y,-.044),.026,.03,CHROME)
+		tank.box(devices[2],Vector3(0,4.364,.054+sign_x*.105),Vector3(6.79,.031,.036),"758287")
+		var x=3.371*sign_x
+		face(devices[2],Vector3(x,4.066,.129),.037,.028,CHROME)
+		tank.box(devices[2],Vector3(x,3.847,.044),Vector3(.16,.078,.219),"253238")
+		face(pump,Vector3(.157*sign_x,-.144,-.033),.024,.023,CHROME)
+	for j in 9:
+		var a=TAU*j/9.
+		rod(devices[1],Vector3(.087*cos(a),3.158,.14+.087*sin(a)),.008,.073,INK)
+	for y in [2.782,3.098]: rod(devices[1],Vector3(0,y,.14),.126,.024,CHROME,.67)
+	for y in [1.884,2.019,2.235]:
+		rod(devices[5],Vector3(0,y,.314),.126 if y<1.9 else .071,.012,CHROME,.54)
+	for j in 7:
+		rod(devices[6],Vector3(0,2.112+j*.039,-.57),.113 if j<4 else .076,.013,CHROME,.53)
+	for y in [-.43,-.33,-.23]:
+		tank.box(pump,Vector3(0,y,-.034),Vector3(.26,.026,.023),"1c3139")
+	rod(pump,Vector3(0,-.38,.21),.087,.058,CHROME,.41)
+	for item in devices+[pump]: polish(item)

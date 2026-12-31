@@ -104,7 +104,10 @@ void fragment(){
 	if(blue){
 		float sky=pow(1.-UV.y,1.8)*(.68+.32*cos((UV.x-.5)*5.));
 		ALBEDO=mix(vec3(.002,.012,.019),vec3(.065,.252,.38),sky);
-		ALBEDO+=vec3(.012,.021,.028)*rays*sky;
+		float sheen=pow(max(0.,sin(9.*UV.x+2.4*UV.y+.16*sin(TIME*.37))),8.);
+		float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.005837))))-.5;
+		ALBEDO+=vec3(.012,.021,.028)*(rays+.42*sheen)*sky;
+		ALBEDO*=.94+.08*grain+.07*sin(3.14*UV.y);
 	}
 	ALBEDO=mix(ALBEDO,vec3(.28,.27,.09),murk*.75);
 	ALBEDO=mix(ALBEDO,vec3(.64,.38,.035)+.08*rays,1.-pow(1.-yellow,1.65));

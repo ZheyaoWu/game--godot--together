@@ -131,3 +131,48 @@ func bank(w,side):
 		var cover=snag.position+Vector3(0,.76,1.27)
 		cover.y=w.ground(cover.x,cover.z)+.53
 		w.bucket(w.shelters,cover,[cover,false])
+
+# A reusable crown of folded sprays. Each spray turns independently in the light.
+func crown():
+	if meshes.has("crown"): return meshes.crown
+	st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in 69:
+		var t=(j+.5)/69.
+		var y=2.*t-1.
+		var side=Vector3(cos(j*2.4),0.,sin(j*2.4))
+		var forward=side*sqrt(1.-y*y)+Vector3.UP*y
+		var right=side.cross(Vector3.UP)
+		var up=right.cross(forward)
+		var m=forward*(.74+.15*cos(j*8.19))
+		var end=m+forward*.27+Vector3.UP*.16
+		for s in [-1.,1.]:
+			var tip=m+right*s*(.34+.094*cos(j*5.8))+up*.18
+			for i in [0,1,2,1,3,2]:
+				var p=[m-up*.38-forward*.24,m+right*s*.23-up*.19,end,tip][i]
+				st.set_normal((forward+Vector3.UP*.31+right*s*.26).normalized())
+				st.set_uv([Vector2(0,0),Vector2(s,0),Vector2(0,1),Vector2(s,1)][i])
+				st.add_vertex(p)
+	var mesh=st.commit()
+	meshes.crown=mesh
+	return mesh
+
+func rosette_blade():
+	if meshes.has("blade"): return meshes.blade
+	st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in 9:
+		var t=j*.125
+		var width=.036+.94*pow(maxf(0.,sin(t*PI)),.74)*(.71+.47*t)
+		var center=Vector3(.23*sin(t*4.),t-.30*t*t*t,-.46*t*t)
+		for side in [-1.,0.,1.]:
+			var offset=Vector3(width*side,0.,.046*absf(side)*width).rotated(Vector3.UP,t*.78)
+			st.set_uv(Vector2(.25+side*.225,1.-t))
+			st.add_vertex(center+offset)
+		if j:
+			for col in 2:
+				for index in [0,1,4,0,4,3]: st.add_index((j-1)*3+col+index)
+	st.generate_normals()
+	var mesh=st.commit()
+	meshes.blade=mesh
+	return mesh
