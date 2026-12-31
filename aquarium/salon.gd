@@ -141,28 +141,34 @@ func apply(i):
 		var span=absf(edge-a.opening)-10.1
 		if span<5.: continue
 		var cx=edge-side*span*.5
-		var p=Vector3(cx,2.8,back-.12)
+		# Finish behind the stepped cornice, even after a ceiling upgrade.
+		# Keep the objects on the wall anchored to the floor.
+		var bottom=-4.1
+		var height=top-bottom
+		var p=Vector3(cx,bottom+height*.5,back-.12)
+		var furniture=Vector3(cx,2.8,p.z)
 		var w=minf(span-.4,16.)
-		box(p,Vector3(w,13.8,.22),palette[3])
+		box(p,Vector3(w,height,.22),palette[3])
 		if i==1:
 			for gap in [.36,.61]:
 				for j in [-1.,1.]:
-					box(p+Vector3(j*(w*.5-gap),0,-.17),Vector3(.083,13.8-gap*2.,.1),palette[2])
-					box(p+Vector3(0,j*(6.9-gap),-.17),Vector3(w-gap*2.,.083,.1),palette[2])
+					box(p+Vector3(j*(w*.5-gap),0,-.17),Vector3(.083,height-gap*2.,.1),palette[2])
+					box(p+Vector3(0,j*(height*.5-gap),-.17),Vector3(w-gap*2.,.083,.1),palette[2])
 		elif i!=0:
 			for j in int(w/.47):
-				box(p+Vector3(.24+j*.47-w*.5,0,-.15),Vector3(.25,13.8,.15),palette[1])
+				box(p+Vector3(.24+j*.47-w*.5,0,-.15),Vector3(.25,height,.15),palette[1])
 		if w>8.:
 			# Keep new trim inside the clear span on either side of the doorway.
 			for s in [-1.,1.]:
 				var at=p+Vector3(s*(w*.5-.09),0,-.16)
-				piece(4,at,Vector3(.105,13.78,.127),palette[4])
+				piece(4,at,Vector3(.105,height,.127),palette[4])
 				if span>w+3.:
 					for slat in 6:
 						var rib=p+Vector3(s*(w*.5+.21+slat*.21),0,.03)
-						box(rib,Vector3(.13,13.76,.19),palette[1])
-				box(p+Vector3(0,s*6.91,-.02),Vector3(w,.15,.35),palette[1])
-				box(p+Vector3(0,s*7.01,.024),Vector3(w-.24,.052,.105),"ffcf92",true)
+						box(rib,Vector3(.13,height,.19),palette[1])
+				if s<0.:
+					box(p+Vector3(0,-height*.5,-.02),Vector3(w,.15,.35),palette[1])
+					box(p+Vector3(0,-height*.5-.10,.024),Vector3(w-.24,.052,.105),"ffcf92",true)
 				var width=(span-w)*.5
 				if width>5.:
 					var center=cx+s*(w*.5+width*.5)
@@ -172,10 +178,10 @@ func apply(i):
 						box(Vector3(u,-2.7,back),Vector3(width/panels-.069,3.83,.091),palette[2])
 					box(Vector3(center,-.694,back-.052),Vector3(width,.084,.13),palette[4])
 					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
-			medallion(p+Vector3(0,1.25,-.33),2.7)
-			console(p,w)
+			medallion(furniture+Vector3(0,1.25,-.33),2.7)
+			console(furniture,w)
 			if i==2:
-				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,6.82,-.44),j)
+				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,height*.5-.48,-.44),j)
 	pendants(Vector3(x-5.,top,room.back_z()-5.),3)
 	dress_lounge(x,top,back)
 	bake()

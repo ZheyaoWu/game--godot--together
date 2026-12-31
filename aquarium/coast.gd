@@ -225,6 +225,7 @@ func window(span):
 
 func window_grove(half):
 	var grove=preload("res://copse.gd").new()
+	var wood=preload("res://olive_wood.gd").new()
 	var gen=RandomNumberGenerator.new()
 	gen.seed=7257
 	# The front edge of the crown stays outside the arc of the top-hung glass.
@@ -236,18 +237,15 @@ func window_grove(half):
 		var elbow=Vector3(x-side*2.28,.83,base.z-.6)
 		var fork=Vector3(x-side*5.23,window_head*.45,base.z+.31)
 		var knot=base.lerp(elbow,.66)+Vector3(side*1.31,.39,-.66)
-		grove.limb(base,knot,2.92)
-		grove.limb(knot,elbow,2.24)
-		grove.limb(elbow,fork,1.75)
+		var trunk=wood.sweep([base,knot,elbow,fork],1.61,.59,36)
 		for i in 13:
 			var f=i/12.
-			var a=fork.lerp(elbow,.57*f)
+			var a=trunk.sample(2,1.-.57*f)
 			var b=a+Vector3(-side*(.37+f*half*.142),3.78+.76*cos(2.*i),3.1*sin(i*2.4))
 			var end=b+Vector3(-side*(.84+f*half*.139),3.56*sin(i*1.52)+1.38,.82*cos(i*2.17))
-			grove.limb(a,b,.85)
-			grove.limb(b,end,.47)
+			var bough=wood.sweep([a,b,end],.48,.112,12)
 			for j in 7:
-				var arm=end.lerp(b,.36)
+				var arm=bough.sample(1,.64)
 				var q=end+Vector3(2.86*cos(j*2.4),gen.randf_range(-.8,2.26),2.62*sin(j*2.4))
 				grove.limb(arm,q,.181)
 				for k in 4:
@@ -259,6 +257,7 @@ func window_grove(half):
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://sprigs.gdshader")
 	grove.bake(self,mat,true)
+	wood.bake(self)
 
 func curtains_at(half):
 	for side in [-1,1]:
