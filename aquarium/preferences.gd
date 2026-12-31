@@ -9,7 +9,8 @@ var shade=ColorRect.new()
 var pending=0
 var bus
 var paused=false
-var mouse
+const MouseLook=preload("res://mouse_look.gd")
+var resume_mouse=false
 var buttons={}
 var quality
 var language
@@ -203,17 +204,23 @@ func reset_keys():
 func toggle():
 	if shade.visible: close()
 	else:
-		mouse=Input.mouse_mode
+		resume_mouse=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 		paused=get_tree().paused
 		get_tree().paused=true
 		shade.show()
-		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		MouseLook.release()
 
 func close():
 	bind_key(0)
 	shade.hide()
 	get_tree().paused=paused
-	Input.mouse_mode=mouse
+	if resume_mouse:MouseLook.resume()
+	resume_mouse=false
+
+func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_CLOSE_REQUEST]:
+		resume_mouse=false
+		MouseLook.reset()
 
 func _input(e):
 	if not e is InputEventKey or not e.pressed or e.echo: return

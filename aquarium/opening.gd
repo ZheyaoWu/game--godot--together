@@ -241,7 +241,7 @@ func _process(dt):
 					news.queue_free()
 					lounge.locked=false
 					lounge.ui.show()
-					lounge.follow(true)
+					lounge.follow(false)
 			,CONNECT_ONE_SHOT)
 			book.paper.pivot_offset=book.paper.size*.5
 			book.paper.scale=Vector2.ONE*.55

@@ -147,17 +147,30 @@ func shoot(k,p,axis,h,nodes,young=false):
 	var spread=rng.randf_range(.24,.51) if not young else .26
 	var azimuth=rng.randf_range(0.,TAU)
 	var colors={
-		27:["134a30","9ec454"],28:["452631","ad5540"],30:["164637","74ae52"],
-		31:["153f2a","69934a"],10:["175136","9fc34c"],25:["59323e","ac6349"],26:["16432a","86bb49"]}
+		27:["134a30","9ec454"],28:["49212a","ab3927"],30:["164637","74ae52"],
+		31:["153f2a","69934a"],10:["154331","8db643"],25:["59323e","ac6349"],26:["16432a","86bb49"]}
 	var old=Color(colors[k][0])
+	var red=k in [25,28]
+	var stalk_tint=Color("803832" if red else "446630")
+	var tip_tint=Color("bd7042" if red else "9bb84f")
 	var fresh=Color(colors[k][1]).lerp(Color("c98253" if k in [25,28] else "d5da71"),age*.29)
 	for n in nodes:
 		var t=(n+1.)/nodes
 		var f=t+.17*sin(PI*t)/PI+.14*sin(13.*n+age*31.)*(1.-t)/nodes
 		var tip=root+Vector3.UP*h*f+axis*spread*(t+.32*sin(4.*t))
 		tip+=drift*(sin(t*5.)*.49+t*t)+axis*(.038*sin(t*11.+age*4.)*t)
-		stem(last,tip)
+		var stalk=stalk_tint.lerp(tip_tint,t*t*.71)
+		stem(last,tip,stalk,(.0093-.0048*t)*(.72 if young else 1.),.964)
 		last=tip
+		# Fine adventitious roots bend down from submerged basal nodes.
+		if k in [10,28,26] and n in [1,3,5] and not young and age<.68:
+			for j in 2:
+				var strand=tip
+				for m in 5:
+					var u=(m+1.)/5.
+					var rootlet=tip+axis*.069*sin(PI*u+j*.54)+drift*.14*u-Vector3.UP*(.11+age*.15+.072*j)*u
+					stem(strand,rootlet,Color("af9460"),.0029*(1.15-u),.68)
+					strand=rootlet
 		if not young and n==int(nodes*lerpf(.22,.48,age)):
 			shoot(k,tip,axis.rotated(Vector3.UP,1.52+age),h*rng.randf_range(.25,.43),maxi(4,nodes/2),true)
 		var whorl={27:6,28:2,30:5,31:1,10:2,25:2,26:2}[k]
@@ -173,9 +186,9 @@ func shoot(k,p,axis,h,nodes,young=false):
 				feather(tip,d,.408*s,lift,c)
 			else:
 				var length_x={28:.335,30:.241,31:.49,10:.297,25:.32,26:.312}[k]
-				var width={28:.073,30:.021,31:.062,10:.046,25:.095,26:.077}[k]
+				var width={28:.088,30:.021,31:.062,10:.041,25:.095,26:.077}[k]
 				var petiole=tip+d*(.032+.015*sin(n*4.+age))*s+Vector3.UP*.019
-				stem(tip,petiole)
+				stem(tip,petiole,stalk,.0041,.71)
 				leaf(petiole,d,length_x*s,width*s*(.97+.095*cos(n*3.+age)),lift*.92,.019+.04*s+.017*sin(azimuth+n),c,false,k==31)
 
 	# Young paired leaves cup the growing point, with a tiny lateral bud.

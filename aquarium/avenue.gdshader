@@ -12,7 +12,6 @@ float hash(float i){return fract(sin(i*91.13)*539.45);}
 void vertex(){
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz*.2;
 	if(mode==1) VERTEX.y+=lift*(1.-smoothstep(23.,51.,abs(VERTEX.z-52.)));
-	if(mode==3) world.xz=VERTEX.xz+vec2(0.,-70.);
 	if(mode==2) world.xz=VERTEX.xz+vec2(0.,-106.);
 }
 void fragment(){
@@ -47,12 +46,6 @@ void fragment(){
 			float mirror=(1.-smoothstep(11.,21.,abs(x+chop)))*(1.-smoothstep(3.,16.,z));
 			c+=mix(vec3(.02,.66,1.),vec3(1.,.38,.16),shimmer)*mirror*(.26+shimmer*.58)+vec3(.35,.76,.94)*foam*(.28+.7*shimmer);
 		}
-	}else if(mode==3){
-		vec2 road=abs(mod(world.xz-vec2(0.,29.),18.)-9.);
-		float curb=min(road.x,road.y);
-		float paving=smoothstep(1.26,1.58,curb);
-		c=mix(vec3(.012,.024,.049),vec3(.109,.156,.20),day)*(.63+.62*paving);
-		c+=vec3(.88,.47,.13)*night*exp(-abs(curb-1.52)*4.)*(.21+.19*cos(world.x+world.z));
 	}else{
 		float along=mode==0?world.x:world.z;
 		float lateral=abs((mode==0?UV.y:UV.x)-.5)*6.;

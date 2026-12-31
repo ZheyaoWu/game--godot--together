@@ -31,7 +31,12 @@ void fragment(){
  float rim=1.-abs(dot(normalize(NORMAL),VIEW));
  vec3 c=coat*(vec3(.084,.115,.201)+day*(.32+.73*key)+vec3(.61,.24,.072)*gold*key);
  c+=vec3(.32,.56,.77)*pow(rim,3.)*(.086+.22*day);
- if(tag>.12 && tag<.3) c+=vec3(.082,.21,.36)*(.16+.64*day)*(.5+.5*n.y);
+ if(tag>.12 && tag<.3){
+  vec3 r=reflect(normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.)).xyz),n);
+  float sky=smoothstep(.12,.34,r.y+.08*sin(r.x*12.));
+  vec3 glass=mix(vec3(.023,.05,.061),vec3(.25,.38,.49),sky);
+  c=mix(c,glass*(.22+.78*day)+rim*.09,.83);
+ }
  if(tag>.39){
   float pulse=tag>.8?.24+1.62*pow(.5+.5*cos(6.7*TIME),8.):1.;
   c=coat*pulse*(.56+night*2.7)*(1.-.31*quiet);

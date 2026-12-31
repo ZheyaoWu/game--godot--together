@@ -12,15 +12,12 @@ func build(seed_value):
 	rng.seed=int(seed_value*1000.)+6713
 	grove.seed=rng.seed+389
 	material.shader=preload("res://distance.gdshader")
-	# Each ridge has its own depth and silhouette. The gap is the mouth of the bay.
-	ridge(-1,246.,.15,60.)
-	ridge(1,294.,.36,41.)
-	ridge(1,129.,.62,21.)
-	village()
-	var sphere=SphereMesh.new()
-	sphere.radial_segments=32
-	sphere.rings=16
-	var meshes=[BoxMesh.new(),sphere,preload("res://copse.gd").spray(4),BoxMesh.new(),BoxMesh.new(),BoxMesh.new()]
+	var relief=preload("res://relief.gd").new()
+	var meshes=[BoxMesh.new(),relief.slab(),preload("res://copse.gd").spray(4),BoxMesh.new(),BoxMesh.new(),BoxMesh.new()]
+	for args in [[-1,246.,.15,60.],[1,294.,.36,41.],[1,129.,.62,21.],[0,0.,0.,0.]]:
+		pieces.append([[Transform3D.IDENTITY,Color.WHITE]])
+		meshes.append(relief.mass(args[0],args[1],args[2],args[3]))
+	village(relief)
 	for k in meshes.size():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
@@ -31,7 +28,8 @@ func build(seed_value):
 		for j in mm.instance_count:
 			mm.set_instance_transform(j,pieces[k][j][0])
 			mm.set_instance_color(j,pieces[k][j][1])
-			mm.set_instance_custom_data(j,Color(k,0.,0.,0.))
+			var origin=pieces[k][j][0].origin
+			mm.set_instance_custom_data(j,Color(k,origin.x,origin.y,origin.z))
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=mm
 		node.material_override=material
@@ -39,55 +37,43 @@ func build(seed_value):
 		add_child(node)
 	pieces.clear()
 
-func ridge(side,distance,bearing,peak):
-	for i in 72:
-		var t=i/71.
-		var x=distance*(bearing+t*1.37)
-		var z=-distance*(1.-.61*t+.055*sin(t*23.))
-		var h=peak*pow(t,.66)*(1.28+.32*sin(t*15.)+.23*sin(t*38.)+.1*sin(t*79.))
-		var p=Vector3(side*x,-2.,z)
-		piece(1,p,Vector3(distance*.16,h*2.+4.,distance*.23),"486255",Vector3(0,t,.18*side))
+func village(land):
+	var stone=RandomNumberGenerator.new()
+	stone.seed=21212
+	var palette=["827869","8d867a","9f9280","a69a84","756e62","646056"]
+	for i in 94:
+		var x=-37.-i*1.86
+		var shelf=land.edge(x)
+		var height=land.altitude(x,shelf-5.)
+		var pitch=-.12+.36*sin(.21*x)+stone.randf_range(-.21,.17)
+		# A bank of tilted beds, jointed blocks below, small wash at the toe.
 		for j in 3:
-			var cliff=p+Vector3(-side*distance*.034,0,distance*.083+rng.randf_range(0,6))
-			piece(1,cliff,Vector3(14.,h*.78+5.,18.),["716e68","878574","526957"][j],Vector3(.19,t,.32*side))
-
-func village():
-	# A curving spur that descends into the water. Foundations disappear inside rock.
-	for i in 48:
-		var t=i/47.
-		var x=-36.-i*3.6
-		var z=-135.+36.*t+sin(9.*t)*5.
-		var h=1.+minf(24.,34.*t)+2.6*sin(10.*t)
-		piece(1,Vector3(x,-1,z-21),Vector3(32.,2.*h+9.,53.),"657743")
-		piece(1,Vector3(x,0,z-42.),Vector3(43.,2.*h+25.*t,51.),"435d48")
+			var p=Vector3(x+stone.randf_range(-1.4,1.4),0,shelf+stone.randf_range(-2.6,2.))
+			var h=maxf(1.,height*stone.randf_range(.46,.91))
+			p.y=h*.41-.31
+			piece(1,p,Vector3(stone.randf_range(2.,6.),h,stone.randf_range(3.,7.)),palette[stone.randi_range(0,4)],Vector3(stone.randf_range(-.31,.22),stone.randf_range(-.94,.92),pitch))
+		for j in 14:
+			var r=stone.randf_range(.17,1.92) if j<11 else stone.randf_range(1.92,3.5)
+			var p=Vector3(x+stone.randf_range(-2.,2.),-.14+r*.21,shelf+stone.randf_range(1.,8.))
+			piece(1,p,Vector3(1.3,.74,1.12)*r,palette[stone.randi_range(1,5)],Vector3(stone.randf_range(-.44,.51),j*1.872,pitch+.18))
 		for j in 5:
-			var foot=Vector3(x+rng.randf_range(-4.,4.),-1.,z+rng.randf_range(0.,9.))
-			var face=h*rng.randf_range(.52,1.07)
-			piece(1,foot,Vector3(11.,face*2.+3.,14.),["817971","716e70","625f57","948576"][j%4],Vector3(-.26,t,.29))
-			piece(1,foot+Vector3(0,0,rng.randf_range(6.,12.)),Vector3(6.,rng.randf_range(2.,8.),7.),"625d57",Vector3(.26,t,.4))
-			if j%2==0:
-				scrub(foot+Vector3(0,face*.91,1.),grove.randf_range(1.4,4.3))
-		if i%2==0:
-			for j in 4:
-				var root=Vector3(x+grove.randf_range(-6.,6.),h+2.65,z-18.+grove.randf_range(-2.,3.))
-				pine(root,grove.randf_range(2.1,6.5),j==1)
-	# Separate outcrops, each with a few low houses and a belt of coastal scrub.
-	for site in [[-55.,8.,-144.,.15],[-68.,11.,-149.,.37],[-77.,14.,-153.,-.12],
-			[-99.,19.,-143.,.52],[-114.,17.,-126.,.29],[-128.,24.,-142.,.05],
-			[-149.,28.,-128.,.41],[-164.,24.,-111.,.63],[-186.,32.,-129.,.47]]:
+			var z=shelf-stone.randf_range(5.5,43.)
+			var root=Vector3(x,land.altitude(x,z)-.28,z)
+			var clear_plot=true
+			for plot in land.PLOTS:
+				if absf(plot[0]-x)<5.8 and absf(plot[2]-z)<7.:clear_plot=false
+			if root.y<.4 or not clear_plot:continue
+			if j<2:pine(root,grove.randf_range(2.4,6.8),j==1 and i%3==0)
+			else:scrub(root,stone.randf_range(1.3,3.6))
+	for site in land.PLOTS:
 		var base=Vector3(site[0],site[1]+1.24,site[2])
 		var w=rng.randf_range(6.5,9.2)
-		piece(1,base-Vector3.UP*6.4,Vector3(25.,13.,23.),"697347")
 		house(base,w,1 if site[1] in [11.,24.,19.] else 2,site[3])
-		for j in 5:
-			var p=base+Vector3((1. if j%2 else -1.)*rng.randf_range(w*.6,11.),.8,rng.randf_range(-4.,5.))
-			piece(1,p-Vector3.UP*2.,Vector3(6.,3.22,5.4),"5b6736")
-			pine(p-Vector3.UP*.4,rng.randf_range(3.,8.),j%3==0)
-			scrub(p,2.25)
-	# Low breakwater below the town and white edge facing open water.
-	for i in 66:
-		var p=Vector3(-36.-i*.68,-.23,-112.+grove.randf_range(-1.1,1.2))
-		piece(1,p,Vector3(2.6,grove.randf_range(.8,2.55),2.5),"625a52",Vector3(.38,i,.24))
+		for j in 4:
+			var p=base+Vector3((1. if j%2 else -1.)*rng.randf_range(w*.72,10.),0,rng.randf_range(-4.,2.))
+			p.y=land.altitude(p.x,p.z)-.29
+			pine(p,rng.randf_range(3.,7.),j%3==0)
+			scrub(p,2.18)
 
 func scrub(p,r):
 	var tint=["3e522c","61723d","8a874b","5c6e35"][grove.randi_range(0,3)]
@@ -103,9 +89,9 @@ func pine(p,h,slim):
 		var t=j/18.
 		var a=j*2.4
 		var radius=(.096 if slim else .39)*sqrt(1.-t)
-		var up=.16+.77*t if slim else .65+.238*t
+		var up=.16+.77*t if slim else .61+.284*t+.074*sin(p.x+a+1.5*t)
 		var q=p+h*Vector3(radius*cos(a),up+grove.randf_range(-.065,.075),radius*sin(a))
-		var w=.34 if slim else .79
+		var w=.34 if slim else .72+.12*sin(p.x+h*1.97)
 		if not slim:
 			var start=p+Vector3.UP*h*.49
 			var rot=Basis(Quaternion(Vector3.UP,(q-start).normalized()))

@@ -82,6 +82,8 @@ func resume(selected):
 	overview()
 
 func park():
+	MouseLook.reset()
+	following=false
 	if annex.shore.pools: annex.shore.pools.swash.stop()
 	if surf.stream: surf.stream_paused=true
 	nav.dismiss()
@@ -456,12 +458,12 @@ func enter_yard():
 		walk_from(Vector3(-16.,5.46,8.),annex.pond.position)
 		annex.slide=1.
 
-func follow(on):
-	following=on
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+const MouseLook=preload("res://mouse_look.gd")
+func follow(on,by_tab=false):
+	following=MouseLook.set_look(self,on,by_tab)
 
 func _exit_tree():
-	if following: follow(false)
+	if MouseLook.player_id==get_instance_id():MouseLook.reset()
 
 func look(tier):
 	follow(false)
@@ -632,10 +634,10 @@ func _input(e):
 		if not orbit and e.keycode in [KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT] and not nav.menu.visible:
 			get_viewport().set_input_as_handled()
 			return
-		if (climate.visible or meter.visible) and e.pressed and e.keycode==KEY_TAB:
+		if (climate.visible or meter.visible) and MouseLook.toggle_key(e):
 			climate.hide()
 			meter.hide()
-			if not orbit: follow(true)
+			if not orbit: follow(true,true)
 			get_viewport().set_input_as_handled()
 			return
 		if (not orbit or e.keycode==KEY_G) and nav.shortcut(e):
@@ -652,8 +654,8 @@ func _input(e):
 				follow(true)
 			get_viewport().set_input_as_handled()
 			return
-		if e is InputEventKey and e.keycode==KEY_TAB and e.pressed and not e.echo:
-			follow(not following)
+		if MouseLook.toggle_key(e):
+			follow(not following,true)
 			get_viewport().set_input_as_handled()
 			return
 		if following and e is InputEventMouseMotion:
@@ -679,8 +681,7 @@ func _unhandled_input(e):
 			return
 		back()
 		return
-	if not orbit and (climate.visible or meter.visible or not following):
-		if e is InputEventMouseMotion or climate.visible or meter.visible: return
+	if not orbit and (climate.visible or meter.visible):return
 	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
 		if orbit:
 			yaw-=e.relative.x*.007
@@ -727,7 +728,11 @@ func _unhandled_input(e):
 		elif e.double_click and orbit: manage()
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and following: follow(false)
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		alt_return=false
+		resume_look=false
+		following=false
+		MouseLook.reset()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop and is_instance_valid(shop):
 		shop.write_state(shop.state)
 

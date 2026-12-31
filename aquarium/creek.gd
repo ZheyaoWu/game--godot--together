@@ -56,7 +56,7 @@ var walker=preload("res://walker.gd").new()
 var landed
 var marked
 var reach=1.8
-var previous_mouse=Input.MOUSE_MODE_VISIBLE
+const MouseLook=preload("res://mouse_look.gd")
 const SWING=2.08
 const HIT=.44
 
@@ -130,20 +130,18 @@ func water_step(surface,quick):
 	point.y=.014
 	preload("res://lid.gd").splash(motion,point,.92 if quick else .54)
 
-func capture(on):
-	if not on: dip.charging=false
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
-	if not on:
+func capture(on,by_tab=false):
+	if not MouseLook.set_look(self,on,by_tab):
+		dip.charging=false
 		highlight(null)
 		fishing.holding=false
 		if fishing.phase=="charge": fishing.clear()
 
 func _exit_tree():
-	Input.mouse_mode=previous_mouse
+	MouseLook.reset()
 
 func _ready():
-	previous_mouse=Input.mouse_mode
-	capture(true)
+	MouseLook.reset()
 	add_child(walker)
 	walker.footfall.connect(water_step)
 	main=shop.get_parent()
@@ -783,8 +781,8 @@ func _input(e):
 		school.handle(e)
 		return
 	if exiting or taking or encounter: return
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:
-		capture(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED)
+	if MouseLook.toggle_key(e):
+		capture(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED,true)
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -973,7 +971,7 @@ func photograph(f,automatic):
 	else: say("已存到草缸相册与全缸手账" if saved else "已贴进手账，原图未写入相册")
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree(): capture(false)
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and is_inside_tree(): capture(false,true)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and shop and dirty: shop.write_state(shop.state)
 
 func leave():

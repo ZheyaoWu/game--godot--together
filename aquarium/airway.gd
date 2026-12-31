@@ -149,6 +149,12 @@ func roads(city):
 					var group=groups[rng.randi_range(0,4)]
 					group.append([Transform3D.IDENTITY,Color(x,speed,(street+500. if bridge else street),offset)])
 					x+=rng.randf_range(12.,39.)*(1.5 if lane else 1.) if rng.randf()>.14 else rng.randf_range(5.,9.)
+	# A separate set of short east-west links shares the signals' green interval.
+	for row in [-16.,-34.,-160.,-178.]:
+		for dir in [-1.,1.]:
+			for i in 6:
+				var group=groups[rng.randi_range(0,4)]
+				group.append([Transform3D.IDENTITY,Color(float(i*2),dir,row-600.,dir*.81)])
 	var road_bounds=AABB(Vector3(-495,-45,-335),Vector3(990,13,355))
 	var spill=city.material(preload("res://headlights.gdshader"))
 	spill.set_shader_parameter("lift",city.BRIDGE_LIFT)
@@ -161,6 +167,10 @@ func roads(city):
 	patch.size=Vector2(6.5,1.78)
 	patch.subdivide_width=5
 	city.batch(patch,spill,lamps).custom_aabb=road_bounds
+	var shadow=ShaderMaterial.new()
+	shadow.shader=preload("res://car_shadow.gdshader")
+	shadow.set_shader_parameter("lift",city.BRIDGE_LIFT)
+	city.batch(patch,shadow,lamps).custom_aabb=road_bounds
 
 func blimp():
 	start()

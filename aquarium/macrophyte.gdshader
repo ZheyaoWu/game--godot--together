@@ -64,10 +64,15 @@ void fragment(){
 	vec2 u=vec2(UV.x,t*2.8)+origin.xy*1.7;
 	float cells=grain(u*14.)-.5;
 	float stain=grain(u*4.2)-.5;
-	float line=t*(COLOR.a<.84?5.3:8.7)-across*(1.79-.83*t)+.43*across*across+.13*sin(17.*t+UV.x)+.043*cells;
+	float copper=smoothstep(1.19,1.86,COLOR.r/(.005+COLOR.g));
+	float pairs=COLOR.a<.84?5.3:mix(7.9,6.1,copper);
+	float line=t*pairs-across*(1.12-.61*t)-.52*across*across+.09*sin(17.*t+UV.x)+.046*cells+.13*UV.x;
 	float side=1.-smoothstep(.008,.062,abs(fract(line)-.5));
 	float veins=side*detail*smoothstep(.016,.27,across)*(1.-smoothstep(.71,.98,across));
-	float rib=(1.-smoothstep(.008,.064-.035*t,across))*resolved*step(.001,t);
+	float rib=(1.-smoothstep(.011,.078-.046*t,across))*resolved*step(.001,t);
+	float margin=smoothstep(.89,.993,across)*resolved;
+	float forks=abs(fract(line*2.8+across*1.64+.24*stain)-.5);
+	float branches=(1.-smoothstep(.01,.088,forks))*smoothstep(.14,.39,across)*(1.-smoothstep(.77,.98,across))*detail*resolved;
 	float fiber=sin(56.*UV.x+sin(13.*t)+2.*cells)*.049*resolved;
 	float tertiary=1.-smoothstep(.004,.042,abs(fract(16.*across+.39*sin(5.1*line)+.28*stain)-.5));
 	if(COLOR.a<.63){
@@ -83,20 +88,42 @@ void fragment(){
 	vec2 pos=water_pos.xz+vec2(.31,.17)*water_pos.y;
 	float dapple=grain(pos*2.25+vec2(TIME*.068,-TIME*.027));
 	float glint=1.-smoothstep(.005,.086,abs(grain(pos*5.+dapple+TIME*.072)-.56));
-	float shade=.53+.19*grain(pos*3.+origin.y)+.16*grain(pos*6.3+origin.x*.51);
+	float shade=.47+.19*grain(pos*3.+origin.y)+.16*grain(pos*6.3+origin.x*.51);
 	float light=smoothstep(.27,.73,dapple+.14*stain);
 	float water=1.-smoothstep(.038,.14,abs(grain(pos*3.7-dapple-TIME*.048)-.57));
 	vec3 c=COLOR.rgb*mix(vec3(.53,.66,.67),vec3(1.07,1.,.87),canopy);
 	c*=mix(vec3(.48,.65,.71),vec3(1.),depth);
-	c*=shade+.42*light+.19*glint*canopy+.09*t+fiber+.24*stain+.16*cells*detail;
-	c*=mix(vec3(1.),vec3(.32,.49,.48),shadow);
+	c*=shade+.49*light+.12*glint*canopy+.12*t+fiber+.36*stain+.13*cells*detail;
+	c*=mix(vec3(1.),vec3(.27,.39,.41),shadow);
 	c*=dye*(1.-.53*fleck);
 	c*=1.+.15*water*light;
-	ALBEDO=c*(1.+.36*veins+.135*edge+.41*rib);
-	BACKLIGHT=c*(.34+.42*edge+.12*light);
-	SPECULAR=.083+.089*edge;
-	ROUGHNESS=.79-.11*veins-.081*stain;
-	EMISSION=c*(.013+.046*pow(1.-facing,3.));
+	// Derive the relief from the actual vein field. Work in screen derivatives
+	// so the highlight follows both the rolled surface and current deformation.
+	float cuticle=.061*veins+.032*branches+.135*rib+.035*cells+.014*pore;
+	vec3 vx=dFdx(VERTEX), vy=dFdy(VERTEX);
+	vec3 normal=faceforward(NORMAL,-VIEW,NORMAL);
+	vec3 dx=cross(vy,normal),dy=cross(normal,vx);
+	float det=dot(vx,dx);
+	vec3 slope=sign(det)*(dFdx(cuticle)*dx+dFdy(cuticle)*dy);
+	float leaf=step(.0001,t)*(1.-step(2.,UV.x));
+	NORMAL=normalize(normal-clamp(slope*.009/max(abs(det),1.e-10),vec3(-.14),vec3(.14))*leaf*detail);
+	float thickness=clamp(.49+.29*(1.-t)+.24*rib-.23*edge+.16*stain,.13,1.);
+	vec3 warm=mix(vec3(1.24,1.06,.58),vec3(1.08,.91,.54),copper);
+	vec3 vein_color=mix(vec3(.19,.216,.045),vec3(.34,.141,.067),copper);
+	float vein_mask=clamp(.32*veins+.14*branches+.41*rib+.18*margin,0.,.8)*leaf;
+	c=mix(c,vein_color*shade*(.71+.38*canopy)*(1.-shadow*.74),vein_mask);
+	float light_age=clamp((.71-canopy)+.28*stain+.21*(1.-t),0.,1.);
+	c=mix(c,c*vec3(.82,1.19,1.22)+vec3(.002,.004,.003),copper*.79);
+	c=mix(c,c*vec3(1.17,.93,.74),light_age*.52);
+	vec3 transmission=c*warm*(1.-.54*shadow)*(.93-.64*thickness);
+	float down=dot((INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz,normalize(vec3(.23,1.,.19)));
+	float back=max(0.,-down);
+	float curl=clamp(.89+.17*down+.13*abs(down)+.13*light,.71,1.21);
+	ALBEDO=c*(curl+.084*edge);
+	BACKLIGHT=transmission*(.79+.32*light);
+	SPECULAR=.052+.084*margin+.026*stain;
+	ROUGHNESS=.68-.071*veins-.126*stain+.076*cells;
+	EMISSION=c*.014+transmission*(.044+.22*back+.093*pow(1.-facing,3.))*leaf;
 	if(UV.x>2.){
 		vec3 n=dot(VIEW,NORMAL)<0.?-NORMAL:NORMAL;
 		float rim=pow(1.-facing,2.);

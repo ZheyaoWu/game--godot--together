@@ -23,44 +23,71 @@ uniform vec3 sun_dir=vec3(.55,.71,.4);
 void vertex(){
 	kind=INSTANCE_CUSTOM.x;
 	local=VERTEX;
-	vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz/metre;
-	if(kind==1.){
-		// Fractured granite headlands. Broader ledges at the foot of the cliffs.
-		float shelf=grain(p.xz*.54+p.y*.14);
-		float fault=grain(p.xy*vec2(.34,1.27)+p.z);
-		float ridge=COLOR.g>COLOR.r?.032:.175;
-		VERTEX+=NORMAL*(shelf+.5*fault-.74)*ridge;
-		VERTEX.xz*=1.+.09*(1.-smoothstep(-.13,.33,VERTEX.y));
-	}
-	land=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz/metre;
+	land=(mat3(MODEL_MATRIX)*VERTEX)/metre+INSTANCE_CUSTOM.yzw;
 	normal_world=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+}
+// Veins follow the bedding plane across the cliff and wrap over broken faces.
+float stone_field(vec3 v,vec3 mix_axis){
+	return dot(vec3(grain(v.zy),grain(v.xz),grain(v.xy)),mix_axis);
+}
+vec3 bedrock(vec3 p,vec3 n,vec3 tint,float sun,float range_m){
+	vec3 weights=pow(abs(n),vec3(3.));
+	weights/=max(.001,dot(weights,vec3(1.)));
+	float warp=grain(p.xz*.104+p.y*.027);
+	float fault=stone_field(p*.53,weights);
+	float bedding=p.y+.21*p.x+.14*p.z+warp*1.72+fault*.29;
+	vec3 q=vec3(p.x+.21*p.y,bedding,p.z-.19*p.y);
+	float grain_a=stone_field(q*vec3(1.26,4.52,1.52),weights);
+	float fine=stone_field(q*vec3(5.2,12.7,6.),weights);
+	float dust=stone_field(p*29.,weights);
+	float grit=(grain_a*.48+fine*.34+dust*.18);
+	float ledge=bedding*.73+.081*grain_a+.066*fine+.31*grain(vec2(p.x*.63,p.z*.54)+fault*.37);
+	float aa=clamp(fwidth(ledge),.004,.45);
+	float edge=abs(fract(ledge)-.5);
+	float split=(1.-smoothstep(.008,.046+aa,edge))*(1.-smoothstep(.07,.5,aa));
+	float block=grain(vec2(p.x+p.z*.31-p.y*.19,p.y*.19)*.81);
+	float joint=1.-smoothstep(.005,.036,abs(block+.06*grain_a-.44));
+	float fissure=(.39*split+.28*joint)*smoothstep(.18,.67,.48*grain_a+.27*fault+.36*warp);
+	float layer=grain(vec2(ledge+.12*grain_a,block*2.));
+	vec3 stone=mix(vec3(.101,.098,.089),vec3(.47,.407,.305),clamp(layer*.51+fault*.48+.17*warp,0.,1.));
+	if(kind==1.)stone=mix(stone,tint,.48);
+	stone*=max(.092,.85+(grit-.46)*1.39-.12*(1.-fault)-fissure);
+	float slope=clamp(n.y,0.,1.);
+	float thicket=grain(p.xz*.22+fault*.26);
+	float brush=stone_field(p*1.51,weights);
+	float canopy=stone_field(p*3.37,weights);
+	float forest=smoothstep(.18,.88,.43*warp+.42*thicket+.38*fault);
+	vec3 moss=mix(vec3(.052,.069,.025),vec3(.186,.185,.071),brush);
+	vec3 bush=mix(vec3(.012,.029,.017),vec3(.058,.092,.033),canopy);
+	vec3 green=mix(moss,bush,forest);
+	if(kind>=6.)green=mix(green,tint,.36);
+	green*=clamp(.19+.66*brush+.59*canopy+.62*(fine-.5),.17,1.52);
+	float cover=smoothstep(.42,.83,slope+.41*(thicket-.43)+.53*(brush-.47)+.22*(dust-.5));
+	if(kind==1.)cover*=.47;
+	cover*=smoothstep(.41,3.6,p.y+fault-.56);
+	float relief=clamp(.25+sun*.84+.23*slope+.23*(grain_a-fine),.11,1.33);
+	vec3 c=mix(stone,green,cover)*relief*(.8+.29*warp+.17*grit);
+	c*=1.+.29*(dust-.5)*(1.-smoothstep(64.,145.,range_m));
+	float wet=1.-smoothstep(.13,1.21,p.y+.32*grit-.19*warp);
+	c*=1.-wet*.57-rain*.16;
+	c+=wet*vec3(.042,.055,.061)*smoothstep(.52,.86,grit);
+	float salt=1.-smoothstep(.015,.18,abs(p.y+.19*grit-.12));
+	c+=vec3(.23,.26,.23)*salt*smoothstep(.27,.7,dust);
+	return c;
 }
 void fragment(){
 	float range_m=length(VERTEX)/metre;
 	vec3 n=normalize(normal_world);
 	vec3 geometric=normalize(cross(dFdx(land),dFdy(land)));
-	if(kind==1.) n=normalize(n*.41+geometric*sign(dot(n,geometric))*.59);
+	if(kind==1.) n=normalize(n*.69+geometric*sign(dot(n,geometric))*.31);
 	float sun=max(0.,dot(n,sun_dir));
 	vec3 rock=COLOR.rgb*(.32+sun*.95+.09*n.y);
 	vec2 q=vec2(land.x*.82-land.z*.57,land.x*.57+land.z*.82)+land.y*vec2(.32,.47);
 	float weather=grain(land.xy*vec2(.53,1.64)+land.z*.77);
 	float brush=grain(q*1.38);
 	float high=grain(q*3.41);
-	if(kind==1.){
-		float cloud=grain(q*.097);
-		float bed=land.y*.91-land.x*.22+land.z*.038+weather*.33;
-		float stratum=abs(fract(bed+weather*.48+brush*.28)-.5);
-		float seam=(1.-smoothstep(.02,.087,stratum))*(1.-smoothstep(.21,1.,fwidth(bed)));
-		float split=1.-smoothstep(.005,.048,abs(brush+.19*high-.57));
-		float chips=grain(land.xy*4.7+land.z*vec2(.4,.77));
-		rock*=.25+.51*weather+.26*brush+.31*high+.37*chips-.17*seam-.21*split;
-		float plants=smoothstep(.84,1.42,n.y+.31*weather+.22*brush);
-		vec3 moss=mix(vec3(.038,.063,.016),vec3(.16,.188,.049),weather);
-		if(COLOR.g>COLOR.r){
-			rock*=.19+.54*brush+.62*high+.34*weather;
-			rock*=.64+.52*grain(q*.58);
-		}else rock=mix(rock,moss*(.25+.79*sun),plants*.84);
-		rock*=.53+.71*cloud;
+	if(kind==1.||kind>=6.){
+		rock=bedrock(land,n,COLOR.rgb,sun,range_m);
 	}else if(kind==2.){
 		float rim=smoothstep(.15,.65,length(local));
 		rock=COLOR.rgb*(.36+.73*rim+.56*high+.5*weather);
@@ -83,7 +110,7 @@ void fragment(){
 	lit*=mix(vec3(1.),vec3(1.32,.76,.48),gold);
 	vec3 haze=mix(vec3(.037,.069,.145),vec3(.39,.55,.72),day);
 	haze=mix(haze,vec3(.88,.48,.25),gold);
-	float air=1.-exp(-pow(range_m*(.00193+rain*.003),1.97));
+	float air=1.-exp(-pow(range_m*(.00167+rain*.003),1.97));
 	air+=.23*smoothstep(186.,314.,range_m)*(1.-air);
 	ALBEDO=mix(lit,haze,air)*(1.-.38*rain);
 }

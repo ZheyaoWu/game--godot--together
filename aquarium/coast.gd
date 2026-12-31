@@ -77,12 +77,12 @@ func install(span,seed_value):
 	add_child(cape)
 	cape.position.y=SEA
 	cape.scale=Vector3.ONE*METRE
-	cape.build(seed_value)
-	cape.material.set_shader_parameter("metre",1. if terrace else METRE)
 	sail(18.*METRE,-74.*METRE,1.27*METRE)
 	sail(-13.*METRE,-147.*METRE,1.65*METRE)
 	sail(89.*METRE,-207.*METRE,1.52*METRE)
 	shore(span)
+	cape.build(seed_value)
+	cape.material.set_shader_parameter("metre",1. if terrace else METRE)
 	if not terrace: window(span)
 
 var shower
@@ -146,7 +146,9 @@ func shore(span):
 		var p=bank(x,rng.randf_range(.87,1.21))
 		for j in 5:
 			var pos=p+Vector3(sin(j)*8.,0,cos(j)*7.)
-			dot_shape(pos,Vector3(14.,12.,16.)*rng.randf_range(.34,1.24),["625c52","8b7c6b","766d62"][j%3],Vector3(.2,x,.48))
+			var p_local=(pos-Vector3.UP*SEA)/METRE
+			var size=Vector3(14.,9.8,16.)*rng.randf_range(.34,1.24)/METRE
+			cape.piece(1,p_local,size,["625c52","8b7c6b","766d62"][j%3],Vector3(.2,x,.48))
 	var pebble=SphereMesh.new()
 	pebble.radial_segments=9
 	pebble.rings=5

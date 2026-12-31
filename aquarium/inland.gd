@@ -60,7 +60,13 @@ func install(span,seed_value):
 
 func tide(phase,day,gold,rain):
 	super.tide(phase,day,gold,rain)
-	if city_skin: city_skin.set_shader_parameter("sun_x",cos(PI*phase/720.))
+	if city_skin:
+		var sun=cos(PI*phase/720.)
+		city_skin.set_shader_parameter("sun_x",sun)
+		var frame=district.global_transform
+		for mat in street_materials:
+			mat.set_shader_parameter("district",Vector4(frame.origin.x,frame.origin.y,frame.origin.z,frame.basis.y.length()))
+			mat.set_shader_parameter("sun_x",sun)
 	if ferry: ferry.sail(phase,river)
 	if metro: metro.fly(phase,day)
 	for rotor in rotors: rotor.rotate_z(-get_process_delta_time()*.34)
@@ -101,9 +107,10 @@ func strip(mode,p,size):
 	if mode==2: river=mat
 	shape(self,plane,p,Vector3.ONE,mat)
 
+var district
 func city():
 	# District geometry is in street units. Keep building floors at room scale.
-	var district=Node3D.new()
+	district=Node3D.new()
 	add_child(district)
 	var first=get_child_count()
 	build_city()
@@ -118,12 +125,13 @@ func city():
 	district.scale=Vector3.ONE*5.
 	district.position.y=-21.84
 
+var street_materials=[]
 var city_skin
 func build_city():
 	var blocks=[]
 	var facade=material(preload("res://blocks.gdshader"))
 	city_skin=facade
-	strip(3,Vector3(0,-43.5,-70),Vector2(1000,890))
+	var streets=preload("res://streets.gd").new(self)
 	strip(2,Vector3(0,-43.2,-106),Vector2(970,53))
 	for z in [-68.,-140.,-224.]:
 		strip(0,Vector3(0,-42.8,z),Vector2(980,6.))
@@ -133,10 +141,13 @@ func build_city():
 			piece(blocks,Vector3(x,-40.,z),Vector3(4.8,8.,1.55),Color(.4,.2,.1,.48))
 		for side in [-1.,1.]:
 			var last
-			for i in 53:
-				var z=-158.+2.*i
+			for i in 173:
+				var z=-330.+2.*i
 				var y=-41.51+BRIDGE_LIFT*(1.-smoothstep(23.,51.,absf(z+106.)))
 				var end=Vector3(x+side*2.96,y-.25,z)
+				if i>0 and z> -158. and z<= -54. and side>0.:
+					var mid=(end+last)*.5
+					piece(blocks,Vector3(x,mid.y,mid.z),Vector3(5.91,.48,2.06),Color(.23,.24,.22,.48),Basis(Vector3.RIGHT,-atan2(end.y-last.y,2.)))
 				if i>0:
 					beam(blocks,last,end,.6,Color(.3,.27,.2,0))
 					beam(blocks,last+Vector3.UP*.34,end+Vector3.UP*.34,.145,Color(.14,.23,.31,.48))
@@ -159,6 +170,12 @@ func build_city():
 				h+=31.+11.*sin(col*1.45+row*2.14)
 			var d=rng.randf_range(8.,13.)
 			var data=Color(rng.randf(),rng.randf(),rng.randf(),0.)
+			var shift=col*18.
+			if shift-9. in [-81.,9.,99.]:x=maxf(x,shift-.54)
+			if shift+9. in [-81.,9.,99.]:x=minf(x,shift+.54)
+			if z==-43. or z==-57.:d=minf(d,9.)
+			if z==-151.:d=minf(d,11.3)
+			streets.lot(col,x,z,w,d,h,data)
 			piece(blocks,Vector3(x,h*.5-44,z),Vector3(w,h,d),data)
 			var roof=h-44.
 			# Near roofs are seen from above. Recess the roof deck and break
@@ -268,6 +285,7 @@ func build_city():
 			beam(blocks,p+edge*r+Vector3.DOWN*.63,p+edge*r+Vector3.UP*.63,.09,Color(.4,.4,.4,.48))
 	for s in [-1.,1.]:
 		beam(blocks,Vector3(-18.+s*2.4,-41.,-150.),Vector3(-18.+s*.91,9.,-150.),.29,Color(.7,.14,.3,.32))
+	street_materials=streets.build()
 	waterfront(blocks)
 	batch(orb,facade,spire)
 	batch(BoxMesh.new(),facade,blocks)

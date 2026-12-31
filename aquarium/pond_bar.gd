@@ -301,7 +301,7 @@ func refresh_status():
 	if room:
 		var n=shop.state.order.find(room.focus)+1
 		heading.text="#%d   %s cm    ·    "%[n,shop.gear.SIZE[room.focus]]+tr("环绕" if room.orbit else "行走")
-		hint.text=room.error if room.error else ("Tab 光标    ·    按住 Alt 临时操作" if room.following else ("右键环绕    ·    滚轮缩放" if room.orbit else "Tab 视角    ·    滚轮缩放"))
+		hint.text=room.error if room.error else ("Tab 释放光标    ·    按住 Alt 临时操作" if room.following else ("右键环绕    ·    滚轮缩放" if room.orbit else "右键转向    ·    Tab 锁定视角"))
 		tab.tooltip_text=room.label.text
 		summary.text="水族之家"
 		detail.text=room.climate.tab.text+"    ·    "+room.meter.tab.text.get_slice("·",1)
