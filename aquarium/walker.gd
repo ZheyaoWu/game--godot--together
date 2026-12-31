@@ -88,6 +88,17 @@ func follow_hose():
 		last=tip
 
 var neck
+var face_mesh
+var outfit_mesh
+var pelvis
+var preview_walk=false
+var elapsed_pose=0.
+var previous_look=Vector3.ZERO
+var last_pace=0.
+var hair=Vector4.ZERO
+var hair_speed=Vector4.ZERO
+var cloth=Vector4.ZERO
+var cloth_speed=Vector4.ZERO
 var lens
 var dive_mask=false
 func field_face(cam,wear,travel_kit=true):
@@ -107,6 +118,7 @@ func field_face(cam,wear,travel_kit=true):
 			var local=part.position
 			part.reparent(neck,false)
 			part.position=local-neck.position
+			if part.has_meta("eyelids"): face_mesh=part
 
 
 func oval(parent,p,size,color):
@@ -328,9 +340,13 @@ func bind_suit():
 			var distal=Transform3D(Basis.IDENTITY,lower.position)
 			add_joint(label+"End",parent_index,distal,lower)
 			add_joint(label+"Bend",parent_index,distal,lower,true)
+	# Extra socket after the original bones preserves all dive bind indices.
+	pelvis=joint(body,Vector3(0,.88,0))
+	add_joint("Pelvis",0,pelvis.transform,pelvis)
 	rig.reset_bone_poses()
 	var suit=MeshInstance3D.new()
 	suit.name="TidalSuit"
+	outfit_mesh=suit
 	suit.mesh=preload("res://mio_suit.res")
 	suit.skin=rig.create_skin_from_rest_transforms()
 	suit.material_override=ShaderMaterial.new()
@@ -341,15 +357,76 @@ func bind_suit():
 	process_priority=20
 	update_suit()
 
-func _process(_delta):
-	if is_visible_in_tree(): update_suit()
+func _process(dt):
+	if not is_visible_in_tree():
+		previous_look=Vector3.ZERO
+		return
+	update_suit()
+	if face_mesh: secondary_motion(dt)
+
+func pulse(t,start):
+	# The upper lid returns more slowly than it descends.
+	return smoothstep(start,start+.081,t)*(1.-smoothstep(start+.092,start+.244,t))
+
+func secondary_motion(delta):
+	var dt=minf(.1,delta)
+	elapsed_pose=fmod(elapsed_pose+dt,27.6)
+	var t=elapsed_pose
+	var blink=0.
+	for onset in [2.17,6.35,6.69,11.44,15.67,19.52,24.25]:
+		blink=maxf(blink,pulse(t,onset))
+	var gaze=fmod(t,9.2)
+	var a=smoothstep(1.45,1.554,gaze)-smoothstep(2.34,2.454,gaze)
+	var b=smoothstep(5.15,5.267,gaze)-smoothstep(6.36,6.481,gaze)
+	var c=smoothstep(7.78,7.918,gaze)-smoothstep(8.29,8.418,gaze)
+	var look=neck.global_basis.z.normalized()
+	var turn=0.
+	if previous_look!=Vector3.ZERO and delta<.18:
+		turn=clampf(previous_look.cross(look).y/maxf(dt,.001),-3.,3.)
+	previous_look=look
+	var smile=.22+.62*smoothstep(.07,.91,sin(1.366*t-.84))*(1.-.53*weight)
+	var iris=Vector2(.184*a-.144*b+.071*c+.014*sin(4.1*t),-.121*b+.074*a-.045*c)
+	iris.x+=.03*turn
+	face_mesh.set_instance_shader_parameter("expression",Vector4(iris.x,iris.y,blink,smile))
+	var stride=weight*(1.-wet_pose)*(1.-crouch)
+	var travel=clampf(pace/1.55,0.,1.65)*stride
+	var lateral=sin(beat)*stride
+	var drive=clampf((pace-last_pace)/maxf(dt,.001),-5.,5.)
+	last_pace=pace
+	var bob=sin(2.*beat-.35)*travel
+	var wind=.0016*sin(t*2.54)+.00086*sin(t*4.43)
+	var strands=Vector4(wind+.009*lateral,.004*bob+.0028*drive+.006*travel,
+			-.051*turn+.054*lateral,.0028*travel+.0039*bob+.009*contact_weight)
+	var hem=Vector4(.013*lateral,.01*bob+.003*drive+.007*travel,
+			-.046*turn+.08*lateral,.009*bob+.014*travel)
+	# Small bounded integration steps keep the same damping at 30/60/120 Hz.
+	var steps=maxi(1,ceili(dt*120.))
+	var h=dt/steps
+	for i in steps:
+		hair_speed+=((strands-hair)*286.-hair_speed*19.)*h
+		hair+=hair_speed*h
+		cloth_speed+=((hem-cloth)*158.-cloth_speed*14.5)*h
+		cloth+=cloth_speed*h
+	face_mesh.set_instance_shader_parameter("locks",hair)
+	if daily>=0:
+		outfit_mesh.set_instance_shader_parameter("drape",cloth)
+		if daily==1:
+			# Distances swept by the two upper legs, in garment space.
+			var leg_l=limbs[0][1]
+			var leg_r=limbs[1][1]
+			var ahead=Vector2(leg_l.basis.y.z,leg_r.basis.y.z)
+			outfit_mesh.set_instance_shader_parameter("stride",Vector4(ahead.x,ahead.y,crouch,travel))
+
 
 func update_suit():
+	if daily>=0:
+		for bone in [4,10,13]: rig.set_bone_pose_position(bone,drivers[bone][0].position)
 	for i in range(1,drivers.size()):
 		var q=drivers[i][0].quaternion
 		rig.set_bone_pose_rotation(i,Quaternion.IDENTITY.slerp(q,.5) if drivers[i][1] else q)
 
 func step(fast,impact=0.):
+	if preview_walk: return
 	footfall.emit(ground,fast)
 	foot.contact(ground,pace,crouch,signf(cos(beat)),impact)
 
@@ -377,6 +454,14 @@ var climbing=0.
 var contact_weight=0.
 var crouch=0.
 func reset():
+	previous_look=Vector3.ZERO
+	last_pace=0.
+	hair=Vector4.ZERO
+	hair_speed=Vector4.ZERO
+	cloth=Vector4.ZERO
+	cloth_speed=Vector4.ZERO
+	pelvis.rotation=Vector3.ZERO
+	for pair in limbs: pair[1].position=Vector3(.104*pair[3],.88,0.)
 	flight=null
 	tread=-1
 	climbing=0.
@@ -435,6 +520,11 @@ func plant_leg(pair,stride,run,drop,bob):
 	var lift=sin(PI*swing)*weight
 	var reach=local_dir*phase*minf(.575,stride*2.*stance)*weight
 	var ankle=reach+Vector3.DOWN*(.748-drop+bob-.109*lift-.12*run*lift-.044*weight)
+	if daily>=0:
+		# Land in the walking plane, cancelling torso lean, pelvis shift and roll.
+		var goal=reach+Vector3(.085*pair[3],.127+.068*lift+.093*lift*run,.118)
+		goal.y+=.012*weight*exp(-cycle*29.)+.025*lift*(1.-swing)
+		ankle=body.transform.affine_inverse()*goal-pair[1].position
 	if flight and tread>=0:
 		var plant=stair_ankle(pair)
 		# A lateral step keeps walking cadence but lands at the same height.
@@ -452,8 +542,10 @@ func plant_leg(pair,stride,run,drop,bob):
 	thigh.quaternion=Quaternion(Vector3.DOWN,upper.normalized())
 	knee.quaternion=Quaternion(Vector3.DOWN,(thigh.basis.inverse()*lower).normalized())
 	var roll=.105*weight*exp(-cycle*29.)-.29*lift*(1.-swing)
-	var foot_basis=Basis.IDENTITY if flight else body.basis
+	var foot_basis=Basis.IDENTITY if flight or daily>=0 else body.basis
 	pair[4].basis=(body.basis*thigh.basis*knee.basis).inverse()*foot_basis*Basis(Vector3.RIGHT,roll*(1.-climbing))
+	if daily>=0:
+		pair[4].basis=pair[4].basis.scaled_local(Vector3(.799,1.,.841))
 
 func pose(dt,eye,heading,motion,wet,fast):
 	draw_time=maxf(0.,draw_time-dt)
@@ -464,7 +556,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 	if distance>.00001:
 		var facing=motion.rotated(Vector3.UP,-heading).normalized()
 		local_dir=local_dir.lerp(facing,1.-exp(-dt*17.))
-	var down=preload("res://preferences.gd").held(KEY_SPACE)
+	var down=not preview_walk and preload("res://preferences.gd").held(KEY_SPACE)
 	if wet:
 		rise=0.
 		speed=0.
@@ -514,7 +606,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 	bob-=.013*contact_weight
 	bob*=1.-.39*climbing
 	sway=(.012-.005*climbing)*sin(beat)*weight*unit if not wet and rise==0. else 0.
-	var target=1. if not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
+	var target=1. if not preview_walk and not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
 	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
 	var bend=1.28*crouch
 	var drop=.751*(1.-cos(bend)) if not wet else 0.
@@ -525,16 +617,30 @@ func pose(dt,eye,heading,motion,wet,fast):
 	wet_pose=lerpf(wet_pose,1. if wet else 0.,1.-exp(-dt*7.))
 	body.rotation.x=-wet_pose*(.83 if carried else 1.12)-(.043+.064*run)*weight*(1.-wet_pose)
 	body.rotation.z=.019*sin(beat)*weight-.036*action+.025*wet_pose*sin(beat-.28)
+	var advancing=weight*(1.-wet_pose)*(1.-crouch)
 	if neck and lens:
 		var aim=clampf(lens.rotation.x-body.rotation.x,-.58,.71)
 		neck.rotation.x=lerpf(neck.rotation.x,aim*(.48 if dive_mask else .91),1.-exp(-dt*10.))
-		body.rotation.y=lerpf(body.rotation.y,-.127*action+.044*weight*cos(beat),1.-exp(-dt*11.))
+		if daily<0: body.rotation.y=lerpf(body.rotation.y,-.127*action+.044*weight*cos(beat),1.-exp(-dt*11.))
 		neck.rotation.y=-body.rotation.y
 		follow_hose()
+	if daily>=0:
+		var speed_mix=smoothstep(.29,1.43,pace)
+		var yaw=.067*advancing*cos(beat-.26)*(-local_dir.z)
+		var thorax=.047*advancing*cos(beat-.26-lerpf(.31,2.58,speed_mix))*(-local_dir.z)
+		body.rotation.y=thorax
+		var bank=.033*advancing*sin(beat-.24)
+		pelvis.rotation=Vector3(0.,yaw-thorax,bank-body.rotation.z)
+		for pair in limbs:
+			pair[1].position=pelvis.transform*Vector3(.104*pair[3],0.,0.)
+		neck.rotation.y=-thorax*.86
+		neck.rotation.z=-body.rotation.z*.72
+		if preview_walk: neck.rotation.x=.021*advancing*sin(beat*2.-.73)-body.rotation.x*.7
 	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose)-.083*climbing,.135-.091*climbing)-body.basis.y*1.55
+	if daily>=0: body.position.x+=.013*advancing*sin(beat-.29)
 	for pair in limbs:
 		var swing=cos(beat-.31)*weight*pair[3]
-		pair[0].rotation.z=pair[3]*.158
+		pair[0].rotation.z=pair[3]*(.14+.04*weight if daily>=0 else .158)
 		var stroke=sin(beat-.42)*pair[3]
 		var arm_swing=-swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
 		pair[0].rotation.x=lerpf(arm_swing,1.78+stroke*(.12+.38*weight),wet_pose)

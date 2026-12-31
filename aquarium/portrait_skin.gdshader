@@ -2,54 +2,89 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 instance uniform bool studio = false;
 instance uniform bool still = false;
-
 instance uniform bool throat = false;
+// xy = focus offset in the iris, z = blink, w = expression
+instance uniform vec4 expression = vec4(0.0);
+// Lateral follow-through, longitudinal swing, twist and lift in model space.
+instance uniform vec4 locks = vec4(0.0);
 varying vec3 local_pos;
 
-void vertex() {
-	local_pos = VERTEX;
-	if (UV.y > 1.5 && !still) {
-		// Shift the cornea inside its fixed rim. Keep the lid seam in place.
-		float gaze=mod(TIME,7.6);
-		float left=smoothstep(1.23,1.43,gaze)-smoothstep(2.22,2.51,gaze);
-		float right=smoothstep(5.63,5.82,gaze)-smoothstep(6.32,6.61,gaze);
-		float inset=clamp((abs(VERTEX.x)-.01593)/.05253,0.,1.);
-		VERTEX.x+=sin(PI*inset)*(.0023*left-.0019*right);
+void vertex(){
+	vec4 mood=still ? vec4(0.) : expression;
+	if (!throat) {
+		if (UV.y>.9) {
+			// Each lid and the covered cornea share a baked closure curve.
+			VERTEX.yz+=UV2*mood.z;
+		} else if (UV.y>0.) {
+			VERTEX.y+=.0017*mood.w-.0026*mood.z;
+		}
+		if (UV.x>.5 && UV.x<1.5 && !still) {
+			float long_lock=UV2.y;
+			float tip=1.-smoothstep(1.405,1.568,VERTEX.y);
+			float fringe=(1.-smoothstep(1.548,1.647,VERTEX.y))*(1.-tip);
+			float w=(.55+.45*long_lock)*(.74+.42*UV2.x)*(tip+.18*fringe);
+			VERTEX.xz+=w*(locks.xy+locks.z*vec2(VERTEX.z,-VERTEX.x));
+			VERTEX.y+=w*(locks.w+.12*abs(locks.x));
+		}
+		float lip=1.-smoothstep(.001,.012,abs(VERTEX.y-1.479));
+		lip*=1.-smoothstep(.015,.024,abs(VERTEX.x));
+		lip*=1.-smoothstep(-.081,-.065,VERTEX.z);
+		VERTEX.y+=.0023*lip*mood.w*smoothstep(.002,.015,abs(VERTEX.x));
 	}
-	float cycle = mod(TIME+1.1, 8.7);
-	cycle = cycle>3.77 ? cycle-3.77 : cycle;
-	float blink = still ? 0.0 : smoothstep(0.0,0.079,cycle)*(1.0-smoothstep(0.089,0.205,cycle));
-	if (!throat && UV.y > 0.0) {
-		float u = clamp((abs(VERTEX.x)-0.0164)/0.04788,0.0,1.0);
-		float seam = 1.5403+0.006*u-0.0041*sin(PI*u);
-		if (UV.y < 0.9) VERTEX.y -= blink*UV.y*0.013;
-		else VERTEX.y = mix(VERTEX.y,seam,blink*0.971);
-	}
-	if (!throat && !still && UV.x > 0.5 && UV.x < 1.5) {
-		float ends = 1.0-smoothstep(1.395,1.53,VERTEX.y);
-		VERTEX.x += ends*0.0027*sin(TIME*2.2+VERTEX.z*23.0+VERTEX.x*7.0);
-	}
+	local_pos=VERTEX;
 }
 
-void fragment() {
-	vec3 n = mat3(INV_VIEW_MATRIX)*NORMAL*(FRONT_FACING ? 1.0 : -1.0);
-	float lit = dot(n,normalize(vec3(-0.46,0.76,-0.59)));
-	float light = smoothstep(-0.15,0.18,lit);
+float disc(vec2 p,float r,float blur){
+	return 1.-smoothstep(r-blur,r+blur,length(p));
+}
+// Surface stays fixed. The irises move independently of the reflected sky.
+vec3 iris(vec3 p, vec4 mood){
+	vec2 q=vec2((p.x-sign(p.x)*.0409)/.01695,(p.y-1.543)/.01665);
+	vec2 v=q-mood.xy;
+	float aa=clamp(fwidth(v.x)*.6,.012,.12);
+	float r=length(v);
+	float theta=atan(v.y,v.x+.00001);
+	float fibers=.5+.25*sin(26.*theta)+.25*sin(39.*theta+.7);
+	float shade=1.-smoothstep(-.18,.54,v.y);
+	vec3 purple=mix(vec3(.036,.017,.062),vec3(.466,.175,.484),shade);
+	float arc=1.-smoothstep(.04,.23,abs(r-.692));
+	purple+=arc*(.32+fibers*.45)*vec3(.32,.122,.23);
+	purple=mix(purple,vec3(.925,.545,.766),smoothstep(.28,.89,-v.y)*.85);
+	purple=mix(purple,vec3(.058,.02,.058),smoothstep(.79,.96,r));
+	purple=mix(purple,vec3(.029,.012,.044),disc((v-vec2(0.,.03))*vec2(1.27,1.),.407,aa));
+	purple+=vec3(.33,.16,.12)*disc((v+vec2(.02,.559))*vec2(.81,2.95),.33,.09);
+	vec3 white=mix(vec3(1.,.958,.929),vec3(.586,.443,.545),smoothstep(.12,.56,q.y));
+	vec3 tint=mix(white,purple,1.-smoothstep(1.-aa,1.+aa,r));
+	vec2 h=q-mood.xy*.53;
+	float glint=disc((h-vec2(.424,.292))*vec2(1.,.94),.185,aa);
+	glint+=disc(h-vec2(.658,.094),.065,aa);
+	glint+=disc(h+vec2(.43,.446),.095,aa);
+	glint+=disc(h+vec2(-.526,.397),.048,aa);
+	return mix(tint,vec3(1.,.988,.936),clamp(glint,0.,1.)*(1.-mood.z));
+}
+void fragment(){
+	vec3 n=mat3(INV_VIEW_MATRIX)*NORMAL*(FRONT_FACING ? 1. : -1.);
+	float lit=dot(n,normalize(vec3(-.46,.76,-.59)));
+	float light=smoothstep(-.15,.18,lit);
+	float facing=abs(dot(NORMAL,VIEW));
 	vec3 tint=COLOR.rgb;
 	if (throat) {
-		float jaw = smoothstep(-.04,.025,local_pos.y-.32*local_pos.z);
-		tint = mix(vec3(.995,.716,.625),vec3(.704,.353,.306),jaw);
-		tint *= .89 + .11*light;
-	} else if (UV.x < 0.5) {
-		tint *= mix(vec3(0.89,0.735,0.741),vec3(1.0,0.99,0.99),light);
-		tint *= mix(vec3(.73,.53,.58),vec3(1.),smoothstep(.0,.09,abs(dot(NORMAL,VIEW))));
-	} else if (UV.x < 1.5) {
-		float edge = pow(1.0-abs(dot(NORMAL,VIEW)),3.0);
-		tint *= 0.78+light*0.37+0.14*max(lit,0.0);
-		tint += vec3(0.043,0.033,0.036)*edge*light;
-		tint *= 1.-.43*smoothstep(.63,.965,edge);
+		float jaw=smoothstep(-.04,.025,local_pos.y-.32*local_pos.z);
+		tint=mix(vec3(.995,.752,.653),vec3(.702,.352,.318),jaw);
+		tint*=.935+.065*light;
+	} else if (UV.y>1.5) {
+		tint=iris(local_pos,still ? vec4(0.) : expression);
+	} else if (UV.x<.5) {
+		float shadow=smoothstep(.078,.124,abs(local_pos.x));
+		tint*=mix(vec3(.916,.782,.771),vec3(1.),light*.41+.59*(1.-shadow));
+		tint=mix(vec3(.192,.082,.093),tint,smoothstep(.006,.133,facing));
+	} else if (UV.x<1.5) {
+		float key=smoothstep(-.145,.018,lit);
+		tint*=.8+.265*key;
+		tint+=vec3(.035,.022,.023)*smoothstep(.46,.76,lit)*smoothstep(1.55,1.66,local_pos.y);
+		tint*=.53+.47*smoothstep(.013,.176,facing);
 	}
-	ALBEDO=studio ? vec3(0.0) : tint;
-	ROUGHNESS=0.92;
-	EMISSION=tint*(studio ? 1.0 : 0.027);
+	ALBEDO=studio ? vec3(0.) : tint;
+	ROUGHNESS=.94;
+	EMISSION=tint*(studio ? 1. : .027);
 }

@@ -4,6 +4,33 @@ render_mode cull_disabled;
 uniform int cut = 0;
 instance uniform bool studio = false;
 
+instance uniform vec4 drape=vec4(0.);
+instance uniform vec4 stride=vec4(0.);
+void vertex() {
+	if (cut==1 && COLOR.a>.5 && UV.y<1.079) {
+		float lower=1.-smoothstep(.68,1.041,UV.y);
+		float wave=sin(UV.x*33.+UV2.x*13.);
+		float flex=lower*lower*(.86+.14*wave);
+		VERTEX.xz+=flex*(drape.xy+drape.z*vec2(UV2.x,-UV.x));
+		VERTEX.y+=flex*(.63*drape.w+.31*wave*length(drape.xy));
+		// Keep the upper pleats attached and give only the leading knee room.
+		float side=smoothstep(-.18,.18,UV.x);
+		float reach=mix(stride.x,stride.y,side);
+		float direction=sign(UV2.x);
+		float sweep=max(0.,-direction*reach);
+		float weight=smoothstep(.0,.13,abs(UV2.x))*lower;
+		float span=smoothstep(.12,.84,sweep);
+		VERTEX.z+=direction*weight*(span*.098+.025*stride.w);
+		VERTEX.y+=weight*span*.023;
+		VERTEX.z-=lower*.193*stride.z;
+		VERTEX.y+=lower*stride.z*(.109-.36*UV2.x);
+	}
+	if (cut==0 && COLOR.a>.5 && abs(UV.x)<.046 && UV2.x<-.132) {
+		float end=1.-smoothstep(1.15,1.335,UV.y);
+		VERTEX.x+=end*drape.x*.66;
+		VERTEX.z-=end*abs(drape.y)*.36;
+	}
+}
 float hem(float d, float w) {
 	float aa = max(.0004, .64*fwidth(d));
 	return 1.0-smoothstep(w-aa,w+aa,abs(d));
@@ -49,7 +76,7 @@ void fragment() {
 	shade = mix(shade,COLOR.rgb,COLOR.a)*(.95+.091*pattern);
 	vec3 n = mat3(INV_VIEW_MATRIX)*NORMAL*(FRONT_FACING ? 1. : -1.);
 	float key = dot(n,normalize(vec3(-.37,.77,-.51)));
-	float lighting = .74 + .31*smoothstep(-.12,.18,key) + .14*max(0.,key);
+	float lighting = .71 + .305*smoothstep(-.116,.047,key) + .124*smoothstep(.5,.79,key);
 	float contour=1.-smoothstep(.025,.18,abs(dot(NORMAL,VIEW)));
 	vec3 dye=shade*lighting*mix(1.,.61,contour);
 	ALBEDO=studio ? vec3(0.) : dye;

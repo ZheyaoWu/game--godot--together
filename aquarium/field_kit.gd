@@ -42,6 +42,9 @@ var pitch=.077
 var zoom_step=0
 var heading=Label.new()
 var wardrobe
+var walk_button
+var walking_preview=false
+var walk_speed=0.
 const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊"]
 const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋"]
 
@@ -72,6 +75,8 @@ func _ready():
 	shop.btn(shop.put(self,Button.new(),788,13,120,45),"返回",close)
 	wardrobe=shop.btn(shop.put(self,Button.new(),427,13,145,44),"日常衣橱",show_looks)
 	wardrobe.tooltip_text="试穿房间里的日常服装，野采时自动换回装备"
+	walk_button=shop.btn(shop.put(self,Button.new(),281,13,134,44),"走动预览",toggle_walk)
+	walk_button.tooltip_text="原地试走，拖动角色查看侧面或背面"
 	for i in SLOTS.size():
 		var left=i<4 or i==9
 		var b=shop.btn(shop.put(self,Button.new(),18 if left else 718,78+(4 if i==9 else i if left else i-4)*81,194,73),"",select.bind(i))
@@ -170,11 +175,11 @@ func _process(dt):
 	if not player or not is_visible_in_tree(): return
 	drag.mouse_default_cursor_shape=Control.CURSOR_CAN_DROP if turning else Control.CURSOR_DRAG
 	elapsed+=dt
-	if elapsed<.033 and not turning: return
+	if elapsed<.033 and not turning and choice!=-1: return
 	seconds+=elapsed
 	ready_tool=maxf(0.,ready_tool-elapsed)
+	pose(minf(.08,elapsed))
 	elapsed=0.
-	pose()
 	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func rotate_model(e):
@@ -231,11 +236,18 @@ func frame_model():
 	camera.position=center+Vector3(0,sin(pitch),-cos(pitch))*3.5
 	camera.look_at(center)
 
+func toggle_walk():
+	if choice!=-1: return
+	walking_preview=not walking_preview
+	walk_button.text="停下脚步" if walking_preview else "走动预览"
+	shop.paint(walk_button,walking_preview)
+
 func show_looks():
 	if choice==-1:
 		select(0)
 		return
 	choice=-1
+	walk_button.show()
 	zoom_step=0
 	heading.text="日常衣橱   /   试穿"
 	wardrobe.text="返回装备"
@@ -253,6 +265,9 @@ func show_looks():
 	inspect(shop.state.outfit.daily+1)
 
 func select(i):
+	if walking_preview: toggle_walk()
+	walk_button.hide()
+	walk_speed=0.
 	wardrobe.text="日常衣橱"
 	shop.paint(wardrobe,false)
 	if i!=choice and i not in [0,3]:
@@ -343,10 +358,23 @@ func inspect(j):
 				Art.bar(gear,Vector3(0,.206,-.06),Vector3(0,.206,.09),.017,"315958")
 	pose()
 
-func pose():
+func pose(dt=0.):
 	var breath=sin(seconds*2.13)
 	var curious=0.
 	if choice==-1:
+		walk_speed=move_toward(walk_speed,1.18 if walking_preview else 0.,dt*3.2)
+		if walking_preview or walk_speed>0. or player.weight>.004:
+			player.preview_walk=true
+			player.pose(dt,Vector3.UP*1.55,0.,Vector3.FORWARD*dt*walk_speed,false,false)
+			return
+		if player.preview_walk:
+			player.preview_walk=false
+			player.body.rotation=Vector3.ZERO
+			player.body.position=Vector3(0,0,.135)
+			player.pelvis.rotation=Vector3.ZERO
+			for pair in player.limbs:
+				pair[1].position=Vector3(.104*pair[3],.88,0.)
+				for j in [1,2,4]: pair[j].rotation=Vector3.ZERO
 		curious=smoothstep(.18,.66,sin(seconds*.94))
 		for pair in player.limbs:
 			pair[0].rotation.z=pair[3]*(.128+.011*breath)
