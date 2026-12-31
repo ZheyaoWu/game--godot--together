@@ -24,21 +24,23 @@ vec3 pearl_flash(vec2 uv,vec3 n,vec3 eye,vec3 view_pos,mat4 camera,
 	float seed=fract(sin(dot(id,vec2(19.37,53.61)))*3714.63);
 	float arc=1.-smoothstep(.012,.145,abs(cell.x+.3-.79*cell.y*cell.y));
 	float grain=(seed-.5)*detail;
-	float facet=clamp(nh+(.16*grain+.055*cell.y*detail)*sqrt(max(0.,1.-nh*nh)),0.,1.);
+	float facet=clamp(nh+(.10*grain+.041*cell.y*detail)*sqrt(max(0.,1.-nh*nh)),0.,1.);
 	float lit=smoothstep(-.08,.71,nl);
 	float falloff=smoothstep(-.26,.15,nl)*smoothstep(.0,.29,nv);
 	float slope=.82*(1.-nv)+.32*(1.-max(0.,nl))+.2*(1.-dot(h,eye));
 	float shift=smoothstep(.02,.44,slope+.16*grain+.068*sin(8.*uv.x+17.*uv.y));
 	vec3 spectral=mix(frontal,oblique,shift);
 	float crest=mix(.125,arc,detail);
-	float scales=pow(facet,46.)*(.13+.67*crest+.39*grain);
+	float scales=pow(facet,21.)*(.1+.47*crest+.24*grain);
 	float sheet=(.19+.53*lit+.81*pow(facet,9.))*(1.+.36*grain+.28*crest);
 	vec3 shine=mix(vec3(.78,.9,1.),spectral,.36)*max(0.,scales)*sparkle;
 	vec3 band=spectral*mask*radiance*(sheet+max(0.,scales)*.56);
 	// Broad nacre underneath a narrow, view-dependent flash. No light, no halo.
-	float gleam=pow(facet,24.)*(.32+.68*crest)*smoothstep(.32,.82,lit);
+	float gleam=pow(facet,16.)*(.32+.68*crest)*smoothstep(.32,.82,lit);
 	vec3 fire=mix(spectral,vec3(.73,.98,1.),.33)*gleam*(.68*mask+.31*sparkle);
-	return gain*falloff*key_rgb*(shine+band+fire*radiance);
+	vec3 reflected=gain*falloff*key_rgb*(shine+band+fire*radiance);
+	float peak=max(reflected.r,max(reflected.g,reflected.b));
+	return reflected/(1.+.43*peak);
 }
 
 vec3 lacquer(vec3 lacquer_tint,vec2 uv,vec3 n,vec3 eye,float y,float zone){
@@ -88,11 +90,11 @@ vec3 scale_satin(vec2 uv,vec3 n,vec3 eye,vec3 pos,mat4 camera,
  vec3 hue=mix(face,edge,turn);
  float grain=mix(.22,arc,detail);
  float dust=(.24+.45*nl+.68*pow(plate,10.))*(.77+.39*tilt+.43*grain);
- float fleck=pow(plate,58.)*(.19+1.4*grain+.39*tilt);
+ float fleck=pow(plate,26.)*(.16+.87*grain+.31*tilt);
  // The elongated flank also catches overhead light across its curved
  // vertical section. Keep the horizontal sweep as the fish turns.
  float alignment=dot(n.xz,h.xz)*inversesqrt(max(.0001,dot(n.xz,n.xz)*dot(h.xz,h.xz)));
- float sweep=pow(clamp(alignment,0.,1.),32.)*smoothstep(-.2,.44,n.y+.36);
+ float sweep=pow(clamp(alignment,0.,1.),14.)*smoothstep(-.2,.44,n.y+.36);
  float band=sweep*(.63+.65*tilt+.83*grain);
  // Thin overlapping scale lips and a second, broken reflection along the lateral line.
  float lip=detail*exp(-200.*pow(abs(d.x+.20-.8*d.y*d.y),2.));
@@ -103,5 +105,5 @@ vec3 scale_satin(vec2 uv,vec3 n,vec3 eye,vec3 pos,mat4 camera,
  hue=mix(hue,vec3(.58,.86,.98),.24*row*flash);
  hue=mix(hue,edge,.25*sweep);
  return key_rgb*flux*smoothstep(-.08,.27,dot(n,light))*smoothstep(.01,.27,nv)*
-        (hue*(dust+1.17*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.89*band)*points);
+        (hue*(dust+.86*band)*veil+mix(hue,vec3(1.),.34)*(fleck+.64*band)*points);
 }

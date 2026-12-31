@@ -57,8 +57,70 @@ func oval(parent, p, size, color):
 	parent.add_child(node)
 	return node
 
-# One convex surface per eye. Keep the iris anchored to the skull while
-# the softbox highlight follows the view across the cornea.
+# Rotate pigment under the stationary cornea. The lens material is shared,
+# but each eye has its own optical axis (including the upturned goby eyes).
+var eye_nodes:Array[MeshInstance3D]=[]
+var eye_axes:Array[Vector2]=[]
+var glance_rng=RandomNumberGenerator.new()
+var glance_at=0.
+var glance_end=0.
+var glance_player=false
+var glance_offset=Vector2.ZERO
+var gaze_wait=0.
+var gaze_target=Vector3.INF
+var gaze_until=0.
+
+func attend(point:Vector3,seconds:float):
+	gaze_target=point
+	gaze_until=time+seconds
+
+func look_around(dt):
+	if eye_nodes.is_empty(): return
+	gaze_wait-=dt
+	if gaze_wait>0.: return
+	var cam=get_viewport().get_camera_3d()
+	if not cam or not is_visible_in_tree():
+		gaze_wait=.22
+		return
+	var distance_to_view=global_position.distance_to(cam.global_position)
+	var apparent=global_basis.x.length()/maxf(.01,distance_to_view)
+	if apparent<.025:
+		gaze_wait=.24
+		return
+	var step=clampf((.048 if apparent<.1 else 0.)-gaze_wait,.001,.08)
+	gaze_wait=.048 if apparent<.1 else 0.
+	var close=distance_to_view<4.5 or apparent>.29
+	if time>=glance_at:
+		glance_player=close and glance_rng.randf()<.48
+		glance_offset=Vector2(glance_rng.randf_range(-.14,.18),glance_rng.randf_range(-.11,.1))
+		glance_end=time+glance_rng.randf_range(.46,1.76)
+		glance_at=glance_end+glance_rng.randf_range(1.1,4.8)
+	var target=Vector3.INF
+	var drift=Vector2.ZERO
+	if is_instance_valid(meal_target):
+		target=meal_target.global_position
+	elif time<gaze_until:
+		target=gaze_target
+	elif activity!="夜间休息" and time<glance_end:
+		if glance_player and close: target=cam.global_position
+		elif is_instance_valid(partner): target=partner.global_position
+		else: drift=glance_offset
+	for i in eye_nodes.size():
+		var eye=eye_nodes[i]
+		var side=signf(eye.position.z)
+		var aim=drift*(1. if side>0. else .63)
+		if target.is_finite():
+			var ray=eye.global_basis.orthonormalized().transposed()*(target-eye.global_position).normalized()
+			# Only the eye facing the cue fixes on it. Both can catch food ahead.
+			var visible_side=smoothstep(-.38,.12,side*ray.z+.23*ray.x)
+			aim=Vector2(ray.x*.36,ray.y*.29).limit_length(.263)*visible_side
+		aim.x-=side*.044*clampf(steering,-1.,1.)
+		var rate=16.+side*2. if target.is_finite() else 6.5
+		var axis=eye_axes[i].lerp(aim.limit_length(.27),1.-exp(-step*rate))
+		if axis.distance_squared_to(eye_axes[i])>.0000003:
+			eye_axes[i]=axis
+			eye.set_instance_shader_parameter("gaze",axis)
+
 static var lenses={}
 func glass_eye(center,size,code,hue):
 	var eye=oval(self,center,size,"101722")
@@ -71,6 +133,11 @@ func glass_eye(center,size,code,hue):
 		mat.set_shader_parameter("kind",code)
 		mat.set_shader_parameter("iris_color",Color(hue))
 		lenses[key]=mat
+	if eye_nodes.is_empty():
+		glance_rng.seed=get_instance_id()
+		glance_at=glance_rng.randf_range(.18,2.5)
+	eye_nodes.append(eye)
+	eye_axes.append(Vector2.ZERO)
 	eye.material_override=lenses[key]
 	return eye
 
@@ -627,6 +694,7 @@ func _process(delta):
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
 	rotation.z = pitch+.012*sin(time*3)+.14*absf(guppy_flare)
 	if activity=="啄食" and strain()>=0: rotation.z+=signf(destination.y-position.y)*.58*chewing
+	look_around(dt)
 	var displaying=strain()>=0
 	for skin in skins:
 		skin.set_shader_parameter("phase",phase)

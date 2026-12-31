@@ -50,7 +50,10 @@ func width_at(x):
 	return profile(x)*lerpf(.26,WIDTH[variant],smoothstep(-.63,.39,x))
 
 func center_y(x):
-	return -depth*(.16*smoothstep(.20,.37,x)+.17*smoothstep(.39,.555,x))
+	return -.16*depth*smoothstep(.20,.37,x)-(.017-.16*depth)*smoothstep(.39,.555,x)
+
+func cleft(t):
+	return -.019-.053*t*t+.017*pow(t,8.)+.002*cos(8.*t)
 
 func point(part,u,v):
 	var x=lerpf(-.738,.555,u)
@@ -61,14 +64,17 @@ func point(part,u,v):
 		var dx=-u*(.057+.109*cos(a))
 		return Vector3(dx,profile(.387+dx)*.86*sin(a),width_at(.387+dx)*sqrt(1.-.74*sin(a)*sin(a))-width_at(.387)+.013*sin(u*PI)+.004)
 	if part==5:
-		var a=TAU*u
-		return Vector3(.41+.145*v*(1.-.56*sin(a)*sin(a)),cos(a)*v,.08*sin(a)*v)
+		# The oral lining spans the same two arcs as the mobile lips.
+		var p=point(8,u,.25).lerp(point(7,u,.75),v)
+		p.x-=.09*sin(PI*v)*(1.-pow(2.*u-1.,2.))
+		p.z*=1.-.42*sin(PI*v)
+		return p
 	if part in [7,8,9]:
 		# Three continuous arcs wrap the muzzle, with a dark cleft between the lips.
 		var t=2.*u-1.
 		x=.555-.156*t*t
 		var r=(.005 if part==9 else .009 if part==7 else .011)*(1.-.83*pow(absf(t),4.))
-		var y=-.019-.053*t*t+.017*pow(t,8.)+.002*cos(8.*t)+(.008 if part==7 else -.01 if part==8 else 0.)*(1.-pow(t,6.))
+		var y=cleft(t)+(.008 if part==7 else -.01 if part==8 else 0.)*(1.-pow(t,6.))
 		var local_y=clampf((y-center_y(x))/maxf(.001,profile(x)),-1.,1.)
 		var z=signf(t)*width_at(x)*sqrt(1.-local_y*local_y)*(1.-.029*pow(t,6.))
 		return Vector3(x+r*cos(TAU*v)*(1.-absf(t)),y+r*sin(TAU*v),z+t*r*(cos(TAU*v)-.36*absf(t)))
@@ -113,7 +119,7 @@ func pores(st,start):
 					var v=fposmod(angle+r*sin(a)/depth,TAU)/TAU
 					var p=point(0,u,v)
 					var normal=Vector3(.6*smoothstep(.38,.53,p.x),sin(v*TAU),cos(v*TAU)).normalized()
-					st.set_uv(Vector2(u,v))
+					st.set_uv(Vector2(u,0.)) # Head pores stay on the upper jaw.
 					st.set_uv2(Vector2([1.,.92,0.,0.][ring],[0.,0.,1.,0.][ring]))
 					st.add_vertex(p+normal*pit[2]*[.045,.27,.44,-.25][ring])
 					if ring*j:
@@ -159,10 +165,20 @@ func sheet(parent,part,m,n):
 			var pos=point(part,u,v)
 			if part==0:
 				st.set_uv2(Vector2.ZERO)
-				var ridge=relief(pos.x,i,j)
-				pos+=Vector3(0.,sin(TAU*v),cos(TAU*v))*.0038*ridge.x
+				# Split the head rings at the mouth. The two copies of the edge
+				# have the same rest position but can follow different jaw bones.
+				var x=pos.x
+				var t=sqrt(clampf((.555-x)/.156,0.,1.))
+				var start_angle=asin(clampf((cleft(t)-center_y(x))/maxf(.001,profile(x)),-.96,.96))*smoothstep(.32,.397,x)
+				var lower=v>.5
+				var half_ring=(n-1)*.5
+				var a=lerpf(PI-start_angle,TAU+start_angle,(j-half_ring-1)/half_ring) if lower else lerpf(start_angle,PI-start_angle,j/half_ring)
+				v=a/TAU
+				pos=point(0,u,v)
+				var ridge=relief(x,i,j-(1 if lower else 0))
+				pos+=Vector3(0.,sin(a),cos(a))*.0038*ridge.x*(1.-smoothstep(.32,.39,x))
 			st.add_vertex(pos)
-			if i*j>0:
+			if i*j>0 and not (part==0 and j*2==n+1):
 				var k=i*(n+1)+j
 				for a in [k-n-2,k-n-1,k,k,k-1,k-n-2]: st.add_index(a)
 	if part==0: pores(st,(m+1)*(n+1))
@@ -197,8 +213,8 @@ func _ready():
 	depth=spec[1]
 	elite=palette.size()>8 and palette[8]
 	add_child(tail)
-	sheet(self,0,192,72)
-	sheet(self,5,44,8)
+	sheet(self,0,192,73)
+	sheet(self,5,48,12)
 	sheet(self,1,RAYS[variant]*4,9)
 	sheet(self,2,roundi(RAYS[variant]*.61)*4,10)
 	sheet(tail,3,96,12)
@@ -311,6 +327,7 @@ var visitor_point=Vector3.ZERO
 func notice_player(point):
 	var near=absf(position.x-point.x)<2. and point.z>1.4 and point.z<4.3
 	if near and not watching and time>pause_until and free_to_play() and activity=="":
+		attend(get_parent().to_global(point),1.66)
 		visitor=time+2.8
 		pause_until=time+8.
 		var bold=HABIT[variant][3]+get_meta("record",{}).get("bond",0.)*.009
@@ -322,20 +339,36 @@ func notice_player(point):
 		watching=true
 	if not near: watching=false
 
+# Contact time belongs to the fish clock in both the aquarium and the river.
+# A sip is independent of the predatory bite / hooked jaw overrides.
+var sip_at=-10.
+var sip_size=0.
+var air_open=0.
+const SIP_LENGTH=.66
+
+func sip(water_y):
+	if time-sip_at<SIP_LENGTH: return
+	sip_at=time
+	sip_size=.59+.09*cos(rhythm)
+	var lip=mouth()
+	preload("res://splash.gd").at(get_parent(),Vector3(lip.x,water_y,lip.z),clampf(.25*scale.x,.075,.42),true)
+
 func breathe(dt):
 	if station!="上浮换气":
 		station="上浮换气"
 		air_limit=time+6.
-		goal=Vector3(clampf(position.x+.55*cos(heading),-2.85,2.85),ceiling-.32*scale.x,position.z*.8)
+		goal=Vector3(clampf(position.x+.55*cos(heading),-2.85,2.85),ceiling-.27*scale.x,position.z*.8)
 	var dest=goal if bypass.is_zero_approx() else position+bypass
-	speed=move_toward(speed,1.16*aim_at(dest,dt,4.),dt*2.5)
+	var depth_left=ceiling-mouth().y
+	var braking=smoothstep(.025,.55,depth_left)
+	var response=aim_at(dest,dt,2.5+1.5*braking)
+	speed=move_toward(speed,(.18+.98*braking)*response,dt*2.5)
 	advance_to(dest,dt)
-	if mouth().y>=ceiling-.066 or time>air_limit:
-		var reached=mouth().y>=ceiling-.066
+	if mouth().y>=ceiling-.025 or time>air_limit:
+		var reached=mouth().y>=ceiling-.025
 		if reached:
-			bite=.28
-			air_pause=time+.28
-			preload("res://splash.gd").at(get_parent(),Vector3(mouth().x,ceiling,mouth().z),.46)
+			sip(ceiling)
+			air_pause=time+SIP_LENGTH
 		breath_at=time+(HABIT[variant][4]*rng.randf_range(.81,1.23) if reached else 3.)
 		station="回潜"
 		goal=domain
@@ -351,6 +384,7 @@ func swim(dt):
 		retreat-=dt
 		speed=move_toward(speed,3.4*aim_at(goal,dt,9.),dt*12.)
 	elif display_time>0.:
+		attend(get_parent().to_global(lure),.19)
 		var bond=get_meta("record",{}).get("bond",0.)
 		var contact=mouth().distance_to(lure)
 		var face=aim_at(lure,dt,6.)
@@ -368,8 +402,14 @@ func swim(dt):
 		return
 	else:
 		if time<air_pause:
-			speed=0.
-			yaw_speed=0.
+			var t=time-sip_at
+			speed*=exp(-dt*12.)
+			yaw_speed*=exp(-dt*10.)
+			steering=yaw_speed/3.5
+			tilt_speed*=exp(-dt*9.)
+			pitch-=.31*smoothstep(.39,.63,t)*dt
+			var air_gap=.003+.046*smoothstep(.38,SIP_LENGTH,t)
+			position.y+=clampf(ceiling-air_gap-mouth().y,-.36*dt,.26*dt)
 			return
 		if time>=breath_at:
 			breathe(dt)
@@ -486,8 +526,15 @@ func _process(delta):
 	rotation.z+=.038*show_fin*cos(stroke*.66)
 	if bite>0. and courting and bite<=delta: jaw.rotation.z=0.
 	bite=maxf(0.,bite-delta)
+	var sip_time=time-sip_at
+	var intake=sip_size*smoothstep(-.15,.21,sip_time)*(1.-smoothstep(.28,.56,sip_time))
+	var ready=station=="上浮换气" and not courting and not is_instance_valid(meal_target)
+	var preopen=.17*(1.-smoothstep(.021,.18,ceiling-mouth().y)) if ready else 0.
+	var was_open=air_open>.001
+	air_open=lerpf(air_open,maxf(intake,preopen),1.-exp(-dt*24.))
+	var release=.16*smoothstep(.19,.4,sip_time)*(1.-smoothstep(.42,.78,sip_time))
 	for i in 2:
-		plates[i].rotation.y=(2*i-1)*(.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
+		plates[i].rotation.y=(2*i-1)*(release+.048*sin(time*5.)+show_fin*(.71 if variant==6 else .54))
 		var beat=stroke+.22*sin(stroke)+(.16+.78*(1.-smoothstep(.09,.52,speed)))*i+steering*(2*i-1)*.6
 		var scull=1.-.65*smoothstep(.42,2.,speed)
 		var side=2*i-1
@@ -497,8 +544,9 @@ func _process(delta):
 		fins[i].rotation.x=(2*i-1)*.43*sin(beat+.81)
 		fins[i].scale.y=.81+.19*cos(beat+.92)+.09*pivot
 		fins[i].scale.x=1.-.14*sin(beat+.74)*scull+.048*recoil
-	if not courting or bite>0.: jaw.rotation.z=-.34*smoothstep(0.,.13,bite)-.08*show_fin
-	gape_pose(smoothstep(0.,.15,bite))
+	if not courting or bite>0. or air_open>.001 or was_open:
+		jaw.rotation.z=-.34*maxf(air_open,smoothstep(0.,.13,bite))-.08*show_fin
+	gape_pose(maxf(air_open,smoothstep(0.,.15,bite)))
 	for mat in skins:
 		mat.set_shader_parameter("spine",bend)
 		mat.set_shader_parameter("power",drive)

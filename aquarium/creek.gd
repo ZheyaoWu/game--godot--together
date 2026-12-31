@@ -532,9 +532,13 @@ func wild_goal(f,goal,away,dt):
 		if f.air_end<=0.: f.air_end=time+2.3
 		if time<f.air_end:
 			f.intent="浮头换气"
-			f.model.bite=.14 if p.y>-.19 else 0.
+			if not f.get("sipped",false) and f.model.mouth().y>-.035:
+				f.model.sip(0.)
+				f.sipped=true
+				f.air_end=time+f.model.SIP_LENGTH
 			return Vector3(p.x+.14*cos(f.model.heading),-.096,p.z-.14*sin(f.model.heading))
 		f.air_end=0.
+		f.sipped=false
 		f.air_at=time+26.+7.*sin(beat)
 	if id in [33,56,58,61] and sin(beat*.86)>.09:
 		f.intent="刮藻" if id==61 else "探底觅食"
@@ -619,6 +623,10 @@ func animate_fish(dt):
 				f.brood[k].position=Vector3(-.56+radius*cos(a),.25+.084*sin(time*3.+k),radius*sin(a))
 				f.brood[k].rotation.y=-a-1.57+.18*sin(time*14.+k)
 		goal=wild_goal(f,goal,away,dt)
+		if f.intent in ["追饵","截击","逐流抢食","刮藻","探底觅食"]:
+			m.attend(m.get_parent().to_global(goal),.18)
+		elif f.intent=="回望":
+			m.attend(cam.global_position,.42)
 		var flow=world.current(m.position)
 		var cruise=1.13 if f.e.id in [30,57] else .89 if f.e.id==16 else .74
 		if f.intent=="截击": cruise=1.94
@@ -675,7 +683,9 @@ func animate_fish(dt):
 			if f.intent=="刮藻": tilt-=.059*sin(time*9.+i)
 		elif f.intent in ["探底觅食","刮藻"]:
 			tilt-=.38*smoothstep(-.77,.38,cos((time+i*2.414)*4.))
-		if f.intent=="浮头换气": tilt=.23
+		if f.intent=="浮头换气":
+			tilt=clampf(asin(clampf(.18/maxf(.01,m.scale.x),0.,.65))-.066,.08,.61)
+			if f.get("sipped",false): tilt-=.11*smoothstep(.34,.66,m.time-m.sip_at)
 		m.pitch=lerpf(m.pitch,tilt,1.-exp(-dt*8.))
 		if fishing.selected==f and fishing.phase=="fight":
 			m.pitch=clampf(f.speed.y*.55,-.98,.98)+fishing.duel.roll*.38

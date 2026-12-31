@@ -28,14 +28,20 @@ void wet_skin(inout vec3 pigment_rgb,inout vec3 norm_v,inout float polish,inout 
 	vec2 g=dermis.xy*pitch;
 	g.y+=.21*sin(dermis.x*6.)+.17*dermis.x;
 	float aa=length(fwidth(g));
-	float detail=1.-smoothstep(.29,1.23,aa);
+	float detail=1.-smoothstep(.19,.79,aa);
 	g.x+=.5*mod(floor(g.y),2.);
 	vec2 cell=fract(g)-.5;
 	float seed=scale_seed(floor(g));
 	float crest=cell.x+.298-.94*cell.y*cell.y;
 	float lift=exp(-abs(crest)*13.)*(1.-smoothstep(.31,.5,abs(cell.y)));
 	float coat=smoothstep(-.63,-.42,dermis.x)*(1.-smoothstep(.134,.285,dermis.x));
-	float arc=1.-smoothstep(.006,.048,abs(crest+.072));
+	float width=min(.13,.42*aa);
+	float arc=(1.-smoothstep(.006,.048+width,abs(crest+.072)))*(.048/(.048+width));
+	// Translucent trailing edge and nested growth rings below each scale.
+	float crescent=1.-smoothstep(.04,.24,abs(crest-.104));
+	float rings=.5+.5*cos(38.*crest+seed*3.);
+	float ridges=(rings-.5)*crescent*(1.-smoothstep(.045,.2,aa));
+	float margin=(1.-smoothstep(.17,.46,abs(cell.y)))*coat*detail;
 	float seam=exp(-abs(separation)*192.);
 	float ribs=fin_uv.y*fins+.092*sin(5.*fin_uv.x);
 	float ray=1.-smoothstep(.02,.12,abs(fract(ribs+.5)-.5));
@@ -47,25 +53,30 @@ void wet_skin(inout vec3 pigment_rgb,inout vec3 norm_v,inout float polish,inout 
 	float det=dot(a,dx);
 	float unit=length(a)/max(.00001,length(dFdx(dermis)));
 	vec3 gradient=sign(det)*(dx*dFdx(relief)+dy*dFdy(relief))*unit/max(abs(det),1.e-10);
-	n=normalize(n-clamp(gradient,vec3(-.17),vec3(.17)));
+	n=normalize(n-clamp(gradient,vec3(-.105),vec3(.105)));
 	vec3 halfdir=normalize(eye+lamp+vec3(.00001));
 	float spec=clamp(dot(n,halfdir),0.,1.);
 	float key=max(0.,dot(n,lamp));
 	float rim=pow(1.-facing,3.);
-	float mottled=scale_seed(floor(dermis.xy*137.))-.5;
+	vec2 pores=dermis.xy*137.;
+	float mottled=(scale_seed(floor(pores))-.5)*(1.-smoothstep(.18,.78,length(fwidth(pores))));
 	if(trunk){
 		float flank=smoothstep(.02,.07,abs(dermis.z));
 		float iridescence=clamp(.68*(1.-facing)+.32*(1.-key)+.12*seed,0.,1.);
 		vec3 sheen=mix(vec3(.81,.72,.47),vec3(.31,.65,.84),iridescence);
 		pigment_rgb*=.84+.085*key+.13*detail*coat*(seed-.5+lift-arc)+.062*mottled*detail;
+		pigment_rgb*=1.+margin*(.082*crescent+.124*ridges-.059*(1.-crescent));
+		pigment_rgb+=margin*lift*sheen*(.016+.028*key);
 		pigment_rgb*=1.-.33*seam*flank-.23*rim;
 		pigment_rgb=mix(pigment_rgb,vec3(dot(pigment_rgb,vec3(.24,.67,.09))),.092);
 		polish=clamp(polish*.71+.07+.07*(seed-.5)*detail,.26,.64);
 		glow*=.78;
-		glow+=incident*sheen*(.11*pow(spec,19.)+.34*pow(spec,97.)*(.36+lift*detail)+.053*rim)*(.36+.64*coat);
+		glow+=incident*sheen*(.091*pow(spec,14.)+.146*pow(spec,36.)*(.41+lift*detail)+.053*rim)*(.36+.64*coat);
 	}else{
 		pigment_rgb*=.75+.14*ray*fine+.076*tip;
 		float branches=abs(fract(2.*ribs+.14*sin(6.2*fin_uv.x))-.5);
+		float split=tip*(1.-smoothstep(.01,.14,branches))*fine;
+		pigment_rgb*=1.+.125*split-.068*tip*(1.-ray*fine);
 		glow+=incident*(.057*ray+.031*(1.-smoothstep(.01,.12,branches))*tip)*fine;
 		polish=.55+.17*tip;
 	}

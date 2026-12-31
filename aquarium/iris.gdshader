@@ -1,14 +1,20 @@
 shader_type spatial;
 uniform int kind;
 uniform vec3 iris_color:source_color;
-varying vec2 iris;
+instance uniform vec2 gaze=vec2(0.);
+varying vec3 globe;
 void vertex(){
-	iris=VERTEX.xy*2.;
+	globe=VERTEX*2.;
 }
 void fragment(){
+	// Inverse rotation of the unit sphere preserves the pupil near the rim.
+	vec3 surface=normalize(globe);
+	float cs=sqrt(max(.001,1.-dot(gaze,gaze)));
+	vec2 iris=surface.xy-gaze*(abs(surface.z)+dot(gaze,surface.xy)/(1.+cs));
 	float a=atan(iris.y,iris.x+.00001);
 	float r=length(iris);
 	float aa=clamp(fwidth(r)*.68,.012,.26);
+	float limbus=length(surface.xy);
 	float top=smoothstep(-.18,.31,iris.y+.06*cos(a*6.));
 	vec3 hue=iris_color;
 	if(kind>=0 && kind<=2) hue=kind==2?vec3(.03,.93,.47):vec3(.03,.81,1.);
@@ -27,7 +33,9 @@ void fragment(){
 	ring+=vec3(.19,.13,.048)*exp(-abs(r-pupil-.038)*35.);
 	vec3 ink=vec3(.003,.007,.012)+vec3(.008,.019,.033)*top;
 	vec3 color=mix(ink,ring,smoothstep(pupil-aa,pupil+aa,r));
-	color=mix(color,vec3(.009,.016,.023),smoothstep(.9-aa,.94+aa,r));
+	color=mix(color,vec3(.009,.016,.023),smoothstep(.87-aa,.99+aa,limbus));
+	float fringe=exp(-abs(r-pupil-.074)*18.)*(1.-smoothstep(.04,.13,aa));
+	color+=fringe*mix(vec3(.044,.028,.013),hue*.24,.5+.5*spoke);
 	vec3 lens=normalize(NORMAL+.24*VIEW);
 	float highlight=length(lens.xy-vec2(.21,.25));
 	float glint=1.-smoothstep(.023,.084+aa*.34,highlight);
@@ -38,9 +46,9 @@ void fragment(){
 	color*=1.+ring_mask*(striae-.5)*.51*(1.-smoothstep(.04,.16,aa));
 	vec3 eye_ray=reflect(-VIEW,NORMAL);
 	float strip=exp(-abs(eye_ray.y-.53)*44.)*exp(-3.7*abs(eye_ray.x+.23));
-	float lid=.56+.44*smoothstep(.0,.42,.88-iris.y);
+	float lid=.56+.44*smoothstep(.0,.42,.88-surface.y);
 	ALBEDO=color*lid+vec3(.69,.88,1.)*(glint+.24*arc+.54*strip);
-	ALBEDO+=vec3(.026,.048,.069)*smoothstep(.03,.32,eye_ray.y)*(1.-smoothstep(.55,1.,r));
+	ALBEDO+=vec3(.026,.048,.069)*smoothstep(.03,.32,eye_ray.y)*(1.-smoothstep(.55,1.,limbus));
 	ROUGHNESS=.25;
 	SPECULAR=.24;
 }

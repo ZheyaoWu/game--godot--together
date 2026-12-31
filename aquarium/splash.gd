@@ -1,15 +1,15 @@
 extends RefCounted
 
-static func at(parent,p,radius):
+static func at(parent,p,radius,quiet=false):
 	var effect=Node3D.new()
 	parent.add_child(effect)
 	effect.position=p
 	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color("c8fbff9a")
+	mat.albedo_color=Color("c8fbff55" if quiet else "c8fbff9a")
 	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness=.1
 	var tween=effect.create_tween().set_parallel()
-	for i in 8:
+	for i in (2 if quiet else 8):
 		var m=MeshInstance3D.new()
 		effect.add_child(m)
 		m.material_override=mat

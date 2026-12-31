@@ -201,43 +201,33 @@ func portrait():
 func _ready():
 	add_child(body)
 	body.position.z=.135
-	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.177,.126],[1.09,.153,.115],[1.18,.16,.133],[1.242,.166,.142],[1.302,.174,.115],[1.34,.163,.104],[1.37,.126,.088],[1.397,.078,.079]],"247771")
-	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
+	garment(body,[[.918,.177,.128],[.922,.191,.137],[.955,.185,.134],[.962,.176,.121]],"2e4254")
 	var kit=preload("res://field_models.gd")
-	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.056,.032,.011),"52473c",.61)
-	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.048,"f0bc9f",.041)
-	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.42,.086,.081],[1.435,.065,.065],[1.4352,.052,.052]],"28756f")
-	kit.hoop(body,Vector3(0,1.433,0),.067,.0034,"142527")
+	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.061,.033,.009),"d6a969",.64)
+	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.144),Vector3(.046,.02,.005),"21403e",.29)
+	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.043,"f0bc9f",.037)
+	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.412,.072,.073],[1.426,.066,.064],[1.427,.042,.042]],"28756f")
+	kit.hoop(body,Vector3(0,1.424,0),.066,.0034,"142527")
 	kit.shape(body,BoxMesh.new(),Vector3(0,1.38,-.096),Vector3(.013,.018,.006),"af895d",.77)
-	kit.bar(body,Vector3(0,1.38,-.1),Vector3(.008,1.349,-.117),.0036,"a98d63")
-	oval(body,Vector3(0,.89,0),Vector3(.37,.19,.25),"2e4254")
+	kit.bar(body,Vector3(0,1.38,-.1),Vector3(.006,1.35,-.104),.0036,"a98d63")
 	for pair in [[1.53,"e8aa83"],[1.632,"54392d"]]:
 		var h=oval(body,Vector3(0,pair[0],0),Vector3(.27,.25,.28),pair[1])
 		h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		head_proxies.append(h)
 	for side in [-1.,1.]:
 		for x in [.065,.158]:
-			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.2,2))),Vector3(.019,.051,.017),"273642").rotation.y=-side*asin(x/.2)
+			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.19,2))),Vector3(.014,.04,.013),"273642").rotation.y=-side*asin(x/.2)
 		var arm=joint(body,Vector3(side*.167,1.317,0))
-		garment(arm,[[-.326,.03,.038],[-.292,.052,.054],[-.231,.054,.059],[-.135,.055,.061],[-.045,.058,.067],[.015,.058,.061],[.036,.041,.048],[.044,.029,.03],[.048,.002,.002]],"32938a")
-		garment(arm,[[-.148,.055,.061],[-.145,.058,.064],[-.137,.058,.064],[-.136,.055,.061]],"c9e3da")
 		var elbow=joint(arm,Vector3(0,-.29,0))
 		elbow.rotation.x=.34
-		garment(elbow,[[-.257,.039,.04],[-.207,.047,.049],[-.089,.052,.056],[-.018,.054,.055],[.04,.034,.034]],"28756f")
 		garment(elbow,[[-.262,.034,.035],[-.255,.043,.043],[-.222,.046,.047],[-.219,.044,.044]],"eeb658")
 		kit.hoop(elbow,Vector3(0,-.242,0),.043,.002,"18312f")
-		arm.rotation.z=side*.158
+		arm.rotation.z=side*.166
 		var relaxed=joint(elbow,Vector3.ZERO)
 		grips.append(mitten(side))
 		preload("res://hand_mesh.gd").new().build(relaxed,side,false)
 		var leg=joint(body,Vector3(side*.104,.88,0))
-		garment(leg,[[-.442,.04,.052],[-.389,.081,.086],[-.274,.082,.091],[-.119,.097,.111],[.014,.093,.102],[.061,.054,.063]],"2e4254")
-		oval(leg,Vector3(side*.081,-.175,-.012),Vector3(.058,.153,.155),"364e60")
-		kit.bar(leg,Vector3(side*.105,-.149,-.07),Vector3(side*.105,-.149,.048),.007,"20333e")
-		oval(leg,Vector3(side*.11,-.16,-.012),Vector3.ONE*.017,"db9955")
 		var knee=joint(leg,Vector3(0,-.401,0))
-		garment(knee,[[-.35,.042,.047],[-.251,.048,.049],[-.23,.061,.062],[-.117,.081,.088],[0.,.073,.082],[.05,.032,.031]],"364e60")
-		oval(knee,Vector3(0,-.033,-.064),Vector3(.14,.156,.079),"2e4254")
 		var boot=joint(knee,Vector3(0,-.35,0))
 		var shoe=joint(boot,Vector3(0,.35,0))
 		footwear(shoe,[[-.465,-.051,-.051,.0002],[-.465,-.18,.073,.054],[-.457,-.195,.081,.06],[-.434,-.196,.082,.064],[-.429,-.193,.079,.06]],"342f31")
@@ -260,7 +250,56 @@ func _ready():
 				var cleat=kit.shape(shoe,BoxMesh.new(),Vector3(.023*s,-.47,.04-tread*.033),Vector3(.046,.014,.02),"282727")
 				cleat.rotation.y=s*.29
 		limbs.append([arm,leg,knee,side,boot,elbow,relaxed])
+	bind_suit()
 	add_child(foot)
+
+# One continuous garment, in an A pose. Each side has an upper limb,
+# lower limb and a half-rotation joint to preserve volume during flexion.
+var rig=Skeleton3D.new()
+var drivers=[]
+
+func add_joint(label,parent_index,rest,driver,half=false):
+	var index=rig.add_bone(label)
+	rig.set_bone_parent(index,parent_index)
+	rig.set_bone_rest(index,rest)
+	drivers.append([driver,half])
+	return index
+
+func bind_suit():
+	body.add_child(rig)
+	add_joint("Torso",-1,Transform3D.IDENTITY,null)
+	for pair in limbs:
+		var prefix="L" if pair[3]<0 else "R"
+		for parts in [[0,5,"Sleeve"],[1,2,"Leg"]]:
+			var upper=pair[parts[0]]
+			var lower=pair[parts[1]]
+			var label=prefix+parts[2]
+			var angle=pair[3]*.68 if parts[0]==0 else 0.
+			var bind=Transform3D(Basis(Vector3.BACK,angle),upper.position)
+			var parent_index=add_joint(label,0,bind,upper)
+			var distal=Transform3D(Basis.IDENTITY,lower.position)
+			add_joint(label+"End",parent_index,distal,lower)
+			add_joint(label+"Bend",parent_index,distal,lower,true)
+	rig.reset_bone_poses()
+	var suit=MeshInstance3D.new()
+	suit.name="TidalSuit"
+	suit.mesh=preload("res://mio_suit.res")
+	suit.skin=rig.create_skin_from_rest_transforms()
+	suit.material_override=ShaderMaterial.new()
+	suit.material_override.shader=preload("res://mio_suit.gdshader")
+	suit.skeleton=NodePath("..")
+	rig.add_child(suit)
+	# The map and equipment preview both finish hand IK before this pass.
+	process_priority=20
+	update_suit()
+
+func _process(_delta):
+	if is_visible_in_tree(): update_suit()
+
+func update_suit():
+	for i in range(1,drivers.size()):
+		var q=drivers[i][0].quaternion
+		rig.set_bone_pose_rotation(i,Quaternion.IDENTITY.slerp(q,.5) if drivers[i][1] else q)
 
 func step(fast,impact=0.):
 	footfall.emit(ground,fast)

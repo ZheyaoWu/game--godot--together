@@ -4,17 +4,18 @@ instance uniform bool studio = false;
 instance uniform bool still = false;
 
 void vertex() {
-	float cycle = mod(TIME+1.1, 4.7);
+	float cycle = mod(TIME+1.1, 8.7);
+	cycle = cycle>3.77 ? cycle-3.77 : cycle;
 	float blink = still ? 0.0 : smoothstep(0.0,0.079,cycle)*(1.0-smoothstep(0.089,0.205,cycle));
 	if (UV.y > 0.0) {
-		float u = clamp((abs(VERTEX.x)-0.0155)/0.0381,0.0,1.0);
-		float seam = 1.549+0.0035*u-0.0038*sin(PI*u);
+		float u = clamp((abs(VERTEX.x)-0.0154)/0.0396,0.0,1.0);
+		float seam = 1.549+0.0035*u-0.0041*sin(PI*u);
 		if (UV.y < 0.9) VERTEX.y -= blink*UV.y*0.013;
-		else VERTEX.y = mix(VERTEX.y,seam,blink*0.97);
+		else VERTEX.y = mix(VERTEX.y,seam,blink*0.971);
 	}
 	if (UV.x > 0.5 && UV.x < 1.5) {
 		float ends = 1.0-smoothstep(1.41,1.53,VERTEX.y);
-		VERTEX.x += ends*0.003*sin(TIME*2.2+VERTEX.z*23.0);
+		VERTEX.x += ends*0.0027*sin(TIME*2.2+VERTEX.z*23.0+VERTEX.x*7.0);
 	}
 }
 
