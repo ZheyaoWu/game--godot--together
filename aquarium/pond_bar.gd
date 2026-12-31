@@ -79,8 +79,8 @@ static func icon(parent,key,title,cb,pos,wide=42.,high=42.,captioned=false,accen
 	tex.size=Vector2.ONE*w
 	tex.position=Vector2(roundf((wide-w)*.5),9 if captioned else roundf((high-w)*.5))
 	tex.modulate=Color("113935" if accent else ("a7efd5" if captioned else "f5fff7"))
-	b.add_theme_stylebox_override("normal",surface("a6f2d2d9" if accent else ("d7fff512" if captioned else "102f30a0" if wide<=42 else "00000000"),13 if captioned else 21,"b5f9e571" if wide<=42 else "ffffff00"))
-	b.add_theme_stylebox_override("hover",surface("dbffd7ea" if accent else "176055cf",13 if captioned else 21,"beffebbc"))
+	b.add_theme_stylebox_override("normal",surface("a1edd4f0" if accent else ("d7fff51d" if captioned else "113c39cc" if wide<=42 else "00000000"),13 if captioned else 21,"96d0ba99" if wide<=42 else "ffffff00"))
+	b.add_theme_stylebox_override("hover",surface("dbffd7ea" if accent else "1a7268f5",13 if captioned else 21,"beffebde",3))
 	b.add_theme_stylebox_override("pressed",surface("8bd0b1" if accent else "357a68e0",13 if captioned else 21))
 	if captioned:
 		var l=words(b,title,0,34,wide,26,13,"f6f6df")

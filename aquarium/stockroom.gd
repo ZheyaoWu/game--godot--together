@@ -27,6 +27,8 @@ var boxes={}
 var pending=[]
 var destination
 var offsets={}
+var previous_page=-1
+var previous_scroll=0
 
 var sparkles=[]
 var net=false
@@ -125,6 +127,9 @@ func manage_pool():
 func open(group=Stock.MAIN,draw_now=true):
 	if shop.elapsed>=0 or shop.walking: return
 	if shade.visible: offsets[src]=list.scroll_vertical
+	if shop.page!=2:
+		previous_page=shop.page
+		previous_scroll=shop.grid.get_parent().scroll_vertical
 	src=group
 	shop.page=2
 	shop.modal.hide()
@@ -175,7 +180,10 @@ func close():
 	overlay.hide()
 	shade.hide()
 	picks.clear()
-	shop.show_page(-1)
+	var target_page=previous_page
+	previous_page=-1
+	shop.show_page(target_page)
+	if target_page>=0: shop.grid.get_parent().set_deferred("scroll_vertical",previous_scroll)
 
 func filter_changed(_id):
 	picks.clear()
@@ -531,12 +539,13 @@ func pick_one(uid):
 	hide_detail()
 
 func read_diary(uid):
-	hide_detail()
-	close()
+	# Keep the live selection and scroll position behind the diary.
+	shade.hide()
 	var d=shop.diary
 	d.breed.select(0)
 	d.scope.select(0)
 	d.open()
+	d.shade.visibility_changed.connect(shade.show,CONNECT_ONE_SHOT)
 	for i in d.selector.item_count:
 		if d.selector.get_item_metadata(i)==uid:
 			d.switch(i)

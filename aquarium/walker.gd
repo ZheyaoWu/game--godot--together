@@ -22,6 +22,15 @@ var grips=[]
 var carried=false
 var wet_pose=0.
 var action=0.
+var draw_time=0.
+
+func draw_tool():
+	draw_time=.31
+
+func tool_shift():
+	var lift=smoothstep(0.,.31,draw_time)
+	return Vector3(.021*sin(beat)*weight,-.183*lift-.009*weight*cos(beat*2.),.089*lift)
+
 # In tool coordinates the shaft points down -Z. The palm sits outside it,
 # four articulated fingers curl underneath and the thumb opposes them.
 func mitten(side):
@@ -64,21 +73,36 @@ func release_grips():
 		limbs[i][5].rotation=Vector3(.34,0.,0.)
 		limbs[i][0].rotation=Vector3.ZERO
 
+var hose=[]
+func follow_hose():
+	if hose.is_empty(): return
+	# Interpolate the moving end of the hose in torso coordinates.
+	var last=hose[0][1]
+	for i in hose.size():
+		var segment=hose[i][0]
+		var rest=hose[i][2]
+		var tip=rest.lerp(neck.transform*(rest-neck.position),smoothstep(0.,1.,(i+1.)/hose.size()))
+		segment.position=(last+tip)*.5
+		segment.scale.y=(last.distance_to(tip)+.001)/segment.mesh.height
+		if last!=tip: segment.quaternion=Quaternion(Vector3.UP,(tip-last).normalized())
+		last=tip
+
 var neck
 var lens
 var dive_mask=false
-func field_face(cam,wear):
-	carried=true
+func field_face(cam,wear,travel_kit=true):
+	carried=travel_kit and cam!=null
 	lens=cam
 	dive_mask=wear[1]!=0
-	neck=joint(body,Vector3(0,1.419,0))
+	neck=joint(body,Vector3(0,1.43,0))
 	var base=body.get_child_count()
 	preload("res://field_models.gd").kit(self,wear,true)
 	# Only the local lens excludes face, mask, hoses and tank. Observers see them.
-	cam.set_cull_mask_value(18,false)
+	if cam: cam.set_cull_mask_value(18,false)
 	for part in body.get_children().slice(base):
 		if not part is MeshInstance3D: continue
-		part.layers=1<<17
+		if cam: part.layers=1<<17
+		elif part.has_meta("eyelids"): part.set_instance_shader_parameter("studio",true)
 		if part.has_meta("headgear"):
 			var local=part.position
 			part.reparent(neck,false)
@@ -94,10 +118,10 @@ func oval(parent,p,size,color):
 	m.material_override.albedo_color=Color(color)
 	m.material_override.roughness=.84
 	m.material_override.metallic_specular=.16
-	if color in ["247771","32938a","28756f","2e4254","364e60","eeb658","c78336","342f31","795032"]:
+	if color in ["c9e3da","247771","32938a","28756f","2e4254","364e60","eeb658","c78336","342f31","795032"]:
 		var fabric=ShaderMaterial.new()
 		fabric.shader=preload("res://suit.gdshader")
-		var dyes={"247771":"235451","32938a":"254f4c","28756f":"1e4243","eeb658":"213133","c78336":"774e31","2e4254":"253441","364e60":"2c3e4b"}
+		var dyes={"247771":"216761","32938a":"276761","28756f":"235053","eeb658":"23393c","c78336":"774e31","2e4254":"253441","364e60":"2c3e4b"}
 		fabric.set_shader_parameter("dye",Color(dyes.get(color,color)))
 		fabric.set_shader_parameter("boot",color in ["c78336","342f31","795032"])
 		m.material_override=fabric
@@ -177,13 +201,13 @@ func portrait():
 func _ready():
 	add_child(body)
 	body.position.z=.135
-	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.177,.126],[1.09,.153,.115],[1.18,.167,.133],[1.242,.184,.142],[1.302,.197,.115],[1.34,.19,.104],[1.37,.142,.088],[1.397,.078,.079]],"247771")
+	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.177,.126],[1.09,.153,.115],[1.18,.16,.133],[1.242,.166,.142],[1.302,.174,.115],[1.34,.163,.104],[1.37,.126,.088],[1.397,.078,.079]],"247771")
 	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
 	var kit=preload("res://field_models.gd")
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.056,.032,.011),"52473c",.61)
-	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.053,"bf8768",.043)
-	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.42,.086,.081],[1.435,.075,.075],[1.4352,.052,.052]],"28756f")
-	kit.hoop(body,Vector3(0,1.433,0),.076,.0034,"142527")
+	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.008),.048,"f0bc9f",.041)
+	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.42,.086,.081],[1.435,.065,.065],[1.4352,.052,.052]],"28756f")
+	kit.hoop(body,Vector3(0,1.433,0),.067,.0034,"142527")
 	kit.shape(body,BoxMesh.new(),Vector3(0,1.38,-.096),Vector3(.013,.018,.006),"af895d",.77)
 	kit.bar(body,Vector3(0,1.38,-.1),Vector3(.008,1.349,-.117),.0036,"a98d63")
 	oval(body,Vector3(0,.89,0),Vector3(.37,.19,.25),"2e4254")
@@ -194,15 +218,15 @@ func _ready():
 	for side in [-1.,1.]:
 		for x in [.065,.158]:
 			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.2,2))),Vector3(.019,.051,.017),"273642").rotation.y=-side*asin(x/.2)
-		var arm=joint(body,Vector3(side*.197,1.30,0))
-		garment(arm,[[-.326,.03,.038],[-.292,.06,.062],[-.231,.063,.068],[-.135,.065,.07],[-.045,.071,.076],[.015,.071,.072],[.036,.047,.053],[.044,.029,.03],[.048,.002,.002]],"32938a")
-		garment(arm,[[-.148,.063,.071],[-.145,.068,.073],[-.137,.068,.073],[-.136,.065,.07]],"28756f")
+		var arm=joint(body,Vector3(side*.167,1.317,0))
+		garment(arm,[[-.326,.03,.038],[-.292,.052,.054],[-.231,.054,.059],[-.135,.055,.061],[-.045,.058,.067],[.015,.058,.061],[.036,.041,.048],[.044,.029,.03],[.048,.002,.002]],"32938a")
+		garment(arm,[[-.148,.055,.061],[-.145,.058,.064],[-.137,.058,.064],[-.136,.055,.061]],"c9e3da")
 		var elbow=joint(arm,Vector3(0,-.29,0))
 		elbow.rotation.x=.34
-		garment(elbow,[[-.257,.039,.04],[-.207,.047,.049],[-.089,.057,.062],[-.018,.064,.064],[.04,.034,.034]],"28756f")
+		garment(elbow,[[-.257,.039,.04],[-.207,.047,.049],[-.089,.052,.056],[-.018,.054,.055],[.04,.034,.034]],"28756f")
 		garment(elbow,[[-.262,.034,.035],[-.255,.043,.043],[-.222,.046,.047],[-.219,.044,.044]],"eeb658")
 		kit.hoop(elbow,Vector3(0,-.242,0),.043,.002,"18312f")
-		arm.rotation.z=side*.106
+		arm.rotation.z=side*.158
 		var relaxed=joint(elbow,Vector3.ZERO)
 		grips.append(mitten(side))
 		preload("res://hand_mesh.gd").new().build(relaxed,side,false)
@@ -345,6 +369,7 @@ func plant_leg(pair,stride,run,drop,bob):
 	pair[4].basis=(body.basis*thigh.basis*knee.basis).inverse()*foot_basis*Basis(Vector3.RIGHT,roll*(1.-climbing))
 
 func pose(dt,eye,heading,motion,wet,fast):
+	draw_time=maxf(0.,draw_time-dt)
 	var unit=scale.x
 	var distance=motion.length()/unit
 	var actual=distance/maxf(dt,.0001)
@@ -382,7 +407,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 	var tracking=flight and (distance<.00001 or changed or absf(motion.z)>.17*motion.length())
 	climbing=lerpf(climbing,1. if tracking else 0.,1.-exp(-dt*18.))
 	contact_weight*=exp(-dt*14.)
-	if wet: beat+=dt*4.42
+	if wet: beat+=dt*lerpf(2.1,4.6,weight)
 	elif rise==0. and tracking:
 		var phase=(eye.z-flight.START)/flight.RUN+.5
 		beat=phase*PI
@@ -412,17 +437,22 @@ func pose(dt,eye,heading,motion,wet,fast):
 	show()
 	wet_pose=lerpf(wet_pose,1. if wet else 0.,1.-exp(-dt*7.))
 	body.rotation.x=-wet_pose*(.83 if carried else 1.12)-(.043+.064*run)*weight*(1.-wet_pose)
-	body.rotation.z=.019*sin(beat)*weight-.036*action
-	if carried:
+	body.rotation.z=.019*sin(beat)*weight-.036*action+.025*wet_pose*sin(beat-.28)
+	if neck and lens:
 		var aim=clampf(lens.rotation.x-body.rotation.x,-.58,.71)
 		neck.rotation.x=lerpf(neck.rotation.x,aim*(.48 if dive_mask else .91),1.-exp(-dt*10.))
-		body.rotation.y=lerpf(body.rotation.y,-.127*action,1.-exp(-dt*11.))
+		body.rotation.y=lerpf(body.rotation.y,-.127*action+.044*weight*cos(beat),1.-exp(-dt*11.))
 		neck.rotation.y=-body.rotation.y
+		follow_hose()
 	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose)-.083*climbing,.135-.091*climbing)-body.basis.y*1.55
 	for pair in limbs:
 		var swing=cos(beat-.31)*weight*pair[3]
-		pair[0].rotation.z=pair[3]*.106
-		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
+		pair[0].rotation.z=pair[3]*.158
+		var stroke=sin(beat-.42)*pair[3]
+		var arm_swing=-swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
+		pair[0].rotation.x=lerpf(arm_swing,1.78+stroke*(.12+.38*weight),wet_pose)
+		pair[0].rotation.z+=pair[3]*wet_pose*(.21+.12*cos(beat))
+		pair[5].rotation.x=lerpf(.29+.15*run+.08*swing,.55-.22*stroke,wet_pose)
 		pair[4].rotation.x=bend+.21*weight*maxf(.0,cos(beat)*pair[3])
 		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92
 		pair[2].rotation.x=-2.*bend-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2
@@ -430,7 +460,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 			plant_leg(pair,stride,run,drop,bob)
 		if wet_pose>.01:
 			var kick=sin(beat+(.55 if pair[3]>0 else PI+.55))
-			pair[1].rotation.x=lerpf(pair[1].rotation.x,kick*.32*weight,wet_pose)
+			pair[1].rotation.x=lerpf(pair[1].rotation.x,kick*(.083+.28*weight),wet_pose)
 			pair[2].rotation.x=lerpf(pair[2].rotation.x,-.21-.34*maxf(.0,kick)*weight,wet_pose)
-			pair[4].rotation.x=lerpf(pair[4].rotation.x,-.63+.21*kick*weight,wet_pose)
+			pair[4].rotation.x=lerpf(pair[4].rotation.x,-.64+.19*sin(beat-.4)*pair[3]*(.28+.72*weight),wet_pose)
 	return offset

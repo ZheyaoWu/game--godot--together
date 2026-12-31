@@ -33,13 +33,13 @@ func setup_page():
 	var health=["health","检疫池",shop.switcher]
 	var breed=["heart","繁殖",shop.journal.heart]
 	if context:
-		var home=["back","回主缸",shop.nursery_btn if shop.nursery else shop.switcher]
+		var home=["back","回鱼缸房间" if shop.room_return else "回主缸",shop.nursery_btn if shop.nursery else shop.switcher]
 		var walk=["home","走进育苗室" if shop.nursery else "走进检疫室",shop.med.walk]
 		var grow=["expand","扩容",shop.upgrade_pool]
 		var manage=["tasks","批量管理",shop.storage.quick]
 		var mode=breed if shop.nursery else ["eye","切换全景",shop.med.overview]
 		var other=health if shop.nursery else brood
-		rebuild([["鱼房",home,walk,manage,grow],["管理",other,mode,warehouse,store]], [home,walk,mode,manage,grow,other,warehouse,store],["回主缸",home[2]])
+		rebuild([["鱼房",home,walk,manage,grow],["管理",other,mode,warehouse,store]], [home,walk,mode,manage,grow,other,warehouse,store],[home[1],home[2]])
 		return
 	var tasks=["tasks","新手任务",shop.guide.button]
 	var mail=["mail","生涯邮箱",shop.journal.inbox]

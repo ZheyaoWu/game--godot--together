@@ -38,7 +38,27 @@ func save(k,v):
 	cfg.set_value("options",k,v)
 	if cfg.save(PATH)!=OK: push_warning("无法保存设置")
 
+# Use the native tooltip's hit testing, translation, dismissal and screen bounds.
+func style_hint(node):
+	if node is PopupPanel and node.theme_type_variation=="TooltipPanel":
+		var skin=box("103e3bf7",9)
+		skin.set_border_width_all(1)
+		skin.border_color=Color("82b6a9")
+		skin.set_content_margin_all(8)
+		skin.content_margin_left=13
+		skin.content_margin_right=13
+		skin.shadow_size=0
+		node.add_theme_stylebox_override("panel",skin)
+	elif node is Label and node.theme_type_variation=="TooltipLabel":
+		node.add_theme_color_override("font_color",Color("fff8df"))
+		node.add_theme_font_size_override("font_size",15)
+		for item in node.get_parent().get_children(true):
+			if item is CanvasItem:
+				item.modulate.a=0.
+				item.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(item,"modulate:a",1.,.085).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 func _ready():
+	get_tree().node_added.connect(style_hint)
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	layer=110
 	cfg.load(PATH)
@@ -130,7 +150,7 @@ func place(p,n,x,y,w):
 	n.size=Vector2(w,36)
 	n.add_theme_font_size_override("font_size",17)
 	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]: n.add_theme_color_override(k,Color("164439"))
-	for k in ["normal","pressed","hover","focus"]: n.add_theme_stylebox_override(k,box("d2e6d5" if k=="normal" else "b7e88c",10))
+	for k in ["normal","pressed","hover","focus"]: n.add_theme_stylebox_override(k,box("d2e6d5" if k=="normal" else "98dfc9",10))
 	return n
 
 func label(p,t,x,y,w,size=17):

@@ -49,10 +49,10 @@ func feedback(b,down):
 		player.play()
 	if not b.is_inside_tree(): return
 	if b.has_meta("press_tween"): b.get_meta("press_tween").kill()
-	b.pivot_offset=b.size*.5+Vector2(0,22)
+	b.pivot_offset=b.size*.5
 	var tween=b.create_tween()
 	b.set_meta("press_tween",tween)
-	tween.tween_property(b,"scale",Vector2(.966,.92) if down else Vector2.ONE,.065 if down else .17).set_trans(Tween.TRANS_QUAD if down else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(b,"scale",Vector2(.979,.962) if down else Vector2.ONE,.065 if down else .125).set_trans(Tween.TRANS_QUAD if down else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func purchase():
 	if coins: coins.play()

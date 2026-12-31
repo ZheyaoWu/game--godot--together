@@ -90,7 +90,7 @@ func pose_net():
 	var follow=smoothstep(HIT,HIT+.38,t)
 	var lift=smoothstep(HIT+.22,HIT+.86,t)
 	var back=smoothstep(SWING-.42,SWING,t)
-	var idle=Vector3(.54,-.337+.016*sin(time*2.),-1.12)
+	var idle=Vector3(.54,-.337+.016*sin(time*2.),-1.12)+walker.tool_shift()*1.46
 	var start=idle.lerp(Vector3(.13,-.094,-.94),prepared)
 	var aim_point=cam.basis.inverse()*direction*reach
 	if intended and t<HIT:
@@ -985,6 +985,7 @@ func leave():
 	reopen.call_deferred()
 
 func reopen():
+	var saved_view=shop.room_return
 	var host=get_parent()
 	var scene=get_tree()
 	var replace=scene.current_scene==main
@@ -995,7 +996,10 @@ func reopen():
 	host.add_child(game)
 	if replace: scene.current_scene=game
 	for node in game.get_children():
-		if node is CanvasLayer and "journal" in node: node.journal.shade.hide()
+		if node is CanvasLayer and "journal" in node:
+			node.journal.shade.hide()
+			node.room_return=saved_view
+			if saved_view: node.return_to_room.call_deferred()
 	queue_free()
 
 func prepare_samples():

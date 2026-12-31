@@ -106,6 +106,7 @@ func choose(index):
 		return
 	clear()
 	grip_valid=false
+	r.walker.draw_tool()
 	mode=index
 	r.dip.equip(r,wear[9])
 	r.prepared=0.
@@ -437,7 +438,7 @@ func update(dt):
 	var lift=power if charging else (twitch*2. if phase!="fight" else .38+tension*.32)
 	gear.visible=mode!=3 or phase=="idle"
 	if mode==3 and gear.visible:
-		var top=r.cam.global_transform*Transform3D(Basis(Vector3.UP,PI*.5),Vector3(.15,-.19,-.39))
+		var top=r.cam.global_transform*Transform3D(Basis(Vector3.UP,PI*.5),Vector3(.15,-.19,-.39)+r.walker.tool_shift())
 		var grip=r.walker.hold(1,top)
 		gear.global_position=grip.origin-r.cam.global_basis*Vector3(.15,.45,0)
 		gear.global_basis=r.cam.global_basis
@@ -448,7 +449,7 @@ func update(dt):
 		var steer=duel.steering if fighting else 0.
 		var angle=Vector3(.105+lift*.61-.24*snap,.21+.15*lift-.38*steer,.042*sin(r.time*2.)+.19*steer)
 		var point=Vector3(.129+.022*sin(r.time*1.8),-.156+.037*lift,-.384+.082*lift-.084*snap)
-		var goal=Transform3D(Basis.from_euler(angle),point)
+		var goal=Transform3D(Basis.from_euler(angle),point+r.walker.tool_shift())
 		if grip_valid: goal=last_grip.interpolate_with(goal,1.-exp(-dt*(26. if phase=="fly" else 16.)))
 		last_grip=goal
 		grip_valid=true

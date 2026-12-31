@@ -78,11 +78,28 @@ func resume(selected):
 	show()
 	ui.show()
 	cam.make_current()
+	restore_view(selected,true)
+
+func restore_view(selected,capture):
+	var saved=shop.room_return
+	shop.room_return={}
 	look(selected)
-	overview()
+	if saved.is_empty() or saved.focus!=selected:
+		overview(capture)
+		return
+	feet=saved.feet
+	orbit=saved.orbit
+	radius=saved.radius
+	yaw=saved.yaw
+	tilt=saved.tilt
+	origin=saved.origin
+	cam.transform=saved.camera
+	cam.fov=saved.fov
+	if not orbit and saved.capture:
+		follow(true)
 
 func park():
-	MouseLook.reset()
+	if shop.room_return.is_empty(): MouseLook.reset()
 	following=false
 	if annex.shore.pools: annex.shore.pools.swash.stop()
 	if surf.stream: surf.stream_paused=true
@@ -131,6 +148,7 @@ func _ready():
 	suspend_main()
 	add_child(cam)
 	add_child(walker)
+	walker.field_face(cam,[0,0,0,0],false)
 	walker.scale=Vector3.ONE*6.8
 	cam.environment=main.env
 	cam.fov=50
@@ -156,6 +174,7 @@ func _ready():
 		tank.display_data=shop.snapshot(tier)
 		if progress: progress.text="正在布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()]
 		tank.set_meta("staged",true)
+		tank.process_mode=Node.PROCESS_MODE_DISABLED
 		add_child(tank)
 		await tank.portrait_ready
 		awake.append(tank.water)
@@ -257,8 +276,7 @@ func _ready():
 	var tip=shop.caption(shop.put(shortcuts,Label.new(),783,68,64,40),"Tab 切换\nAlt 按住",12,"25473c")
 	tip.tooltip_text="Tab 切换光标 · 按住 Alt 临时操作"
 	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
-	look(focus)
-	overview(not opening)
+	restore_view(focus,not opening)
 	await get_tree().process_frame
 	ui.add_child(nav)
 	nav.setup(self)
@@ -742,16 +760,21 @@ func _notification(what):
 		shop.write_state(shop.state)
 
 func back():
-	focus=int(shop.state.tier)
+	if destination.is_empty(): focus=int(shop.state.tier)
 	manage()
 
 func manage():
 	if leaving or not built or locked: return
 	shop.state.playtime=sky_time.playtime
-	if not shop.write_state(shop.state) or not shop.switch_to(focus):
+	var temporary=not destination.is_empty()
+	if not shop.write_state(shop.state) or (not temporary and not shop.switch_to(focus)):
 		error="保存失败，原缸已保留"
 		return
+	if temporary:
+		shop.room_return={"focus":focus,"feet":feet,"camera":cam.transform,"fov":cam.fov,
+			"orbit":orbit,"origin":origin,"radius":radius,"yaw":yaw,"tilt":tilt,
+			"capture":following or alt_return or nav.return_to_look}
 	follow(false)
 	leaving=true
-	if focus==int(shop.state.tier): park.call_deferred()
+	if temporary or focus==int(shop.state.tier): park.call_deferred()
 	else: shop.reload_view.call_deferred(destination)

@@ -57,9 +57,14 @@ func _ready():
 	offset_top=-286
 	offset_right=465
 	offset_bottom=286
-	add_theme_stylebox_override("panel",shop.style("f8efd9","ccad7d",24))
-	shop.caption(shop.put(self,Label.new(),18,12,246,48),"寻鱼之旅  /  装备室",21,"214640")
-	shop.caption(shop.put(self,money,570,12,201,48),"",18,"935929")
+	add_theme_stylebox_override("panel",shop.style("f6f2e6","abc4b7",22))
+	var title=shop.caption(shop.put(self,Label.new(),24,10,420,50),"寻鱼之旅   /   装备室",22,"184943")
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var divider=shop.put(self,ColorRect.new(),20,63,890,1)
+	divider.color=Color("c6d5c9")
+	divider.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	money.add_theme_stylebox_override("normal",shop.style("fff4d7","ecdbb7",18))
+	shop.caption(shop.put(self,money,592,15,176,39),"",18,"935929")
 	shop.btn(shop.put(self,Button.new(),788,13,120,45),"返回",close)
 	for i in SLOTS.size():
 		var left=i<4 or i==9
@@ -70,8 +75,8 @@ func _ready():
 	viewer=shop.put(self,TextureRect.new(),224,76,222,396)
 	viewer.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	viewer.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var drag=shop.put(self,Control.new(),224,76,222,396)
-	drag.mouse_default_cursor_shape=Control.CURSOR_MOVE
+	drag=shop.put(self,Control.new(),224,76,222,396)
+	drag.mouse_default_cursor_shape=Control.CURSOR_DRAG
 	drag.gui_input.connect(rotate_model)
 	drag.mouse_force_pass_scroll_events=false
 	var view=SubViewport.new()
@@ -84,6 +89,22 @@ func _ready():
 	viewer.add_child(view)
 	viewer.texture=view.get_texture()
 	var studio=Environment.new()
+	var backdrop=MeshInstance3D.new()
+	var wall=QuadMesh.new()
+	wall.size=Vector2(4,4)
+	var mat=StandardMaterial3D.new()
+	var gradient=GradientTexture2D.new()
+	gradient.gradient=Gradient.new()
+	gradient.gradient.colors=PackedColorArray([Color("618780"),Color("153938")])
+	gradient.fill=GradientTexture2D.FILL_RADIAL
+	gradient.fill_from=Vector2(.5,.39)
+	gradient.fill_to=Vector2(.5,.71)
+	mat.albedo_texture=gradient
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	backdrop.mesh=wall
+	backdrop.material_override=mat
+	camera.add_child(backdrop)
+	backdrop.position.z=-8.
 	studio.background_mode=Environment.BG_COLOR
 	studio.background_color=Color("194646")
 	studio.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
@@ -118,7 +139,7 @@ func _ready():
 		row.append(shop.btn(shop.put(self,Button.new(),x+11,y+72,222,37),"",buy.bind(j+1)))
 		offers.append(row)
 	shop.caption(shop.put(self,note,18,489,892,35),"",16,"42574a")
-	shop.caption(shop.put(self,Label.new(),18,526,892,31),"拖动旋转 · 滚轮近看 · 双击复位 · 每档永久解锁 · 面罩与供气数值仅用于游戏",15,"896943")
+	shop.caption(shop.put(self,Label.new(),18,526,892,31),"拖动旋转  ·  滚轮缩放  ·  双击复位 · 每档永久解锁 · 面罩与供气数值仅用于游戏",15,"896943")
 	select(0)
 
 func _unhandled_input(event):
@@ -130,8 +151,25 @@ func close():
 	shop.modal.show()
 	queue_free()
 
+var drag
+var player
+var gear
+var seconds=0.
+var ready_tool=0.
+var elapsed=0.
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: turning=0
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT: turning=0
+
+func _process(dt):
+	if not player or not is_visible_in_tree(): return
+	drag.mouse_default_cursor_shape=Control.CURSOR_CAN_DROP if turning else Control.CURSOR_DRAG
+	elapsed+=dt
+	if elapsed<.033 and not turning: return
+	seconds+=elapsed
+	ready_tool=maxf(0.,ready_tool-elapsed)
+	elapsed=0.
+	pose()
+	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func rotate_model(e):
 	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -153,7 +191,7 @@ func rotate_model(e):
 			turning=0
 			return
 		manual_angle=true
-		pivot.rotation.y=wrapf(pivot.rotation.y-e.relative.x*.016,-PI,PI)
+		pivot.rotation.y=wrapf(pivot.rotation.y+e.relative.x*lerpf(.012,.008,zoom_step/8.),-PI,PI)
 		pitch=clampf(pitch+e.relative.y*.007,-.36,.68)
 	else: return
 	frame_model()
@@ -169,18 +207,18 @@ func frame_model():
 			size_v=.87
 		2:
 			focus=Vector3(0,.11,-.124)
-			size_v=1.14
+			size_v=1.31
 		3: focus=Vector3(-.10,1.573,.055)
 		4,5:
-			focus=Vector3(.02,.68,-.60)
-			size_v=1.43 if choice==4 else 1.28
-		6,7: focus=Vector3(.215,.805,-.19)
+			focus=Vector3(.16,.92,-.34)
+			size_v=.48
+		6,7: focus=Vector3(.057,1.03,-.23)
 		8:
-			focus=Vector3(.31,.61,-.19)
-			size_v=.79
+			focus=Vector3(0,.817,-.31)
+			size_v=1.38
 		9:
-			focus=Vector3(.255,1.14,-.39)
-			size_v=1.17
+			focus=Vector3(.19,1.204,-.50)
+			size_v=1.59
 	camera.size=lerpf(2.05,size_v,t)
 	var center=(Vector3.UP*.89).lerp(pivot.basis*focus,t)
 	pivot.get_parent().render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -234,40 +272,61 @@ func inspect(j):
 	sample=Node3D.new()
 	pivot.add_child(sample)
 	if not manual_angle:
-		pivot.rotation.y=[-.28,2.45,-.67,-.52,-.08,-.15,-.84,-.84,-.31,-.28][choice]
+		pivot.rotation.y=[-.23,2.45,-.67,-.52,-.08,-.15,-.56,-.56,-.13,-.12][choice]
 		pitch=.35 if choice==2 else .077
 	frame_model()
-	var player=preload("res://walker.gd").new()
+	player=preload("res://walker.gd").new()
 	sample.add_child(player)
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
-	Art.kit(player,wear,true)
-	# A viewport drawn only on input must never freeze midway through a blink.
-	for part in player.body.get_children():
-		if part.has_meta("eyelids"):
-			part.set_instance_shader_parameter("still",true)
-	if choice==9:
-		var mesh=Node3D.new()
-		sample.add_child(mesh)
-		preload("res://dip_net.gd").build(mesh,j)
-		mesh.scale=Vector3.ONE*.49
-		mesh.position=Vector3(.255,1.14,-.39)
-		mesh.rotation.y=-.28
-		return
-	if choice<4 or not j: return
-	var gear=Node3D.new()
-	sample.add_child(gear)
-	gear.position=Vector3(.31,.81,-.19)
-	if choice in [6,7]:
-		gear.position.x=.215
-		Art.rod(gear,choice==7,j)
-		gear.rotation=Vector3(1.27,.2,.05)
-		gear.scale=Vector3.ONE*.55
-	elif choice==8:
-		Art.cage(gear,j)
-		gear.scale=Vector3.ONE*.59
-		gear.position.y=.48
-	else:
-		gear.position=Vector3(.02,.68,-.6)
-		gear.scale=Vector3.ONE*3.45
-		Art.bait(gear,choice==5,j)
+	player.field_face(null,wear)
+	gear=null
+	ready_tool=.26
+	if choice>=4 and (j or choice==9):
+		gear=Node3D.new()
+		player.add_child(gear)
+		match choice:
+			9:
+				preload("res://dip_net.gd").build(gear,j)
+				gear.scale=Vector3.ONE*.55
+				gear.rotation.y=-.29
+			6,7:
+				Art.rod(gear,choice==7,j)
+			8: Art.cage(gear,j)
+			4,5:
+				Art.bait(gear,choice==5,j)
+				var knot=Vector3(.071,.002,0) if choice==5 else Vector3.ZERO
+				Art.bar(gear,knot,Vector3(0,.206,0),.0013,"c4d9cb")
+				Art.bar(gear,Vector3(0,.206,-.06),Vector3(0,.206,.09),.017,"315958")
+	pose()
+
+func pose():
+	var breath=sin(seconds*2.13)
+	player.neck.rotation=Vector3(.018*breath,.029*sin(seconds*1.31),.013*breath)
+	player.body.rotation.x=.005*breath
+	player.body.position.y=.003*breath
+	player.follow_hose()
+	for pair in player.limbs:
+		if not player.grips[int(pair[3]>0)].visible:
+			pair[0].rotation.x=.047*pair[3]+.025*breath
+			pair[5].rotation.x=.23+.035*breath
+	if not gear: return
+	var bob=Vector3.UP*(.008*breath-.104*smoothstep(0.,.26,ready_tool))
+	var frame=player.global_transform
+	match choice:
+		9:
+			gear.position=Vector3(.19,1.299,-.563)+bob
+			preload("res://dip_net.gd").fit_grip(player,gear,player.to_global(Vector3(.227,1.015,-.237)+bob),frame.basis.y)
+		6,7:
+			var goal=Transform3D(Basis.from_euler(Vector3(.28+.015*breath,-.09,.04)),Vector3(.105,1.132,-.191)+bob)
+			gear.global_transform=player.hold(1,frame*goal)
+			var knob=gear.get_node("Crank").to_global(Vector3(-.115,-.066,0))
+			player.hold(0,Transform3D(gear.global_basis*Basis(Vector3.UP,-PI*.5),knob))
+		8:
+			var goal=Transform3D(Basis(Vector3.UP,PI*.5),Vector3(.15,1.044,-.325)+bob)
+			var hand=player.hold(1,frame*goal)
+			gear.global_transform=Transform3D(frame.basis,hand.origin-frame.basis*Vector3(.15,.45,0))
+			player.hold(0,Transform3D(hand.basis,gear.to_global(Vector3(-.15,.45,0))))
+		4,5:
+			var hand=player.hold(1,frame*Transform3D(Basis.IDENTITY,Vector3(.16,1.126,-.34)+bob))
+			gear.global_transform=hand.translated_local(Vector3.DOWN*.206)

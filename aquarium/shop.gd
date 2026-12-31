@@ -276,6 +276,8 @@ func enter_creek(local=false):
 	trip.local=local is bool and local
 	get_parent().get_parent().add_child(trip)
 
+# A temporary visit keeps only navigation data. Never roll inventory back.
+var room_return={}
 var gallery_cache
 var room_key
 func gallery_key():
@@ -287,6 +289,11 @@ func gallery_key():
 			keys.append([e.uid,e.inside,e.get("slot"),e.get("colors"),e.get("plumage"),e.get("cm")])
 	return hash(JSON.stringify(keys))
 
+# Run after the button callback so embarking on a trip can take ownership first.
+func return_to_room():
+	if room_return and page<0 and not walking and not viewing:
+		enter_room(room_return.focus)
+
 func enter_room(focus=-1):
 	if walking or preview or elapsed>=0 or garden.editing or feeding.selected>=0: return
 	if viewing:
@@ -297,7 +304,8 @@ func enter_room(focus=-1):
 		show_page(3,"无法保存当前鱼缸，请检查存储空间")
 		return
 	walking=true
-	var selected=int(state.tier) if focus<0 else focus
+	var selected=focus if focus in state.order else room_return.get("focus",int(state.tier))
+	if selected not in state.order: selected=int(state.tier)
 	if is_instance_valid(gallery_cache):
 		if room_key==gallery_key():
 			gallery_cache.resume(selected)
@@ -369,19 +377,31 @@ func caption(node,s,sz=17,c="26463d"):
 	return node
 
 func paint(b,on):
-	var normal = style("b4eb7b" if on else "fff4d9","76b949" if on else "dec8a3")
-	normal.border_width_bottom = 4
+	var accent=on and not b.text.is_empty()
+	var normal=style("16685e" if accent else ("cef1df" if on else "fffaf0"),"10554f" if on else "dacdb2",12)
+	var hover=style("217b70" if accent else "e1f5eb","79cbb5" if on else "78b4a4",12)
+	var pressed=style("10544e" if accent else "c8e7db","195d55" if on else "609d90",12)
+	var muted=style("eaece6","d1d8cd",12)
+	var ring=style("00000000","e6ad50",12)
+	for face in [normal,hover,pressed,muted,ring]:
+		face.set_border_width_all(1)
+		face.shadow_color=Color("173c3421")
+		face.shadow_offset=Vector2(0,2)
+		face.shadow_size=2
+	normal.border_width_bottom=2
+	hover.shadow_size=4
+	for face in [pressed,ring,muted]: face.shadow_size=0
+	ring.set_border_width_all(2)
 	b.add_theme_stylebox_override("normal",normal)
-	b.add_theme_stylebox_override("hover",style("d5ffa0","85be52"))
-	var pressed=style("a2d971" if on else "f3dfb9","619747" if on else "c4965b")
-	pressed.shadow_size=1
-	pressed.shadow_offset=Vector2.ZERO
-	pressed.border_width_top=3
-	pressed.border_width_bottom=1
+	b.add_theme_stylebox_override("hover",hover)
 	b.add_theme_stylebox_override("pressed",pressed)
-	b.add_theme_stylebox_override("disabled",style("e1e3dd","abb5b0"))
-	for key in ["font_color","font_pressed_color","font_hover_color","font_disabled_color","font_focus_color"]:
-		b.add_theme_color_override(key,Color("294731"))
+	b.add_theme_stylebox_override("hover_pressed",pressed)
+	b.add_theme_stylebox_override("disabled",muted)
+	b.add_theme_stylebox_override("focus",ring)
+	for key in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color","font_focus_color"]:
+		b.add_theme_color_override(key,Color("fffdf1" if accent else "214b45"))
+	b.add_theme_color_override("font_disabled_color",Color("5c7069"))
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 
 func btn(b,s,cb,on=false):
 	b.text = s
@@ -559,7 +579,7 @@ func _ready():
 	board.offset_right=465
 	board.offset_top=-286
 	board.offset_bottom=286
-	board.add_theme_stylebox_override("panel",style("fff8e6","e6c898",24))
+	board.add_theme_stylebox_override("panel",style("f6f2e6","abc4b7",22))
 	for i in 8:
 		tabs.append(btn(put(board,Button.new(),18+i*102,19,98,45),["常规商店","每日商店","我的仓库","设备","窗景","鱼食","繁殖设备","家具"][i],show_page.bind(i)))
 	btn(put(board,Button.new(),837,19,69,45),"关闭",show_page.bind(-1))
@@ -865,7 +885,9 @@ func show_page(p,msg=""):
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
-	if p<0: return
+	if p<0:
+		if room_return and not viewing: return_to_room.call_deferred()
+		return
 	sill_button.visible=p==7 and not viewing and not walking
 	equip_btn.visible=p in [0,1,3,8]
 	shop_footer.size.x=666 if equip_btn.visible else 902
@@ -1317,6 +1339,7 @@ func day_key():
 	return "sunrise-"+str(game_day())
 
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and room_return: room_return.capture=false
 	if not preview and not walking and what==NOTIFICATION_WM_CLOSE_REQUEST and state.has("playtime"):
 		if diary.is_inside_tree(): diary.save()
 		save_game()

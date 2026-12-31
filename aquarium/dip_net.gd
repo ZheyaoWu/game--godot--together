@@ -132,26 +132,30 @@ func equip(r,k):
 	focus=0.
 	if kind==k: return
 	kind=k
+	r.walker.draw_tool()
 	build(r.net,k)
 
 func handle(r,push,lift,shut):
 	var net=r.net
-	var shaft=net.get_node("Shaft")
-	var grip=net.get_node("Handle")
-	var joint=shaft.global_position
-	var at=r.cam.to_global(Vector3(.255-.08*push,-.202+.073*lift+.011*sin(r.time*2.2),-.462-.109*push))
-	var delta=joint-at
-	var facing=Basis.looking_at(delta.normalized(),r.cam.global_basis.y) if delta.length()>.001 else r.cam.global_basis
-	var held=r.walker.hold(1,Transform3D(facing,at))
-	var axis=joint-held.origin
-	if axis.length()>.001:
-		facing=Basis.looking_at(axis.normalized(),r.cam.global_basis.y)
-		held=r.walker.hold(1,Transform3D(facing,held.origin))
-	grip.global_transform=held
-	shaft.global_basis=Basis.looking_at((joint-held.origin).normalized(),r.cam.global_basis.y).scaled_local(Vector3(1,1,maxf(.001,joint.distance_to(held.origin))))
+	var at=r.cam.to_global(Vector3(.255-.08*push,-.202+.073*lift+.011*sin(r.time*2.2),-.462-.109*push)+r.walker.tool_shift())
+	fit_grip(r.walker,net,at,r.cam.global_basis.y)
 	if kind==4:
 		for side in [-1,1]: net.get_node("Wing"+str(side)).rotation.y=-side*1.14*(1.-shut)
 	if kind==5: net.get_node("Valve").position.y=.31*(1.-shut)
+
+static func fit_grip(player,net,at,up):
+	var shaft=net.get_node("Shaft")
+	var grip=net.get_node("Handle")
+	var joint=shaft.global_position
+	var delta=joint-at
+	var facing=Basis.looking_at(delta.normalized(),up) if delta.length()>.001 else player.global_basis
+	var held=player.hold(1,Transform3D(facing,at))
+	var axis=joint-held.origin
+	if axis.length()>.001:
+		facing=Basis.looking_at(axis.normalized(),up)
+		held=player.hold(1,Transform3D(facing,held.origin))
+	grip.global_transform=held
+	shaft.global_basis=Basis.looking_at((joint-held.origin).normalized(),up).scaled_local(Vector3(1,1,maxf(.001,joint.distance_to(held.origin))))
 
 static func strand(st,a,b,r,tint):
 	if a.distance_squared_to(b)<1e-10: return
@@ -177,6 +181,7 @@ func cycle(r):
 				r.say("装备室可解锁更多抄网")
 				return
 			kind=k
+			r.walker.draw_tool()
 			r.shop.state.outfit.wear[9]=k
 			build(r.net,k)
 			focus=0.

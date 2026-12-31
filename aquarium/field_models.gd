@@ -61,15 +61,21 @@ static func kit(w,e,portrait):
 		for side in [-1.,1.]:
 			for y in [1.021,.892+h]:
 				bar(b,Vector3(.082*side,y,.204),Vector3(.158*side,y,.059),.019,"293b42")
-			oval(b,Vector3(.123*side,1.173,-.074),Vector3(.128,.49,.155),"263642")
+			oval(b,Vector3(.118*side,1.173,-.091),Vector3(.081,.444,.118),"263642")
 			for y in [1.12,1.28]:
 				shape(b,BoxMesh.new(),Vector3(.118*side,y,-.145),Vector3(.065,.038,.018),"e3b349")
-		oval(b,Vector3(0,1.,-.115),Vector3(.36,.13,.114),"25343d")
+		oval(b,Vector3(0,1.,-.115),Vector3(.331,.083,.092),"25343d")
+		shape(b,BoxMesh.new(),Vector3(0,1.,-.162),Vector3(.074,.042,.012),"b2c3c0",.6)
+		shape(b,BoxMesh.new(),Vector3(0,1.,-.17),Vector3(.057,.026,.007),"243842")
+		for side in [-1,1]:
+			bar(b,Vector3(.118*side,1.27,-.137),Vector3(.104*side,1.342,-.103),.022,"263642")
+			bar(b,Vector3(.104*side,1.342,-.103),Vector3(.104*side,1.388,0),.023,"263642")
+			bar(b,Vector3(.104*side,1.388,0),Vector3(.078*side,1.301,.183),.022,"263642")
 		# Face hardware crosses the first-person near plane. Show it only on a clothed portrait or an observer layer.
 		if portrait:
 			var last=Vector3(0,1.+h,.207)
 			var hose=Curve3D.new()
-			for q in [last,Vector3(.157,1.383,.169),Vector3(.246,1.259,-.103),Vector3(.165,1.214,-.211),Vector3(.071,1.391,-.176),Vector3(0,1.458,-.144)]:
+			for q in [last,Vector3(.157,1.383,.169),Vector3(.246,1.259,-.103),Vector3(.165,1.214,-.211),Vector3(.071,1.391,-.176),Vector3(0,1.487,-.145)]:
 				hose.add_point(q)
 			for j in range(1,hose.point_count-1):
 				var tangent=(hose.get_point_position(j+1)-hose.get_point_position(j-1))*.16
@@ -77,10 +83,14 @@ static func kit(w,e,portrait):
 				hose.set_point_out(j,tangent)
 			for i in range(1,33):
 				var q=hose.sample_baked(hose.get_baked_length()*i/32.,true)
-				bar(b,last,q,.012,"243437")
+				var tube=bar(b,last,q,.009,"243437")
+				if i>=24: w.hose.append([tube,last,q])
 				last=q
-			oval(b,last,Vector3(.087,.072,.046),"29343e")
-			oval(b,last+Vector3.FORWARD*.02,Vector3(.048,.048,.017),"b0c5c2")
+			var mouth=b.get_child_count()
+			oval(b,last,Vector3(.073,.062,.06),"29343e")
+			hoop(b,last+Vector3.FORWARD*.027,.024,.003,"b9c5c6").rotation.x=PI*.5
+			oval(b,last+Vector3.FORWARD*.026,Vector3(.044,.044,.017),"b0c5c2")
+			for piece in b.get_children().slice(mouth): piece.set_meta("headgear",true)
 		oval(b,Vector3(-.15,1.083,-.165),Vector3(.061,.061,.022),"e5edce")
 		var gauge=Vector3(-.15,1.083,-.178)
 		hoop(b,gauge,.031,.003,"b9c5c6").rotation.x=PI*.5
@@ -99,27 +109,27 @@ static func kit(w,e,portrait):
 		var last=Vector3.ZERO
 		for j in 17:
 			var a=lerpf(-1.86,1.86,j/16.)
-			var at=Vector3(.111*sin(a),1.553+.013*cos(a),.025+.149*cos(a))
+			var at=Vector3(.115*sin(a),1.555+.008*cos(a),.012+.127*cos(a))
 			if j: bar(b,last,at,.011,"22323a")
 			last=at
 		oval(b,Vector3(0,1.52,-.128),Vector3(.049,.066,.047),"21353c")
-		var width=.045+.002*e[0]
+		var width=.042+.002*e[0]
 		for side in [-1.,1.]:
-			var p=Vector3(side*.048,1.552,-.119)
+			var p=Vector3(side*.044,1.554,-.126)
 			for j in 3:
-				var rim=hoop(b,p+Vector3.FORWARD*j*.01,width-.002*j,.011-j*.002,COLORS[e[0]] if j==1 else "192b31")
+				var rim=hoop(b,p+Vector3.FORWARD*j*.01,width-.002*j,.009-j*.002,COLORS[e[0]] if j==1 else "192b31")
 				rim.rotation.x=PI*.5
 				rim.scale=Vector3(1.,1.04,.743)
 			var lens=oval(b,p+Vector3.FORWARD*.018,Vector3(width*1.72,.062,.009),"358c9b",.18)
 			lens.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			lens.material_override.albedo_color=Color("3d8a9966")
+			lens.material_override.albedo_color=Color("55b0bb44")
 			lens.material_override.clearcoat_enabled=true
 			lens.material_override.clearcoat=.84
 			lens.material_override.roughness=.18
 			lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			shape(b,BoxMesh.new(),p+Vector3(.052*side,.0,.056),Vector3(.019,.031,.108),"26353a")
+			shape(b,BoxMesh.new(),p+Vector3(.058*side,.0,.056),Vector3(.018,.027,.113),"26353a")
 			bar(b,p+Vector3(.057*side,0,.012),p+Vector3(.065*side,0,.012),.008,"b9c5c6")
-			oval(b,p+Vector3(-.014,.012,-.023),Vector3(.018,.002,.002),"a1c4c4")
+			oval(b,p+Vector3(-.014,.012,-.023),Vector3(.021,.003,.003),"a1c4c4")
 	if portrait and e[3]:
 		if not e[0]:
 			var band=hoop(b,Vector3(0,1.596,.018),.13,.008,"2b353d")
@@ -134,10 +144,35 @@ static func kit(w,e,portrait):
 	for part in b.get_children().slice(headgear): part.set_meta("headgear",true)
 	if e[2]:
 		for pair in w.limbs:
-			oval(pair[2],Vector3(0,-.405,-.243),Vector3(.2,.063,.39+.08*e[2]),COLORS[e[2]])
-			for side in [-1.,1.]:
-				bar(pair[2],Vector3(side*.029,-.377,-.163),Vector3(side*.044,-.383,-.36-.034*e[2]),.004,"a1bab5")
-				bar(pair[2],Vector3(side*.062,-.394,-.09),Vector3(side*.079,-.396,-.355-.04*e[2]),.011,"203d46")
+			fin(pair[4],e[2])
+
+static func fin(boot,level):
+	var color=COLORS[level]
+	var web=SurfaceTool.new()
+	web.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge=[Vector3.ZERO,Vector3.ZERO]
+	for j in 13:
+		var v=j/12.
+		for i in 11:
+			var u=i*.2-1.
+			var width=lerpf(.054,.094,smoothstep(.0,.82,v))
+			var p=Vector3(u*width,-.071-.025*v+.022*u*u+.019*sin(PI*v),-.104-(.278+.052*level)*v-.039*u*u*pow(v,5.))
+			web.add_vertex(p)
+			if i>0 and j>0:
+				var k=11*j+i
+				for ix in [k-12,k-11,k,k,k-1,k-12]: web.add_index(ix)
+			if i==0 or i==10:
+				var side=int(i==10)
+				if j>0: bar(boot,edge[side],p,.0065-.002*v,"203d46" if j<12 else "e3b14f")
+				edge[side]=p
+	web.generate_normals()
+	var blade=shape(boot,web.commit(),Vector3.ZERO,Vector3.ONE,color)
+	blade.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+	oval(boot,Vector3(0,-.066,-.133),Vector3(.145,.092,.197),"233d46")
+	for side in [-1.,1.]:
+		bar(boot,Vector3(side*.058,-.054,-.132),Vector3(side*.059,-.011,.032),.011,color)
+		oval(boot,Vector3(side*.062,-.038,-.083),Vector3(.019,.032,.039),"e3b14f")
+	bar(boot,Vector3(-.061,-.012,.042),Vector3(.061,-.012,.042),.014,"203d46")
 
 # Integrate equal length sections from the handle. Guides use each section's frame.
 static func flex(parent,end,bend):
@@ -220,6 +255,12 @@ static func rod(parent,spin,level):
 		bar(parent,Vector3.ZERO,Vector3(0,-.109,-.04),.017,"a8b3bb")
 		bar(parent,Vector3(0,-.105,.015),Vector3(0,-.105,-.127),.053,"313f45")
 		for z in [-.044,-.11]: bar(parent,Vector3(0,-.105,z),Vector3(0,-.105,z-.014),.061,"e2b55a")
+	var cap=Vector3(0,-.105,-.128)
+	hoop(parent,cap,.035,.0023,"d5dfe0").rotation.x=PI*.5
+	for j in 6:
+		var spoke=Vector3.RIGHT.rotated(Vector3.FORWARD,j*PI/3.)
+		bar(parent,cap+spoke*.014,cap+spoke*.032,.0024,"758a92")
+	bar(parent,cap,cap+Vector3.FORWARD*.012,.014,"cea151",.011)
 	return end
 
 static func cage(parent,level):
