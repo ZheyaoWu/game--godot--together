@@ -13,7 +13,9 @@ void vertex(){
 	// More rings on the primary trunks let roots flare and bends meet the side branches.
 	if(data.w>.5 && data.y<.5){
 		float foot=1.-smoothstep(-.5,-.39,VERTEX.y);
-		VERTEX.xz*=1.+.44*foot+.026*sin(VERTEX.y*26.+data.x*7.);
+		float theta=atan(VERTEX.z,VERTEX.x);
+		float ridge=sin(theta*7.+data.x+VERTEX.y*3.)+.55*sin(13.*theta-VERTEX.y*11.);
+		VERTEX.xz*=1.+.44*foot+.033*sin(VERTEX.y*26.+data.x*7.)+ridge*(.034+.14*foot);
 	}
 	stem=VERTEX;
 	pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -77,24 +79,36 @@ void fragment(){
 	float open=grain(plane*.51)*.65+grain(plane*2.7)*.35;
 	float light=smoothstep(.48,.71,open+.056*dap);
 	vec3 c=mix(vec3(.031,.023,.018),vec3(.135,.094,.061),data.x);
-	float bark=dot(stem.xz,vec2(78.,43.))+sin(12.*stem.y+stem.x*26.)*1.65;
-	bark+=.85*cos(31.*stem.y+5.*stem.x)+.44*sin(68.*stem.y+20.*stem.z);
-	float groove=sin(bark)+.45*sin(bark*2.71+stem.y*16.);
-	float fissure=sin(bark*2.85+sin(stem.y*13.+stem.x*28.)*2.7);
-	float cracks=grain(vec2((stem.x+stem.z)*128.,stem.y*15.));
-	float ridges=grain(vec2(57.*stem.x+38.*stem.z+cracks*.88,stem.y*4.));
-	c*=.34+.43*cracks+.57*ridges+.16*groove-.31*smoothstep(.89,1.4,groove)+.083*fissure;
-	float moss=smoothstep(.58,1.38,groove+.48*dap+fissure*.32)*(1.-smoothstep(2.,6.,pt.y+5.8));
-	c=mix(c,vec3(.063,.116,.023),moss*.66);
 	if(data.y>.5){
-		c=mix(vec3(.009,.038,.022),vec3(.193,.282,.065),data.x*data.x);
-		float tuft=sin(pt.x*13.7+sin(pt.z*9.))+sin(13.*pt.y+pt.z*11.);
-		c*=COLOR.rgb*(.72+.27*smoothstep(.1,1.,tuft));
-		if(data.w>.5) c*=.51+.7*smoothstep(.0,.64,length(stem));
+		c=mix(vec3(.008,.03,.016),vec3(.176,.273,.066),data.x*data.x);
+		float tuft=grain(pt.xz*2.+pt.y*vec2(.68,.23));
+		c*=COLOR.rgb*(.52+.63*tuft);
+		if(UV.y>0.){
+			float rib=(1.-smoothstep(.013,.078,abs(UV.x)))*step(.001,UV.y);
+			float thin=smoothstep(.41,.87,abs(UV.x));
+			float visible=1.-smoothstep(.042,.46,fwidth(UV.x));
+			c*=.42+.89*smoothstep(.0,.64,length(stem));
+			c*=1.+visible*(.55*rib+.38*thin+.15*grain(UV*vec2(9.,17.)));
+			c+=vec3(.051,.068,.013)*(.22+.86*light)*max(0.,-n.z)*day;
+		}
+	}else if(data.z<.2){
+		vec2 bark=vec2(dot(stem.xz,vec2(48.,31.)),pt.y*.93);
+		float bend=grain(bark*vec2(.39,1.2))+grain(bark*.92)*.38;
+		bark.x+=3.*bend+.17*sin(pt.y*3.6);
+		float gap=abs(grain(bark)-.51);
+		float hair=grain(bark*vec2(4.2,3.4));
+		float scab=grain(vec2(bark.x*1.46,pt.y*7.)*.96);
+		float cut=1.-smoothstep(.006,.095,gap+.061*hair);
+		float lip=smoothstep(.06,.11,gap)*(1.-smoothstep(.12,.19,gap));
+		float worn=grain(vec2(73.*(stem.x-stem.z),pt.y*14.7)+bend*8.);
+		c*=max(.06,.045+.55*scab+.41*hair+.31*bend-.41*cut+.18*lip+.55*worn);
+		float moss=smoothstep(.52,.82,scab*.23+grain(pt.xy*1.16+pt.z)*.65+.22*hair);
+		c=mix(c,vec3(.06,.10,.021)*(.43+hair),moss*(1.-smoothstep(1.,12.,pt.y+6.))*.71);
+		c+=vec3(.085,.098,.067)*smoothstep(.83,.945,.54*hair+.46*scab);
 	}
 	if(data.z>.5) c=mix(vec3(.51,.61,.085),vec3(.96,.44,.045),data.x);
 
-	c*=.23+.56*sun+.82*light;
+	c*=.16+.47*sun+1.06*light;
 	c+=vec3(.47,.48,.21)*light*sun*.04;
 	c*=mix(vec3(.085,.15,.37),vec3(1.,.97,.78),day);
 	c*=mix(vec3(1.),vec3(1.29,.79,.41),gold);
@@ -109,6 +123,6 @@ void fragment(){
 	float gap=pt.x+pt.y*.56+.18*sin(.77*TIME+pt.z);
 	float shafts=pow(max(0.,sin(.97*gap+sin(gap*.47))),6.);
 	shafts*=.59+.41*cos(gap*5.32);
-	c+=vec3(.21,.183,.10)*shafts*.18*day*(1.-rain)*smoothstep(10.,30.,outside);
+	c+=vec3(.21,.183,.10)*shafts*.098*day*(1.-rain)*smoothstep(10.,30.,outside);
 	ALBEDO=c*(1.-.32*quiet);
 }

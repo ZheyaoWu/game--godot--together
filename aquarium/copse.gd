@@ -8,7 +8,8 @@ static func spray(kind):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var detailed=kind<4
-	var forks=[19,21,18,20,12,10,9][kind]
+	var shaped=detailed or kind==6
+	var forks=[18,19,17,18,12,10,7][kind]
 	var pairs=7 if detailed else (5 if kind==4 else 4)
 	for j in forks:
 		var a=j*2.4+rng.randf_range(-.49,.49)
@@ -22,18 +23,18 @@ static func spray(kind):
 		for i in range(1,pairs+1):
 			var t=float(i)/pairs
 			var p=reach*t+Vector3.UP*lift*sin(t*PI)
-			var w=side*(.005-.0035*t)
-			if detailed:
-				st.set_color(Color(.244,.138,.084))
-				st.set_normal(Vector3.UP)
-				for pt in [last-w,p-w,p+w,last-w,p+w,last+w]: st.add_vertex(pt)
+			var w=side*(.0041-.0034*t)
+			st.set_uv(Vector2.ZERO)
+			st.set_color(Color(.244,.138,.084))
+			st.set_normal(Vector3.UP)
+			for pt in [last-w,p-w,p+w,last-w,p+w,last+w]: st.add_vertex(pt)
 			last=p
 			for signum in [-1.,1.]:
 				var d=out.rotated(Vector3.UP,signum*rng.randf_range(.36,1.31))
-				var length_x=rng.randf_range(.075,.165)*(1. if detailed or kind==6 else 1.46)
+				var length_x=rng.randf_range(.064,.129)*(1. if shaped else 1.35)
 				var dir=(d+Vector3.UP*rng.randf_range(-.83,.51)).normalized()
 				var across=dir.cross(Vector3.UP).normalized().rotated(dir,rng.randf_range(-1.3,1.3))
-				var m=length_x*[.33,.245,.42,.36,.431,.46,.37][kind]
+				var m=length_x*[.32,.231,.37,.285,.29,.32,.292][kind]
 				var end=p+dir*length_x
 				var rib=p.lerp(end,.54)+Vector3.UP*m*.32
 				var n=across.cross(dir).normalized()
@@ -42,15 +43,34 @@ static func spray(kind):
 				var tint=Color(value,value,value)
 				st.set_color(tint)
 				st.set_normal(normal)
-				if detailed:
+				if shaped:
+					var camber=sin(a*13.+p.y*154.+signum)
+					var spine=rib+n*m*.19*camber
+					var base_n=(normal+dir*.26).normalized()
+					var tip_n=(normal-dir*.37).normalized()
 					for edge in [-1.,1.]:
-						var shoulder=p.lerp(end,.31)+across*m*edge
-						var far=p.lerp(end,.72)+across*m*.81*edge
-						for pt in [p,shoulder,rib,shoulder,far,rib,rib,far,end]:
-							st.add_vertex(pt)
+						var lip=across*edge-n*.24
+						var shoulder=p.lerp(end,.31)+lip*m*(.89+.1*camber)
+						var far=p.lerp(end,.675)+lip*m*(.83-.12*camber)
+						var wing=(normal+across*edge*.36).normalized()
+						var verts=[p,shoulder,spine,far,end]
+						var ns=[base_n,wing,normal,wing,tip_n]
+						var coords=[Vector2(0,.02),Vector2(edge,.31),Vector2(0,.54),Vector2(edge,.675),Vector2(0.,1.)]
+						for k in [0,1,2,1,3,2,2,3,4]:
+							st.set_normal(ns[k])
+							st.set_uv(coords[k])
+							st.add_vertex(verts[k])
 				else:
-					for pt in [p,rib+across*m,end,p,end,rib-across*m]:
-						st.add_vertex(pt)
+					# Rounded shoulders on the smaller crown clusters.
+					var wing=across*m
+					var shape=[p,p.lerp(end,.27)+wing*.89,p.lerp(end,.68)+wing*.76,
+						p.lerp(end,.27)-wing*.84,p.lerp(end,.68)-wing*.8,end]
+					var uv=[Vector2(0,.01),Vector2(.89,.27),Vector2(.76,.68),
+						Vector2(-.84,.27),Vector2(-.8,.68),Vector2(0,1.)]
+					for k in [0,1,3,1,2,3,3,2,4,2,5,4]:
+						st.set_uv(uv[k])
+						st.set_normal((normal+across*uv[k].x*.41).normalized())
+						st.add_vertex(shape[k]+Vector3.UP*.21*m*sin(PI*uv[k].y))
 	st.index()
 	sprays[kind]=st.commit()
 	return sprays[kind]
@@ -78,7 +98,7 @@ func plant(p,h,tree,far=false):
 		limb(root,elbow,h*.055)
 		limb(elbow,top,h*.032)
 	var count=(9 if far else 15) if tree else (6 if far else 10)
-	var breadth=r.randf_range(.26,.46)
+	var breadth=r.randf_range(.26,.46)*(1.+.19*sin(p.x*1.71))
 	for j in count:
 		var a=j*2.4+p.z+r.randf_range(-.33,.33)
 		var t=float(j)/count
@@ -90,7 +110,7 @@ func plant(p,h,tree,far=false):
 		limb(start,knuckle,h*(.021 if tree else .032))
 		limb(knuckle,tip,h*.012)
 		var c=tint.lerp(Color("b6bb63"),r.randf_range(.01,.16)+t*.31)
-		var size=Vector3(.37,.29,.42)*h*r.randf_range(.87,1.28)
+		var size=Vector3(.36,.27,.41)*h*r.randf_range(.87,1.28)
 		if not tree: size*=1.51
 		if far:
 			cluster(tip,size*1.28,c,j%2+4)
@@ -103,7 +123,7 @@ func plant(p,h,tree,far=false):
 				var mid=fork.lerp(twig,.58)+Vector3.UP*.03*h
 				limb(fork,mid,h*.008)
 				limb(mid,twig,h*.004)
-				cluster(twig,size*.71,c.lightened(r.randf_range(-.09,.09)),(kind+j%2)%4)
+				cluster(twig,size*(.69+.13*cos(j+k*2.)),c.lightened(r.randf_range(-.09,.09)),(kind+j%2)%4)
 			cluster(knuckle.lerp(tip,.4),size*.93,c.darkened(.19),kind)
 
 func bake(parent,mat):
@@ -111,7 +131,7 @@ func bake(parent,mat):
 	trunk.height=1.
 	trunk.bottom_radius=.61
 	trunk.top_radius=.32
-	trunk.radial_segments=7
+	trunk.radial_segments=11
 	trunk.rings=1
 	for i in 7:
 		var entries=branches if i==6 else groups[i]

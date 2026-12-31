@@ -52,10 +52,17 @@ void fragment(){
 		col=mix(col,col*vec3(.67,.95,1.13),.36*patch);
 	}else if(grove && leaf>.5){
 		float back=pow(max(0.,1.-abs(dot(normalize(n),normalize(CAMERA_POSITION_WORLD-p)))),3.);
-		col*=.48+.79*patch+.14*back;
+		float vein=(1.-smoothstep(.025,.09,abs(UV.x)))*step(.001,UV.y);
+		float thin=smoothstep(.57,.93,abs(UV.x));
+		float detail=1.-smoothstep(.07,.47,fwidth(UV.x));
+		float mottled=grain(land*2.6);
+		float gaps=smoothstep(.42,.68,shade*.67+.33*mottled);
+		col*=.31+.56*patch+.17*back+.52*gaps;
+		col*=1.+detail*(.28*vein+.23*thin);
+		col+=vec3(.053,.066,.006)*gaps*sun*sun;
 		col+=tint*vec3(.3,.22,.064)*sun*patch;
 	}else if(grove){
-		float grainline=grain(vec2(47.*(p.x+p.z),p.y*3.));
+		float grainline=grain(vec2(47.*(p.x+p.z)+grain(p.xy*7.)*2.,p.y*3.));
 		col*=.44+.39*grainline+.25*patch;
 	}else if(meadow || forest){
 		col*=.47+.62*patch;

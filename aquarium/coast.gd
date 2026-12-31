@@ -342,6 +342,7 @@ func tide(phase,day,gold,rain):
 		mat.set_shader_parameter("rain",rain)
 	if lamp and not lamp.has_meta("manual"): lamp.light_energy=3.8-3.1*day
 	if cape:
+		cape.material.set_shader_parameter("sun_dir",Vector3(dir.x*2.1,.31+dir.y*3.8,.41).normalized())
 		cape.material.set_shader_parameter("day",day)
 		cape.material.set_shader_parameter("gold",gold)
 		cape.material.set_shader_parameter("rain",rain)

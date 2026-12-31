@@ -4,6 +4,18 @@ uniform float day;
 uniform float gold;
 uniform float rain;
 uniform float quiet;
+uniform float sun_x=0.;
+float rand2(vec2 a){
+	vec3 k=fract(a.xyx*vec3(.1031,.11369,.13787));
+	k+=dot(k,k.yzx+19.19);
+	return fract((k.x+k.y)*k.z);
+}
+float grain(vec2 u){
+	vec2 id=floor(u), r=fract(u);
+	r=r*r*(3.-2.*r);
+	return mix(mix(rand2(id),rand2(id+vec2(1,0)),r.x),mix(rand2(id+vec2(0,1)),rand2(id+vec2(1)),r.x),r.y);
+}
+
 varying vec3 pos;
 varying vec3 local;
 varying vec3 norm;
@@ -65,6 +77,30 @@ void fragment(){
 		float matrix=smoothstep(.17,.94,band)*window*step(.47,info.b);
 		c+=led*led_level*(.018+.105*vertical+.21*matrix+.062*pulse*window);
 	}
+	// Reflected skyline follows the eye. Give each pane a small variation of tilt.
+	if(info.a<.24 && abs(n.y)<.5){
+		vec3 view_dir=normalize((INV_VIEW_MATRIX*vec4(-VIEW,0.)).xyz);
+		vec3 ray=reflect(view_dir,n);
+		float face=abs(n.z)>.5?ray.x:ray.z;
+		float azimuth=face*14.+(fac-.5)*.127+info.r*.41;
+		float elevation=ray.y+fac*.018;
+		float roof=hash(vec2(floor(azimuth),1.))*.204-.07;
+		float reveal_sky=smoothstep(roof-.012,roof+.014,elevation);
+		float cloud=grain(vec2(face*8.,elevation*28.));
+		vec3 sky_tint=mix(vec3(.22,.36,.54),vec3(.74,.83,.87),cloud);
+		vec3 reflected=mix(vec3(.038,.081,.13)*(.61+strip*.5),sky_tint,reveal_sky);
+		float storey=smoothstep(-43.,6.,pos.y);
+		float facing=clamp(.53*n.z+sun_x*n.x,0.,1.);
+		float pool=grain(vec2(pos.x*.024+pos.z*.019,pos.y*.031));
+		float shadow=.38+.59*storey+.24*smoothstep(.38,.62,pool);
+		float glass_type=info.b>.53?.79:.52;
+		float blinds=step(.71,fac)*smoothstep(.2,.62,fract(uv.y));
+		vec3 pane=mix(reflected*(.81+.23*fac),vec3(.54,.52,.462),blinds*.66);
+		vec3 fabric=mix(c,pane,glass_type*window);
+		fabric*=.76+.39*facing+.09*info.r;
+		fabric*=1.-.34*window*reveal*fine;
+		c=mix(c,fabric*shadow,day);
+	}
 	if(abs(n.y)>.5) c=wall*.55+day*vec3(.095,.092,.085);
 	if(abs(n.x)>.5) c*=.69;
 	if(info.b>.69 && abs(n.y)<.5){
@@ -77,5 +113,5 @@ void fragment(){
 	float fog=smoothstep(68.,485.,length(VERTEX)*.2);
 	vec3 haze=mix(vec3(.055,.078,.19),vec3(.54,.685,.78),day);
 	haze=mix(haze,vec3(.68,.34,.27),gold);
-	ALBEDO=mix(c,haze,clamp(.76*fog+.19*rain+.014*quiet,0.,.96));
+	ALBEDO=mix(c,haze,clamp(.61*fog+.19*rain+.014*quiet,0.,.96));
 }

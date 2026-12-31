@@ -37,13 +37,10 @@ func clump(parent,k,variation):
 	if not cache.has(key):
 		var parts=[]
 		for phase in 3:
-			st=SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st.set_uv(Vector2.ZERO)
+			start_mesh()
 			if k>=27: wetland(k,phase)
 			elif k in MOSS: moss(k,phase)
 			else: herb(k,phase)
-			st.index()
 			parts.append(st.commit())
 		cache[key]=parts
 	var mat=ShaderMaterial.new()
@@ -107,9 +104,14 @@ func moss(k,phase):
 				for n in (2 if flame else 4):
 					var q=p.lerp(tip,n*.24)
 					var end=q+axis*.027+forward*(.05 if n%2 else -.021)
-					var mid=q.lerp(end,.52)
-					var edge=(end-q).cross(v+Vector3.UP*.3).normalized()*.012
-					quad(q,mid-edge,end,mid+edge,c,c.lerp(fresh,.58))
+					var mid=q.lerp(end,.41)+v*.004
+					var edge=(end-q).cross(v+Vector3.UP*.3).normalized()*(.007+.002*sin(a+n))
+					var base_edge=edge*.21
+					var tint=c.lerp(fresh,.34)
+					quad(q-base_edge,mid-edge,mid+edge,q+base_edge,c,tint)
+					var bend=mid.lerp(end,.57)+v*.002
+					quad(mid-edge,bend-edge*.68,bend+edge*.68,mid+edge,tint,tint)
+					quad(bend-edge*.68,end-edge*.04,end+edge*.04,bend+edge*.68,tint,c.lerp(fresh,.61))
 			last=p
 
 # A curved rachis carries alternate, tapered pinnae. Keep the tip translucent.
@@ -164,17 +166,24 @@ func shoot(k,p,axis,h,nodes,young=false):
 		var size=(.8 if young else 1.)*(1.-.46*flush)*(.79+.21*sin(PI*t))
 		for i in whorl:
 			var d=axis.rotated(Vector3.UP,azimuth+TAU*i/whorl+rng.randf_range(-.14,.14))
-			var s=size*rng.randf_range(.8,1.22)
-			var lift=rng.randf_range(-.043,.102)+.094*t+.103*flush
+			var s=size*rng.randf_range(.75,1.22)
+			var lift=rng.randf_range(-.072,.108)+.085*t+.126*flush
 			var c=old.lerp(fresh,clampf(.11+.81*t+rng.randf_range(-.15,.105),0.,1.))
 			if k==27:
 				feather(tip,d,.408*s,lift,c)
 			else:
 				var length_x={28:.335,30:.241,31:.49,10:.297,25:.32,26:.312}[k]
 				var width={28:.073,30:.021,31:.062,10:.046,25:.095,26:.077}[k]
-				var petiole=tip+d*.035*s+Vector3.UP*.022
+				var petiole=tip+d*(.032+.015*sin(n*4.+age))*s+Vector3.UP*.019
 				stem(tip,petiole)
 				leaf(petiole,d,length_x*s,width*s*(.97+.095*cos(n*3.+age)),lift*.92,.019+.04*s+.017*sin(azimuth+n),c,false,k==31)
+
+	# Young paired leaves cup the growing point, with a tiny lateral bud.
+	if k in [10,25,26,28]:
+		for j in 4:
+			var tip_dir=axis.rotated(Vector3.UP,azimuth+j*1.57)
+			var tint=fresh.lerp(Color("c68e5b" if k in [25,28] else "b6c956"),.24)
+			leaf(last,tip_dir,.112-.018*j,.022-.002*j,.097+.025*sin(j*3.7+age),.008,tint)
 
 func wetland(k,phase):
 	for j in (1 if k==29 else 2):
@@ -198,14 +207,14 @@ func meadow(p,v):
 		var width=rng.randf_range(.004,.009)
 		var h=rng.randf_range(.32,.98)
 		var s=rng.randf_range(.062,.416)
-		var c=Color("215338").lerp(Color("94c449"),rng.randf())
+		var c=Color("194e33").lerp(Color("99ba43"),rng.randf())
 		var q=p+d*rng.randf_range(.01,.068)
 		var last=q
 		var w=side*width
 		for n in 9:
 			var t=(n+1.)/9.
 			var tip=q+d*s*t*t+side*h*.057*sin(PI*t)+Vector3.UP*h*(t+.13*sin(PI*t)-.47*s*t*t*t)
-			var r=side*width*(1.-.9*pow(t,3.))
+			var r=side.rotated(Vector3.UP,.68*sin(t*3.1+i*2.4))*width*(1.-.94*pow(t,2.6))
 			quad(last-w,tip-r,tip+r,last+w,c.darkened(.48*(1.-t)),c.darkened(.39*(1.-t)))
 			w=r
 			last=tip

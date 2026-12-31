@@ -60,6 +60,7 @@ func install(span,seed_value):
 
 func tide(phase,day,gold,rain):
 	super.tide(phase,day,gold,rain)
+	if city_skin: city_skin.set_shader_parameter("sun_x",cos(PI*phase/720.))
 	if ferry: ferry.sail(phase,river)
 	if metro: metro.fly(phase,day)
 	for rotor in rotors: rotor.rotate_z(-get_process_delta_time()*.34)
@@ -117,9 +118,11 @@ func city():
 	district.scale=Vector3.ONE*5.
 	district.position.y=-21.84
 
+var city_skin
 func build_city():
 	var blocks=[]
 	var facade=material(preload("res://blocks.gdshader"))
+	city_skin=facade
 	strip(3,Vector3(0,-43.5,-70),Vector2(1000,890))
 	strip(2,Vector3(0,-43.2,-106),Vector2(970,53))
 	for z in [-68.,-140.,-224.]:
@@ -168,6 +171,12 @@ func build_city():
 					piece(blocks,Vector3(x,roof+.14,z+sign_x*(d-.14)*.5),Vector3(w,.33,.15),trim)
 					if data.b>.49:
 						piece(blocks,Vector3(x+sign_x*w*.404,roof-.5*h,z+.51*d),Vector3(.24,h,.42),trim)
+				if data.b>.49 and h>25.:
+					for k in 4:
+						var rib_x=x+w*(k-1.5)*.207
+						piece(blocks,Vector3(rib_x,roof-.5*h,z+d*.5+.06),Vector3(.082,h,.173),trim)
+					for k in range(1,int(h/9.)):
+						piece(blocks,Vector3(x,roof-k*9.,z),Vector3(w+.19,.21,d+.23),shade)
 				if data.b<=.49:
 					for k in range(1,mini(9,int(h/2.))):
 						var level=Vector3(x,roof-1.82*k,z+d*.5+.21)
@@ -435,12 +444,12 @@ func woods():
 				tip.z=minf(tip.z,-13.5)
 				for k in 3:
 					var off=Vector3(rng.randf_range(-2.,2.),rng.randf_range(-1.,1.),rng.randf_range(-2.,2.))
-					piece(canopy,tip+off,Vector3(3.44,1.74,3.29),Color(rng.randf(),1,0,0))
+					piece(canopy,tip+off,Vector3(2.7,1.66,2.72),Color(rng.randf(),1,0,0))
 					if row<4:
 						for m in 8:
 							var a=rng.randf()*TAU
 							var b=tip+off+Vector3(1.88*cos(a),rng.randf_range(-1.24,.15),1.82*sin(a))
-							piece(foliage,b,Vector3(2.06,1.38,2.04),Color(rng.randf(),1,0,0),Basis(Vector3.BACK,a*.35))
+							piece(foliage,b,Vector3(1.73,1.11,1.58),Color(rng.randf(),1,0,0),Basis(Vector3.BACK,a*.35))
 			for j in 6:
 				var b=base+Vector3(rng.randf_range(-3.,3.),1.,rng.randf_range(-2.,2.))
 				var size=Vector3(2.,rng.randf_range(.68,1.99),1.96)
@@ -466,7 +475,8 @@ func woods():
 	var mat=material(preload("res://canopy.gdshader"))
 	batch(bark,mat,trunks)
 	var trunk=bark.duplicate()
-	trunk.rings=15
+	trunk.radial_segments=17
+	trunk.rings=31
 	batch(trunk,mat,stems)
 	batch(preload("res://copse.gd").spray(5),mat,canopy)
 	batch(detail.build(mat),mat,foliage)

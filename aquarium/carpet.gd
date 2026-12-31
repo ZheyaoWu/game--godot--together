@@ -75,7 +75,7 @@ func flood(start:Vector3,radius:float):
 # pinnae with different profiles for upright, creeping and pendent mosses.
 func spray(k):
 	if shoots.has(k): return shoots[k]
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	start_mesh()
 	var fresh=Color({4:"65ae38",19:"57b541",20:"93dc58",21:"65bc3d",22:"4daa55"}[k])
 	for j in 5:
 		var v=Vector3(cos(j*2.4),0,sin(j*2.4))
@@ -99,7 +99,6 @@ func spray(k):
 				var w=(side*.64-f*sign_x)*.0047
 				quad(p,mid-w,end,mid+w,c,c.lerp(fresh,.26))
 			last=p
-	st.index()
 	shoots[k]=st.commit()
 	return shoots[k]
 

@@ -779,6 +779,8 @@ func grow_mount(holder,k,t):
 	var h=crop.get_meta("crown") if crop.has_meta("crown") else crop.get_child(0).mesh.get_aabb().end.y
 	crop.scale.y=minf(crop.scale.y,maxf(.02,(waterline()-holder.position.y)/unit-.23)/maxf(h,.01))
 
+var plant_light=preload("res://plant_light.gd").new()
+
 func update_growth():
 	var now=shop.now()
 	var s=shop.state
@@ -823,8 +825,10 @@ func update_growth():
 				if not blade is MeshInstance3D or not blade.material_override is ShaderMaterial: continue
 				if blade.material_override.shader!=preload("res://macrophyte.gdshader"): continue
 				var xf=obj.transform*blade.transform
+				if blade.visible: plant_light.include_shoot(blade,xf)
 				blade.set_instance_shader_parameter("bed_x",Vector3(xf.basis.x.x,xf.basis.z.x,xf.origin.x))
 				blade.set_instance_shader_parameter("bed_z",Vector3(xf.basis.x.z,xf.basis.z.z,xf.origin.z))
+	plant_light.bake()
 	if shade.visible:
 		for row in rows:
 			if row[0]>=shop.state.decor.size(): continue

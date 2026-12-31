@@ -125,4 +125,4 @@ func build(mat):
 	scene.batch(stem,mat,twigs)
 	var leaves=fronds()
 	scene.batch(leaves,mat,fans)
-	return leaves
+	return preload("res://copse.gd").spray(4)
