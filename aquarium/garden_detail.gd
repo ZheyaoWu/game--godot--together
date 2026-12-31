@@ -19,13 +19,15 @@ func finish():
 	foliage.material_override=material
 	host.add_child(foliage)
 
-func facet(a,b,c,tint,flex):
+func facet(a,b,c,tint,flex,across=Vector3.ZERO):
 	var normal=(b-a).cross(c-a).normalized()
 	if normal.y<0: normal=-normal
 	st.set_normal(normal)
 	st.set_color(tint.srgb_to_linear())
-	for p in [a,b,c]:
-		st.set_uv(Vector2(flex,0))
+	var points=[a,b,c]
+	for i in 3:
+		var p=points[i]
+		st.set_uv(Vector2(flex,across[i]))
 		st.add_vertex(p)
 
 func blade(p,axis,w,tint,flex=1.):
@@ -33,21 +35,24 @@ func blade(p,axis,w,tint,flex=1.):
 	var left=p
 	var right=p
 	var ridge=p
-	var steps=6 if flex<.4 else 2
+	var steps=8 if flex<.4 else 3
+	var curl=sin(35.*p.x+p.z*7.+axis.x*31.)
 	for i in range(1,steps+1):
 		var t=float(i)/steps
 		var profile=pow(maxf(0.,sin(PI*t)),.57)
 		var center=p+axis*t+Vector3.UP*(4.*t*(1.-t)*w*1.42)
-		var l=center-side*profile
-		var r=center+side*profile*(1.+.13*t)
+		var wing=side.rotated(axis.normalized(),curl*(t-.21)*1.17)
+		center+=side*curl*sin(t*PI)*.29
+		var l=center-wing*profile
+		var r=center+wing*profile*(1.+.13*t)
 		var rib=center+Vector3.UP*w*.31*profile
-		var c=tint*(.55+.45*t)
+		var c=tint*(.49+.48*t)
 		if i>1:
-			facet(left,ridge,l,c,flex)
-			facet(ridge,right,r,c*.89,flex)
+			facet(left,ridge,l,c,flex,Vector3(-1,0,-1))
+			facet(ridge,right,r,c*.89,flex,Vector3(0,1,1))
 		if i<steps:
-			facet(l,ridge,rib,c,flex)
-			facet(ridge,r,rib,c*.89,flex)
+			facet(l,ridge,rib,c,flex,Vector3(-1,0,0))
+			facet(ridge,r,rib,c*.89,flex,Vector3(0,1,0))
 		left=l
 		right=r
 		ridge=rib
@@ -193,23 +198,26 @@ func spout(court):
 		var joint=top.lerp(lip,f)
 		Art.bar(host,joint,joint+axis*.023,.086,"967138")
 	Art.bar(host,lip,lip+axis*.006,.061,"423722")
+	for i in 7:
+		var knot=top+axis*(.046+.012*i)
+		Art.bar(host,knot,knot+axis*.0105,.084,"4a3621" if i%2 else "684c2c")
 	var flow=SurfaceTool.new()
 	flow.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var side=inward.cross(Vector3.UP)
 	var hit=lip+inward*.31
 	hit.y=0.
-	for j in 21:
-		var t=j*.05
+	for j in 49:
+		var t=j/48.
 		var center=lip+inward*.31*t-Vector3.UP*lip.y*(.1*t+.9*t*t)
-		for k in 11:
-			var a=k*TAU/10.
+		for k in 17:
+			var a=k*TAU/16.
 			var n=side*cos(a)+(inward*t+Vector3.UP*(1.-t)).normalized()*sin(a)
 			flow.set_normal(n)
-			flow.set_uv(Vector2(k*.1,t))
+			flow.set_uv(Vector2(k/16.,t))
 			flow.add_vertex(center+n*(.042-.021*t))
 			if j*k>0:
-				var id=j*11+k
-				for ix in [id-12,id-11,id,id-12,id,id-1]: flow.add_index(ix)
+				var id=j*17+k
+				for ix in [id-18,id-17,id,id-18,id,id-1]: flow.add_index(ix)
 	var glass=ShaderMaterial.new()
 	glass.shader=preload("res://rill.gdshader")
 	court.surface(flow,glass).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -15,7 +15,10 @@ uniform float night_rest;
 uniform bool net_ready;
 uniform int stream_tint;
 varying vec3 skin;
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+	separation=fish_relief(VERTEX,NORMAL,part==0,UV,.213+4.*VERTEX.y*VERTEX.y,phase,15.);
 	skin=VERTEX;
 	float x=part==1 ? VERTEX.x-.59 : VERTEX.x;
 	if(species>=4){
@@ -199,5 +202,8 @@ void fragment(){
 	SPECULAR=.21;
 	ALPHA=a;
 	if(stream_tint>0 && CAMERA_POSITION_WORLD.y>0.){ ALBEDO*=.74; EMISSION*=.63; }
-	if(net_ready){ EMISSION+=vec3(.61,.38,.01)*(.25+1.-abs(dot(NORMAL,VIEW))); }
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,part==0,UV,vec2(37.,52.),15.);
+	if(part!=0) ALPHA*=1.-.19*smoothstep(.12,1.,UV.x);
+if(net_ready){ EMISSION+=vec3(.61,.38,.01)*(.25+1.-abs(dot(NORMAL,VIEW))); }
 }

@@ -153,6 +153,25 @@ func apply(i):
 			for j in int(w/.47):
 				box(p+Vector3(.24+j*.47-w*.5,0,-.15),Vector3(.25,13.8,.15),palette[1])
 		if w>8.:
+			# Keep new trim inside the clear span on either side of the doorway.
+			for s in [-1.,1.]:
+				var at=p+Vector3(s*(w*.5-.09),0,-.16)
+				piece(4,at,Vector3(.105,13.78,.127),palette[4])
+				if span>w+3.:
+					for slat in 6:
+						var rib=p+Vector3(s*(w*.5+.21+slat*.21),0,.03)
+						box(rib,Vector3(.13,13.76,.19),palette[1])
+				box(p+Vector3(0,s*6.91,-.02),Vector3(w,.15,.35),palette[1])
+				box(p+Vector3(0,s*7.01,.024),Vector3(w-.24,.052,.105),"ffcf92",true)
+				var width=(span-w)*.5
+				if width>5.:
+					var center=cx+s*(w*.5+width*.5)
+					var panels=ceili(width/9.)
+					for j in panels:
+						var u=center-width*.5+width*(j+.5)/panels
+						box(Vector3(u,-2.7,back),Vector3(width/panels-.069,3.83,.091),palette[2])
+					box(Vector3(center,-.694,back-.052),Vector3(width,.084,.13),palette[4])
+					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
 			medallion(p+Vector3(0,1.25,-.33),2.7)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,6.82,-.44),j)
@@ -178,7 +197,7 @@ func bake():
 	for key in packs:
 		var mesh
 		match key%10:
-			0: mesh=BoxMesh.new()
+			0,4: mesh=BoxMesh.new()
 			1:
 				mesh=SphereMesh.new()
 				mesh.radial_segments=12
@@ -196,6 +215,9 @@ func bake():
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.61
+		if key==4:
+			mat.roughness=.32
+			mat.metallic=.68
 		if key>=10:
 			var opal=ShaderMaterial.new()
 			opal.shader=preload("res://opal.gdshader")
@@ -314,7 +336,13 @@ func dress_lounge(x,top,back):
 				box(Vector3(edge,y,z),Vector3(.28,.19,step),(palette[1] if index==3 else palette[2]) if y<0 else palette[4])
 			if j%2==0:
 				var p=Vector3(edge-side*.38,6.38,z)
-				piece(3,p,Vector3(.48,1.94,1.94),palette[4])
+				piece(4,p+Vector3(side*.18,0,0),Vector3(.14,4.38,.49),palette[1])
+				for s in [-1.,1.]:
+					piece(4,p+Vector3(side*.07,s*1.39,0),Vector3(.15,1.72,.13),palette[4])
+					piece(3,p+Vector3(side*.09,s*2.24,0),Vector3(.18,.18,.18),palette[4])
+				piece(3,p,Vector3(.43,1.89,1.89),palette[4])
+				piece(3,p-Vector3.RIGHT*side*.095,Vector3(.41,1.69,1.69),palette[1])
+				piece(3,p-Vector3.RIGHT*side*.185,Vector3(.38,1.5,1.5),palette[4])
 				piece(3,p-Vector3.RIGHT*side*.46,Vector3(.95,1.32,1.32),"ffe2a0",Vector3.ZERO,true)
 				if j==0:
 					var glow=OmniLight3D.new()
@@ -322,7 +350,7 @@ func dress_lounge(x,top,back):
 					glow.position=p-Vector3.RIGHT*side*1.4
 					glow.light_color=Color("ffbf7c")
 					glow.omni_range=9.
-					glow.light_energy=1.87
+					glow.light_energy=2.84
 					glow.omni_attenuation=.94
 			else:
 				var p=Vector3(edge-side*.49,6.7,z)

@@ -38,10 +38,20 @@ func basin():
 	var water=SurfaceTool.new()
 	var wall=SurfaceTool.new()
 	for st in [deck,water,wall]: st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	water.set_normal(Vector3.UP)
+	water.add_vertex(Vector3.ZERO)
+	for ring in range(1,49):
+		for i in 192:
+			water.add_vertex(bank(TAU*i/192.)*(ring/48.))
+			var a=1+(ring-1)*192+i
+			var b=a+1 if i<191 else a-191
+			if ring==1:
+				for k in [0,a,b]: water.add_index(k)
+			else:
+				for k in [a-192,a,b,a-192,b,b-192]: water.add_index(k)
 	for i in 192:
 		var a=bank(TAU*i/192.)
 		var b=bank(TAU*(i+1)/192.)
-		triangle(water,Vector3.ZERO,a,b,Vector3.UP)
 		var u=a.normalized()*15.
 		var v=b.normalized()*15.
 		if linked:

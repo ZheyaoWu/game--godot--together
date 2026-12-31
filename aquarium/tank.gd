@@ -115,8 +115,8 @@ void fragment(){
 	var sheet=MeshInstance3D.new()
 	var plane=PlaneMesh.new()
 	plane.size=Vector2(8.32,2.96)
-	plane.subdivide_width=120
-	plane.subdivide_depth=46
+	plane.subdivide_width=196
+	plane.subdivide_depth=78
 	sheet.mesh=plane
 	sheet.layers=2
 	sheet.material_override=ShaderMaterial.new()
@@ -381,6 +381,40 @@ func pane(mesh):
 	optics.append(mat)
 	mesh.material_override=mat
 
+# Rounded, polished cuts. Duplicate each facet's UV seam while sharing its
+# analytic edge normals with the neighbouring face. No change to tank volume.
+static var glass_profiles={}
+static func polished(dim):
+	if glass_profiles.has(dim):return glass_profiles[dim]
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_size=dim*.5
+	var r=minf(.009,dim[dim.min_axis_index()]*.19)
+	var inside=half_size-Vector3.ONE*r
+	for j in 3:
+		var u=(j+1)%3
+		var v=(j+2)%3
+		for side in [-1.,1.]:
+			var start=j*72+(36 if side>0 else 0)
+			for y in 6:
+				for x in 6:
+					var p=Vector3.ZERO
+					p[j]=side*half_size[j]
+					p[u]=signf(x-2.5)*(inside[u]+r*floorf(absf(x-2.5))*.5)
+					p[v]=signf(y-2.5)*(inside[v]+r*floorf(absf(y-2.5))*.5)
+					var closest=p.clamp(-inside,inside)
+					var n=(p-closest).normalized()
+					st.set_uv(Vector2(.5+p[u]/dim[u],.5+p[v]/dim[v]))
+					st.set_normal(n)
+					st.add_vertex(closest+n*r)
+					if x*y:
+						var k=start+y*6+x
+						for offset in ([-7,-1,0,-7,0,-6] if side>0 else [-7,0,-1,-7,-6,0]):
+							st.add_index(k+offset)
+	var mesh=st.commit()
+	glass_profiles[dim]=mesh
+	return mesh
+
 func size_glass(sizes):
 	if sizes==pane_size: return
 	pane_size=sizes
@@ -392,10 +426,10 @@ func size_glass(sizes):
 	for panel in panes:
 		if panel.position.x!=0.:
 			panel.position.x=signf(panel.position.x)*(4.16+dx*.5)
-			panel.mesh.size=Vector3(dx,3.76,2.96)
+			panel.mesh=polished(Vector3(dx,3.76,2.96))
 		else:
 			panel.position.z=signf(panel.position.z)*(1.48+dz*.5)
-			panel.mesh.size=Vector3(8.32+dx*2.,3.76,dz)
+			panel.mesh=polished(Vector3(8.32+dx*2.,3.76,dz))
 		panel.position.y=2.02
 		panel.material_override.set_shader_parameter("pane_center",panel.position)
 		panel.material_override.set_shader_parameter("thickness_mm",mm)

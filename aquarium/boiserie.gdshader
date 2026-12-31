@@ -27,7 +27,12 @@ void fragment(){
 	float groove=1.-.18*(1.-smoothstep(.002,.013,seam))*smoothstep(.58,.6,border);
 	float shadow=1.-.23*exp(-12.*abs(border-.58));
 	ALBEDO=paint*COLOR.rgb*groove*shadow*(.93+.12*signal+.065*fine);
-	ROUGHNESS=.56+.094*signal;
+	float flute=q.x*21.;
+	float taper=smoothstep(.47,.68,border)*(1.-smoothstep(-1.,-.4,q.y));
+	float scallop=pow(.5+.5*cos(flute),3.)*taper;
+	ALBEDO*=1.-.17*scallop;
+	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*MODEL_NORMAL_MATRIX*vec3(0.,0.,.27*sin(flute)*taper+.012*fine));
+	ROUGHNESS=.49+.094*signal+.09*scallop;
 	SPECULAR=.29;
-	EMISSION=paint*COLOR.rgb*vec3(1.,.64,.37)*(.028+.18*exp(-.57*abs(q.y-spring-radius)));
+	EMISSION=paint*COLOR.rgb*vec3(1.,.64,.37)*(.021+.18*exp(-.57*abs(q.y-spring-radius))+.11*exp(-1.6*abs(q.y+.61)));
 }

@@ -7,6 +7,7 @@ varying vec3 pos;
 float wave(vec2 q){
 	return sin(q.x*2.7+sin(q.y*2.8+TIME)*1.7+TIME)+cos(q.y*4.+sin(q.x*2.5-TIME)*1.5-TIME*.72);
 }
+#include "shore_noise.gdshaderinc"
 void vertex(){
 	pos=VERTEX;
 	VERTEX.y+=wave(pos.xz*.4)*.054;
@@ -22,9 +23,15 @@ void fragment(){
 		ALBEDO=mix(vec3(.11,.53,.56),vec3(.9,1.,.97),filament+arc*.59);
 		ALPHA=(1.-smoothstep(4.,7.5,r))*(.43+rise*.56)*(.52+filament+arc);
 	}else{
-		ALBEDO=mix(vec3(.015,.47,.46),vec3(.72,1.,.88),filament*.62);
-		ALPHA=.27+.08*v+.18*filament;
+		vec2 q=pos.xz;
+		vec2 slope=vec2(wave(q+vec2(.04,0.))-v,wave(q+vec2(0.,.04))-v);
+		float grain=field(q*vec2(3.,9.)+vec2(TIME*.37,TIME*.8));
+		NORMAL=normalize(NORMAL+vec3(slope,-.05)*.43);
+		float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+		float fleck=smoothstep(.73,1.16,grain+.12*v);
+		ALBEDO=mix(vec3(.018,.198,.177),vec3(.51,.76,.83),.09+.51*rim+.43*fleck+.11*filament);
+		ALPHA=.21+.036*v+.39*rim+.32*fleck+.066*filament;
 	}
-	ROUGHNESS=.39;
+	ROUGHNESS=.21;
 	SPECULAR=.14;
 }

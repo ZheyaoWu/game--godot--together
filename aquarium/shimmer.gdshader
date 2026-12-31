@@ -13,7 +13,8 @@ void vertex(){
 	float edge=min(4.16-abs(p.x),1.48-abs(p.y));
 	float h=surface_height(p,TIME);
 	slope=vec2(surface_height(p+vec2(.024,0.),TIME)-h,surface_height(p+vec2(0.,.024),TIME)-h)/.024;
-	VERTEX.y+=h+.014*exp(-42.*edge);
+	slope*=smoothstep(0.,.073,edge);
+	VERTEX.y+=h*smoothstep(0.,.072,edge)+.014*exp(-42.*edge);
 	NORMAL=normalize(vec3(-slope.x,1.,-slope.y));
 	// Reflect the incident ray from the deformed local surface towards the strip.
 	vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
@@ -26,16 +27,23 @@ void vertex(){
 }
 void fragment(){
 	vec3 n=normalize(NORMAL);
+	float t=TIME*.82;
+	vec2 small=vec2(sin(dot(p,vec2(24.,11.))-t*4.5+sin(p.y*9.+t)),cos(dot(p,vec2(-8.,32.))+t*5.7+sin(p.x*12.-t)));
+	float detail=1.-smoothstep(.026,.094,length(fwidth(p)));
+	n=normalize(n+mat3(VIEW_MATRIX)*MODEL_NORMAL_MATRIX*vec3(small.x,0.,small.y)*(.009+.014*min(1.,flow))*detail);
 	float fresnel=.021+.979*pow(1.-clamp(abs(dot(n,VIEW)),0.,1.),5.);
 	vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
 	float window=smoothstep(-.02,.36,ray.y);
-	vec3 reflected=mix(vec3(.055,.126,.125),vec3(.62,.82,.91),window)*sun;
+	vec3 reflected=mix(vec3(.055,.126,.125),vec3(.37,.58,.69),window)*sun;
 	if(mirror_on){
 		vec2 uv=SCREEN_UV+vec2(slope.x,-slope.y)*.17;
 		reflected=texture(reflection,vec2(uv.x,1.-uv.y)).rgb*vec3(.89,.975,1.);
 	}
 	float rim=exp(-51.*max(0.,min(4.16-abs(p.x),1.48-abs(p.y))));
-	float glint=exp(-abs(ray.y-.16)*19.)*.22;
+	float sun_glint=pow(max(0.,dot(ray,normalize(vec3(-.38,.83,-.42)))),190.);
+	float glint=exp(-abs(ray.y-.16)*19.)*.12+.72*sun_glint;
+	float band=exp(-abs(ray.y-.34)*28.)*smoothstep(.12,.51,-ray.z);
+	reflected+=sun*vec3(.41,.48,.59)*band;
 	ALBEDO=reflected+sun*(glint+.31*rim)*vec3(.87,.96,1.)+lamp_reflection;
-	ALPHA=fill*(mirror_on ? .79+.18*fresnel : .035+.42*fresnel+.22*rim+.33*glint+.18*lamp_reflection.g);
+	ALPHA=fill*clamp(mirror_on ? .33+.58*fresnel : .035+.47*fresnel+.29*rim+.39*glint+.15*lamp_reflection.g+.086*band,0.,.95);
 }

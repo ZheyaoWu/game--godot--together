@@ -5,6 +5,7 @@ uniform vec3 pane_center;
 uniform float thickness_mm=10.;
 varying vec2 pane_uv;
 varying float cut;
+varying float tide_line;
 varying vec4 left_image;
 varying vec4 right_image;
 
@@ -27,6 +28,7 @@ void vertex(){
 	vec2 axis=abs(pane_center.x)>0. ? vec2(sign(pane_center.x),0.) : vec2(0.,sign(pane_center.z));
 	vec3 pos=VERTEX+pane_center;
 	pane_uv=vec2(dot(pos.xz,axis.yx),pos.y);
+	tide_line=pos.y-water_y;
 	cut=1.-abs(dot(NORMAL.xz,axis));
 	left_image=vec4(0.);
 	right_image=vec4(0.);
@@ -72,6 +74,15 @@ void fragment(){
 		float inc=sin(.65+.55*acos(facing));
 		energy=(flare(left_image,-1.,inc)+flare(right_image,1.,inc))*lamp_rgb*(.84-.59*daylight);
 	}
+	float bevel=4.*cut*(1.-cut);
+	vec3 reflected=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+	float bright=smoothstep(.12,.77,reflected.y);
+	float internal=pow(1.-facing,2.);
+	tint=mix(tint,mix(vec3(.014,.103,.094),vec3(.91,1.,.98),bright),.79*bevel);
+	a+=bevel*(.21+.14*bright);
+	float film=exp(-abs(tide_line-.008)*115.)*step(.17,water_y)*(1.-cut);
+	float side_glow=exp(-abs(reflected.x+.43)*59.)*internal;
+	energy+=daylight*vec3(.82,.92,.97)*(.18*film+.21*side_glow+.11*bevel*bright);
 	float peaks=max(energy.r,max(energy.g,energy.b));
 	ALPHA=clamp(a+peaks,.001,.94);
 	ALBEDO=(tint*a*(.34+.66*daylight)+energy)/ALPHA;

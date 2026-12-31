@@ -203,4 +203,6 @@ void fragment(){
 	}
 	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.59-scutes*(.16*bevel+.095*grain);
 	SPECULAR=.22+.18*scutes;
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,true,vec2(0.),vec2(34.,48.),16.);
 }

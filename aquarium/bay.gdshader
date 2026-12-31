@@ -88,16 +88,20 @@ void fragment(){
 		float deep=noise(v*.061+vec2(.1*t,.23*t));
 		float roll=sin(v.y*1.8+deep*7.+v.x*.27+t*2.);
 		float fine=noise(v*vec2(.54,2.8)+vec2(.36*t,t)+deep*3.);
-		float crest=roll*.19+fine*.72+.22*deep;
+		vec2 wind=vec2(v.x*.91-v.y*.42,v.x*.42+v.y*.91);
+		float cross_wave=cloud_noise(wind*vec2(3.4,8.2)+vec2(-t,1.5*t)+fine*2.);
+		float chop=cloud_noise(v*vec2(9.,21.)+vec2(.91*t,2.7*t)+roll);
+		float detail=1.-smoothstep(.03,.21,length(fwidth(v)));
+		float crest=roll*.11+.43*fine+.15*deep+.42*cross_wave+detail*(chop-.5)*.42;
 		float ripple=1.-smoothstep(250.,1400.,length(q));
 		float path=exp(-pow(abs(d.x-star.x)*10./(1.+1.7*abs(d.y)),2.));
-		sea+=vec3(.004,.209,.139)*nearest*(.53+deep*.74)*(.1+.9*day);
+		sea+=vec3(.008,.115,.086)*nearest*(.53+deep*.74)*(.1+.9*day);
 		sea=mix(sea,vec3(.27,.192,.207),gold*.56);
-		sea*=.94+(.29*deep-.08+.26*(crest-.5))*ripple;
+		sea*=.94+(.29*deep-.08+.56*(crest-.5)+.24*(cross_wave-.5))*ripple;
 		sea=mix(sea,horizon,.43*(1.-smoothstep(.0,.075,-d.y)));
 		if(quiet){sea*=.62; ripple*=.22; path*=.24;}
 		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple) * (.3+.7*ripple);
-		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.86,.99,crest)*ripple;
+		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.81,1.04,crest)*ripple*(.26+.7*path+.16*detail);
 		if(water){
 			for(int i=0;i<3;i++){
 				vec4 boat=fleet[i];

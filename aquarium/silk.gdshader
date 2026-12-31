@@ -110,4 +110,7 @@ void fragment(){
 		ALBEDO=ALBEDO/(1.+.36*ALBEDO);
 	}
 	ROUGHNESS=.69; SPECULAR=.13;
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,false,UV,vec2(34.,48.),20.);
+	ALPHA*=1.-.19*smoothstep(.12,1.,UV.x);
 }

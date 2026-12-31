@@ -18,6 +18,17 @@ var rng=RandomNumberGenerator.new()
 
 # Fractured outcrops, shared triangle surface, sloping strata and dark wet feet.
 var reef=SurfaceTool.new()
+func split_edge(a,b):
+	var p=(a+b)*.5
+	var offset=Vector3(sin(8.*p.y+1.9*p.z),cos(p.x*4.1-p.z*5.),sin(p.y*3.+p.x*1.4))
+	return p+offset*a.distance_to(b)*.083
+
+func shard(a,b,c):
+	var ab=split_edge(a,b)
+	var bc=split_edge(b,c)
+	var ca=split_edge(c,a)
+	for v in [a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca]: reef.add_vertex(v)
+
 func basalt(p,r):
 	var rings=[]
 	var twist=rng.randf_range(-.26,.26)
@@ -43,7 +54,8 @@ func basalt(p,r):
 			var d=rings[layer+1][j]
 			var tint=Color(["292a32","474344","675851","887463"][layer]).lerp(Color("636c5e"),rng.randf_range(.0,.36))
 			reef.set_color(tint.srgb_to_linear())
-			for v in ([a,b,c] if layer==3 else [a,b,c,a,c,d]): reef.add_vertex(v)
+			shard(a,b,c)
+			if layer<3: shard(a,c,d)
 
 func build(shore,g):
 	room=g
@@ -59,11 +71,13 @@ func build(shore,g):
 	add_child(swash)
 	swash.stream=preload("res://soundscape.gd").recording("res://swash.ogg")
 	foam.shader=preload("res://tidal.gdshader")
+	var rocks=[]
+	var vegetation=preload("res://garden_detail.gd").new(island)
 	for center in island.POOLS:
 		var surface=PlaneMesh.new()
 		surface.size=Vector2(17.,15.)
-		surface.subdivide_width=19
-		surface.subdivide_depth=18
+		surface.subdivide_width=52
+		surface.subdivide_depth=46
 		var water=art(surface,Vector3(center.x,-53.62,center.y))
 		water.material_override=foam
 		for j in 39:
@@ -73,10 +87,9 @@ func build(shore,g):
 			var z=center.y+sin(a)*radius
 			var p=Vector3(x,island.land(x,z)-.16,z)
 			var r=rng.randf_range(.52,1.86)
-			island.piece(p,Vector3(r,.68*r,r*1.3),["83644d","9a7654","65574a","516653"][j%4],Vector3(.26,a,.22),true)
+			rocks.append([p,r])
 			if j%4==0:
-				for k in 7:
-					island.piece(p+Vector3(sin(k)*.42,.39,cos(k)*.42),Vector3(.21,1.2+.33*cos(k),.12),"537d53",Vector3(.5,k,.28),true)
+				vegetation.rosette(p,r*.74+.38,true)
 		for k in 6:
 			var a=k*TAU/6.+center.x
 			var loc=Vector3(center.x+3.95*sin(a),-54.69,center.y+3.36*cos(a))
@@ -87,6 +100,18 @@ func build(shore,g):
 			animal(node,k)
 			specimens.append([node,k,loc])
 	reef.begin(Mesh.PRIMITIVE_TRIANGLES)
+	vegetation.finish()
+	var resume=rng.state
+	for rock in island.outcrops:
+		basalt(rock[0],rock[1]*1.34)
+	for rock in rocks:
+		basalt(rock[0],rock[1]*.75)
+	for center in island.POOLS:
+		for j in 12:
+			var a=j*2.4
+			var q=center+Vector2(cos(a)*1.2,sin(a))*rng.randf_range(6.45,7.77)
+			basalt(Vector3(q.x,island.land(q.x,q.y)-.28,q.y),rng.randf_range(.7,1.9))
+	rng.state=resume
 	for j in 10:
 		var p=Vector3(-107.+j*9.8,-57.,179.+3.5*sin(j*4.))
 		for k in 6:

@@ -20,7 +20,11 @@ float noise(vec2 p){
  vec2 i=floor(p),f=smoothstep(vec2(0.),vec2(1.),fract(p));
  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
 }
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+	separation=1.;
+	if(part<=4) separation=fish_relief(VERTEX,NORMAL,part==0,UV,.232+.125*NORMAL.y*NORMAL.y,phase,(part==1?18.:24.));
  up=normalize(MODELVIEW_MATRIX[1].xyz);
  along=normalize(MODELVIEW_MATRIX[0].xyz);
  skin=VERTEX;
@@ -257,4 +261,7 @@ void fragment(){
  EMISSION=.061*color+key_rgb*flux*sheen*foil*(1.-ink*.97);
  ROUGHNESS=.46+.21*ink-.1*ridge; SPECULAR=.26;
  ALPHA=part==0?1.:part>=5?mix(.52+.43*ray,.99,max(smoothstep(.25,.51,UV.x),1.-smoothstep(.06,.22,UV.y))):(part==4?.29+.39*ray:mix(morph>=6 && part!=1?.995:.82,(morph>=6 && part!=1?.74:.39)+.23*ray,UV.x));
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	if(part<=4) wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,part==0,UV,vec2(34.,43.),(part==1?18.:24.));
+	if(part!=0 && part<=4) ALPHA*=1.-.19*smoothstep(.12,1.,UV.x);
 }

@@ -15,7 +15,10 @@ uniform float power;
 uniform float steering;
 uniform float fold;
 varying vec2 p;
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+	separation=fish_relief(VERTEX,NORMAL,part==0,UV,.329+.047*UV.x*UV.x-.024*UV.x,phase,(part==1?18.:12.));
 	p=VERTEX.xy;
 	if(part==0 && gape>0.){
 		float f=smoothstep(.45,.55,VERTEX.x)*gape;
@@ -451,7 +454,10 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,water,absorb*.72);
 		EMISSION=EMISSION*(1.-absorb*.87)+water*absorb*.33;
 	}
-	if(net_ready){
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,part==0,UV,vec2(26.,36.),(part==1?18.:12.));
+	if(part!=0) ALPHA*=1.-.19*smoothstep(.12,1.,UV.x);
+if(net_ready){
 		float edge=1.-abs(dot(NORMAL,VIEW));
 		EMISSION=EMISSION*.32+vec3(1.,.74,.015)*(.48+.67*edge);
 		ALBEDO=mix(ALBEDO,vec3(1.,.77,.02),.46);

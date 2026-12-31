@@ -31,7 +31,11 @@ float ring(vec2 pos,float size){
  return length(pos*vec2(1.,.91))/size;
 }
 varying vec3 p;
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+	separation=1.;
+	if(part<=4) separation=fish_relief(VERTEX,NORMAL,part==0,UV.yx,.208+3.*VERTEX.y*VERTEX.y,phase,19.);
  p=VERTEX;
  yaw=MODELVIEW_MATRIX[0].z;
  if(part==3){
@@ -516,4 +520,6 @@ void fragment(){
   ALBEDO=mix(ALBEDO,vec3(.008,.013,.015),UV2.x)+UV2.y*vec3(.081,.087,.063);
   EMISSION*=1.-UV2.x;
  }
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	if(part<=4) wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,part==0,UV.yx,vec2(33.,47.),19.);
 }

@@ -33,7 +33,14 @@ void fragment(){
 	float glint=1.-smoothstep(.023,.084+aa*.34,highlight);
 	float arc=exp(-abs(length(lens.xy)-.44)*29.)*smoothstep(.29,.47,lens.y);
 	if(discus) glint*=.67;
-	ALBEDO=color+vec3(.69,.88,1.)*(glint+.27*arc);
+	float striae=.5+.5*sin(81.*a+6.*sin(17.*a+r*4.)+11.*r);
+	float ring_mask=smoothstep(pupil,pupil+.046,r)*(1.-smoothstep(.82,.95,r));
+	color*=1.+ring_mask*(striae-.5)*.51*(1.-smoothstep(.04,.16,aa));
+	vec3 eye_ray=reflect(-VIEW,NORMAL);
+	float strip=exp(-abs(eye_ray.y-.53)*44.)*exp(-3.7*abs(eye_ray.x+.23));
+	float lid=.56+.44*smoothstep(.0,.42,.88-iris.y);
+	ALBEDO=color*lid+vec3(.69,.88,1.)*(glint+.24*arc+.54*strip);
+	ALBEDO+=vec3(.026,.048,.069)*smoothstep(.03,.32,eye_ray.y)*(1.-smoothstep(.55,1.,r));
 	ROUGHNESS=.25;
 	SPECULAR=.24;
 }

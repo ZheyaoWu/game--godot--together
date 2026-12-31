@@ -62,6 +62,8 @@ func oval(parent, p, size, color):
 static var lenses={}
 func glass_eye(center,size,code,hue):
 	var eye=oval(self,center,size,"101722")
+	eye.mesh.radial_segments=40
+	eye.mesh.rings=24
 	var key=[code,hue]
 	if not lenses.has(key):
 		var mat=ShaderMaterial.new()

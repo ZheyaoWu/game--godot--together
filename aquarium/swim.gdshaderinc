@@ -34,7 +34,14 @@ uniform float origin;
 uniform float flex;
 varying vec2 fan;
 #endif
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+#ifdef FIN
+	separation=fish_relief(VERTEX,NORMAL,false,UV,0.,phase,20.);
+#else
+	separation=fish_relief(VERTEX,NORMAL,true,vec2(0.),.16+2.8*VERTEX.y*VERTEX.y,phase,16.);
+#endif
 	pigment=VERTEX.xy;
 #ifdef FIN
 	fan=VERTEX.xy;

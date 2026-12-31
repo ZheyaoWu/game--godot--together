@@ -14,7 +14,10 @@ uniform vec3 key_rgb;
 uniform bool distant_key;
 uniform int stream_tint;
 varying vec3 p;
+#include "res://dermis.gdshaderinc"
 void vertex(){
+	dermis=VERTEX;
+	separation=fish_relief(VERTEX,NORMAL,section==0,UV,.232+.095*UV.x*UV.x,phase,(section==1?18.:12.));
  p=VERTEX;
  float r=max(0.,.22-p.x+(section==1?.59:0.));
  if(section==4) r=0.;
@@ -82,4 +85,7 @@ void fragment(){
  if(section==0 && species==44) gleam+=.26*(1.-smoothstep(.003,.019,abs(p.y-.028)));
  vec3 foil=mix(vec3(.096,.65,.78),vec3(.93,.77,.32),smoothstep(-.54,.38,y));
  EMISSION=ALBEDO*.14+foil*key_rgb*radiance*key_light.w*gleam*(section==0?1.:.34);
+	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,section==0,UV,vec2(27.,33.),(section==1?18.:12.));
+	if(section!=0) ALPHA*=1.-.19*smoothstep(.12,1.,UV.x);
 }

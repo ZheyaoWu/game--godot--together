@@ -11,7 +11,11 @@ void fragment(){
 	float creases=sin(38.*UV.y+3.*sin(12.56*UV.x))*pow(abs(UV.y*2.-1.),2.);
 	float finish=.94+resolve*twill+.13*creases;
 	finish*=.68+.32*smoothstep(.0,.014,seam);
-	ALBEDO=dye.rgb*finish+.08*stitch;
+	float grain=fract(sin(dot(floor(grid*2.),vec2(12.29,18.71)))*1783.);
+	float wear=exp(-abs(seam-.01)*129.)+.76*exp(-abs(UV.y-.095)*92.);
+	vec3 cloth=mix(dye.rgb,vec3(dot(dye.rgb,vec3(.29,.64,.07))),.21);
+	ALBEDO=cloth*(.72+.16*resolve*grain)*finish+.037*stitch+.018*wear;
+	ALBEDO*=.74+.26*smoothstep(.02,.19,min(UV.y,1.-UV.y));
 	ROUGHNESS=boot?.73:.89; SPECULAR=.14;
 	RIM=boot?.07:.21;
 	RIM_TINT=.83;

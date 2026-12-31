@@ -127,13 +127,25 @@ func oval(parent,p,size,color):
 	return m
 
 # Horizontal sections give shoulders, cuffs and trouser legs a continuous outline.
-func garment(parent,rows,color):
+func garment(parent,profile,color):
+	var rows=[]
+	for i in profile.size()-1:
+		var lo=profile[maxi(0,i-1)]
+		var hi=profile[mini(profile.size()-1,i+2)]
+		for step in 4:
+			var row=[]
+			for axis in 3:
+				var a=profile[i][axis]
+				var b=profile[i+1][axis]
+				row.append(lerpf(a,b,step*.25) if axis==0 else cubic_interpolate(a,b,lo[axis],hi[axis],step*.25))
+			rows.append(row)
+	rows.append(profile[-1])
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in rows.size():
 		var r=rows[j]
-		for i in 33:
-			var u=i/32.
+		for i in 49:
+			var u=i/48.
 			var a=TAU*u
 			var slope=rows[mini(j+1,rows.size()-1)]
 			var back=rows[maxi(j-1,0)]
@@ -141,11 +153,11 @@ func garment(parent,rows,color):
 			var along=Vector3((slope[1]-back[1])*sin(a),slope[0]-back[0],(slope[2]-back[2])*cos(a))
 			st.set_normal(tangent.cross(along).normalized())
 			st.set_uv(Vector2(u,(r[0]-rows[0][0])/(rows[-1][0]-rows[0][0])))
-			var fold=1.+(.023*sin(7.*a+j*.75)+.015*sin(13.*a-j))*sin(PI*j/(rows.size()-1.))
+			var fold=1.+(.016*sin(7.*a+j*.16)+.011*sin(13.*a-j*.31)+.013*cos(j*1.22+sin(3.*a)*2.))*sin(PI*j/(rows.size()-1.))
 			st.add_vertex(Vector3(r[1]*sin(a)*fold,r[0],r[2]*cos(a)*fold))
 			if j*i:
-				var k=j*33+i
-				for idx in [k-34,k-33,k,k,k-1,k-34]: st.add_index(idx)
+				var k=j*49+i
+				for idx in [k-50,k-49,k,k,k-1,k-50]: st.add_index(idx)
 	var shell=oval(parent,Vector3.ZERO,Vector3.ONE,color)
 	shell.mesh=st.commit()
 
@@ -155,65 +167,8 @@ func joint(parent,p):
 	j.position=p
 	return j
 
-# Rounded jaw, cheek colour and a swept hairline, sampled in horizontal rings.
 func portrait():
-	var art=preload("res://field_models.gd")
-	for hair in [false,true]:
-		var st=SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for j in 41:
-			var v=j/40.
-			for i in 65:
-				var a=TAU*i/64.
-				var front=cos(a)
-				var t=PI*(v-.5)
-				var color=Color("efb48a")
-				var x=.137*cos(t)*sin(a)*(.81+.19*smoothstep(-1.,-.08,sin(t)))
-				var y=1.546+.142*sin(t)
-				var z=-.144*cos(t)*front-.015*maxf(0.,-sin(t))
-				var cheek=exp(-pow((absf(x)-.074)/.032,2)-pow((y-1.509)/.021,2))*maxf(front,0.)
-				color=color.lerp(Color("f28269"),.82*cheek)
-				z-=.006*cheek
-				if hair:
-					var edge=-.31+.76*front+.067*sin(3.*a+.4)+.032*cos(7.*a)
-					t=lerpf(edge,PI*.5,v)
-					var wave=a+.73*v+.16*sin(v*PI)
-					var ridge=sin(13.*wave)+.43*sin(27.*wave)
-					var r=(.157+.004*ridge)*cos(t)
-					x=r*sin(a)+.006*sin(v*PI)
-					y=1.544+.176*sin(t)+.003*ridge*cos(t)
-					z=.007-r*front*1.1
-					color=Color("412721").lerp(Color("805036"),.42+.19*ridge+.16*sin(t))
-				st.set_color(color)
-				st.add_vertex(Vector3(x,y,z))
-				if i*j:
-					var k=j*65+i
-					for idx in [k-66,k,k-65,k,k-66,k-1]: st.add_index(idx)
-		st.generate_normals()
-		var surface=oval(body,Vector3.ZERO,Vector3.ONE,"ffffff")
-		surface.mesh=st.commit()
-		surface.material_override.vertex_color_use_as_albedo=true
-		surface.material_override.vertex_color_is_srgb=true
-		surface.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
-	for side in [-1.,1.]:
-		var eye=Vector3(side*.053,1.541,-.133)
-		oval(body,eye,Vector3(.044,.033,.021),"ffefd8").rotation.y=-side*.37
-		oval(body,eye+Vector3(-side*.002,0,-.009),Vector3(.028,.032,.017),"6c3824")
-		oval(body,eye+Vector3(-side*.002,.002,-.013),Vector3(.021,.027,.014),"251c20")
-		oval(body,eye+Vector3(.003,.008,-.02),Vector3.ONE*.009,"fff9e1")
-		oval(body,eye+Vector3(0,.033,0),Vector3(.045,.011,.012),"503023").rotation.y=-side*.38
-		oval(body,Vector3(side*.133,1.521,0),Vector3(.045,.065,.049),"e9ab82")
-		oval(body,Vector3(side*.14,1.522,-.017),Vector3(.02,.039,.016),"c47759")
-		oval(body,Vector3(side*.122,1.563,-.041),Vector3(.036,.089,.071),"543528").rotation.x=.32
-	for i in 6:
-		var lock=oval(body,Vector3(.098-i*.034,1.628+.024*sin(.8*i),-.099+.012*absf(i-2.5)),Vector3(.069,.136,.084),["5a3827","694331","603928"][i%3])
-		lock.rotation.z=-.93+.095*i
-		lock.rotation.x=.42
-	oval(body,Vector3(0,1.511,-.143),Vector3(.032,.035,.025),"e39a72")
-	for i in 10:
-		var x=(i-5)*.006
-		var y=x+.006
-		art.bar(body,Vector3(x,1.479+6*x*x,-.136+2*x*x),Vector3(y,1.479+6*y*y,-.136+2*y*y),.003,"8c4637")
+	preload("res://portrait_mesh.gd").new().build(body)
 
 func _ready():
 	add_child(body)
@@ -222,7 +177,7 @@ func _ready():
 	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
 	var kit=preload("res://field_models.gd")
 	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.071,.046,.014),"c99351",.59)
-	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.466,0),.083,"d79870")
+	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.48,0),.081,"d79870",.063)
 	kit.bar(body,Vector3(0,1.371,0),Vector3(0,1.421,0),.101,"165357",.092)
 	kit.hoop(body,Vector3(0,1.416,0),.093,.005,"ffc46e")
 	for side in [-1.,1.]:

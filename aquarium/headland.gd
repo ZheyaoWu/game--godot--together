@@ -1,6 +1,7 @@
 extends Node3D
-# Two batches for all the masonry, trim, loose rock and vegetation.
-var batches=[[],[],[]]
+# Separate timber from masonry, vegetation and lit windows.
+var batches=[[],[],[],[]]
+var outcrops=[]
 var rng=RandomNumberGenerator.new()
 
 func piece(p,d,c,turn=Vector3.ZERO,round_shape=false):
@@ -8,9 +9,9 @@ func piece(p,d,c,turn=Vector3.ZERO,round_shape=false):
 
 func finish():
 	var orb=SphereMesh.new()
-	orb.radial_segments=8
-	orb.rings=4
-	for k in 3:
+	orb.radial_segments=16
+	orb.rings=8
+	for k in batches.size():
 		if batches[k].is_empty(): continue
 		var m=MultiMesh.new()
 		m.transform_format=MultiMesh.TRANSFORM_3D
@@ -26,7 +27,12 @@ func finish():
 		paint.vertex_color_use_as_albedo=true
 		paint.roughness=.92
 		if k==2: paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		node.material_override=paint
+		if k==3:
+			var oak=ShaderMaterial.new()
+			oak.shader=preload("res://boardwalk.gdshader")
+			node.material_override=oak
+		else:
+			node.material_override=paint
 		add_child(node)
 	batches.clear()
 
@@ -148,6 +154,8 @@ func land(x,z):
 	var d=absf(x-lane(z))
 	var trail=grade(z)-.46+smoothstep(6.,19.,d)*(2.3*sin(x*.21+z*.08)+2.4*cos(.094*z))
 	var beach_y=-52.8-dip(x,z)-15.*smoothstep(170.,189.,z+sin(x*.25)*2.8)
+	var stone=.52*sin(x*.91+z*.27)+.38*sin(1.85*z-.52*x)+.64*cos(x*.43+z*.17)
+	trail+=stone*smoothstep(6.4,12.,d)
 	var path_y=lerpf(trail,beach_y,smoothstep(136.,142.,z))
 	var width=lerpf(19.,42.,smoothstep(118.,143.,z))
 	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(29.,32.,z)
@@ -162,10 +170,10 @@ func beach():
 	for i in range(-int(radius/4.),int(radius/4.)):
 		var x=mid_x+i*4.
 		xs.append(x)
-		if x>=-104. and x<=-19.: xs.append_array([x+1.,x+2.,x+3.])
+		if x>=-104. and x<=-19.: xs.append_array([x+.5,x+1.,x+1.5,x+2.,x+2.5,x+3.,x+3.5])
 	xs.append(mid_x+radius)
-	for j in 145:
-		var z=-8.+j*2. if j<74 else 140.+(j-74)
+	for j in 215:
+		var z=-8.+j*2. if j<74 else 140.+(j-74)*.5
 		for i in xs.size():
 			var x=xs[i]
 			var y=land(x,z)
@@ -185,9 +193,8 @@ func beach():
 	st.generate_normals()
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
-	var mat=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://strand.gdshader")
 	node.material_override=mat
 	add_child(node)
 	var bush=preload("res://copse.gd").new()
@@ -208,7 +215,7 @@ func beach():
 		if y< -58. or absf(x-lane(z))<14.: continue
 		var p=Vector3(x,y,z)
 		if y< -36. or rng.randf()<.22:
-			piece(p,Vector3(1.6,1.21,1.64)*rng.randf_range(2.,6.),"957967",Vector3(.21,x,.33),true)
+			outcrops.append([p,rng.randf_range(2.,6.)])
 		else:
 			var tree=i%5==0
 			bush.plant(p,rng.randf_range(8.,18.) if tree else rng.randf_range(2.,6.),tree,true)
@@ -223,7 +230,38 @@ func beach():
 	var foliage=ShaderMaterial.new()
 	foliage.shader=preload("res://sprigs.gdshader")
 	bush.bake(self,foliage)
+	wrack()
 	path()
+
+# Independent sequence keeps the original trees, lamps and collectibles in place.
+func wrack():
+	var scatter=RandomNumberGenerator.new()
+	scatter.seed=8804
+	var grass=preload("res://garden_detail.gd").new(self)
+	for i in 156:
+		var z=scatter.randf_range(39.,141.)
+		var x=lane(z)+(1. if i%2 else -1.)*scatter.randf_range(6.4,12.1)
+		for k in 5:
+			var u=x+scatter.randf_range(-.92,.92)
+			var v=z+scatter.randf_range(-.87,.87)
+			var root=Vector3(u,land(u,v)-.15,v)
+			for j in 9:
+				var a=2.4*j+.48*k
+				var shoot=Vector3(.34+.55*cos(a),scatter.randf_range(.46,1.39),.54*sin(a))
+				grass.blade(root,shoot,.054,Color("455431").lerp(Color("b4ab65"),scatter.randf()),.64)
+	for center in POOLS:
+		for i in 67:
+			var a=i*2.4+scatter.randf_range(-.19,.19)
+			var r=scatter.randf_range(5.9,9.2)
+			var p=center+Vector2(cos(a)*1.2,sin(a))*r
+			for j in 8:
+				var q=p+Vector2.from_angle(2.4*j)*scatter.randf_range(.02,.78)
+				var pos=Vector3(q.x,land(q.x,q.y),q.y)
+				var w=scatter.randf_range(.06,.36)
+				piece(pos,Vector3(w,.46*w,.77*w),["50443c","ddd2b3","b09775","767066","897368"][j%5],Vector3(.1,a+j,.26),true)
+			if i%4==0 and r>7.2:
+				grass.rosette(Vector3(p.x,land(p.x,p.y)-.06,p.y),.74,true)
+	grass.finish()
 
 func flowers(root,index):
 	for k in 6:
@@ -242,14 +280,19 @@ func path():
 		var p=Vector3(lane(z),grade(z),z)
 		var w=rng.randf_range(10.2,11.46)
 		var turn=Vector3(atan((grade(z-1.)-grade(z+1.))*.5),0,0)
-		piece(p-Vector3.UP*.35,Vector3(w,.68,1.31),["b58456","bb8c61","c99964","ab7953"][j%4],turn)
+		var plank=Transform3D(Basis.from_euler(turn).scaled_local(Vector3(w,.68,1.31)),p-Vector3.UP*.35)
+		batches[3].append([plank,Color(["906a49","996d49","ab825d","986c47"][j%4]).srgb_to_linear()])
 		for side in [-1.,1.]:
-			piece(p+Vector3(side*4.6,.014,0),Vector3(.115,.048,.13),"664636",turn)
+			for dz in [-.34,.34]:
+				var stud=plank*Vector3(side*4.6/w,.502,dz)
+				piece(stud,Vector3(.126,.044,.126),"4c4339",turn,true)
 			if j%5!=0: continue
 			var q=p+Vector3(side*6.,0,0)
 			var end_z=z+6.7
 			var b=Vector3(lane(end_z)+side*6.,grade(end_z),end_z)
 			piece(q+Vector3.UP*1.32,Vector3(.49,6.,.49),"69412a")
+			for level in [.25,.86,3.44,3.98]:
+				piece(q+Vector3.UP*level,Vector3(.544,.11,.544),"3a3830")
 			if j%10==0:
 				batches[2].append([Transform3D(Basis.IDENTITY.scaled(Vector3(.81,1.05,.81)),q+Vector3.UP*4.6),Color("ffdc83").srgb_to_linear()])
 				for level in [4.13,4.48,4.84]: piece(q+Vector3.UP*level,Vector3(.92,.065,.92),"674836")
@@ -267,6 +310,9 @@ func path():
 			if j<80:
 				var t=Transform3D(Basis.looking_at(b-q).scaled_local(Vector3(.31,.31,q.distance_to(b)+.19)),(q+b)*.5+Vector3.UP*3.75)
 				batches[0].append([t,Color("956541").srgb_to_linear()])
+				for level in [1.24,2.54]:
+					var beam=Transform3D(Basis.looking_at(b-q).scaled_local(Vector3(.096,.096,q.distance_to(b))),(q+b)*.5+Vector3.UP*level)
+					batches[0].append([beam,Color("51433b").srgb_to_linear()])
 
 func veranda(_annex):
 	var leaves=preload("res://copse.gd").new()
