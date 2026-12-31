@@ -26,28 +26,7 @@ var action=0.
 # four articulated fingers curl underneath and the thumb opposes them.
 func mitten(side):
 	var hand=joint(body,Vector3.ZERO)
-	var art=preload("res://field_models.gd")
-	var palm=Vector3(.039*side,.001,.006)
-	oval(hand,palm,Vector3(.048,.093,.105),"eab084")
-	var heel=Vector3(side*.041,-.009,.065)
-	oval(hand,heel,Vector3(.072,.078,.086),"e6a478")
-	for finger in 4:
-		var z=(finger-1.5)*.022
-		var start=Vector3(.045*side,-.023,z)
-		for i in 3:
-			var a=(i+1)*.87+.56
-			var end=Vector3(side*.036*cos(a),-.035*sin(a),z+.005*i)
-			if finger==3: end.y-=.006
-			art.bar(hand,start,end,.0116,"edb286",.0108)
-			oval(hand,end,Vector3.ONE*.023,"f1b98b")
-			start=end
-		oval(hand,start+Vector3(-side*.009,.001,0),Vector3(.005,.013,.012),"fbd3ae")
-	var last=Vector3(.042*side,.018,.037)
-	for p in [Vector3(.019*side,.041,.021),Vector3(-.009*side,.038,-.008),Vector3(-.027*side,.027,-.021)]:
-		art.bar(hand,last,p,.017,"e7a476",.014)
-		oval(hand,p,Vector3.ONE*.031,"f2ba8e")
-		last=p
-	oval(hand,last+Vector3(-side*.009,.009,0),Vector3(.014,.009,.019),"ffdbba")
+	preload("res://hand_mesh.gd").new().build(hand,side,true)
 	hand.hide()
 	return hand
 
@@ -115,11 +94,12 @@ func oval(parent,p,size,color):
 	m.material_override.albedo_color=Color(color)
 	m.material_override.roughness=.84
 	m.material_override.metallic_specular=.16
-	if color in ["247771","32938a","28756f","2e4254","364e60","eeb658","c78336","342f31"]:
+	if color in ["247771","32938a","28756f","2e4254","364e60","eeb658","c78336","342f31","795032"]:
 		var fabric=ShaderMaterial.new()
 		fabric.shader=preload("res://suit.gdshader")
-		fabric.set_shader_parameter("dye",Color(color))
-		fabric.set_shader_parameter("boot",color in ["c78336","342f31"])
+		var dyes={"247771":"235451","32938a":"254f4c","28756f":"1e4243","eeb658":"213133","c78336":"774e31","2e4254":"253441","364e60":"2c3e4b"}
+		fabric.set_shader_parameter("dye",Color(dyes.get(color,color)))
+		fabric.set_shader_parameter("boot",color in ["c78336","342f31","795032"])
 		m.material_override=fabric
 	parent.add_child(m)
 	m.position=p
@@ -147,19 +127,41 @@ func garment(parent,profile,color):
 		for i in 49:
 			var u=i/48.
 			var a=TAU*u
-			var slope=rows[mini(j+1,rows.size()-1)]
-			var back=rows[maxi(j-1,0)]
-			var tangent=Vector3(r[1]*cos(a),0,-r[2]*sin(a))
-			var along=Vector3((slope[1]-back[1])*sin(a),slope[0]-back[0],(slope[2]-back[2])*cos(a))
-			st.set_normal(tangent.cross(along).normalized())
 			st.set_uv(Vector2(u,(r[0]-rows[0][0])/(rows[-1][0]-rows[0][0])))
-			var fold=1.+(.016*sin(7.*a+j*.16)+.011*sin(13.*a-j*.31)+.013*cos(j*1.22+sin(3.*a)*2.))*sin(PI*j/(rows.size()-1.))
+			var v=float(j)/(rows.size()-1.)
+			var gather=.35+.74*pow(absf(2.*v-1.),1.3)
+			var crease=sin(7.*a+j*.16)+.61*sin(13.*a-j*.31)+1.24*cos(j*1.26+sin(3.*a)*2.)
+			var fold=1.+.024*crease*gather*sin(PI*v)
 			st.add_vertex(Vector3(r[1]*sin(a)*fold,r[0],r[2]*cos(a)*fold))
 			if j*i:
 				var k=j*49+i
 				for idx in [k-50,k-49,k,k,k-1,k-50]: st.add_index(idx)
 	var shell=oval(parent,Vector3.ZERO,Vector3.ONE,color)
+	st.generate_normals()
 	shell.mesh=st.commit()
+	shell.material_override.set_shader_parameter("jacket",color=="247771")
+
+func footwear(parent,profile,color):
+	# Heel and toe are independent of shaft height. The welt and sole have
+	# a flattened tread, while the leather rolls over the toe box.
+	var mesh=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in profile.size():
+		var row=profile[j]
+		for i in 49:
+			var a=i*TAU/48.
+			var x=signf(sin(a))*pow(absf(sin(a)),.74)
+			var z=signf(cos(a))*pow(absf(cos(a)),.79)
+			var y=row[0]+.012*pow(maxf(0.,-z),6.)
+			var shift=lerpf(row[1],row[2],.5+.5*z)
+			mesh.set_uv(Vector2(i/48.,float(j)/(profile.size()-1)))
+			mesh.add_vertex(Vector3(x*row[3]*(1.-.1*z-.07*sin(5.*z)),y,shift))
+			if i*j:
+				var k=j*49+i
+				for idx in [k-50,k-49,k,k,k-1,k-50]:mesh.add_index(idx)
+	mesh.generate_normals()
+	var part=oval(parent,Vector3.ZERO,Vector3.ONE,color)
+	part.mesh=mesh.commit()
 
 func joint(parent,p):
 	var j=Node3D.new()
@@ -175,74 +177,64 @@ func portrait():
 func _ready():
 	add_child(body)
 	body.position.z=.135
-	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.183,.127],[1.09,.166,.118],[1.24,.202,.148],[1.312,.218,.129],[1.37,.17,.101],[1.406,.081,.084]],"247771")
+	garment(body,[[.90,.14,.104],[.94,.197,.13],[1.,.177,.126],[1.09,.153,.115],[1.18,.167,.133],[1.242,.184,.142],[1.302,.197,.115],[1.34,.19,.104],[1.37,.142,.088],[1.397,.078,.079]],"247771")
 	garment(body,[[.856,.196,.141],[.873,.208,.146],[.926,.201,.14],[.961,.199,.132]],"2e4254")
 	var kit=preload("res://field_models.gd")
-	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.071,.046,.014),"c99351",.59)
-	kit.bar(body,Vector3(0,1.342,0),Vector3(0,1.48,0),.074,"b57b58",.058)
-	kit.bar(body,Vector3(0,1.371,0),Vector3(0,1.421,0),.101,"165357",.092)
-	kit.hoop(body,Vector3(0,1.416,0),.093,.005,"ffc46e")
-	for side in [-1.,1.]:
-		kit.bar(body,Vector3(.011*side,1.01,-.128),Vector3(.011*side,1.24,-.149),.004,"12393d")
-		kit.bar(body,Vector3(.011*side,1.24,-.149),Vector3(.011*side,1.396,-.099),.004,"12393d")
-		kit.bar(body,Vector3(.054*side,1.06,-.12),Vector3(.135*side,1.132,-.091),.007,"e5bd76")
-	kit.shape(body,BoxMesh.new(),Vector3(0,1.32,-.135),Vector3(.02,.036,.008),"f6b844",.44)
+	kit.shape(body,BoxMesh.new(),Vector3(0,.945,-.138),Vector3(.056,.032,.011),"52473c",.61)
+	kit.bar(body,Vector3(0,1.343,.004),Vector3(0,1.508,.002),.062,"bf8768",.047)
+	garment(body,[[1.367,.108,.098],[1.382,.091,.092],[1.407,.086,.081],[1.413,.078,.078],[1.4132,.054,.054]],"28756f")
+	kit.hoop(body,Vector3(0,1.411,0),.079,.0034,"142527")
+	kit.shape(body,BoxMesh.new(),Vector3(0,1.38,-.096),Vector3(.013,.018,.006),"af895d",.77)
+	kit.bar(body,Vector3(0,1.38,-.1),Vector3(.008,1.349,-.117),.0036,"a98d63")
 	oval(body,Vector3(0,.89,0),Vector3(.37,.19,.25),"2e4254")
 	for pair in [[1.53,"e8aa83"],[1.632,"54392d"]]:
 		var h=oval(body,Vector3(0,pair[0],0),Vector3(.27,.25,.28),pair[1])
 		h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		head_proxies.append(h)
 	for side in [-1.,1.]:
-		var panel=joint(body,Vector3(side*.098,1.231,-.133))
-		panel.rotation.y=-side*.41
-		if side>0:
-			kit.shape(panel,BoxMesh.new(),Vector3.ZERO,Vector3(.099,.089,.016),"21635f")
-			kit.shape(panel,BoxMesh.new(),Vector3(0,.031,-.011),Vector3(.103,.027,.011),"31827c")
-			oval(panel,Vector3(0,.028,-.017),Vector3.ONE*.013,"f8bc62")
-		else:
-			oval(panel,Vector3.ZERO,Vector3(.078,.036,.016),"ffe6a1").rotation.z=-.22
-			oval(panel,Vector3(.037,-.006,0),Vector3(.019,.039,.012),"f6b95b").rotation.z=.2
-			oval(panel,Vector3(-.02,.006,-.009),Vector3.ONE*.009,"163f3e")
 		for x in [.065,.158]:
-			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.2,2))),Vector3(.019,.051,.017),"435f6b").rotation.y=-side*asin(x/.2)
-		var arm=joint(body,Vector3(side*.208,1.32,0))
-		garment(arm,[[-.326,.03,.038],[-.292,.06,.062],[-.231,.063,.068],[-.135,.075,.081],[-.045,.081,.084],[.015,.071,.072],[.037,.053,.055],[.051,.033,.034],[.058,.008,.008]],"32938a")
-		kit.hoop(arm,Vector3(0,-.125,0),.078,.006,"f6c476")
+			kit.shape(body,BoxMesh.new(),Vector3(side*x,.944,-.136*sqrt(1.-pow(x/.2,2))),Vector3(.019,.051,.017),"273642").rotation.y=-side*asin(x/.2)
+		var arm=joint(body,Vector3(side*.197,1.30,0))
+		garment(arm,[[-.326,.03,.038],[-.292,.06,.062],[-.231,.063,.068],[-.135,.065,.07],[-.045,.071,.076],[.015,.071,.072],[.036,.047,.053],[.044,.029,.03],[.048,.002,.002]],"32938a")
+		garment(arm,[[-.148,.063,.071],[-.145,.068,.073],[-.137,.068,.073],[-.136,.065,.07]],"28756f")
 		var elbow=joint(arm,Vector3(0,-.29,0))
 		elbow.rotation.x=.34
-		garment(elbow,[[-.257,.05,.05],[-.207,.057,.059],[-.089,.067,.069],[-.018,.064,.064],[.04,.034,.034]],"28756f")
-		garment(elbow,[[-.262,.052,.054],[-.255,.061,.062],[-.222,.064,.065],[-.219,.057,.059]],"eeb658")
-		kit.hoop(elbow,Vector3(0,-.242,0),.063,.004,"604b36")
+		garment(elbow,[[-.257,.039,.04],[-.207,.047,.049],[-.089,.057,.062],[-.018,.064,.064],[.04,.034,.034]],"28756f")
+		garment(elbow,[[-.262,.034,.035],[-.255,.043,.043],[-.222,.046,.047],[-.219,.044,.044]],"eeb658")
+		kit.hoop(elbow,Vector3(0,-.242,0),.043,.002,"18312f")
+		arm.rotation.z=side*.106
 		var relaxed=joint(elbow,Vector3.ZERO)
 		grips.append(mitten(side))
-		oval(relaxed,Vector3(0,-.315,0),Vector3(.097,.119,.098),"eeb58e")
-		oval(relaxed,Vector3(-side*.045,-.29,-.032),Vector3(.053,.087,.048),"e5a57b")
-		for finger in 4:
-			var tip=oval(relaxed,Vector3(side*.009,-.365+.005*absf(finger-1.4),.021*(finger-1.5)),Vector3(.036,.085-.011*absf(finger-1.4),.024),"eab087")
-			tip.rotation.z=-side*.22
-		oval(arm,Vector3(side*.072,-.064,0),Vector3(.023,.081,.086),"165357")
-		oval(arm,Vector3(side*.081,-.064,0),Vector3(.012,.048,.052),"eeb658")
+		preload("res://hand_mesh.gd").new().build(relaxed,side,false)
 		var leg=joint(body,Vector3(side*.104,.88,0))
 		garment(leg,[[-.442,.04,.052],[-.389,.081,.086],[-.274,.082,.091],[-.119,.097,.111],[.014,.093,.102],[.061,.054,.063]],"2e4254")
 		oval(leg,Vector3(side*.081,-.175,-.012),Vector3(.058,.153,.155),"364e60")
 		kit.bar(leg,Vector3(side*.105,-.149,-.07),Vector3(side*.105,-.149,.048),.007,"20333e")
 		oval(leg,Vector3(side*.11,-.16,-.012),Vector3.ONE*.017,"db9955")
 		var knee=joint(leg,Vector3(0,-.401,0))
-		garment(knee,[[-.35,.056,.059],[-.251,.061,.066],[-.117,.081,.088],[0.,.073,.082],[.05,.032,.031]],"364e60")
+		garment(knee,[[-.35,.042,.047],[-.251,.048,.049],[-.23,.061,.062],[-.117,.081,.088],[0.,.073,.082],[.05,.032,.031]],"364e60")
 		oval(knee,Vector3(0,-.033,-.064),Vector3(.14,.156,.079),"2e4254")
 		var boot=joint(knee,Vector3(0,-.35,0))
 		var shoe=joint(boot,Vector3(0,.35,0))
-		garment(shoe,[[-.39,.071,.079],[-.279,.076,.079],[-.224,.078,.081]],"c78336")
-		kit.hoop(shoe,Vector3(0,-.225,0),.081,.008,"543827")
-		for i in 3:
-			kit.bar(shoe,Vector3(.036,-.272-i*.024,-.083),Vector3(-.036,-.282-i*.024,-.083),.003,"e5ac68")
-			kit.bar(shoe,Vector3(-.036,-.272-i*.024,-.083),Vector3(.036,-.282-i*.024,-.083),.004,"f8ce83")
-		oval(shoe,Vector3(0,-.37,-.045),Vector3(.151,.157,.294),"c78336")
-		oval(shoe,Vector3(0,-.441,-.051),Vector3(.155,.074,.303),"342f31")
-		oval(shoe,Vector3(0,-.399,-.111),Vector3(.154,.103,.188),"795032")
-		oval(shoe,Vector3(0,-.418,-.051),Vector3(.16,.063,.314),"c18a52")
-		for tread in 6:
-			kit.shape(shoe,BoxMesh.new(),Vector3(0,-.465,.041-tread*.039),Vector3(.095,.018,.021),"342f31")
+		footwear(shoe,[[-.465,-.051,-.051,.0002],[-.465,-.18,.073,.054],[-.457,-.195,.081,.06],[-.434,-.196,.082,.064],[-.429,-.193,.079,.06]],"342f31")
+		footwear(shoe,[[-.434,-.191,.077,.061],[-.428,-.195,.081,.063],[-.419,-.194,.079,.062],[-.416,-.19,.078,.06]],"795032")
+		footwear(shoe,[[-.421,-.19,.076,.06],[-.404,-.187,.074,.061],[-.39,-.177,.073,.059],[-.384,-.155,.072,.057],[-.373,-.117,.069,.057],[-.349,-.081,.067,.056],[-.325,-.061,.049,.045],[-.317,-.014,.001,.003]],"c78336")
+		# Shaft follows the shin. The rounded instep turns under it at the ankle.
+		footwear(knee,[[-.382,-.061,.062,.053],[-.35,-.077,.066,.058],[-.31,-.067,.063,.055],[-.279,-.061,.062,.055],[-.27,-.065,.064,.058],[-.247,-.065,.065,.061],[-.243,-.06,.061,.055]],"c78336")
+		footwear(knee,[[-.27,-.065,.066,.058],[-.259,-.069,.067,.063],[-.239,-.067,.065,.062],[-.232,-.062,.062,.057]],"342f31")
+		for i in 5:
+			var upper=knee if i<4 else shoe
+			var pos=Vector3(0,-.284-i*.019,-.068-.027*pow(i/4.,3.))
+			for s in [-1.,1.]:
+				var end=Vector3(.033*s,.006,.006)
+				oval(upper,pos+end,Vector3(.011,.013,.009),"886743")
+				var knot=pos+Vector3(0,0,-.001-.002*i)
+				kit.bar(upper,pos+end,knot,.0022,"af9469")
+				kit.bar(upper,knot,pos+Vector3(-end.x,-.006,.004-.003*i),.0022,"af9469")
+		for tread in 7:
+			for s in [-1.,1.]:
+				var cleat=kit.shape(shoe,BoxMesh.new(),Vector3(.023*s,-.47,.04-tread*.033),Vector3(.046,.014,.02),"282727")
+				cleat.rotation.y=s*.29
 		limbs.append([arm,leg,knee,side,boot,elbow,relaxed])
 	add_child(foot)
 
@@ -267,8 +259,17 @@ func travel(input,heading,fast,dt):
 	if target.is_zero_approx() and velocity.length_squared()<.0004: velocity=Vector3.ZERO
 	return target*dt+delta*(k/rate)
 
+# Only the coastal house supplies a flight. River and swim movement do not.
+var flight
+var tread=-1
+var climbing=0.
+var contact_weight=0.
 var crouch=0.
 func reset():
+	flight=null
+	tread=-1
+	climbing=0.
+	contact_weight=0.
 	velocity=Vector3.ZERO
 	pace=0.
 	beat=0.
@@ -286,6 +287,35 @@ func reset():
 
 # Stance travels backwards against the ground. During recovery lift the toe
 # and bring the boot forward; solve a bent two-link knee in the walking plane.
+func stair_ankle(pair):
+	# Alternate support on even/odd treads. The swing foot rises before
+	# crossing the nosing and settles flat at the next contact, in either direction.
+	var unit=scale.x
+	var phase=clampf((position.z-flight.START)/flight.RUN-tread+.5,0.,1.)
+	var left=pair[3]<0.
+	var support=(tread%2==0)==left
+	var active=climbing*weight
+	var gap=0. if support else (smoothstep(.25,.74,phase)*2.-1.)*active
+	var foot_z=flight.START+(tread+gap)*flight.RUN
+	var level=flight.level(tread)
+	if not support:
+		var top=flight.level(tread-1)
+		var bottom=flight.level(tread+1)
+		var up=sin(phase*PI)
+		var height=lerpf(top,bottom,smoothstep(.555,.995,phase))+unit*.092*up
+		level=lerpf(level,height,active)
+	var across=rotation.y
+	var spread=pair[1].position.x
+	var x=cos(across)*spread
+	# When facing the rail, separate the boots along the run instead.
+	var margin=maxf(.0,flight.RUN*.5/unit-.146*absf(cos(across))-.073*absf(sin(across)))
+	foot_z+=clampf(-sin(across)*spread,-margin,margin)*unit
+	if absf(velocity.z)>.02:
+		x+=clampf(velocity.x/velocity.z,-1.,1.)*(foot_z-position.z)/unit*active
+	var target=Vector3(x,(level-position.y)/unit+.127,(foot_z-position.z)/unit)
+	target=target.rotated(Vector3.UP,-across)+Vector3.BACK*.051
+	return body.to_local(to_global(target))-pair[1].position
+
 func plant_leg(pair,stride,run,drop,bob):
 	var cycle=fposmod(beat/TAU+(.5 if pair[3]<0. else 0.),1.)
 	var stance=lerpf(.60,.42,run)
@@ -294,6 +324,12 @@ func plant_leg(pair,stride,run,drop,bob):
 	var lift=sin(PI*swing)*weight
 	var reach=local_dir*phase*minf(.575,stride*2.*stance)*weight
 	var ankle=reach+Vector3.DOWN*(.748-drop+bob-.109*lift-.12*run*lift-.044*weight)
+	if flight and tread>=0:
+		var plant=stair_ankle(pair)
+		# A lateral step keeps walking cadence but lands at the same height.
+		if climbing<1.:
+			ankle.y=plant.y+.077*lift
+		ankle=ankle.lerp(plant,climbing)
 	ankle.y=minf(ankle.y,-.128)
 	var length=clampf(ankle.length(),.095,.7508)
 	var axis=ankle.normalized()
@@ -305,7 +341,8 @@ func plant_leg(pair,stride,run,drop,bob):
 	thigh.quaternion=Quaternion(Vector3.DOWN,upper.normalized())
 	knee.quaternion=Quaternion(Vector3.DOWN,(thigh.basis.inverse()*lower).normalized())
 	var roll=.105*weight*exp(-cycle*29.)-.29*lift*(1.-swing)
-	pair[4].basis=(thigh.basis*knee.basis).inverse()*Basis(Vector3.RIGHT,roll)
+	var foot_basis=Basis.IDENTITY if flight else body.basis
+	pair[4].basis=(body.basis*thigh.basis*knee.basis).inverse()*foot_basis*Basis(Vector3.RIGHT,roll*(1.-climbing))
 
 func pose(dt,eye,heading,motion,wet,fast):
 	var unit=scale.x
@@ -338,7 +375,21 @@ func pose(dt,eye,heading,motion,wet,fast):
 	var stride=lerpf(.48,.69,smoothstep(.16,1.55,pace))+.33*run+.13*maxf(0.,pace-3.)
 	var old=floori(beat/PI)
 	weight=lerpf(weight,smoothstep(.03,.85,actual),1.-exp(-dt*14.))
+	var next=flight.step_at(eye.z) if flight else -1
+	var changed=tread>=0 and next>=0 and next!=tread
+	var descent=next>tread
+	tread=next
+	var tracking=flight and (distance<.00001 or changed or absf(motion.z)>.17*motion.length())
+	climbing=lerpf(climbing,1. if tracking else 0.,1.-exp(-dt*18.))
+	contact_weight*=exp(-dt*14.)
 	if wet: beat+=dt*4.42
+	elif rise==0. and tracking:
+		var phase=(eye.z-flight.START)/flight.RUN+.5
+		beat=phase*PI
+		if changed and not landed and idle<=0.:
+			contact_weight=.83 if descent else .52
+			step(fast,contact_weight*.54)
+			idle=.116
 	elif rise==0.:
 		beat+=distance*PI/stride
 		if not landed and idle<=0. and actual>.12 and floori(beat/PI)!=old:
@@ -348,12 +399,14 @@ func pose(dt,eye,heading,motion,wet,fast):
 	idle=maxf(0.,idle-dt)
 	var bob=-cos(beat*2.)*weight*(.011+.009*run) if not wet and rise==0. else 0.
 	bob-=landing*.045*sin(minf(PI,settling*13.))*exp(-settling*5.)
-	sway=.012*sin(beat)*weight*unit if not wet and rise==0. else 0.
+	bob-=.013*contact_weight
+	bob*=1.-.39*climbing
+	sway=(.012-.005*climbing)*sin(beat)*weight*unit if not wet and rise==0. else 0.
 	var target=1. if not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
 	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
 	var bend=1.28*crouch
 	var drop=.751*(1.-cos(bend)) if not wet else 0.
-	offset=(rise+bob-drop)*unit
+	offset=(rise+bob-drop-.047*climbing)*unit
 	position=eye+Vector3.UP*(rise-drop-1.55)*unit
 	rotation.y=heading
 	show()
@@ -365,9 +418,10 @@ func pose(dt,eye,heading,motion,wet,fast):
 		neck.rotation.x=lerpf(neck.rotation.x,aim*(.48 if dive_mask else .91),1.-exp(-dt*10.))
 		body.rotation.y=lerpf(body.rotation.y,-.127*action,1.-exp(-dt*11.))
 		neck.rotation.y=-body.rotation.y
-	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose),.135)-body.basis.y*1.55
+	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose)-.083*climbing,.135-.091*climbing)-body.basis.y*1.55
 	for pair in limbs:
 		var swing=cos(beat-.31)*weight*pair[3]
+		pair[0].rotation.z=pair[3]*.106
 		pair[0].rotation.x=(2.05+swing*.22) if wet else -swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
 		pair[4].rotation.x=bend+.21*weight*maxf(.0,cos(beat)*pair[3])
 		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92

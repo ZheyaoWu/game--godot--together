@@ -168,8 +168,13 @@ func art(mesh,p):
 
 func animal(o,k):
 	if k==4:
-		Art.oval(o,Vector3.ZERO,Vector3(1.59,.76,1.04),"e4aa6b")
-		Art.oval(o,Vector3.UP*.09,Vector3(1.62,.13,1.06),"f9ebce")
+		var stones=preload("res://shingle.gd")
+		var pebble=MeshInstance3D.new()
+		pebble.mesh=stones.shape(12)
+		pebble.scale=Vector3(1.59,.76,1.04)
+		pebble.material_override=stones.finish()
+		pebble.material_override.set_shader_parameter("specimen",true)
+		o.add_child(pebble)
 	elif k==5:
 		Art.bar(o,Vector3(-1.27,0,0),Vector3(1.2,.19,.17),.25,"824923",.13)
 		Art.bar(o,Vector3.ZERO,Vector3(.61,.33,-.79),.19,"9e6336",.05)

@@ -524,6 +524,10 @@ func move_player(v,fast,dt):
 	var motion=walker.travel(v,cam.rotation.y,fast,dt)
 	if annex.shore.sea and feet.x< -11. and feet.z>32.:
 		motion*=.69 if walker.ground=="wade" else .88
+		if walker.ground=="stairs":
+			# Limit vertical speed without slowing a sidestep across a landing.
+			var limit=(9.1 if fast else 5.62)*dt
+			motion*=minf(1.,limit/maxf(.00001,absf(motion.z)))
 	for axis in [0,2]:
 		var p=feet
 		p[axis]+=motion[axis]
@@ -534,6 +538,7 @@ func move_player(v,fast,dt):
 		feet.y=annex.shore.floor_height(feet)+10.54
 	start.y=feet.y
 	walker.ground=floor_at(feet)
+	walker.flight=annex.shore if walker.ground=="stairs" else null
 	var height=walker.pose(dt,feet,cam.rotation.y,feet-start,false,fast)
 	cam.position=feet+Vector3.UP*height+cam.basis.x*walker.sway
 

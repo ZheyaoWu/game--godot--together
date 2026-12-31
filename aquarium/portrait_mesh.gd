@@ -35,8 +35,10 @@ func patch(grid,axis):
 			st.set_normal(n if n.length_squared()>.7 else aim)
 			st.set_color(row[i][1].srgb_to_linear())
 			st.set_uv(row[i][2])
-			st.set_uv2(row[i][3] if row[i].size()>3 else Vector2.ZERO)
-			st.add_vertex(row[i][0])
+			st.set_uv2(row[i][3]*Vector2(.852,.81) if row[i].size()>3 else Vector2.ZERO)
+			# Scale about the eye line so all face parts and the dive mask stay aligned.
+			var p=row[i][0]-Vector3(0,1.55,0)
+			st.add_vertex(p*Vector3(.817,.852,.81)+Vector3(0,1.55,-.016))
 			count+=1
 			if i*j:
 				var k=base+j*stride+i
@@ -50,9 +52,9 @@ func bell(x,w):
 # Cross sections from the point of the chin to the crown.
 # Width, distance to the facial plane, then depth behind the ear.
 const RINGS=[
-	[1.421,.001,.087,-.087],[1.424,.031,.104,-.049],
-	[1.433,.053,.112,.013],[1.451,.069,.111,.059],
-	[1.474,.079,.118,.092],[1.496,.086,.115,.119],
+	[1.421,.001,.095,-.095],[1.424,.024,.105,-.049],
+	[1.433,.05,.113,.013],[1.451,.067,.110,.059],
+	[1.474,.075,.115,.092],[1.496,.083,.111,.119],
 	[1.518,.095,.112,.136],[1.539,.097,.113,.143],
 	[1.554,.094,.114,.144],[1.576,.095,.119,.143],
 	[1.604,.096,.117,.134],[1.633,.092,.105,.118],
@@ -71,8 +73,8 @@ func sculpt(x,y,c,depth):
 	var u=absf(x)
 	var cheek=bell(u-.049,.033)
 	var z=-depth*pow(c,.66)
-	z+=.0105*bell(u-.039,.024)*bell(y-1.552,.014)
-	z-=.008*cheek*bell(y-1.525,.021)
+	z+=.0072*bell(u-.039,.024)*bell(y-1.552,.014)
+	z-=.006*cheek*bell(y-1.525+.003*sin(29.*x),.021)
 	z-=.005*bell(u-.039,.032)*bell(y-1.57,.009)
 	z+=.004*bell(u-.069,.013)*bell(y-1.485,.023)
 	# Dorsum, tip, alae, columella and the groove above the upper lip.
@@ -84,6 +86,13 @@ func sculpt(x,y,c,depth):
 	z-=.006*bell(x,.029)*bell(y-1.476,.015)
 	z+=.003*bell(u-.031,.005)*bell(y-1.475,.006)
 	z-=.006*bell(x,.023)*bell(y-1.438,.012)
+	# The malar pad, tear trough and muzzle do not follow a single oval.
+	z-=.002*bell(u-.032,.022)*bell(y-1.538,.0045)
+	z+=.001*bell(u-.035,.022)*bell(y-1.533+.125*(u-.036),.0035)
+	z+=.0015*bell(u-.02-(1.501-y)*.52,.0045)*bell(y-1.492,.014)
+	z+=.0032*bell(u-.022,.0029)*bell(y-1.506,.0055)
+	z-=.003*bell(x-.001,.014)*bell(y-1.556,.028)
+	z+=.0028*bell(x,.018)*bell(y-1.459,.005)
 	return z
 
 func face_z(x,y):
@@ -118,13 +127,16 @@ func face():
 			var p=Vector3(x,y,z)
 			# Round the jaw into the skull behind the chin.
 			p.y+=.019*(1.-f)*bell(y-1.426,.055)*smoothstep(1.421,1.438,y)
-			var warm=.38*bell(u-.056,.03)*bell(y-1.522,.018)+.25*bell(x,.021)*bell(y-1.51,.013)
+			var warm=.53*bell(u-.056,.03)*bell(y-1.522,.018)+.25*bell(x,.021)*bell(y-1.51,.013)
 			var dye=skin.lerp(Color("c77062"),warm*f)
-			var shade=.31*bell(u-.038,.028)*bell(y-1.554,.017)
+			var shade=.22*bell(u-.038,.028)*bell(y-1.554,.017)
 			shade+=.09*bell(u-.036,.027)*bell(y-1.541,.004)
 			shade+=.23*bell(y-1.5,.0033)*bell(x,.019)+.1*bell(u-.019,.003)*bell(y-1.505,.007)
 			shade+=.11*bell(y-1.461,.004)*bell(x,.023)+.15*bell(y-1.618,.016)
 			shade+=.14*bell(u-.031,.005)*bell(y-1.475,.004)
+			shade+=.055*bell(u-.035,.024)*bell(y-1.532,.005)
+			shade+=.18*bell(u-.036,.022)*bell(y-1.575-.003*sin(x*61.),.0045)
+			shade+=.084*bell(u-.02-(1.501-y)*.52,.006)*bell(y-1.493,.013)
 			dye=dye.darkened(shade*f+.24*(1.-smoothstep(1.421,1.436,y)))
 			row.append([p,dye,Vector2(i/224.,j/180.)])
 		head.append(row)
@@ -161,12 +173,12 @@ func face():
 				var u=i/32.-1.
 				var v=j/12.
 				var x=.031*u
-				var seam=1.474+.0013*u*u+.00054*cos(PI*u*2.1)+.00052*u
-				var size=.004+.0028*bell(absf(u)-.27,.21) if s>0. else .0073-.0009*cos(PI*u*2.1)
+				var seam=1.475+.0026*u*u+.00054*cos(PI*u*2.1)+.00052*u
+				var size=.005+.0032*bell(absf(u)-.27,.21) if s>0. else .0091-.0009*cos(PI*u*2.1)
 				var y=seam+s*v*(1.-u*u)*size
-				var z=face_z(x,y)-.00039-(1.-u*u)*(.0029 if s>0 else .0036)*sin(v*2.72+.29)
-				var dye=Color("a8574b" if s>0 else "c5756a").darkened(.48*pow(1.-v,6.))
-				dye=dye.lerp(skin,.87*smoothstep(.54,1.,v))
+				var z=face_z(x,y)-.00039-(1.-u*u)*(.0034 if s>0 else .0043)*sin(v*2.72+.29)
+				var dye=Color("a8574b" if s>0 else "c5756a").darkened(.56*pow(1.-v,6.))
+				dye=dye.lerp(skin,.83*smoothstep(.45,.96,v))
 				row.append([Vector3(x,y,z),dye,Vector2(u,v)])
 			lip.append(row)
 		patch(lip,Vector3.FORWARD)
@@ -177,12 +189,12 @@ func face():
 func lid_point(s,u,lid,v):
 	var h=pow(maxf(0.,1.-u*u),.79)
 	var x=s*(.0375+.018*u)
-	var line=1.552+.0017*u
-	var upper=h*(.0065-.0015*u)
-	var lower=h*(.0038+.00046*u)
+	var line=1.552+.0022*u+.00048*s
+	var upper=h*(.0071-.0017*u)
+	var lower=h*(.0041+.0003*u)
 	var y=line+lid*((upper if lid>0 else lower)+v*.0075*h)
 	var depth=(.0015+.0038*h)*pow(1.-v,1.6)
-	var z=face_z(x,y)-depth-.00046
+	var z=face_z(x,y)-depth-.00035
 	return [Vector3(x,y,z),Vector2(-(upper+lower),-.0035*h)*pow(1.-v,1.7) if lid>0 else Vector2.ZERO]
 
 func eyes():
@@ -196,7 +208,7 @@ func eyes():
 				var v=j/18.
 				var p=lid_point(s,u,-1.,0.)[0].lerp(lid_point(s,u,1.,0.)[0],v)
 				p.z+=.00055-.0027*(1.-u*u)*sin(PI*v)
-				row.append([p,Color.WHITE,Vector2((p.x-s*.037)/.00765,(p.y-1.553)/.00765)])
+				row.append([p,Color.WHITE,Vector2((p.x-s*.037)/.00724,(p.y-1.553+.00048*-s)/.00724)])
 			eye.append(row)
 		patch(eye,Vector3.FORWARD)
 	node(1)
@@ -225,7 +237,7 @@ func eyes():
 			for j in 4:
 				var row=[]
 				var t=j/3.
-				var p=data[0]+Vector3(s*.002*t*(.5+u),.0027*t*t*(.78+.3*sin(i*7.)),t*-.004)
+				var p=data[0]+Vector3(s*.002*t*(.5+u),.0039*t*t*(.78+.3*sin(i*7.)),t*-.004)
 				for k in [-1.,1.]:
 					row.append([p+Vector3.RIGHT*k*.00031*(1.-t),Color("3f291c"),Vector2.ZERO,data[1]])
 				lash.append(row)
@@ -236,36 +248,30 @@ func eyes():
 		for j in 117:
 			var t=j/116.
 			var thick=sin(PI*(.14+.86*t))
-			var root=.017+t*.052
-			var drift=.0021*sin(23.*j)*thick
+			var root=.015+t*.051
+			var drift=.0023*sin(23.*j)+.00041*cos(8.*j)*thick
 			var strand=[]
 			for k in 5:
 				var row=[]
 				var v=k*.25
 				var u=t+v*(.057+.078*t)
-				var y=1.571+.007*sin(u*PI*.91)-.002*t+drift+v*.0037*(1.-1.25*t)+.0008*sin(v*PI)
+				var y=1.571+.008*sin(u*PI*.83)+.0007*side-.005*t*t+drift+v*.0053*(1.-1.25*t)+.0008*sin(v*PI)
 				for sign_x in [-1.,1.]:
-					var x=side*(root+.052*(u-t)+sign_x*.00045*(1.-.84*v))
-					row.append([Vector3(x,y,face_z(x,y)-.00064),Color("493127").lightened(.08*sin(j*5.)),Vector2(t,v)])
+					var x=side*(root+.052*(u-t)+sign_x*.00056*(1.-.87*v))
+					row.append([Vector3(x,y,face_z(x,y)-.00064),Color("4e382f").lightened(.08*sin(j*5.)),Vector2(t,v)])
 				strand.append(row)
 			patch(strand,Vector3.FORWARD)
 	node(4)
 
 func scalp(a,v):
-	# Roll the hairline over the temples, reveal the ear and taper at the nape.
 	var ca=cos(a)
-	var edge=-.16+.63*ca+.024*sin(3.*a+.9)+.012*cos(a*6.)-.16*bell(ca-.25,.12)
-	edge+=.024*bell(a-.33,.18)+.024*sin(10.*a)*bell(a,.93)+.024*cos(17.*a)*bell(absf(a)-1.5,.42)
+	var edge=-.155+.64*ca+.027*sin(3.*a+.9)+.012*cos(a*6.)-.127*bell(ca-.34,.115)
+	edge+=.038*bell(a-.24,.16)+.011*sin(14.*a)*bell(a,.94)+.062*bell(ca-.02,.13)
 	var t=lerpf(edge,PI*.5,v)
-	var volume=bell(ca-1.,.61)*sin(PI*v)
-	var swept=sin(PI*v)*(.41+.22*cos(a+.54))
-	var dir=a+swept
-	var n=Vector3(sin(dir)*cos(t),sin(t),-cos(dir)*cos(t))
-	var puff=(.007+.007*volume+.003*cos(a*5.+v*8.))*smoothstep(-.026,.19,v)
-	var fold=.0021*bell(n.x-.27,.052)*smoothstep(.12,.59,n.y)*(1.-smoothstep(.15,.51,n.z))
-	var p=Vector3(0,1.55,.011)+n*Vector3(.108,.161,.154)+n*(puff-fold)
-	p.x-=.003*volume
-	p.z+=.009*maxf(0.,n.z)
+	var n=Vector3(sin(a)*cos(t),sin(t),-ca*cos(t))
+	var puff=(.0045+.003*cos(a*5.+v*8.))*smoothstep(-.04,.23,v)
+	var p=Vector3(0,1.55,.008)+n*Vector3(.114,.165,.159)+n*puff
+	p.z+=.005*maxf(0.,n.z)
 	return p
 
 func hair():
@@ -277,79 +283,115 @@ func hair():
 		for i in 161:
 			var a=TAU*i/160.-PI
 			var p=scalp(a,v)
-			if j==0: p=p.lerp(Vector3(0,1.54,0),.16)
-			if j==1: p.y-=.0075
-			row.append([p,Color("31231e"),Vector2(a*6.,v)])
+			if j==0:p=p.lerp(Vector3(0,1.54,0),.12)
+			var part=bell(p.x-.019,.0036)*smoothstep(1.633,1.66,p.y)
+			row.append([p,Color("281c18").lerp(Color("93634c"),part*.62),Vector2(a*6.,v)])
 		shell.append(row)
 	patch(shell,Vector3.ZERO)
-	# Fine baby hairs sit on the skin, between the larger swept locks.
-	for i in 123:
-		var a=-.91+i*.0149
-		var root=scalp(a,.039)
-		var end=scalp(a,-.004-.032*pow(.5+.5*cos(i*7.58),4.))
-		var fine=[]
-		for j in 8:
-			var v=j/7.
-			var p=root.lerp(end,v)
-			p.x-=.006*sin(v*1.9)*(.64+.36*cos(i*3.6))
-			p.z=lerpf(p.z,face_z(p.x,p.y)-.00079,smoothstep(.0,.88,v))
-			var row=[]
-			for s in [-1.,1.]:
-				var point=p+Vector3.RIGHT*s*.00048*(1.-v)
-				row.append([point,Color("594033"),Vector2(a,v)])
-			fine.append(row)
-		patch(fine,Vector3.FORWARD)
+	# Swept sections part above the right brow. Short tapered strips bridge
+	# the roots, break the silhouette and trail past the ear independently.
 	var rng=RandomNumberGenerator.new()
-	rng.seed=8933
-	for i in 384:
+	rng.seed=90078
+	for i in 896:
+		var fine=i>=294
 		var a=rng.randf_range(-PI,PI)
-		var w=rng.randf_range(.022,.081)
-		var lift=rng.randf_range(.0014,.0059)
-		var offset=rng.randf_range(-.012,.092)
-		var length_v=rng.randf_range(.69,1.07)
-		var hue=Color("281c18").lerp(Color("66432f"),rng.randf_range(.05,.64))
-		var loose=i>272
-		if loose:
-			a=rng.randf_range(-1.6,1.6)
-			offset=rng.randf_range(-.032,.023)
-			w=rng.randf_range(.0018,.009)
-			lift=rng.randf_range(.003,.009)
-			length_v=.58
-		var wave=rng.randf_range(-.067,.061)
+		if fine and i%3: a=rng.randf_range(-1.94,1.94)
+		var side=signf(a-.22)
+		var front=bell(a-.22,1.15)
+		var fly=fine and i%11==0
+		var w=rng.randf_range(.024,.086) if not fine else rng.randf_range(.0009,.0051)
+		var lift=rng.randf_range(.0029,.014) if not fine else rng.randf_range(.006,.019)
+		if fly:lift+=.003
+		var offset=rng.randf_range(-.043,.085) if not fine else rng.randf_range(-.059,.11)
+		if absf(a)>1.06 and absf(a)<1.38 and fine:offset-=.03
+		var bend=rng.randf_range(.61,.91)
+		var wave=rng.randf_range(.016,.11)
+		var hue=Color("241916").lerp(Color("76523b"),rng.randf_range(.06,.59))
+		var length_v=rng.randf_range(.77,1.01) if not fine else rng.randf_range(.35,.91)
 		var lock=[]
 		for j in 25:
 			var v=j/24.
-			var t=lerpf(offset,minf(length_v,.998),v)
-			var s=sin(v*PI)
-			var bend=wave*sin(5.*v+a*6.)+.048*sin(9.*v+a*2.)-.13*maxf(0.,cos(a))*(1.-v)*(1.-v)
+			var t=lerpf(offset,length_v,v)
+			var s=sin(PI*v)
+			var dir=a-(a-.22)*bend*smoothstep(-.12,.86,t)*bell(a,1.78)
+			dir-=side*(.16+.13*front)*sin(v*PI)+wave*sin(t*8.+a*3.)
 			var row=[]
-			for k in (2 if loose else 5):
-				var f=(2.*k-1.) if loose else k*.5-1.
-				var p=scalp(a+bend+w*f*pow(maxf(.0001,s),.49),t)
-				var n=(p-Vector3(0,1.55,.01)).normalized()
-				p+=n*(lift*(.24+.76*s)*(.91 if loose else 1.-f*f)-.0013)
-				row.append([p,hue,Vector2(i*1.73+.5*f,v)])
+			for k in (2 if fine else 5):
+				var f=2.*k-1. if fine else k*.5-1.
+				var p=scalp(dir+w*f*pow(maxf(.0001,s),.56),t)
+				var n=(p-Vector3(0,1.55,.008)).normalized()
+				var volume=lift*(.17+.83*sin(PI*v))*(1.-(.0 if fine else .77)*f*f)
+				p+=n*(volume-.003-.009*pow(1.-v,4.)-.012*pow(v,9.))
+				p.y-=.024*front*s*bell(t-.12,.21)
+				row.append([p,hue,Vector2(i*1.77+.5*f,v)])
 			lock.append(row)
 		patch(lock,Vector3.ZERO)
-	# Short locks overlap the front contour and break up the edge above the ears.
-	for i in 97:
-		var a=rng.randf_range(-1.74,1.74)
-		var temple=smoothstep(.7,1.43,absf(a))
-		var hook=.049+.032*cos(4.*a+.23)
-		var drop=(.019+.029*temple)*rng.randf_range(.31,1.)
-		var w=rng.randf_range(.003,.021)
-		var lock=[]
-		for j in 19:
-			var v=j/18.
+	# Downy roots hug the brow rather than hovering off its surface.
+	for i in 187:
+		var a=rng.randf_range(-.98,.98)
+		var root=scalp(a,.042)
+		var end=scalp(a,rng.randf_range(-.064,.006))
+		var strand=[]
+		for j in 8:
+			var v=j/7.
+			var p=root.lerp(end,v)
+			p.x+=signf(a-.22)*.008*sin(v*1.6)
+			p.z=lerpf(p.z,face_z(p.x,p.y)-.00061,smoothstep(.0,.88,v))
 			var row=[]
-			var t=lerpf(-drop,.36,v)
-			for k in 4:
-				var f=2.*k/3.-1.
-				var dir=a-hook*pow(1.-v,2.)+f*w*pow(sin(.999*PI*v),.66)
-				var p=scalp(dir,t)
-				var n=(p-Vector3(0,1.55,.01)).normalized()
-				p+=n*(.004*sin(PI*v)*(1.-.51*f*f)-.002*v-.008*pow(1.-v,4.))
-				row.append([p,Color("38251d"),Vector2(i+.5*f,v)])
-			lock.append(row)
-		patch(lock,Vector3.ZERO)
+			for s in [-1.,1.]:
+				row.append([p+Vector3.RIGHT*s*.00031*(1.-v),Color("503328"),Vector2(a,v)])
+			strand.append(row)
+		patch(strand,Vector3.FORWARD)
+	# Wisps take their own paths off the compact cap, ending near the
+	# outer brow or cheekbone. Small groups follow a common curved guide.
+	for bundle in 28:
+		var side=1. if bundle%2 else -1.
+		var angle=side*rng.randf_range(.67,1.32)
+		var curl=rng.randf_range(.08,.28)
+		var length_t=rng.randf_range(.062,.214)*smoothstep(.24,1.1,absf(angle))
+		for strand in 9:
+			var a=angle+rng.randf_range(-.034,.034)
+			var w=rng.randf_range(.000084,.00057)
+			var lower=length_t*rng.randf_range(.62,1.24)
+			var wave=rng.randf_range(.02,.098)
+			var tip=[]
+			for j in 19:
+				var u=j/18.
+				var v=lerpf(.37,-lower,u)
+				var theta=a-side*(curl*(1.-u)+wave*sin(7.*u))
+				var p=scalp(theta,v)
+				var n=(p-Vector3(0,1.55,.005)).normalized()
+				p+=n*(.011*sin(PI*u)-.004)
+				p.x+=side*.005*sin(u*6.2)
+				var crosswise=Vector3(cos(theta),.21,sin(theta))
+				var row=[]
+				for k in [-1.,1.]:
+					row.append([p+crosswise*k*w*(1.-u),Color("563625"),Vector2(a+k*.022,u)])
+				tip.append(row)
+			patch(tip,Vector3.ZERO)
+	# Long side-swept fringe. Each layer fans from the part and ends
+	# separately, with fine filaments along the outside of the lock.
+	for i in 167:
+		var group=i%9
+		var fine=i>61
+		var w=rng.randf_range(.00008,.00038) if fine else rng.randf_range(.0008,.0036)
+		var end=rng.randf_range(.81,1.03)
+		var fall=-.006+.005*group+rng.randf_range(-.004,.004)
+		var tint=Color("31211d").lerp(Color("855d40"),rng.randf_range(.0,.39))
+		var strands=[]
+		for j in 29:
+			var v=j/28.
+			var u=v*end
+			var a=.28-1.64*u+.015*group*sin(PI*u)
+			var t=.246-.18*sin(PI*.84*u)+.033*cos(group*.61)*u
+			var p=scalp(a,t)
+			p+=Vector3(0,-fall,-.001)*sin(PI*u)
+			p+=Vector3(0,0,.004*group/8.)*sin(PI*u)
+			p.x-=.003*sin(PI*u)
+			var row=[]
+			for signum in [-1.,1.]:
+				var spread=Vector3(.27,.97,.13)*signum*w*pow(maxf(.0001,sin(PI*v)),.73)
+				row.append([p+spread,tint,Vector2(i+signum*.32,v)])
+			strands.append(row)
+		patch(strands,Vector3.FORWARD)
 	node(2)

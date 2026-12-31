@@ -2,6 +2,7 @@ extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
 var batches=[[],[],[],[]]
 var outcrops=[]
+var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
 
 func piece(p,d,c,turn=Vector3.ZERO,round_shape=false):
@@ -119,9 +120,20 @@ var pools
 const POOLS=[Vector2(-84.,156.),Vector2(-57.,162.),Vector2(-33.,153.)]
 func lane(z):
 	return -45.-26.*smoothstep(32.,75.,z)+21.*smoothstep(77.,109.,z)-11.*smoothstep(111.,144.,z)
+# All stair users share one datum. Each tread owns half a run on either
+# side of its centre. Only the camera and pelvis follow the eased grade.
+const STEPS=44
+const RUN=2.4
+const DROP=47.72/STEPS
+const START=34.
+const END=START+RUN*STEPS
+func step_at(z):
+	return clampi(floori((z-START)/RUN+.5),0,STEPS)
+func level(i):
+	return -5.08-DROP*clampi(i,0,STEPS)
 func grade(z):
-	var t=clampf((z-34.)/108.,0.,1.)
-	return -5.08-47.72*(t-.065*sin(TAU*t))
+	var t=clampf((z-START)/RUN,0.,STEPS)
+	return lerpf(level(floori(t)),level(ceili(t)),t-floor(t))
 func dip(x,z):
 	var depth=0.
 	for center in POOLS:
@@ -130,14 +142,14 @@ func dip(x,z):
 	return depth
 func allowed(p):
 	if p.z<33.: return absf(p.x+45.)<4.85
-	if p.z<139.: return absf(p.x-lane(p.z))<5.3
-	var widen=smoothstep(139.,147.,p.z)
+	if p.z<END: return absf(p.x-lane(p.z))<4.35
+	var widen=smoothstep(END,147.,p.z)
 	return p.z<170. and absf(p.x+61.)<5.3+29.*widen
 func floor_height(p):
 	return grade(p.z)-dip(p.x,p.z)
 func ground(p):
-	if p.z<36.: return "deck"
-	if p.z<141.: return "rock"
+	if p.z<START: return "deck"
+	if p.z<=END: return "stairs"
 	if dip(p.x,p.z)>1.2: return "wade"
 	return "grass"
 
@@ -156,13 +168,13 @@ func land(x,z):
 	y=lerpf(-5.14,y,smoothstep(-8.,-1.,z))
 	y=lerpf(y,-67.,t)
 	var d=absf(x-lane(z))
-	var trail=grade(z)-.46+smoothstep(6.,19.,d)*(2.3*sin(x*.21+z*.08)+2.4*cos(.094*z))
+	var trail=grade(z)-1.57+smoothstep(6.,19.,d)*(2.3*sin(x*.21+z*.08)+2.4*cos(.094*z))
 	var beach_y=-52.8-dip(x,z)-15.*smoothstep(170.,189.,z+sin(x*.25)*2.8)
 	var stone=.52*sin(x*.91+z*.27)+.38*sin(1.85*z-.52*x)+.64*cos(x*.43+z*.17)
 	trail+=stone*smoothstep(6.4,12.,d)
-	var path_y=lerpf(trail,beach_y,smoothstep(136.,142.,z))
+	var path_y=lerpf(trail,beach_y,smoothstep(END,END+1.82,z))
 	var width=lerpf(19.,42.,smoothstep(118.,143.,z))
-	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(29.,32.,z)
+	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(28.5,30.7,z)
 	strength*=1.-smoothstep(-30.,-13.,x)
 	y=lerpf(y,path_y,strength)
 	var mask=smoothstep(7.,14.,d)*smoothstep(lip-2.,lip+8.,z)*(1.-smoothstep(128.,142.,z))
@@ -223,7 +235,7 @@ func beach():
 		var y=land(x,z)
 		if y< -53.4: continue
 		var r=rng.randf_range(.1,.57)
-		piece(Vector3(x,y+.025,z),Vector3(r,r*.37,r*.68),["8b7554","fff1cd","917963","ccc098"][i%4],Vector3(.3,x,.18),true)
+		shingle.scatter(Vector3(x,y,z),Vector3(r,r*.37,r*.68),["8b7554","ded3bd","73685e","c1ae92"][i%4])
 		if i%8==0:
 			bush.cluster(Vector3(x,y+.23,z),Vector3(1.54,1.36,1.65),Color("698658"),1)
 	for i in 260:
@@ -257,6 +269,8 @@ func beach():
 	bush.bake(self,foliage,true)
 	herbs.finish()
 	wrack()
+	shingle.bake(self)
+	shingle=null
 	path()
 
 # Build clusters on the contours. A canopy is made of several tinted sprays
@@ -326,7 +340,7 @@ func wrack():
 				var q=p+Vector2.from_angle(2.4*j)*scatter.randf_range(.02,.78)
 				var pos=Vector3(q.x,land(q.x,q.y),q.y)
 				var w=scatter.randf_range(.06,.36)
-				piece(pos,Vector3(w,.46*w,.77*w),["50443c","ddd2b3","b09775","767066","897368"][j%5],Vector3(.1,a+j,.26),true)
+				shingle.scatter(pos,Vector3(w,.46*w,.77*w),["50443c","ddd2b3","b09775","767066","897368"][j%5])
 			if i%4==0 and r>7.2:
 				grass.rosette(Vector3(p.x,land(p.x,p.y)-.06,p.y),.74,true)
 	grass.finish()
@@ -376,29 +390,45 @@ func fronds(herbs,base,seed_id):
 					herbs.blade(mid,shoot,.029*r,c.lightened(.17*t),.49)
 			p=mid
 
+func board(a,b,y,thick,width,dye):
+	# A horizontal parallelogram follows the bend without sloping the tread.
+	var x0=lane(a)
+	var x1=lane(b)
+	var axes=Basis(Vector3.RIGHT*width,Vector3.UP*thick,Vector3(x1-x0,0,b-a))
+	var centre=Vector3((x0+x1)*.5,y-thick*.5,(a+b)*.5)
+	batches[3].append([Transform3D(axes,centre),Color(dye).srgb_to_linear()])
+
 func path():
-	for j in 82:
-		var z=32.+j*1.34
-		var p=Vector3(lane(z),grade(z),z)
-		var w=rng.randf_range(10.2,11.46)
-		var turn=Vector3(atan((grade(z-1.)-grade(z+1.))*.5),0,0)
-		var plank=Transform3D(Basis.from_euler(turn).scaled_local(Vector3(w,.68,1.31)),p-Vector3.UP*.35)
-		batches[3].append([plank,Color(["906a49","996d49","ab825d","986c47"][j%4]).srgb_to_linear()])
+	for j in STEPS+1:
+		var z=START+j*RUN
+		var y=level(j)
+		var a=z-.5*RUN if j else 30.4
+		var b=z+.5*RUN if j<STEPS else END+2.2
+		var width=11.66
+		# Recessed kickboard, projecting bullnose, shadow gap and wear strip.
+		board(a,b,y-.32,.92,width-.34,"5c412d")
+		board(a,b+.099,y,.33,width,["936641","976946","876044","957054","a4764c"][j%5])
+		board(b+.098,b+.148,y-.025,.205,width-.024,"b8895d")
+		board(b-.29,b-.23,y+.008,.027,width-.17,"604332")
 		for side in [-1.,1.]:
-			for dz in [-.34,.34]:
-				var stud=plank*Vector3(side*4.6/w,.502,dz)
-				piece(stud,Vector3(.126,.044,.126),"4c4339",turn,true)
-			if j%5!=0: continue
-			var q=p+Vector3(side*6.,0,0)
-			var end_z=z+6.7
-			var b=Vector3(lane(end_z)+side*6.,grade(end_z),end_z)
+			for t in [.22,.81]:
+				var at=lerpf(a,b,t)
+				piece(Vector3(lane(at)+side*4.96,y+.004,at),Vector3(.128,.035,.128),"493c32",Vector3.ZERO,true)
+			var q=Vector3(lane(z)+side*5.79,y,z)
+			if j<STEPS:
+				var toe=Vector3(lane(z+RUN)+side*5.79,level(j+1),z+RUN)
+				var spine=Transform3D(Basis.looking_at(toe-q).scaled_local(Vector3(.47,1.28,q.distance_to(toe)+.23)),(toe+q)*.5-Vector3.UP*.87)
+				batches[0].append([spine,Color("68462f").srgb_to_linear()])
+			if j%2!=0: continue
+			var end_z=z+RUN*2.
+			var b2=Vector3(lane(end_z)+side*5.79,level(j+2),end_z)
 			piece(q+Vector3.UP*1.32,Vector3(.49,6.,.49),"69412a")
 			for level in [.25,.86,3.44,3.98]:
 				piece(q+Vector3.UP*level,Vector3(.544,.11,.544),"3a3830")
-			if j%10==0:
+			if j%6==0:
 				batches[2].append([Transform3D(Basis.IDENTITY.scaled(Vector3(.81,1.05,.81)),q+Vector3.UP*4.6),Color("ffdc83").srgb_to_linear()])
 				for level in [4.13,4.48,4.84]: piece(q+Vector3.UP*level,Vector3(.92,.065,.92),"674836")
-				if (j/10)%2==int(side>0):
+				if (j/6)%2==int(side>0):
 					var glow=OmniLight3D.new()
 					add_child(glow)
 					glow.position=q+Vector3(-side*.71,4.61,0.)
@@ -409,11 +439,11 @@ func path():
 					glow.distance_fade_begin=46.
 					glow.distance_fade_length=10.
 				piece(q+Vector3.UP*5.19,Vector3(1.22,.16,1.22),"674836")
-			if j<80:
-				var t=Transform3D(Basis.looking_at(b-q).scaled_local(Vector3(.31,.31,q.distance_to(b)+.19)),(q+b)*.5+Vector3.UP*3.75)
+			if j<STEPS:
+				var t=Transform3D(Basis.looking_at(b2-q).scaled_local(Vector3(.31,.31,q.distance_to(b2)+.19)),(q+b2)*.5+Vector3.UP*3.75)
 				batches[0].append([t,Color("956541").srgb_to_linear()])
 				for level in [1.24,2.54]:
-					var beam=Transform3D(Basis.looking_at(b-q).scaled_local(Vector3(.096,.096,q.distance_to(b))),(q+b)*.5+Vector3.UP*level)
+					var beam=Transform3D(Basis.looking_at(b2-q).scaled_local(Vector3(.096,.096,q.distance_to(b2))),(q+b2)*.5+Vector3.UP*level)
 					batches[0].append([beam,Color("51433b").srgb_to_linear()])
 
 func veranda(_annex):

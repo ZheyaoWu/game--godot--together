@@ -9,7 +9,11 @@ void fragment(){
 	float closeup=1.-smoothstep(.021,.14,length(fwidth(q)));
 	float sand=smoothstep(42.,52.,-p.y)*smoothstep(129.,142.,p.z);
 	float patch=field(q*.4)+.5*field(q*1.3);
-	float grit=field(q*23.)-.5;
+	vec2 grain_uv=mat2(vec2(.86,.51),vec2(-.51,.86))*(q-vec2(-59.,155.));
+	float grain=field(grain_uv*164.);
+	float grit=.61*(field(grain_uv*34.)-.5)+.43*(field(q*71.)-.5);
+	float macro=1.-smoothstep(.004,.026,length(fwidth(q)));
+	float shell=smoothstep(.74,.95,field(grain_uv*56.+3.*grain));
 	float wet=sand*(1.-smoothstep(-53.8,-52.83,p.y-.27*patch));
 	float comb=sin(q.y*9.+q.x*3.+patch*7.+field(q*2.)*.61);
 	float speck=field(q*11.);
@@ -18,6 +22,7 @@ void fragment(){
 	float variation=mix(.47,.137,sand)*(patch-.72)+ridges;
 	variation+=(1.-sand)*(.28*(heath-.82)-.27);
 	variation+=closeup*(.32*grit-.29*smoothstep(.8,.98,speck));
+	variation+=macro*(.52*(grain-.5)-.46*shell);
 	float h;
 	vec3 stone=weather(p,1.-slope,.56,h);
 	float exposed=smoothstep(.14,.46,slope+.43*(patch-.79)+.094*(heath-.71));
@@ -30,5 +35,5 @@ void fragment(){
 	ALBEDO=mix(ground,COLOR.rgb*vec3(.93,.95,.99)*(1.+variation)*(1.-.41*wet),sand);
 	ROUGHNESS=.88-.49*wet;
 	vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
-	NORMAL=crag_normal(n,VERTEX,mix(mix(.028*heath+.009*grit,h*1.49,exposed),.083*ridges+.006*grit,sand));
+	NORMAL=crag_normal(n,VERTEX,mix(mix(.028*heath+.009*grit,h*1.49,exposed),.063*ridges+.004*grit+.0015*macro*grain,sand));
 }

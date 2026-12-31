@@ -77,13 +77,15 @@ func _ready():
 	var view=SubViewport.new()
 	view.own_world_3d=true
 	view.msaa_3d=Viewport.MSAA_4X
-	view.transparent_bg=true
+	# Forward+ needs an opaque target to scatter light through skin.
+	view.transparent_bg=false
 	view.size=Vector2i(666,1188)
 	view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	viewer.add_child(view)
 	viewer.texture=view.get_texture()
 	var studio=Environment.new()
 	studio.background_mode=Environment.BG_COLOR
+	studio.background_color=Color("194646")
 	studio.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	studio.ambient_light_color=Color("ffeedd")
 	studio.ambient_light_energy=.37
