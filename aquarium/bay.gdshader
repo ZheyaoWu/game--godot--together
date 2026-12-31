@@ -49,33 +49,33 @@ void vertex(){
 }
 void fragment(){
 	vec3 d=normalize(world-CAMERA_POSITION_WORLD);
-	vec3 horizon=mix(vec3(.053,.095,.22),vec3(.72,.865,.89),day);
+	vec3 horizon=mix(vec3(.053,.095,.22),vec3(.85,.895,.925),day);
 	horizon=mix(horizon,vec3(1.,.51,.24),gold);
 	if(inland){horizon=mix(horizon,vec3(.074,.067,.149),.55*(1.-day)*(1.-gold));}
-	vec3 high=mix(vec3(.005,.012,.06),vec3(.055,.42,.85),day);
+	vec3 high=mix(vec3(.005,.012,.06),vec3(.084,.256,.52),day);
 	high=mix(high,vec3(.39,.29,.53),gold);
-	vec3 sky=mix(horizon,high,smoothstep(-.04,.44,d.y));
+	vec3 sky=mix(horizon,high,(1.-exp(-max(0.,d.y+.012)*5.8)));
 	if(metro) sky=mix(sky,mix(vec3(.17,.086,.29),vec3(.006,.018,.078),smoothstep(-.03,.23,d.y)),(1.-day)*(1.-gold));
 	float dist=length(d-star);
-	float sun=1.-smoothstep(.042,.044,dist);
-	float halo=exp(-dist*8.);
-	float angle=atan(d.y-star.y,d.x-star.x+.000001);
-	float rays=(1.-smoothstep(.003,.006,abs(dist-.063)))*(smoothstep(.72,.86,cos(angle*10.+TIME*.16)));
-	vec3 warm=vec3(1.,.76,.26);
+	float sun=1.-smoothstep(.008,.0105,dist);
+	float halo=exp(-dist*6.)*.32+exp(-dist*31.)*.57+exp(-dist*102.)*2.6;
 	vec2 stars=d.xy/(.8+abs(d.z))*235.;
 	float sparkle=(1.-smoothstep(.015,.19,length(fract(stars)-.5)))*step(.985,hash(floor(stars)));
 	sky+=vec3(sparkle*(1.-day)*smoothstep(.01,.17,d.y));
 	sky+=mix(vec3(.14,.19,.38),vec3(.58,.39,.12),day)*halo;
-	sky=mix(sky,mix(vec3(.92,.94,1.),mix(vec3(1.,.93,.55),warm,smoothstep(.023,.043,dist)),day),max(sun,rays*day*float(!inland)));
-	if(inland && d.y>-.04){
+	sky=mix(sky,mix(vec3(.92,.94,1.),vec3(7.,5.3,3.75),day),sun);
+	if(!water && d.y>-.04){
 		vec2 q=d.xz/(max(d.y,.0)+.17)*1.16+vec2(cloud_seed+TIME*.009,2.);
 		q=mat2(vec2(.78,.63),vec2(-.63,.78))*q;
-		float cloud=billow(q);
+		q+=.34*vec2(billow(q*1.83),billow(q*1.61+26.));
+		float cloud=billow(q)+.019*cloud_noise(q*36.);
 		float rim=smoothstep(-.06,.06,cloud-billow(q+vec2(.045,.065)));
-		vec3 cotton=mix(vec3(.43,.61,.81),vec3(1.,.994,.93),rim*.62+.38*smoothstep(.5,.67,cloud));
+		vec3 cotton=mix(vec3(.24,.332,.43),vec3(1.36,1.29,1.18),rim*.62+.38*smoothstep(.5,.67,cloud));
 		cotton=mix(cotton,vec3(1.,.51,.29),gold*.64)*mix(vec3(.067,.085,.157),vec3(1.),day);
-		float cover=smoothstep(.514-.09*rain,.608-.085*rain,cloud)*smoothstep(.01,.135,d.y);
+		float cover=smoothstep(.44-.09*rain,.69-.085*rain,cloud)*smoothstep(.01,.135,d.y);
 		sky=mix(sky,cotton,cover*(1.-.71*sun));
+		float wisp=billow(q*vec2(2.,8.)+17.8);
+		sky+=vec3(.24,.225,.211)*smoothstep(.48,.75,wisp)*day*smoothstep(.04,.26,d.y);
 		sky+=vec3(1.,.77,.43)*.52*exp(-dist*16.)*(day+gold);
 	}
 	vec3 sea=mix(vec3(.009,.031,.085),vec3(.027,.201,.33),day);

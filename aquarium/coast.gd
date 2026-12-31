@@ -59,7 +59,8 @@ var cape
 var island_half=0.
 
 func install(span,seed_value):
-	atmosphere(seed_value)
+	atmosphere(seed_value,false)
+	sky.set_shader_parameter("cloud_seed",fmod(seed_value,39.))
 	ocean.shader=sky.shader
 	ocean.set_shader_parameter("water",true)
 	ocean.set_shader_parameter("quiet",span<30. and not terrace)
@@ -201,15 +202,19 @@ func breeze(wind):
 			drape.set_meta("wind",wind)
 			drape.material_override.set_shader_parameter("wind",wind)
 
+var window_head=9.88
+
+func jamb(x,z,width,depth,color,bottom=-4.2):
+	bar(self,Vector3(x,(window_head+bottom)*.5,z),Vector3(width,window_head-bottom,depth),color)
+
 func window(span):
 	var half=span*.5
-	for y in [-4.72,10.54]:
-		bar(self,Vector3(0,y,-8),Vector3(span,1.,.5),"f0d9b2")
-		bar(self,Vector3(0,y+(.58 if y<0 else -.58),-7.85),Vector3(span,.22,.66),"c88b53")
+	bar(self,Vector3(0,-4.72,-8),Vector3(span,1.,.5),"f0d9b2")
+	bar(self,Vector3(0,-4.14,-7.85),Vector3(span,.22,.66),"c88b53")
+	bar(self,Vector3(0,window_head+.45,-7.85),Vector3(span,.93,.5),"635244")
 	for side in [-1,1]:
-		bar(self,Vector3(side*(half-.85),3,-8),Vector3(1.8,15,.52),"ffe8bd")
-		for a in [.74,.96]:
-			bar(self,Vector3(side*(half-1.8)*a,3,-8),Vector3(.18,14.3,.27),"b57947")
+		jamb(side*(half-.36),-8,.72,.52,"ffe8bd")
+		jamb(side*(half-.82),-8,.12,.27,"765c46")
 	curtains_at(half)
 	bar(self,Vector3(0,-4.08,-7.49),Vector3(span,.23,1.37),"e6ad75")
 	if span<30.: return
@@ -218,13 +223,15 @@ func window(span):
 func curtains_at(half):
 	for side in [-1,1]:
 		var drape=QuadMesh.new()
-		drape.size=Vector2(half*.25,14.35)
-		drape.subdivide_width=84
+		var width=minf(half*.213,5.85)
+		var drop=window_head+4.92
+		drape.size=Vector2(width,drop)
+		drape.subdivide_width=148
 		drape.subdivide_depth=24
 		var cloth=ShaderMaterial.new()
 		cloth.shader=preload("res://linen.gdshader")
 		cloth.set_shader_parameter("side",float(side))
-		var curtain=shape(self,drape,Vector3(side*(half*.86),2.86,-6.97),Vector3.ONE,cloth)
+		var curtain=shape(self,drape,Vector3(side*(half-width*.5-.08),window_head-drop*.5,-6.97),Vector3.ONE,cloth)
 		curtain.extra_cull_margin=1.6
 		curtains.append(curtain)
 

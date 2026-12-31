@@ -308,8 +308,9 @@ func parlor(i,a,b):
 			Soft.soften(part(self,x,2.97,-1.88,3.69,2.37,1.17,a),.49,true).rotation.x=-.146+.022*(j%2)
 		for side in [-1.,1.]:
 			Soft.soften(part(self,5.16*side,2.27,.17,1.,1.61,4.24,a),.46,true)
-			var cushion=Soft.soften(part(self,side*3.71,2.99,-.59,1.72,1.62,.78,"838570" if side>0 else "aa7055"),.36,true)
+			var cushion=Soft.soften(part(self,side*3.62,3.09,-.6,1.88,1.77,.79,"788176" if side>0 else "ac785e"),.36,true,true)
 			cushion.rotation=Vector3(-.29,side*-.2,side*.14)
+		Soft.blanket(part(self,0,0,0,1,1,1,"aa9580"))
 	elif i==42:
 		for j in 2:
 			var x=-1.36+j*3.14

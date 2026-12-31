@@ -100,26 +100,7 @@ func trail():
 
 # Pairs of folded leaves on arching shoots, shared by the sub-canopy and shrubs.
 func fronds():
-	var st=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 6:
-		var angle=j*2.4
-		var dir=Vector3(cos(angle),0,sin(angle))
-		var side=Vector3(-dir.z,0,dir.x)
-		var reach=dir*(.77-.068*j)+Vector3.UP*(.14+.108*j)
-		for k in 3:
-			var origin=reach*(.28*k)
-			var tip=origin+reach*.53+side*(.16 if k==1 else -.13)+Vector3.UP*(.11-.102*k)
-			var mid=origin.lerp(tip,.53)
-			var rib=mid+Vector3.UP*.078
-			for sign_side in [-1.,1.]:
-				var edge=mid+side*sign_side*(.138-.018*k)
-				var n=(Vector3.UP+side*sign_side*.6+dir*.35).normalized()
-				for p in [origin,rib,edge,rib,tip,edge]:
-					st.set_normal(n)
-					st.add_vertex(p)
-	st.index()
-	return st.commit()
+	return preload("res://copse.gd").spray(6)
 
 func build(mat):
 	# Small trees of different ages avoid an empty layer below the high canopy.

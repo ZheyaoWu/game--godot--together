@@ -16,8 +16,8 @@ func build(seed_value):
 	ridge(1,129.,.62,21.)
 	village()
 	var sphere=SphereMesh.new()
-	sphere.radial_segments=9
-	sphere.rings=5
+	sphere.radial_segments=26
+	sphere.rings=12
 	for k in 2:
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D

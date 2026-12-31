@@ -6,7 +6,9 @@ const GROVE=[[-23,25],[24,31],[32,35],[-55,48],[60,56],[44,75],[-43,88],[16,55],
 static func height(x,d):
 	var field=sin(x*.063+d*.073)*2.6+sin(x*.097-d*.082)*1.5
 	var ridge=sin(x*.051+d*.023)*8.+cos(x*.084-d*.023)*4.+sin(x*.157+d*.063)*2.8
-	return -5.4+smoothstep(9.,77.,d)*(field+6.)+smoothstep(90.,315.,d)*(ridge+32.+11.*cos(d*.046+x*.018))
+	var shoulder=1.9*sin(.29*x+.151*d)+.86*cos(.73*x-.121*d)+.43*sin(1.375*x+.44*d)
+	var slopes=smoothstep(9.,77.,d)*(field+5.)+smoothstep(48.,185.,d)*shoulder
+	return -5.4+slopes+smoothstep(90.,315.,d)*(ridge+31.+11.*cos(d*.046+x*.018))
 
 static func trail(d):
 	return -26.+.25*(75.-d)+4.6*sin((75.-d)*.143)
@@ -14,18 +16,18 @@ static func trail(d):
 static func hill_vertex(st,x,d):
 	var h=height(x,d)
 	var slope=Vector3(h-height(x+1.,d),1.,height(x,d+1.)-h)
-	var tint=Color("70ac55").lerp(Color("d4d96a"),.48+.27*sin(x*.076-d*.058)+.24*sin(d*.133))
-	tint=tint.lerp(Color("388577"),smoothstep(64.,138.,d)).lerp(Color("4577a4"),smoothstep(144.,249.,d))
+	var tint=Color("485e29").lerp(Color("a19d58"),.48+.27*sin(x*.076-d*.058)+.24*sin(d*.133))
+	tint=tint.lerp(Color("2c4934"),smoothstep(64.,138.,d)).lerp(Color("334756"),smoothstep(144.,249.,d))
 	if d<76.:
 		var lane=1.-smoothstep(.65,2.52,absf(x-trail(d)))
 		tint=tint.lerp(Color("e4c889"),lane*smoothstep(15.,27.,d))
 	if d<89.:
 		var dark=0.
 		for pair in GROVE:
-			var dist=Vector2(x-pair[0]+1.1,(d-pair[1])*1.27).length()
-			dark=maxf(dark,1.-smoothstep(2.4,6.5,dist))
+			var dist=Vector2(x-pair[0]+1.7,(d-pair[1]+2.2)*.81).length()
+			dark=maxf(dark,1.-smoothstep(2.8,7.64,dist))
 		dark=maxf(dark,1.-smoothstep(2.6,6.,Vector2(x+27.,d-75.).length()))
-		tint=tint.lerp(Color("266743"),.51*dark)
+		tint=tint.lerp(Color("142b1a"),.93*dark)
 	st.set_color(tint.srgb_to_linear())
 	st.set_normal(slope.normalized())
 	st.add_vertex(Vector3(x,h,-d))
@@ -61,7 +63,16 @@ static func build(s):
 		trees.plant(Vector3(x,height(x,d),-d),rng.randf_range(8.,13.),true)
 		for i in 3:
 			var bx=x+rng.randf_range(-3.,3.)
-			trees.plant(Vector3(bx,height(bx,d),-d),rng.randf_range(1.,2.4),false)
+			trees.plant(Vector3(bx,height(bx,d),-d),rng.randf_range(1.,2.4),false,i>0)
+	# Trace broken treelines over two successive ridges.
+	for i in 360:
+		var x=rng.randf_range(-240.,240.)
+		var d=rng.randf_range(132.,246.)+12.*cos(.11*x)
+		var p=Vector3(x,height(x,d),-d)
+		var h=rng.randf_range(4.,13.)
+		for j in 4:
+			var q=p+Vector3(2.5*cos(j*2.4),.21*h+j*h*.16,2.1*sin(j*2.4))
+			trees.cluster(q,Vector3(.86,.91,.78)*h,Color("253b31").lerp(Color("6b8139"),j*.19),5)
 	var leaf=s.material(preload("res://landscape.gdshader"))
 	leaf.set_shader_parameter("grove",true)
 	trees.bake(s,leaf)
@@ -79,22 +90,40 @@ static func build(s):
 		for h in [.65,1.39]:
 			s.beam(sticks,foot+Vector3.UP*h,end+Vector3.UP*h,.154,wood)
 	s.batch(BoxMesh.new(),mat,sticks)
-	flowers(s,mat,false)
+	var herb=s.material(preload("res://landscape.gdshader"))
+	herb.set_shader_parameter("meadow",true)
+	flowers(s,herb,false)
+	sward(s,herb)
 	mill(s,Vector3(-26.,height(-26.,75.),-75.))
 
-# Clusters of pointed leaves. Each folded blade catches a separate strip of light.
+# Fine meadow clumps have their own local rotations and heights.
+static func sward(s,mat):
+	var seedling=RandomNumberGenerator.new()
+	seedling.seed=540371
+	var grass=[]
+	for i in (6300 if s.quiet else 15500):
+		var d=seedling.randf_range(10.,52.)
+		var x=seedling.randf_range(-1.,1.)*(12.+.83*d)
+		if absf(x-trail(d))<1.68: continue
+		var root=Vector3(x,height(x,d)-.065,-d)
+		var patch=sin(x*.81+d*.77)*.15+.63
+		var size=seedling.randf_range(.38,1.08)*patch
+		var shade=Color("36482b").lerp(Color("a29f52"),seedling.randf()*.84)
+		s.piece(grass,root,Vector3(1.1,size,1.1),shade.srgb_to_linear(),Basis(Vector3.UP,seedling.randf()*TAU))
+	s.batch(spray(12),mat,grass)
+
 static func spray(count,bloom=false):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in count:
 		var a=i*TAU/count if bloom else i*2.4
 		var dir=Vector3(cos(a),0,sin(a))
-		var side=Vector3(-dir.z,0,dir.x)*(.25 if bloom else .135)
+		var side=Vector3(-dir.z,0,dir.x)*(.125 if bloom else .023)
 		var h=.18 if bloom else .51+.35*cos(i*3.74)
-		var tip=dir*(.53 if bloom else .83-h*.63)+Vector3.UP*h
+		var tip=dir*(.27 if bloom else .49-h*.44)+Vector3.UP*h
 		var mid=tip*.55+Vector3.UP*(.04 if bloom else .11)
 		var end=tip*.89
-		for p in [Vector3.ZERO,mid+side,tip,tip,mid-side,Vector3.ZERO]:
+		for p in [Vector3.ZERO-side*.62,mid-side,mid+side,Vector3.ZERO-side*.62,mid+side,Vector3.ZERO+side*.62,mid-side,tip,mid+side]:
 			st.set_normal((Vector3.UP*.75+dir*.52+p-mid).normalized())
 			st.add_vertex(p)
 		if bloom:
@@ -117,12 +146,12 @@ static func flowers(s,mat,forest):
 			if not forest and absf(p.x-trail(-p.z))<1.44: continue
 			if forest and absf(p.x-3.*sin(p.z*.18))<2.: continue
 			p.y=-5.82 if forest else height(p.x,-p.z)-.08
-			var size=rng.randf_range(.54,1.35)
-			var c=Color("21725a" if forest else "61a63a").lerp(Color("b3d655"),rng.randf()).srgb_to_linear()
+			var size=rng.randf_range(.47,1.16)
+			var c=Color("21725a" if forest else "43582c").lerp(Color("9b9f54"),rng.randf()).srgb_to_linear()
 			var rot=Basis(Vector3.UP,rng.randf()*TAU)
 			s.piece(grass,p,Vector3.ONE*size,c,rot)
 			if k<4 and (not forest or i%3==0) and (not s.quiet or s.terrace or absf(p.x)>p.z*-.43):
-				s.piece(buds,p+Vector3.UP*size*.66,Vector3.ONE*size*.34,hue,rot*Basis(Vector3.RIGHT,.32+k*.13))
+				s.piece(buds,p+Vector3.UP*size*.66,Vector3.ONE*size*.39,hue,rot*Basis(Vector3.RIGHT,.32+k*.13))
 	s.batch(spray(10),mat,grass)
 	s.batch(spray(5,true),mat,buds)
 
@@ -131,24 +160,55 @@ static func mill(s,p):
 	tower.top_radius=2.06
 	tower.bottom_radius=3.41
 	tower.height=11.
-	s.shape(s,tower,p+Vector3.UP*4.5,Vector3.ONE,s.paint("ffefd4"))
+	var masonry=s.material(preload("res://mill.gdshader"))
+	s.shape(s,tower,p+Vector3.UP*4.5,Vector3.ONE,masonry)
 	var roof=CylinderMesh.new()
 	roof.top_radius=.16
 	roof.bottom_radius=2.63
 	roof.height=3.4
-	s.shape(s,roof,p+Vector3.UP*11.2,Vector3.ONE,s.paint("bc5430"))
+	var tile=s.material(preload("res://mill.gdshader"))
+	tile.set_shader_parameter("roof",true)
+	s.shape(s,roof,p+Vector3.UP*11.2,Vector3.ONE,tile)
 	s.bar(s,p+Vector3(0,1.,3.12),Vector3(1.52,2.7,.47),"78412f")
-	s.bar(s,p+Vector3(0,5.,2.61),Vector3(.92,1.31,.4),"4b727e")
+	s.bar(s,p+Vector3(0,5.,2.61),Vector3(.92,1.31,.4),"283232")
+	var hoops=[]
+	for y in [1.1,4.27,8.68,9.86]:
+		var r=3.41-(y+1.)*.123
+		for j in 36:
+			var a=TAU*j/36.
+			var q=p+Vector3(cos(a)*r,y,sin(a)*r)
+			s.piece(hoops,q,Vector3(.148,.13,r*.18),Color("463628").srgb_to_linear(),Basis(Vector3.UP,-a))
+	for i in 8:
+		var a=i*PI*.25+.33
+		var q=p+Vector3(cos(a)*2.58,5.48,sin(a)*2.58)
+		var rot=Basis(Vector3.UP,-a)
+		s.piece(hoops,q,Vector3(.33,1.36,.71),Color("283238").srgb_to_linear(),rot)
+		for dy in [-.67,0.,.67]: s.piece(hoops,q+rot.x*.19+Vector3.UP*dy,Vector3(.13,.11,.95),Color("836952").srgb_to_linear(),rot)
+	s.batch(BoxMesh.new(),s.material(preload("res://landscape.gdshader")),hoops)
+	var gallery=[]
+	for j in 40:
+		var a=TAU*j/40.
+		var q=p+Vector3(cos(a)*3.11,4.21,sin(a)*3.11)
+		var rot=Basis(Vector3.UP,-a)
+		var ink=Color("503831").srgb_to_linear()
+		s.piece(gallery,q,Vector3(1.12,.12,.54),ink,rot)
+		s.piece(gallery,q+rot.x*.42+Vector3.UP*.58,Vector3(.089,1.17,.071),ink,rot)
+		for y in [.64,1.17]: s.piece(gallery,q+rot.x*.42+Vector3.UP*y,Vector3(.089,.073,.59),ink,rot)
+		if j%4==0: s.beam(gallery,q+rot.x*.34,q-rot.x*.41-Vector3.UP*.86,.15,ink)
+	s.batch(BoxMesh.new(),s.material(preload("res://landscape.gdshader")),gallery)
 	var rotor=Node3D.new()
 	s.add_child(rotor)
-	rotor.position=p+Vector3(0,9.3,3.4)
+	rotor.position=p+Vector3(0,9.3,3.96)
+	rotor.rotation.z=.61
 	s.rotors.append(rotor)
 	for i in 4:
 		var arm=Node3D.new()
 		rotor.add_child(arm)
 		arm.rotation.z=i*PI*.5
 		s.bar(arm,Vector3(0,4.,0),Vector3(.22,8.,.18),"723b27")
-		s.bar(arm,Vector3(.69,5.31,0),Vector3(1.25,5.18,.09),"fff3d3")
-		for k in 5:
-			s.bar(arm,Vector3(.66,2.77+k*1.27,.09),Vector3(1.41,.09,.12),"9f6334")
+		s.bar(arm,Vector3(.69,5.31,0),Vector3(1.25,5.18,.09),"c5b69b")
+		for k in 9:
+			s.bar(arm,Vector3(.66,2.77+k*.635,.09),Vector3(1.41,.068,.12),"714e32")
+		for x in [.57,1.31]:
+			s.bar(arm,Vector3(x,5.31,.103),Vector3(.061,5.18,.087),"694931")
 	s.shape(rotor,s.orb,Vector3.ZERO,Vector3.ONE*1.18,s.paint("733827"))

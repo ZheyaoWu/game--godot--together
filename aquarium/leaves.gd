@@ -43,58 +43,95 @@ func grow(parent,k):
 		parent.add_child(model)
 
 func stem(a,b):
-	for v in [Vector3.RIGHT,Vector3.BACK]:
-		quad(a-v*.008,b-v*.005,b+v*.005,a+v*.008,Color("537434"),Color("759a46"))
+	var tangent=(b-a).normalized()
+	var u=tangent.cross(Vector3.FORWARD if absf(tangent.z)<.95 else Vector3.UP).normalized()
+	var v=tangent.cross(u)
+	var r=.007 if a.distance_squared_to(b)>.004 else .0043
+	var last=u
+	for j in range(1,6):
+		var angle=TAU*j/5.
+		var axis=u*cos(angle)+v*sin(angle)
+		for k in [0,1,2,0,2,3]:
+			var n=last if k<2 else axis
+			var tip=k in [1,2]
+			st.set_normal(n)
+			st.set_color(Color("698444" if tip else "526b39").srgb_to_linear())
+			st.add_vertex((b+n*r*.86) if tip else (a+n*r))
+		last=axis
+
+# Oxygen pearls share the clump's draw call. UV.x encodes the radius,
+# UV.y the light / carbon activity at which the pearl grows to full size.
+func pearl(center,r,threshold):
+	st.set_uv(Vector2(3.+r*64.,threshold))
+	st.set_color(Color.WHITE)
+	var old=[]
+	for ring in 6:
+		var a=PI*ring/5.
+		var row=[]
+		for i in 8:
+			var phi=TAU*i/8.
+			row.append(Vector3(cos(phi)*sin(a),cos(a),sin(phi)*sin(a)))
+		if ring>0:
+			for i in 8:
+				for n in [old[i-1],row[i-1],row[i],old[i-1],row[i],old[i]]:
+					st.set_normal(n)
+					st.add_vertex(center+n*r)
+		old=row
+	st.set_uv(Vector2.ZERO)
 
 func leaf(base,dir,length_x,width,rise,arch,c,tape=false,ruffled=false):
-	var last=[]
-	var previous=[]
 	var fine=width<.025
-	var steps=22 if ruffled or tape else (8 if fine else 12)
+	var steps=24 if ruffled or tape else (8 if fine else 14)
 	var seed=base.x*34.+base.z*11.7+dir.z*4.+rise*7.5
-	var roll=sin(seed)*.52
+	var roll=sin(seed)*.69
 	var offset=dir.cross(Vector3.UP)
 	var span=Vector2(length_x,rise).length()
-	var lean=cos(seed*3.13)*span*.114
+	var lean=cos(seed*3.13)*span*.136
+	var columns=[-1.,0.,1.] if fine else [-1.,-.58,-.115,0.,.115,.58,1.]
+	var last=[]
+	var bead=fposmod(seed*7.731,1.)
+	var old_t=0.
 	for i in steps+1:
 		var t=.5-.5*cos(PI*float(i)/steps)
-		var mid=base+dir*length_x*t*(t if tape else .68+.32*t)+Vector3.UP*(rise*t+arch*sin(t*PI))
 		var bow=sin(t*PI)
+		var mid=base+dir*length_x*t*(t if tape else .74+.26*t)+Vector3.UP*(rise*t+arch*bow)
 		mid+=offset*lean*bow*(.45+t)
-		mid.y+=span*.037*sin(seed+t*3.)*bow
+		mid.y+=span*.054*sin(seed+t*3.)*bow
 		var axis=offset
 		if tape:
 			axis=axis.rotated(Vector3.UP,(1.37+roll*2.1 if width>.05 else 4.2+roll)*t)
 			mid+=axis*(.041+.039*roll)*sin(t*TAU)
 			mid+=dir*(.068*sin(t*8.+seed)*bow+.09*sin(seed)*t*t)
-		var w=width*(pow(1.-t,.32) if tape else pow(maxf(.0001,bow),.48 if width>.048 else .6)*(.79+.41*t))
-		var ripple=.04*sin(t*13.+base.x*36.)+.026*sin(t*26.)
-		w*=1.+ripple
+		var tangent=(dir*length_x*(2.*t if tape else .74+.52*t)+Vector3.UP*(rise+PI*arch*cos(t*PI))).normalized()
+		axis=axis.rotated(tangent,roll*t+.21*sin(t*5.+seed))
+		var up=axis.cross(tangent).normalized()
+		var w=width*(pow(maxf(.0001,1.-t),.38) if tape else pow(maxf(.0001,bow),.7+.12*roll)*(1.08-.23*t))
+		w*=1.+.043*sin(t*13.+seed)+.034*sin(t*26.+seed)
 		if tape and width>.05: w*=(.39+.88*bow)*(.93+.078*sin(21.*t+seed))
-		if ruffled:
-			w*=1.+.16*sin(t*32.)
-			axis=axis.rotated(dir,.51*cos(32.*t))
-		axis=axis.rotated((dir*length_x+Vector3.UP*rise).normalized(),roll*t+.16*sin(t*5.+seed))
+		if ruffled: w*=1.+.13*sin(t*32.)
 		var row=[]
-		for f in [-1.,-.065,.065,1.]:
-			row.append(mid+w*(axis*f-dir*.17*absf(f) if tape else axis*f*(1.+.094*f*sin(t*5.+seed))-Vector3.UP*(.13+.1*bow)*absf(f)))
-		var tangent=dir*length_x*(2.*t if tape else .68+.64*t)+Vector3.UP*(rise+PI*arch*cos(t*PI))
-		var normal=tangent.cross(axis).normalized()
-		if normal.y<0: normal=-normal
-		var normals=[]
-		for f in [-1.,-.065,.065,1.]: normals.append((normal+axis*.23*f).normalized())
+		var cupping=.15*sin(seed+2.*t)-.14+.15*bow
+		var tint=c.darkened(.24*(1.-t)).srgb_to_linear()
+		for f in columns:
+			var ripple=(.32 if ruffled else .079)*sin(t*(32. if ruffled else 17.)+seed+2.9*f)
+			var x=f*(1.+.118*f*sin(t*5.+seed))
+			var fold=cupping*f*f-.18*absf(f)+ripple*f*f
+			var p=mid+w*(axis*x+up*fold-tangent*.076*f*f)
+			var n=(up+axis*(.18*signf(f)-2.*f*(cupping+ripple))).normalized()
+			row.append([p,n,tint,Vector2(f,t)])
 		if i>0:
-			for j in 3:
-				var tint=c.lightened(.056) if j==1 else c.darkened(.049 if j==0 else 0.)
-				var points=[last[j],row[j],row[j+1],last[j+1]]
-				var ns=[previous[j],normals[j],normals[j+1],previous[j+1]]
-				for index in [0,1,2,0,2,3]:
-					st.set_normal(ns[index])
-					st.set_uv(Vector2([-1.,-.065,.065,1.][j+int(index>=2)],(.5-.5*cos(PI*float(i-1)/steps)) if index in [0,3] else t))
-					st.set_color(tint.darkened(.18*(1.-t+(.1 if index in [0,3] else 0.))).srgb_to_linear())
-					st.add_vertex(points[index])
+			for j in columns.size()-1:
+				for vert in [last[j],row[j],row[j+1],last[j],row[j+1],last[j+1]]:
+					st.set_normal(vert[1])
+					st.set_color(vert[2])
+					st.set_uv(vert[3])
+					st.add_vertex(vert[0])
+			if not fine and bead<.185 and old_t<.41+bead*2.4 and t>=.41+bead*2.4:
+				var at=row[1 if roll>0 else -2]
+				var r=.005+.009*fposmod(seed*2.13,1.)
+				pearl(at[0]+at[1]*r*.73,r,.18+bead*4.)
 		last=row
-		previous=normals
+		old_t=t
 	st.set_uv(Vector2.ZERO)
 
 func quad(a,b,c,d,dark,light):

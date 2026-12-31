@@ -333,18 +333,7 @@ func dress_lounge(x,top,back):
 					for n in 9:
 						piece(1,pot+Vector3(.21*sin(n*2.4),.56,.21*cos(n*2.4)),Vector3(.23,.59,.092),["496348","688457","768760"][n%3],Vector3(.89,n*2.4,.19))
 					vine(pot+Vector3(-side*.49,.38,0),k+j)
-	for y in [10.52,top-.52]:
-		box(Vector3(mid,y,-7.58),Vector3(span,.36,.65),palette[1])
-		box(Vector3(mid,y+.23,-7.27),Vector3(span,.095,.22),"ffe3ab",true)
-	for j in int(span/1.19):
-		box(Vector3(-10.+j*1.19,(10.52+top)*.5,-7.69),Vector3(.23,top-10.84,.42),palette[0])
-	# Shelf of trailing foliage above the glazing.
-	for side in [-1.,1.]:
-		var anchor=Vector3(mid+side*(span*.5-6.),11.67,-6.86)
-		box(anchor,Vector3(10.7,.39,1.58),palette[1])
-		for k in 4:
-			var p=anchor+Vector3(2.39*k-3.62,.9,0)
-			piece(2,p,Vector3(1.7,1.38,1.7),[palette[4],"b96040",palette[2]][k%3])
-			for n in 11:
-				piece(1,p+Vector3(.61*cos(n*2.4),1.,.61*sin(n*2.4)),Vector3(.48,1.56+.47*sin(n*2.),.185),[palette[5],"719244","356349"][n%3],Vector3(.18+.75*sin(n),n*2.4,.28+.26*cos(n)))
-			vine(p+Vector3(0,.6,.86),k)
+	# Recessed track tucked under the outer step of the ceiling.
+	box(Vector3(mid,top-.53,-7.49),Vector3(span,.21,.74),palette[1])
+	box(Vector3(mid,top-.57,-7.102),Vector3(span,.047,.043),palette[4])
+	box(Vector3(mid,top-.47,-7.056),Vector3(span,.045,.072),"ffe3ba",true)

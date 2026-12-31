@@ -45,17 +45,17 @@ func install(span,seed_value):
 		woods()
 	else:
 		curtains_at(half)
-		for y in [-4.9,10.64]:
+		for y in [-4.9,window_head+.41]:
 			bar(self,Vector3(0,y,-8),Vector3(span,.85,.6),"333642")
 		for x in [-1.,-.65,.65,1.]:
-			bar(self,Vector3(x*(half-.12),3,-8),Vector3(.22,15.1,.32),"242937")
+			jamb(x*(half-.12),-8,.134,.32,"242937", -4.5)
 		bar(self,Vector3(0,-4.37,-8),Vector3(span,.16,.7),"616776")
 		if not quiet:
 			furnish(half)
-			for y in [-4.9,10.64]:
+			for y in [-4.9,window_head+.41]:
 				bar(self,Vector3(half,y,-1.25),Vector3(.6,.85,13.6),"333642")
 			for z in [-1.,5.5]:
-				bar(self,Vector3(half,3,z),Vector3(.23,15.1,.23),"262934")
+				jamb(half,z,.23,.23,"262934",-4.5)
 		city()
 
 func tide(phase,day,gold,rain):
@@ -380,7 +380,7 @@ func cabin(half):
 	flecks.shader=preload("res://sunfleck.gdshader")
 	for part in receivers: part.material_override.next_pass=flecks
 	for side in [-1,1]:
-		bar(self,Vector3(side*half*.59,3,-7.78),Vector3(.35,14.42,.42),"854e31")
+		jamb(side*half*.69,-7.78,.176,.42,"614637")
 	bar(self,Vector3(0,-2.8,-7.99),Vector3(half*2.,2.6,.48),"925936")
 	bar(self,Vector3(0,-1.45,-7.84),Vector3(half*2.,.26,1.12),"ca935f")
 

@@ -327,7 +327,7 @@ func build_room():
 	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
-	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers)
+	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers,false,10.17+taller)
 	coast.position.x=mid
 	await get_tree().process_frame
 	for i in range(-6,int(extent)+8,5):
@@ -339,8 +339,6 @@ func build_room():
 		plant.show()
 		plant.position=Vector3(i,-5.08,-5.9)
 		preload("res://sill.gd").clear_walls(plant,extent,back_z(),.92)
-	if taller>0.:
-		block(Vector3(mid,10.95+taller*.5,-8),Vector3(w,taller+.2,.32),"f5e1c0")
 	windows(mid,w)
 	shell=get_children().slice(start_shell)
 
@@ -353,16 +351,17 @@ func windows(mid,w):
 	hinge=Node3D.new()
 	hinge.rotation.x=1.36 if opened else 0.
 	add_child(hinge)
-	hinge.position=Vector3(mid,9.88,z)
+	hinge.position=Vector3(mid,coast.window_head,z)
+	var drop=coast.window_head-rail-.12
 	var count=ceili(w/18.)
 	var span=w/count
 	for i in count:
 		var x=(i+.5-count*.5)*span
-		var glass=get_parent().box(hinge,Vector3(x,-5.39,0),Vector3(span-.04,10.75,.015),"cbefff03")
+		var glass=get_parent().box(hinge,Vector3(x,-drop*.5,0),Vector3(span-.04,drop,.015),"cbefff03")
 		glass.material_override.roughness=.12
-		get_parent().box(hinge,Vector3(x,-10.69,0),Vector3(span,.085,.107),"b0875b")
+		get_parent().box(hinge,Vector3(x,-drop,0),Vector3(span,.038,.055),"adced430")
 		if i>0:
-			get_parent().box(hinge,Vector3(x-span*.5,-5.35,0),Vector3(.04,10.69,.055),"b2ccc791")
+			get_parent().box(hinge,Vector3(x-span*.5,-drop*.5,0),Vector3(.026,drop,.055),"b2ccc760")
 		block(Vector3(mid+x,-2.59,z),Vector3(span-.04,3.22,.015),"cbefff04")
 
 var hinge

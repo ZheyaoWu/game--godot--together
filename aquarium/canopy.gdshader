@@ -57,41 +57,58 @@ void vertex(){
 	}
 	VERTEX=(inverse(MODEL_MATRIX)*vec4(pt,1.)).xyz;
 }
+float rand2(vec2 a){
+	vec3 k=fract(a.xyx*vec3(.1031,.11369,.13787));
+	k+=dot(k,k.yzx+19.19);
+	return fract((k.x+k.y)*k.z);
+}
+float grain(vec2 u){
+	vec2 id=floor(u), r=fract(u);
+	r=r*r*(3.-2.*r);
+	return mix(mix(rand2(id),rand2(id+vec2(1,0)),r.x),mix(rand2(id+vec2(0,1)),rand2(id+vec2(1)),r.x),r.y);
+}
+
 void fragment(){
 	vec3 n=normalize(normal);
 	float sun=clamp(dot(n,vec3(.53,.76,-.32))*.5+.5,0.,1.);
 	float dap=sin(pt.x*2.1+sin(pt.z*2.4+TIME*.33)*2.)+sin(pt.y*2.58+pt.z*1.7);
 	dap+=.63*sin(dot(pt,vec3(3.1,4.7,2.8))+TIME*.35)+.51*cos(pt.z*5.78-pt.x*6.32);
-	float light=smoothstep(.25,1.32,dap+sun*.7);
-	vec3 c=mix(vec3(.062,.027,.018),vec3(.225,.098,.052),data.x);
+	vec2 plane=pt.xz+pt.y*vec2(.39,.81);
+	float open=grain(plane*.51)*.65+grain(plane*2.7)*.35;
+	float light=smoothstep(.48,.71,open+.056*dap);
+	vec3 c=mix(vec3(.031,.023,.018),vec3(.135,.094,.061),data.x);
 	float bark=dot(stem.xz,vec2(78.,43.))+sin(12.*stem.y+stem.x*26.)*1.65;
 	bark+=.85*cos(31.*stem.y+5.*stem.x)+.44*sin(68.*stem.y+20.*stem.z);
 	float groove=sin(bark)+.45*sin(bark*2.71+stem.y*16.);
 	float fissure=sin(bark*2.85+sin(stem.y*13.+stem.x*28.)*2.7);
-	c*=.85+.16*groove-.31*smoothstep(.89,1.4,groove)+.083*fissure;
+	float cracks=grain(vec2((stem.x+stem.z)*128.,stem.y*15.));
+	float ridges=grain(vec2(57.*stem.x+38.*stem.z+cracks*.88,stem.y*4.));
+	c*=.34+.43*cracks+.57*ridges+.16*groove-.31*smoothstep(.89,1.4,groove)+.083*fissure;
 	float moss=smoothstep(.58,1.38,groove+.48*dap+fissure*.32)*(1.-smoothstep(2.,6.,pt.y+5.8));
 	c=mix(c,vec3(.063,.116,.023),moss*.66);
 	if(data.y>.5){
-		c=mix(vec3(.008,.067,.056),vec3(.255,.51,.064),data.x*data.x);
+		c=mix(vec3(.009,.038,.022),vec3(.193,.282,.065),data.x*data.x);
 		float tuft=sin(pt.x*13.7+sin(pt.z*9.))+sin(13.*pt.y+pt.z*11.);
-		c*=.82+.25*smoothstep(.1,1.,tuft);
+		c*=COLOR.rgb*(.72+.27*smoothstep(.1,1.,tuft));
 		if(data.w>.5) c*=.51+.7*smoothstep(.0,.64,length(stem));
 	}
 	if(data.z>.5) c=mix(vec3(.51,.61,.085),vec3(.96,.44,.045),data.x);
 
-	c*=.32+.67*sun+.36*light;
-	c+=vec3(.47,.48,.21)*light*sun*.16;
+	c*=.23+.56*sun+.82*light;
+	c+=vec3(.47,.48,.21)*light*sun*.04;
 	c*=mix(vec3(.085,.15,.37),vec3(1.,.97,.78),day);
-	c+=gold*vec3(.24,.09,.016)*sun;
+	c*=mix(vec3(1.),vec3(1.29,.79,.41),gold);
 	if(data.z>.2 && data.z<.5){
 		c=vec3(.98,.81,.16)*(.62+.36*sin(TIME*2.+data.x*37.));
 	}
-	float f=smoothstep(10.,66.,length(VERTEX));
-	vec3 mist=mix(vec3(.041,.094,.19),vec3(.37,.64,.59),day);
+	// Air between the observer and the window is clear.
+	float outside=max(0.,length(VERTEX)-max(0.,CAMERA_POSITION_WORLD.z+6.));
+	float f=smoothstep(10.,66.,outside);
+	vec3 mist=mix(vec3(.041,.094,.19),vec3(.186,.296,.311),day);
 	c=mix(c,mist,f*(data.z>.2 ? .39 : .83)+rain*.12);
 	float gap=pt.x+pt.y*.56+.18*sin(.77*TIME+pt.z);
 	float shafts=pow(max(0.,sin(.97*gap+sin(gap*.47))),6.);
 	shafts*=.59+.41*cos(gap*5.32);
-	c+=vec3(.21,.183,.10)*shafts*day*(1.-rain)*smoothstep(10.,30.,length(VERTEX));
+	c+=vec3(.21,.183,.10)*shafts*.18*day*(1.-rain)*smoothstep(10.,30.,outside);
 	ALBEDO=c*(1.-.32*quiet);
 }

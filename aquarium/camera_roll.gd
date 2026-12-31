@@ -18,6 +18,10 @@ var drag=0
 var orbit=Vector2.ZERO
 var aim=Vector3(0,1.8,0)
 var zoom=1.
+var focus_delta=0.
+var macro_enabled=false
+var prior_attributes
+var macro_lens=CameraAttributesPractical.new()
 var folder=""
 var message_until=0
 var last_key=Vector4.ZERO
@@ -198,9 +202,12 @@ func frame_default():
 	orbit=Vector2(.08,-.034)
 	aim=Vector3(0,1.78,0)
 	zoom=1.18
+	focus_delta=0.
 	frame()
 
 func begin():
+	prior_attributes=cam.attributes
+	macro_enabled=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
 	active=true
 	shop.hide()
 	lens.hide()
@@ -215,6 +222,23 @@ func frame():
 	cam.position=aim+Vector3(0,0,11.).rotated(Vector3.RIGHT,-orbit.y).rotated(Vector3.UP,orbit.x)
 	cam.look_at(aim)
 	cam.fov=34./zoom
+	focus()
+
+func focus():
+	# The optical axis passes through aim, even when orbiting off-centre.
+	var gain=smoothstep(2.,5.8,zoom)
+	if gain<=.001 or not macro_enabled:
+		cam.attributes=prior_attributes
+		return
+	var target=cam.position.distance_to(aim)+focus_delta
+	macro_lens.dof_blur_near_enabled=true
+	macro_lens.dof_blur_far_enabled=true
+	macro_lens.dof_blur_near_distance=target-.23
+	macro_lens.dof_blur_far_distance=target+.23
+	macro_lens.dof_blur_near_transition=1.46
+	macro_lens.dof_blur_far_transition=1.28
+	macro_lens.dof_blur_amount=.127*gain
+	cam.attributes=macro_lens
 
 func leave():
 	if taking: return
@@ -227,6 +251,7 @@ func leave():
 	close()
 
 func close():
+	cam.attributes=prior_attributes
 	active=false
 	drag=0
 	lamp.hide()
@@ -256,7 +281,7 @@ func _process(_dt):
 	mirror.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if below else SubViewport.UPDATE_DISABLED
 	surface.material_override.set_shader_parameter("mirror_on",below)
 	if active and Time.get_ticks_msec()>message_until:
-		note.text="左拖转动   ·   右拖平移   ·   滚轮缩放   ·   Tab 隐藏面板   ·   空格拍摄"
+		note.text="左拖转动 · 右拖平移 · 滚轮缩放 · F 景深 · Shift+滚轮对焦 · Tab 隐藏 · 空格拍摄"
 	var tank=get_parent()
 	var fixture=shop.gear.lamp
 	var mounted=not active and fixture.is_visible_in_tree() and fixture.light_energy>.001
@@ -299,6 +324,10 @@ func _input(e):
 			KEY_TAB:
 				panel.visible=not panel.visible
 				note.visible=panel.visible
+			KEY_F:
+				macro_enabled=not macro_enabled
+				focus()
+				message("景深已关闭" if not macro_enabled else "微距景深已开启，放大到 2 倍以上生效")
 			KEY_SPACE: snap()
 			_: return
 		get_viewport().set_input_as_handled()
@@ -316,6 +345,11 @@ func _input(e):
 func _unhandled_input(e):
 	if not active or not e is InputEventMouseButton or not e.pressed: return
 	if e.button_index in [1,2]: drag=e.button_index
+	elif e.button_index in [4,5] and e.shift_pressed:
+		focus_delta=clampf(focus_delta+(-.1 if e.button_index==4 else .1),-4.,4.)
+		macro_enabled=true
+		focus()
+		message("对焦偏移  %+.1f"%focus_delta if zoom>2. else "放大到 2 倍以上后可查看景深")
 	elif e.button_index in [4,5]:
 		zoom=clampf(zoom*(1.15 if e.button_index==4 else 1./1.15),.8,9.)
 		frame()

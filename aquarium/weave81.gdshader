@@ -1,4 +1,7 @@
 shader_type spatial;
+render_mode cull_disabled;
+uniform bool throw_rug=false;
+uniform bool flax=false;
 uniform vec4 dye:source_color;
 varying vec3 local;
 void vertex(){local=VERTEX;}
@@ -26,6 +29,22 @@ void fragment(){
 	float folds=(COLOR.b-.5)*.15;
 	float floss=.84+.103*COLOR.g+folds+.10*nap+.088*aa*yarn;
 	ALBEDO=dye.rgb*floss*(.735+.265*smoothstep(-.58,.38,local.y))*(1.-.52*edge+.35*thread);
+	if(flax){
+		float x=abs(local.x);
+		float stripe=1.-smoothstep(.014,.027,abs(x-.58));
+		stripe+=1.-smoothstep(.008,.017,abs(x-.51));
+		ALBEDO=mix(ALBEDO,vec3(.61,.48,.31)*floss,.47*stripe);
+	}
+	if(throw_rug){
+		vec2 fibre=UV*vec2(417.,731.);
+		float cord=sin(fibre.x)*sin(fibre.y+sin(fibre.x));
+		float resolve=1.-smoothstep(.7,4.8,length(fwidth(fibre)));
+		float border=1.-smoothstep(.019,.024,abs(UV.y-.916));
+		border+=1.-smoothstep(.003,.008,abs(UV.y-.867));
+		border+=1.-smoothstep(.006,.011,abs(UV.y-.963));
+		ALBEDO=mix(dye.rgb,vec3(.16,.097,.061),.83*border);
+		ALBEDO*=.91+.14*nap+.23*cord*resolve;
+	}
 	ROUGHNESS=.91;
 	SPECULAR=.19;
 	RIM=.039;

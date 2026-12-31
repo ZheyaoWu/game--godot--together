@@ -129,9 +129,12 @@ func feather(p,d,size,lift,c):
 				var wing=across*signum*size*(.41-.255*t)
 				var shoulder=root+wing*.66+d*size*.083+Vector3.UP*(.019+.038*t)
 				var tip=root+wing+d*size*.237+Vector3.UP*(.025+lift*.25)
-				var r=d*.009
+				var r=d*(.0054+.0017*cos(t*12.+roll))
 				quad(root-r*.56,shoulder-r,shoulder+r,root+r*.56,c,c)
-				quad(shoulder-r,tip-r*.15,tip+r*.15,shoulder+r,c,c.lightened(.058))
+				var bend=shoulder.lerp(tip,.57)+across*.005+Vector3.UP*.004
+				var edge=r.rotated(across,.54*sin(t*12.+roll))*.65
+				quad(shoulder-r,bend-edge,bend+edge,shoulder+r,c,c)
+				quad(bend-edge,tip-r*.07,tip+r*.07,bend+edge,c,c.lightened(.041))
 		last=q
 
 func shoot(k,p,axis,h,nodes,young=false):
@@ -142,13 +145,13 @@ func shoot(k,p,axis,h,nodes,young=false):
 	var spread=rng.randf_range(.24,.51) if not young else .26
 	var azimuth=rng.randf_range(0.,TAU)
 	var colors={
-		27:["134a30","9ec454"],28:["481831","b63b38"],30:["164637","74ae52"],
-		31:["153f2a","69934a"],10:["175136","9fc34c"],25:["592e39","b94f43"],26:["16432a","86bb49"]}
+		27:["134a30","9ec454"],28:["452631","ad5540"],30:["164637","74ae52"],
+		31:["153f2a","69934a"],10:["175136","9fc34c"],25:["59323e","ac6349"],26:["16432a","86bb49"]}
 	var old=Color(colors[k][0])
 	var fresh=Color(colors[k][1]).lerp(Color("c98253" if k in [25,28] else "d5da71"),age*.29)
 	for n in nodes:
 		var t=(n+1.)/nodes
-		var f=t+.17*sin(PI*t)/PI
+		var f=t+.17*sin(PI*t)/PI+.14*sin(13.*n+age*31.)*(1.-t)/nodes
 		var tip=root+Vector3.UP*h*f+axis*spread*(t+.32*sin(4.*t))
 		tip+=drift*(sin(t*5.)*.49+t*t)+axis*(.038*sin(t*11.+age*4.)*t)
 		stem(last,tip)
@@ -168,10 +171,10 @@ func shoot(k,p,axis,h,nodes,young=false):
 				feather(tip,d,.408*s,lift,c)
 			else:
 				var length_x={28:.335,30:.241,31:.49,10:.297,25:.32,26:.312}[k]
-				var width={28:.089,30:.021,31:.062,10:.046,25:.116,26:.093}[k]
+				var width={28:.073,30:.021,31:.062,10:.046,25:.095,26:.077}[k]
 				var petiole=tip+d*.035*s+Vector3.UP*.022
 				stem(tip,petiole)
-				leaf(petiole,d,length_x*s,width*sqrt(s),lift*.82,.038+.051*s,c,false,k==31)
+				leaf(petiole,d,length_x*s,width*s*(.97+.095*cos(n*3.+age)),lift*.92,.019+.04*s+.017*sin(azimuth+n),c,false,k==31)
 
 func wetland(k,phase):
 	for j in (1 if k==29 else 2):

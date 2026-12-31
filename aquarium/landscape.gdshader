@@ -5,13 +5,27 @@ uniform float gold;
 uniform float rain;
 uniform float quiet;
 uniform float distance_scale=1.;
+uniform bool meadow=false;
 uniform bool grove=false;
 uniform bool terrain=false;
 uniform bool forest=false;
 varying vec3 tint;
+varying float leaf;
+float rand2(vec2 a){
+	vec3 k=fract(a.xyx*vec3(.1031,.11369,.13787));
+	k+=dot(k,k.yzx+19.19);
+	return fract((k.x+k.y)*k.z);
+}
+float grain(vec2 u){
+	vec2 id=floor(u), r=fract(u);
+	r=r*r*(3.-2.*r);
+	return mix(mix(rand2(id),rand2(id+vec2(1,0)),r.x),mix(rand2(id+vec2(0,1)),rand2(id+vec2(1)),r.x),r.y);
+}
+
 varying vec3 p;
 varying vec3 n;
 void vertex(){
+	leaf=INSTANCE_CUSTOM.a;
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	tint=terrain ? COLOR.rgb : INSTANCE_CUSTOM.rgb;
@@ -21,22 +35,36 @@ void vertex(){
 	}
 	if(!terrain && INSTANCE_CUSTOM.a>.5){
 		float wind=sin(p.z*.5+TIME*1.4)+.38*cos(p.x+TIME*2.);
-		VERTEX.x+=wind*(VERTEX.y+.3)*(grove?.029:.075);
+		if(grove || forest || meadow) VERTEX.x+=wind*(VERTEX.y+.3)*(grove?.018:.063);
 	}
 }
 void fragment(){
-	float sun=clamp(dot(normalize(n),vec3(.52,.77,.34)),0.,1.);
-	float patch=sin(.19*p.z+sin(.3*p.x))+sin(.44*p.x+.22*p.z);
-	vec3 col=tint*(.55+.63*sun+.064*patch);
+	float dist=length(VERTEX)*distance_scale;
+	float sun=clamp(dot(normalize(n),normalize(vec3(.43,.81,-.36))),0.,1.);
+	vec2 land=p.xz+vec2(.34,.57)*p.y;
+	float shade=grain(land*.118)*.64+grain(land*.37)*.36;
+	float patch=smoothstep(.23,.71,shade);
+	vec3 col=tint*(.27+.66*sun+.31*patch);
 	if(terrain){
-		float stroke=sin(p.x*5.3+p.z*3.6+patch*7.)*cos(p.z*1.7-p.x*2.8+sin(p.z*3.1));
-		col*=.93+.035*stroke*(1.-smoothstep(18.,90.,length(VERTEX)));
+		float grass=grain(p.xz*3.2)+.47*grain(p.xz*9.);
+		float light=smoothstep(.23,.72,grain(p.xz*.037));
+		col*=.49+.42*grass+.42*light;
+		col=mix(col,col*vec3(.67,.95,1.13),.36*patch);
+	}else if(grove && leaf>.5){
+		float back=pow(max(0.,1.-abs(dot(normalize(n),normalize(CAMERA_POSITION_WORLD-p)))),3.);
+		col*=.48+.79*patch+.14*back;
+		col+=tint*vec3(.3,.22,.064)*sun*patch;
+	}else if(grove){
+		float grainline=grain(vec2(47.*(p.x+p.z),p.y*3.));
+		col*=.44+.39*grainline+.25*patch;
+	}else if(meadow || forest){
+		col*=.47+.62*patch;
 	}
-	if(forest) col*=.59+.31*smoothstep(-1.,1.,patch);
-	col*=mix(vec3(.055,.11,.27),vec3(1.,.99,.91),day);
-	col+=gold*vec3(.31,.112,.031)*sun;
-	vec3 mist=mix(vec3(.038,.072,.159),vec3(.67,.83,.94),day);
-	mist=mix(mist,vec3(1.,.51,.29),gold);
-	float haze=smoothstep(10.,forest?82.:420.,length(VERTEX)*distance_scale);
-	ALBEDO=mix(col,mist,min(.91,.89*haze+rain*.22+quiet*.1))*(1.-.26*quiet);
+	if(forest) col*=.43+.63*patch;
+	col*=mix(vec3(.042,.083,.19),vec3(1.02,.984,.87),day);
+	col*=mix(vec3(1.),vec3(1.38,.76,.47),gold);
+	vec3 mist=mix(vec3(.023,.045,.104),vec3(.465,.61,.74),day);
+	mist=mix(mist,vec3(.91,.474,.24),gold);
+	float haze=1.-exp(-pow(max(0.,dist-8.-max(0.,CAMERA_POSITION_WORLD.z+6.))*(forest?.018:.0051),1.61));
+	ALBEDO=mix(col,mist,min(.96,haze+rain*.18+quiet*.027))*(1.-.21*quiet);
 }
