@@ -306,7 +306,8 @@ func rebuild(staged=false):
 			await get_tree().process_frame
 			planting_start=Time.get_ticks_usec()
 		var obj=Node3D.new()
-		root.add_child(obj)
+		var background=staged and (int(e.kind) in [2,3] or (int(e.kind) in Flora.GUIDE and not e.get("mount",0)))
+		if not background: root.add_child(obj)
 		models.append(obj)
 		obj.position=Vector3(e.x,.15,e.z)
 		obj.position.y=height_at(obj.position)
@@ -320,11 +321,22 @@ func rebuild(staged=false):
 				# Older layouts get stable individual identities, even before the next save.
 				e.specimen=1+hash("%d:%d:%d:%.5f:%.5f"%[k,model,models.size(),e.x,e.z])%2147483646
 				if k==3 and model==0: e.form=int(e.specimen)%3
-			Hard.new().build(obj,k,model,int(e.get("form",0)),int(e.get("specimen",0)))
+			var builder=Hard.new()
+			var build=builder.build.bind(obj,k,model,int(e.get("form",0)),int(e.get("specimen",0)))
+			if background:
+				await preload("res://scene_work.gd").run(self,build)
+				root.add_child(obj)
+			else:
+				build.call()
 			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
 		else:
 			if k in Flora.GUIDE and not e.has("cutting"): e.cutting=models.size()%4
-			prepare(obj,k,int(e.get("cutting",0)),int(e.get("mount",0)))
+			if background:
+				var flora=Flora.new()
+				await preload("res://scene_work.gd").run(self,flora.clump.bind(obj,k,int(e.cutting)))
+				root.add_child(obj)
+			else:
+				prepare(obj,k,int(e.get("cutting",0)),int(e.get("mount",0)))
 			if e.has("attached_y"): obj.position.y=e.attached_y
 			if k in [15,16]: obj.position.y=waterline()
 	# Old anchors were sampled on individual tubes. Project only their

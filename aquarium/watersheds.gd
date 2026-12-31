@@ -30,6 +30,7 @@ static func populate(r):
 	rng.seed=int(r.data.seed)
 	# Stable slots, paired small shoals in the floodplain and separate perches in riffles.
 	for station in 23:
+		await r.fish_batch()
 		var z0=10. if station==12 else -151.+station*13.65
 		for j in (5 if id==68 else 3):
 			var slot=station*5+j

@@ -461,6 +461,12 @@ func light_path(a,b,tint,gain,day):
 	surface[1].material_override.set_shader_parameter("sun",.19+.81*maxf(day,minf(gain,1.)))
 
 func outlook(id,host,span,seed_value,surfaces,terrace=false,window_head=9.88):
+	var scene=scenery(id,surfaces,terrace,window_head)
+	host.add_child(scene)
+	scene.install(span,seed_value)
+	return scene
+
+func scenery(id,surfaces,terrace,window_head):
 	var scene
 	if id==2: scene=preload("res://coast.gd").new()
 	else:
@@ -470,6 +476,4 @@ func outlook(id,host,span,seed_value,surfaces,terrace=false,window_head=9.88):
 		scene.receivers=surfaces
 	scene.terrace=terrace
 	scene.window_head=window_head
-	host.add_child(scene)
-	scene.install(span,seed_value)
 	return scene

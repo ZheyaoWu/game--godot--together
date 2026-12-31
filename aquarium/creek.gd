@@ -140,8 +140,23 @@ func capture(on,by_tab=false):
 func _exit_tree():
 	MouseLook.reset()
 
+var exploring=false
+var passage
+var chunk_started=0
+
 func _ready():
 	MouseLook.reset()
+	process_mode=Node.PROCESS_MODE_DISABLED
+	passage=preload("res://passage.gd").show_on(self,"顺流而下，寻找鱼群")
+	await RenderingServer.frame_post_draw
+	await embark()
+	passage.advance("抵达河岸",.97)
+	await RenderingServer.frame_post_draw
+	process_mode=Node.PROCESS_MODE_INHERIT
+	exploring=true
+	passage.finish()
+
+func embark():
 	add_child(walker)
 	walker.footfall.connect(water_step)
 	main=shop.get_parent()
@@ -155,13 +170,16 @@ func _ready():
 	world.river=river
 	data=Logbook.population(shop.state,area())
 	free_space=shop.state.bays-shop.quarantine_count()
-	add_child(cam)
 	cam.near=.035
 	cam.far=157.
 	cam.fov=59
+	passage.advance("沿河岸铺开山林",.15)
+	await preload("res://scene_work.gd").run(self,world.build.bind(cam))
+	add_child(cam)
 	cam.make_current()
 	add_child(world)
-	world.build(cam)
+	passage.advance("整理随身装备",.53)
+	await get_tree().process_frame
 	var z=16.
 	var x=world.bend(z)-world.width(z)*(1.025 if river else 1.13)
 	cam.position=Vector3(x,world.ground(x,z)+1.55,z)
@@ -175,9 +193,10 @@ func _ready():
 	if river: fishing.choose(1)
 	sounds()
 	if route!="":
-		Logbook.Routes.populate(self)
+		await Logbook.Routes.populate(self)
 		return
 	for j in 70:
+		await fish_batch()
 		var group=floori(j/5.)
 		var stream_z=[7.,1.,-7.,-18.,13.,-25.,-34.,-46.,-58.,-67.,24.,36.,49.,62.][group]
 		var e=Logbook.specimen(data,j,(Logbook.EAST if local else Logbook.SCHOOLS)[group%6])
@@ -187,6 +206,7 @@ func _ready():
 		add_wild(e,stream_z,j)
 	# Never recycle old survey slots or rare-encounter tags.
 	for group in 8:
+		await fish_batch()
 		var reach_z=[-77.,-87.,-94.,-103.,76.,84.,93.,102.][group]
 		var species=([56,57,56,33,34,57,56,57] if river else (Logbook.EAST if local else Logbook.SCHOOLS))[group%8 if river else group%6]
 		for rank in 5:
@@ -195,6 +215,7 @@ func _ready():
 	# Stable new slots above the survey and trophy ranges, including two near home.
 	var reach_groups=[58,59,58,56,33,59,57,58,59,34,58,59] if river else ([61,30,61,31,30,61,32,30,61,31,61,30] if local else [60,28,16,60,29,60,16,60,28,29,60,16])
 	for group in reach_groups.size():
+		await fish_batch()
 		var z0=[-115.,-125.,-135.,-145.,-155.,114.,124.,134.,144.,154.,6.,-37.][group]
 		for k in 5:
 			var index=300+group*5+k
@@ -202,8 +223,9 @@ func _ready():
 	if river:
 		for i in 10:
 			add_wild(Logbook.specimen(data,250+i,56 if i<5 else 57),11. if i<5 else -12.,250+i)
-		prepare_samples()
+		await prepare_samples()
 		for j in 6:
+			await fish_batch()
 			var wild=add_wild(Logbook.specimen(data,70+j,38),[10.,-9.,-36.,-60.,27.,54.][j],70+j)
 			wild.charge=0.
 			wild.air_at=9.+4.7*j
@@ -218,10 +240,16 @@ func _ready():
 		say("M 河道图 · G 采集水草 · 按 1 切抄网，Q 下潜网捕",3.)
 		return
 	if local:
-		prepare_samples()
+		await prepare_samples()
 		say("小港 · 竹影石涧   靠近标记按 G 采集，回家打开水草造景 → 野采篮",6.)
 		return
 	say("亚马逊流域 · 林间黑水溪   |   走进水里，按 Q 下潜。",6.)
+
+func fish_batch():
+	if Time.get_ticks_usec()-chunk_started>5500:
+		passage.advance("寻找沿岸鱼群",.61+.27*minf(1.,fish.size()/float(170 if route=="" else 69)))
+		await get_tree().process_frame
+		chunk_started=Time.get_ticks_usec()
 
 func add_wild(e,stream_z,j):
 	preload("res://measure.gd").ensure(e,shop.STOCK)
@@ -995,22 +1023,8 @@ func leave():
 	reopen.call_deferred()
 
 func reopen():
-	var saved_view=shop.room_return
-	var host=get_parent()
-	var scene=get_tree()
-	var replace=scene.current_scene==main
-	host.remove_child(main)
-	main.queue_free()
-	host.remove_child(self)
-	var game=load("res://Main.tscn").instantiate()
-	host.add_child(game)
-	if replace: scene.current_scene=game
-	for node in game.get_children():
-		if node is CanvasLayer and "journal" in node:
-			node.journal.shade.hide()
-			node.room_return=saved_view
-			if saved_view: node.return_to_room.call_deferred()
-	queue_free()
+	var page=preload("res://passage.gd").show_on(get_parent(),"带着收获回家")
+	page.replace_tank(main,"",self,shop.room_return)
 
 func prepare_samples():
 	marker=Label.new()
@@ -1021,6 +1035,7 @@ func prepare_samples():
 	shop.state.merge({"gathered":{}})
 	var existing=30 if river else 48
 	for j in existing+16:
+		if j%4==0: await get_tree().process_frame
 		var k=[30,31][j%2] if river else [2,3,17][j%3]
 		var z=15.-j*2.36 if j<18 else (-31.-(j-18)*4.4 if j<27 else 24.+(j-27)*5.)
 		if j>=36: z=(1. if j%2 else -1.)*(74.+floori((j-36)/2.)*5.6)

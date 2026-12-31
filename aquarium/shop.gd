@@ -242,22 +242,8 @@ func select_tank(k):
 
 func reload_view(destination=""):
 	var old=get_parent()
-	var host=old.get_parent()
-	var scene=get_tree()
-	var replace=scene.current_scene==old
-	host.remove_child(old)
-	old.queue_free()
-	var game=load("res://Main.tscn").instantiate()
-	host.add_child(game)
-	if replace: scene.current_scene=game
-	for node in game.get_children():
-		if node is CanvasLayer and "journal" in node:
-			node.journal.shade.hide()
-			if destination=="pond":
-				node.storage.open(node.storage.Stock.POND)
-				node.storage.upgrade()
-			elif destination=="ward": node.toggle_pool()
-			elif destination=="nursery": node.toggle_nursery()
+	var page=preload("res://passage.gd").show_on(old.get_parent(),"游向另一座鱼缸")
+	page.replace_tank(old,destination)
 
 func depart(local):
 	show_page(-1)

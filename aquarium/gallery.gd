@@ -134,17 +134,11 @@ func _ready():
 	var main=get_parent()
 	var opening=main.has_meta("staged")
 	var curtain
-	var progress
-	if not opening:
-		curtain=CanvasLayer.new()
-		add_child(curtain)
-		curtain.layer=91
-		var paper=ColorRect.new()
-		curtain.add_child(paper)
-		paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		paper.color=Color("163e41")
-		progress=shop.caption(shop.put(paper,Label.new(),0,0,448,52),"",20,"fff4d5")
-		progress.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	if main.has_meta("arrival"):
+		curtain=main.get_meta("arrival")
+	elif not opening:
+		curtain=preload("res://passage.gd").show_on(self,"布置鱼缸房间")
+		await RenderingServer.frame_post_draw
 	suspend_main()
 	add_child(cam)
 	add_child(walker)
@@ -172,7 +166,7 @@ func _ready():
 
 		var tank=load("res://Main.tscn").instantiate()
 		tank.display_data=shop.snapshot(tier)
-		if progress: progress.text="正在布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()]
+		if curtain: curtain.advance("布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()],.04+.5*tanks.size()/shop.state.order.size())
 		tank.set_meta("staged",true)
 		tank.process_mode=Node.PROCESS_MODE_DISABLED
 		add_child(tank)
@@ -234,7 +228,7 @@ func _ready():
 	deeper=22.+clampf((extent-38.)*.32,0.,32.)
 	taller=6.+(deeper-22.)*.16
 	await get_tree().process_frame
-	if progress: progress.text="正在布置房间…"
+	if curtain: curtain.advance("推开窗，迎接清风",.56)
 	await build_room()
 	await get_tree().process_frame
 	add_child(ui)
@@ -252,13 +246,19 @@ func _ready():
 	editor.setup(self)
 	add_child(annex)
 	await get_tree().process_frame
+	if curtain: curtain.advance("打理庭院与池塘",.72)
+	annex.brood.set_process(false)
 	await annex.setup(self)
+	if curtain: curtain.advance("安顿育苗室的小鱼",.84)
+	await annex.brood.grow(true)
+	annex.brood.set_process(true)
 	await get_tree().process_frame
 	shell.append(annex)
 	climate.setup(self)
 	await get_tree().process_frame
 	meter.setup(self)
-	salon.setup(self)
+	if curtain: curtain.advance("点亮房间",.91)
+	await salon.setup(self)
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
@@ -284,7 +284,7 @@ func _ready():
 	meter.visibility_changed.connect(panel_mode)
 	built=true
 	assembled.emit()
-	if curtain: curtain.queue_free()
+	if curtain and not main.has_meta("arrival"): curtain.finish()
 	if opening:
 		locked=true
 		follow(false)
@@ -347,7 +347,10 @@ func build_room():
 	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	var start_shell=get_child_count()
 	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
-	coast=get_parent().outlook(int(sky_time.vista),self,w,sky_time.cloud_seed,receivers,false,10.17+taller)
+	var view=get_parent().scenery(int(sky_time.vista),receivers,false,10.17+taller)
+	await preload("res://scene_work.gd").run(self,view.install.bind(w,sky_time.cloud_seed))
+	add_child(view)
+	coast=view
 	coast.position.x=mid
 	await get_tree().process_frame
 	for i in range(-6,int(extent)+8,5):

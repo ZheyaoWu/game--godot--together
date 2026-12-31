@@ -28,7 +28,6 @@ var selected=-1
 func setup(host):
 	room=host
 	shop=room.shop
-	room.add_child(design)
 	room.shell.append(design)
 	for part in room.receivers:
 		if part.material_override is ShaderMaterial:
@@ -44,7 +43,8 @@ func setup(host):
 			lime.set_shader_parameter("height",piece.mesh.size.y*.5)
 			piece.material_override=lime
 			walls.append([lime])
-	apply(int(shop.state.finish))
+	await apply(int(shop.state.finish))
+	room.add_child(design)
 	room.ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -124,18 +124,26 @@ func apply(i):
 		item[0].set_shader_parameter("honey",tint)
 	for item in walls: item[0].set_shader_parameter("wash",Color(palette[2] if i!=3 else "51463f"))
 	var a=room.annex
+	var layout={"right_edge":a.right_edge,"length":a.brood.length,"ward_center":a.ward_center,"ward_half":a.ward_half,"back":a.back,"opening":a.opening}
+	var h=maxf(11.+room.taller,a.rack.rack_height*a.rack.scale.x-2.)
+	if not design.is_inside_tree():
+		await preload("res://scene_work.gd").run(room,decorate.bind(layout,h,room.extent,room.back_z(),room.taller))
+	else:
+		decorate(layout,h,room.extent,room.back_z(),room.taller)
+
+func decorate(a,h,extent,rear,taller):
+	var i=index
 	var x=a.right_edge
 	start(Vector3(x,-5.1,0))
-	wing(a.brood.length,16.,24.,true)
+	wing(a.length,16.,24.,true)
 	bake()
-	var h=maxf(11.+room.taller,a.rack.rack_height*a.rack.scale.x-2.)
 	start(Vector3(a.ward_center-a.ward_half,-5.1,a.back))
 	wing(a.ward_half*2.,h+5.1,40.,false)
 	bake()
 	start(Vector3.ZERO)
-	var back=room.back_z()-.17
-	var top=10.81+room.taller
-	preload("res://cornice.gd").new().dress(self,Vector3(room.extent*.5,top,(room.back_z()-8.)*.5),room.extent+22.,room.back_z()+8.)
+	var back=rear-.17
+	var top=10.81+taller
+	preload("res://cornice.gd").new().dress(self,Vector3(extent*.5,top,(rear-8.)*.5),extent+22.,rear+8.)
 	for side in [-1.,1.]:
 		var edge=-10.88 if side<0 else x-.12
 		var span=absf(edge-a.opening)-10.1
@@ -182,7 +190,7 @@ func apply(i):
 			console(furniture,w)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,height*.5-.48,-.44),j)
-	pendants(Vector3(x-5.,top,room.back_z()-5.),3)
+	pendants(Vector3(x-5.,top,rear-5.),3)
 	dress_lounge(x,top,back)
 	bake()
 

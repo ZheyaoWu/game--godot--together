@@ -52,8 +52,8 @@ func setup(g):
 	build_nursery()
 	await get_tree().process_frame
 	shore=preload("res://headland.gd").new()
-	add_child(shore)
 	await shore.build(self)
+	add_child(shore)
 
 func slider():
 	for y in [-5.03,8.69]:
@@ -80,12 +80,12 @@ func slider():
 		sign_at(Vector3(LEFT+(.117 if side>0 else -.298),4.49,-3.32 if side>0 else -4.51),side*PI*.5,"庭院鱼池" if side>0 else "鱼缸房间")
 
 func build_yard():
-	add_child(pond)
 	pond.position=Vector3(-45.,-5.,GATE)
 	pond.scale=Vector3.ONE*UNIT
 	court.linked=true
 	var theme=int(shop.state.vista)
-	await court.build(pond,false,theme)
+	await preload("res://scene_work.gd").run(self,court.build.bind(pond,false,theme))
+	add_child(pond)
 	await get_tree().process_frame
 	var rail=["6c5040","3b5158","e5cda6","845534"][theme]
 	for s in [-1,1]:

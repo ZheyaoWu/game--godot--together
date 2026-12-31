@@ -4,7 +4,7 @@ var fish=[]
 var clock=0.
 var mesh=SurfaceTool.new()
 
-func _ready():
+func plant():
 	rng.seed=517
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in 6:
@@ -48,7 +48,10 @@ func _ready():
 	grove.material_override=ShaderMaterial.new()
 	grove.material_override.shader=preload("res://grove.gdshader")
 	add_child(grove)
+
+func stock():
 	for n in 15:
+		await get_tree().process_frame
 		var data=preload("res://shop.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
 		var f=preload("res://fish_models.gd").make(data[0])
 		f.palette=data
@@ -58,7 +61,7 @@ func _ready():
 		f.courting=true
 		f.speed=.56
 		fish.append(f)
-	_process(0.)
+		_process(0.)
 
 func point(p,c):
 	mesh.set_color(c)
@@ -101,8 +104,21 @@ func stem(root,h,tint,thin):
 				point(q,c*.77)
 				point(tip,end)
 
+var lure=Vector3.ZERO
+var interest=0.
+var attraction=0.
+
+func entice(origin,direction):
+	var at=Plane(Vector3.UP,2.53).intersects_ray(origin,direction)
+	if at==null or absf(at.x)>5. or absf(at.z)>3.3: return
+	lure=Vector3(clampf(at.x,-3.46,3.46),2.53,clampf(at.z,-1.91,1.91))
+	interest=2.4
+
 func _process(dt):
+	dt=minf(dt,.05)
 	clock+=dt
+	interest=maxf(0.,interest-dt)
+	attraction=lerpf(attraction,smoothstep(0.,1.5,interest),1.-exp(-dt*1.6))
 	for i in fish.size():
 		var f=fish[i]
 		var rate=(.23+.036*(i%5))*(1 if i%3 else -1)
@@ -110,6 +126,18 @@ func _process(dt):
 		var b=a+.22*sin(clock*.62+i)
 		var rx=1.29+.31*(i%6)
 		var rz=.69+.2*(i%7)
-		f.position=Vector3(rx*cos(a),2.51+.21*sin(i*5.+clock*.52)+.19*smoothstep(1.,2.2,absf(rx*cos(a))),rz*sin(b))
-		f.heading=atan2(-rz*cos(b)*rate,-rx*sin(a)*rate)
+		var home=Vector3(rx*cos(a),2.51+.21*sin(i*5.+clock*.52)+.19*smoothstep(1.,2.2,absf(rx*cos(a))),rz*sin(b))
+		var heading=atan2(-rz*cos(b)*rate,-rx*sin(a)*rate)
+		if i%3==1 and dt>0. and f.position!=Vector3.ZERO:
+			var ring=Vector3(.86*cos(a*3.),home.y-lure.y,.79*sin(a*3.))
+			var target=home.lerp(lure+ring,attraction)
+			var next=f.position.move_toward(target,1.52*dt)
+			var motion=next-f.position
+			if motion.length_squared()>.000001:
+				heading=atan2(-motion.z,motion.x)
+			f.heading=lerp_angle(f.heading,heading,1.-exp(-dt*6.))
+			f.position=next
+		else:
+			f.position=home
+			f.heading=heading
 		f.pitch=.12*cos(i*5.+clock*.52)

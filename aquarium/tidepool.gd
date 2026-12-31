@@ -74,6 +74,9 @@ func build(shore,g):
 		l.hide()
 	add_child(swash)
 	swash.stream=preload("res://soundscape.gd").recording("res://swash.ogg")
+	await preload("res://scene_work.gd").run(g,build_reef)
+
+func build_reef():
 	foam.shader=preload("res://tidal.gdshader")
 	var rocks=[]
 	var vegetation=preload("res://garden_detail.gd").new(island)

@@ -104,7 +104,8 @@ func stand(p,yaw,w,groups,number):
 			swimmers.append([shelf,c,w,j,e,null,-1])
 		base+=h+.9
 
-func grow():
+func grow(staged=false):
+	var batch_start=Time.get_ticks_usec()
 	next_stage=INF
 	var stamp=shop.now()
 	for unit in swimmers:
@@ -112,6 +113,9 @@ func grow():
 		var stage=0 if stamp<e.sub_at else (1 if stamp<e.until else 2)
 		if stage<2: next_stage=minf(next_stage,e.sub_at if stage==0 else e.until)
 		if stage==unit[6]: continue
+		if staged and Time.get_ticks_usec()-batch_start>4500:
+			await get_tree().process_frame
+			batch_start=Time.get_ticks_usec()
 		if unit[5]!=null: unit[5].queue_free()
 		var stock=shop.family.palette(e)
 		var f

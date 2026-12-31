@@ -340,7 +340,7 @@ func beach():
 			if j*i>0:
 				var idx=j*xs.size()+i
 				for k in [-xs.size()-1,-xs.size(),0,0,-1,-xs.size()-1]: st.add_index(idx+k)
-		if j%22==0: await get_tree().process_frame
+
 	st.generate_normals()
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
@@ -624,9 +624,9 @@ func build(a):
 		facade(left,a.back,rear,a.ward_top,false)
 		mid_x=a.gallery.extent*.5
 		radius=ceili(maxf(195.,(a.gallery.extent+22.)*1.7)/4.)*4.
-		await beach()
+		await preload("res://scene_work.gd").run(a,beach)
 		pools=preload("res://tidepool.gd").new()
 		add_child(pools)
-		pools.build(self,a.gallery)
+		await pools.build(self,a.gallery)
 	veranda(a)
 	finish()

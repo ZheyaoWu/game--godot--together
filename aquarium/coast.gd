@@ -281,7 +281,8 @@ func furniture_group(id,first,center):
 	add_child(group)
 	group.position=center
 	for piece in pieces:
-		piece.reparent(group)
+		piece.reparent(group,false)
+		piece.position-=center
 		if piece is MeshInstance3D and id!="Rug":
 			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if piece.mesh is BoxMesh and id in ["Seat","Coffee"] and piece.material_override is StandardMaterial3D:

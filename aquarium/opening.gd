@@ -17,13 +17,21 @@ var progress=ColorRect.new()
 var handed_over=false
 const WALL=.10 # 10 mm, 1 scene unit = 10 cm
 const INNER=Vector2(10.-2.*WALL,6.6-2.*WALL)
-const MAIN=preload("res://Main.tscn")
+const MAIN="res://Main.tscn"
+var page
+var swimming=false
+var grove
 var book
 var lounge
 var news=CanvasLayer.new()
 var bgm=AudioStreamPlayer.new()
 
 func _ready():
+	page=preload("res://passage.gd").show_on(self,"唤醒水草与鱼群")
+	page.hint.text="移动鼠标逗逗鱼   ·   按任意键，准备好后自动入缸"
+	prepare_room()
+
+func setup_title():
 	# Separate worlds let us draw the room behind the title for two warm-up
 	# frames without leaking its lights, cameras or controls into the orbit.
 	add_child(overlay)
@@ -60,7 +68,8 @@ func _ready():
 	rim.light_color=Color("a6efef")
 	rim.light_energy=.48
 	world.add_child(rim)
-	world.add_child(preload("res://shoal.gd").new())
+	world.add_child(grove)
+	await get_tree().process_frame
 	var surface=MeshInstance3D.new()
 	surface.mesh=PlaneMesh.new()
 	surface.mesh.size=INNER
@@ -71,6 +80,7 @@ func _ready():
 	surface.material_override.render_priority=3
 	surface.position.y=3.548
 	world.add_child(surface)
+	await get_tree().process_frame
 	box(Vector3(0,-.04,0),Vector3(10,.1,6.6),"23575c")
 	box(Vector3(0,.029,0),Vector3(INNER.x,.042,INNER.y),"41362b")
 	for side in [-1,1]:
@@ -86,7 +96,7 @@ func _ready():
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	prompt.text="正在布置鱼缸房间…"
+	prompt.text="即将入缸…" if requested else "正在布置鱼缸房间…"
 	prompt.add_theme_font_size_override("font_size",22)
 	prompt.add_theme_color_override("font_shadow_color",Color("06242d"))
 	prompt.add_theme_constant_override("shadow_offset_y",3)
@@ -108,11 +118,28 @@ func _ready():
 		bgm.set_meta("intro",intro)
 		intro.tween_property(bgm,"volume_linear",db_to_linear(-12.),1.35)
 	orbit()
-	prepare_room()
+	swimming=true
+
+var loader=Thread.new()
 
 func prepare_room():
-	for i in 4: await get_tree().process_frame
-	game=MAIN.instantiate()
+	await RenderingServer.frame_post_draw
+	var status=loader.start(func(): return load(MAIN))
+	while loader.is_alive(): await get_tree().process_frame
+	var room_scene=loader.wait_to_finish() if status==OK else load(MAIN)
+	if not room_scene:
+		page.advance("房间资源读取失败",0.)
+		page.hint.text="请检查游戏文件后重新启动"
+		return
+	page.advance("铺好河床，种下水草",.25)
+	grove=load("res://shoal.gd").new()
+	await preload("res://scene_work.gd").run(self,grove.plant)
+	page.advance("小鱼游进来了",.64)
+	await setup_title()
+	await grove.stock()
+	for i in 2: await RenderingServer.frame_post_draw
+	page.finish()
+	game=room_scene.instantiate()
 	game.set_meta("staged",true)
 	game.process_mode=Node.PROCESS_MODE_DISABLED
 	get_viewport().disable_3d=true
@@ -134,12 +161,13 @@ func prepare_room():
 	get_viewport().disable_3d=false
 	for i in 2: await RenderingServer.frame_post_draw
 	warmed=true
-	get_viewport().disable_3d=true
+	get_viewport().disable_3d=not requested
 	progress.hide()
 	prompt.add_theme_font_size_override("font_size",29)
 	prompt.text="按下任意按钮开始游戏"
 
 func _exit_tree():
+	if loader.is_started(): loader.wait_to_finish()
 	if not handed_over: get_viewport().disable_3d=false
 
 func wall(p,s):
@@ -178,14 +206,20 @@ func orbit():
 	prompt.modulate.a=.72+.28*cos(clock*1.75)
 
 func _input(event):
+	if event is InputEventMouseMotion and swimming and dive<0 and stage.size.x>0 and stage.size.y>0:
+		var pixel=event.position*Vector2(inside.size)/stage.size
+		grove.entice(camera.project_ray_origin(pixel),camera.project_ray_normal(pixel))
 	if event is InputEventKey and event.keycode==KEY_F10: return
 	if not requested and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
 		requested=true
-		if not warmed: prompt.text="即将入缸…"
+		if not warmed:
+			prompt.text="即将入缸…"
+			if is_instance_valid(page): page.hint.text="已准备入缸   ·   移动鼠标逗逗鱼"
 	if requested: get_viewport().set_input_as_handled()
 
 func begin_dive():
 	dive=0.
+	get_viewport().disable_3d=false
 	start=camera.position
 	prompt.hide()
 	for i in 24:
@@ -196,20 +230,29 @@ func begin_dive():
 func _process(dt):
 	# Keep the opening composition steady through first-use pipeline compilation.
 	# A press during this establishing shot is remembered, never replayed to the room.
+	if not swimming: return
+	clock+=minf(.05,dt)
 	if not warmed:
-		prompt.position.y=foam.size.y*.227
+		orbit()
+		foam.animate()
 		progress.position=prompt.size*.5+Vector2(-100.,28.)
 		var fraction=.02
+		var task="安顿水草和小鱼"
 		if game: fraction=.08+.29*minf(1.,game.get_child_count()/48.)
 		if lounge:
+			task="点亮房间里的鱼缸"
 			fraction=.4+.29*lounge.tanks.size()/maxi(1,book.shop.state.order.size())
-			if lounge.coast: fraction=.74
+			if lounge.coast:
+				task="等一阵海风"
+				fraction=.74
 			if lounge.annex.is_inside_tree(): fraction=.83
-			if lounge.built: fraction=.96
-		progress.size.x=200.*fraction
+			if lounge.built:
+				task="准备入缸"
+				fraction=.96
+		prompt.text=task+("   ·   准备好后自动进入" if requested else "   ·   按任意键开始")
+		progress.size.x=lerpf(progress.size.x,maxf(progress.size.x,200.*fraction),1.-exp(-dt*6.))
 		return
 	if requested and dive<0: begin_dive()
-	clock+=minf(.05,dt)
 	if dive<0:
 		orbit()
 	else:
@@ -225,7 +268,7 @@ func _process(dt):
 			if dive>=1.21:
 				handed_over=true
 				get_viewport().disable_3d=false
-				stage.queue_free()
+				stage.hide()
 				overlay.get_child(1).hide()
 				bgm.stop()
 				game.process_mode=Node.PROCESS_MODE_INHERIT
