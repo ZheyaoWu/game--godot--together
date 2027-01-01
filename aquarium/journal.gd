@@ -150,6 +150,8 @@ func show_tab(i):
 				if e.uid==uid: place="仓库鱼池"
 			for e in s.outdoor:
 				if e.uid==uid: place="室外鱼池"
+			for e in s.river.owned:
+				if e.uid==uid: place="洄游巨缸"
 			for e in s.lotus_pool:
 				if e.uid==uid: place="听荷池"
 			for other in s.racks.values():

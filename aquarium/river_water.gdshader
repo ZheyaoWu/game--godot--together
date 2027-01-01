@@ -3,6 +3,7 @@ render_mode unshaded,depth_draw_never;
 uniform sampler2D depth_map : hint_depth_texture,filter_nearest,repeat_disable;
 uniform sampler2D field : repeat_enable,filter_linear_mipmap;
 uniform vec3 water : source_color = vec3(.085,.45,.48);
+uniform vec2 stain=vec2(0.);
 uniform bool ripple=false;
 varying vec3 p;
 varying vec3 axis;
@@ -36,7 +37,7 @@ void fragment(){
 		vec3 sides=(sign(ray)*vec3(17.,12.65,11.)-p)/(ray+vec3(.000001));
 		dist=clamp(min(dist,min(sides.x,min(sides.y,sides.z))),0.,41.);
 		float h=clamp(.5+p.y/25.3,0.,1.);
-		float absorb=1.-exp(-dist*.061);
+		float absorb=1.-exp(-dist*(.061+.12*stain.y));
 		float shafts=0.;
 		for(int i=0;i<7;i++){
 			vec3 s=p+ray*dist*(float(i)+.5)/7.;
@@ -47,7 +48,7 @@ void fragment(){
 		}
 		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.11,12.65-p.y));
 		float glow=.17+.66*h*h+.158*shafts;
-		vec3 col=water*glow+vec3(.19,.25,.21)*shafts*.063;
+		vec3 col=mix(mix(water,vec3(.34,.185,.035),stain.x),vec3(.225,.238,.185),stain.y*.8)*glow+vec3(.19,.25,.21)*shafts*.063;
 		float reflection=smoothstep(.77,.83,abs(ray.x))*.041+.08*f;
 		ALBEDO=col+vec3(.43,.64,.71)*reflection+vec3(.66,.94,.97)*rim;
 		ALPHA=clamp((.018+.97*absorb+.16*f+reflection+.37*rim)*(1.-.56*abs(axis.y)),.05,.98);

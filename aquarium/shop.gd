@@ -108,14 +108,15 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const RiverLife=preload("res://river_life.gd")
+const COMMON=["river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
 func share_pools():
 	state.merge({"fry":[],"pools":0})
 	var known={}
-	for e in state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[]):
+	for e in state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[])+state.get("river",{}).get("owned",[]):
 		if e.has("uid"): known[e.uid]=true
 	for rack in state.racks.values():
 		for e in rack.owned:
@@ -251,7 +252,7 @@ var room_return={}
 var gallery_cache
 var room_key
 func gallery_key():
-	var keys=[state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
+	var keys=[state.river.owned,state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
 	for k in state.order:
 		var d=state if k==int(state.tier) else state.racks[str(k)]
 		keys.append([photos.signature(d),d.get("programs"),d.get("extras"),d.get("light_size"),d.get("filter_size"),d.get("layout")])
@@ -437,6 +438,7 @@ func _ready():
 	for i in state.views.size(): state.views[i]=int(state.views[i])
 	state.merge({"finish":0,"finishes":[0],"quiet_view":false})
 	for i in state.finishes.size(): state.finishes[i]=int(state.finishes[i])
+	RiverLife.init_tank(state)
 	state.merge({"bays":3,"furnishings":[],"layouts":{}})
 	if not state.has("wards"):
 		state.wards=[]
@@ -1108,6 +1110,7 @@ func _process(_dt):
 	if elapsed>=0: service(_dt)
 	if last==now(): return
 	last=now()
+	RiverLife.tick(self,state.playtime)
 	feeding.recover(last)
 	hatch.settle(last)
 	if last%15==0: hatch.attempt(last)
@@ -1190,14 +1193,15 @@ const GROWTH={"神仙鱼":[660,405],"七彩":[790,480],"溪鱼":[480,270],"孔�
 const FAMILY_BY_NAME={"双斑吻虾虎鱼":"溪鱼","周氏吻虾虎鱼":"溪鱼","紫身枝牙虾虎鱼":"溪鱼","西蒙氏枝牙虾虎鱼":"溪鱼","线纹平鳍鳅":"溪鱼","星点腹吸鳅":"溪鱼","大斑小精灵":"溪鱼","中华鳑鲏":"溪鱼","麦穗鱼":"溪鱼","光唇鱼":"溪鱼","红尾旗灯":"灯鱼","银燕神仙":"神仙鱼","金头神仙":"神仙鱼","墨燕神仙":"神仙鱼","大理石神仙":"神仙鱼","蓝神仙":"神仙鱼","埃及神仙":"神仙鱼","黑格尔七彩":"七彩","红松石七彩":"七彩","蓝钻七彩":"七彩","鸽子红七彩":"七彩","红盖七彩":"七彩","豹点七彩":"七彩","鲫鱼":"溪鱼","白条":"溪鱼","冰火雷龙":"雷龙鱼","蓝月光雷龙":"雷龙鱼","巴卡雷龙":"雷龙鱼","七彩海象雷龙":"雷龙鱼","鬼王雷龙":"雷龙鱼","七彩雷龙":"雷龙鱼","月鳢":"雷龙鱼","黄金眼镜蛇雷龙":"雷龙鱼","乌鳢":"雷龙鱼","黄河鲤":"溪鱼","翘嘴鲌":"溪鱼","宽鳍鱲":"溪鱼","子陵吻虾虎鱼":"溪鱼","戴氏吻虾虎鱼":"溪鱼","红绿灯":"灯鱼","宝莲灯":"灯鱼","绿莲灯":"灯鱼","红鼻剪刀":"灯鱼","黑莲灯":"灯鱼","火焰灯":"灯鱼","黑裙鱼":"灯鱼","柠檬灯":"灯鱼","红眼灯":"灯鱼","刚果灯":"灯鱼","钻石灯":"灯鱼","玻璃血鳍":"灯鱼","洛雷托灯":"灯鱼","红扯旗":"灯鱼"}
 const SPECIES_TIMES={}
 
-func new_fry(id,birth):
+func new_fry(id,birth,home=null):
+	if home==null: home=state
 	var stock=STOCK[id]
 	var family=FAMILY_BY_NAME.get(stock[0],"孔雀鱼")
 	var span=SPECIES_TIMES.get(stock[0],GROWTH[family])
 	var factor=[1.0,1.25,1.6,2.0][stock[3]]
-	factor/=state.fish_rate
+	factor/=home.fish_rate
 	var sub_at=birth+roundi(span[0]*factor)
-	return {"id":id,"home_tier":int(state.tier),"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
+	return {"id":id,"home_tier":int(home.tier),"female":randi()%2==0,"born_at":birth,"sub_at":sub_at,"until":birth+roundi((span[0]+span[1])*factor),"inside":true}
 
 func switch_group():
 	last_group=-1

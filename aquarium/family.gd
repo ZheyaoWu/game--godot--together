@@ -52,7 +52,7 @@ func init(host):
 	var mom=null
 	var dad=null
 	var migrated=false
-	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor+s.lotus_pool:
+	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor+s.lotus_pool+s.river.owned:
 		if not e.has("nature") or (int(e.id) in Line.DRAGONS and not e.get("plumage",{}).has("metal")): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
@@ -84,12 +84,12 @@ func palette(e):
 		stock.append(entry.plumage)
 	return stock
 
-func baby(m,roll):
+func baby(m,roll,home=null):
 	var book=shop.state.book
 	var dad=book[m.mate]
 	var mom=book[m.uid]
 	var parent=dad if roll<45 else mom
-	var child=shop.new_fry(int(parent.id),int(m.due))
+	var child=shop.new_fry(int(parent.id),int(m.due),home)
 	child.fin=(dad if randi()%2 else mom).get("fin","普通")
 	child.colors=parent.colors.duplicate()
 	var carriers=int(dad.get("elite",false))+int(mom.get("elite",false))
@@ -139,7 +139,7 @@ func expand():
 
 func reserved():
 	var count=0
-	for tank in [shop.state]+shop.state.racks.values():
+	for tank in [shop.state,shop.state.river]+shop.state.racks.values():
 		if tank.get("clutch",{}): count+=2
 		for e in tank.owned:
 			if e.inside and e.get("due",0)>0: count+=2
@@ -249,17 +249,18 @@ func tick():
 # Store the rate alongside absolute deadlines so reloads never apply a bonus twice.
 func retime(at=-1):
 	var s=shop.state
-	var rate=shop.gear.fish_rate(s)
+	return adjust_rate(s,s.fry,shop.gear.fish_rate(s),shop.now() if at<0 else at)
+
+static func adjust_rate(s,fry,rate,stamp):
 	var previous=s.get("fish_rate",1.)
 	s.fish_rate=rate
 	if is_equal_approx(previous,rate): return false
-	var stamp=shop.now() if at<0 else at
 	var ratio=previous/rate
 	for e in s.owned:
 		if e.due>stamp:
 			e.due=stamp+maxi(1,roundi((e.due-stamp)*ratio))
 			e.span=maxi(1,roundi(e.span*ratio))
-	for e in s.fry:
+	for e in fry:
 		if e.get("home_tier",s.tier)!=s.tier: continue
 		for key in ["sub_at","until"]:
 			if e[key]>stamp: e[key]=stamp+maxi(1,roundi((e[key]-stamp)*ratio))

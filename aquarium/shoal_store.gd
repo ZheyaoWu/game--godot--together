@@ -1,4 +1,10 @@
 extends RefCounted
+const RIVER=-8
+const RIVER_LIMIT=48
+
+static func has_river(s):
+	return int(s.finish)==4 or 4 in s.finishes or not s.river.owned.is_empty()
+
 const MAIN=-1
 const CHECK=-2
 const FRY=-3
@@ -69,6 +75,7 @@ func grade(e):
 func records(src):
 	var s=shop.state
 	match src:
+		RIVER: return s.river.owned
 		MAIN: return s.owned.filter(func(e):return e.inside)
 		CHECK: return s.owned.filter(func(e):return not e.inside)
 		FRY: return s.fry
@@ -78,7 +85,7 @@ func records(src):
 	return []
 
 func locked(e,src):
-	if src==MAIN and (e.due>0 or e.uid in shop.state.suite or shop.family.busy(e.uid)): return "繁殖中"
+	if src in [MAIN,RIVER] and (e.due>0 or e.uid in shop.state.suite or shop.family.busy(e.uid)): return "繁殖中"
 	if src==FRY and e.until>shop.now(): return "未成年"
 	if src==CHECK and e.until>shop.now(): return "检疫中"
 	return ""
@@ -106,6 +113,12 @@ func check(src,ids,dest):
 		if not shop.med.fits_batch(records(src).filter(func(f):return ids.has(f.uid))): return "没有合适尺寸的检疫位，请扩容后再试"
 		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
 		return ""
+	if dest==RIVER:
+		if not has_river(s): return "请先解锁洄游巨缸所在的住宅"
+		if src==RIVER: return "鱼只已在巨缸内"
+		if s.river.burden>=100: return "巨缸负担已满，请先换水"
+		var free_river=RIVER_LIMIT-s.river.owned.size()
+		return "巨缸仅剩 %d 位，整批未移动"%free_river if matched>free_river else ""
 	if dest==LOTUS:
 		if not s.lotus_open: return "请先解锁听荷池"
 		return "听荷池空间不足" if src==LOTUS or s.lotus_pool.size()+matched>LOTUS_LIMIT else ""
@@ -141,10 +154,11 @@ func move(src,ids,dest):
 			continue
 		e.erase("bay_id")
 		e.erase("blue_at")
-		e.inside=dest>=0
-		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest in [POND,LOTUS]): s.xp+=15
-		if src in [MAIN,FRY] or dest>=0 or dest in [POND,LOTUS]: e.admitted=true
+		e.inside=dest>=0 or dest==RIVER
+		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest in [POND,LOTUS,RIVER]): s.xp+=15
+		if src in [MAIN,FRY] or dest>=0 or dest in [POND,LOTUS,RIVER]: e.admitted=true
 		if dest==STORE: s.holding.append(e)
+		elif dest==RIVER: s.river.owned.append(e)
 		elif dest==POND: s.outdoor.append(e)
 		elif dest==LOTUS: s.lotus_pool.append(e)
 		elif dest==CHECK:

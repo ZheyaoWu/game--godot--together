@@ -113,7 +113,9 @@ func restore_view(selected,capture):
 	origin=saved.origin
 	cam.transform=saved.camera
 	cam.fov=saved.fov
-	if not orbit and saved.capture:
+	if saved.get("river",false) and river:
+		river.open.call_deferred()
+	elif not orbit and saved.capture:
 		follow(true)
 
 func park():
@@ -138,6 +140,8 @@ func park():
 	shop.refresh()
 	shop.room_key=shop.gallery_key()
 	match destination:
+		"river","river_in":
+			shop.storage.open(shop.storage.Stock.RIVER if destination=="river" else shop.storage.Stock.MAIN)
 		"store": shop.show_page(0)
 		"warehouse": shop.show_page(2)
 		"field": shop.show_page(8)
@@ -664,6 +668,8 @@ func move_player(v,fast,dt):
 
 func _process(dt):
 	if leaving or not built or locked: return
+	if river and river.active: sky_time.playtime+=dt
+	shop.RiverLife.tick(shop,sky_time.playtime)
 	if salon.panel.visible or (river and river.active): return
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
@@ -882,6 +888,9 @@ func _notification(what):
 		following=false
 		MouseLook.reset()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and not leaving and shop and is_instance_valid(shop):
+		if built:
+			shop.state.playtime=sky_time.playtime
+			shop.state.saved_at=shop.now()
 		shop.write_state(shop.state)
 
 func back():
@@ -891,12 +900,13 @@ func back():
 func manage():
 	if leaving or not built or locked: return
 	shop.state.playtime=sky_time.playtime
+	shop.state.saved_at=shop.now()
 	var temporary=not destination.is_empty()
 	if not shop.write_state(shop.state) or (not temporary and not shop.switch_to(focus)):
 		error="保存失败，原缸已保留"
 		return
 	if temporary:
-		shop.room_return={"focus":focus,"feet":feet,"camera":cam.transform,"fov":cam.fov,
+		shop.room_return={"river":destination in ["river","river_in"],"focus":focus,"feet":feet,"camera":cam.transform,"fov":cam.fov,
 			"orbit":orbit,"origin":origin,"radius":radius,"yaw":yaw,"tilt":tilt,
 			"capture":following or alt_return or nav.return_to_look}
 	follow(false)

@@ -1,13 +1,9 @@
 extends "res://river_bank.gd"
 
 const Models=preload("res://fish_models.gd")
-const STOCK=[45,51,52,53,21,17,3,5,6,10,11,15]
-const SIZES=[1.64,1.91,1.94,1.89,.86,.78,.82,.83,.81,.85,.84,.83]
-const START=[5,6,0,3,14,0,5,0,0,0,0,0]
 const LIGHTS=["溪谷天光","黑水夕照","月下深潭"]
 const TONES=["328993","866231","264677"]
 const BEAMS=["e6ffff","ffd58e","97d5ff"]
-const LIMIT=48
 var room
 var shop
 var layout
@@ -30,12 +26,185 @@ var cursor_ring=MeshInstance3D.new()
 var controls=[]
 var status
 var current
-var fish_num
-var shoal
 var lighting
 var drag=false
 var start_drag
 var lamps=[]
+
+const Life=preload("res://river_life.gd")
+const Feed=preload("res://feeding.gd")
+const Gear=preload("res://equipment.gd")
+const Stock=preload("res://shoal_store.gd")
+var section=0
+var pages=[]
+var tabs=[]
+var host_panel
+var info=[]
+var tracking=-1
+var observe=OptionButton.new()
+var natural_button
+var food=OptionButton.new()
+var buy_food
+var serve_food
+var media=[]
+var equipment=[]
+var flush_button
+var flush_time=-1.
+var grains=[]
+var last_stamp=-1
+var notice_until=0.
+var water_fraction=1.
+
+func draft():
+	var r=shop.state.river
+	return {"bed":r.bed.duplicate(true),"light":int(r.light)}
+
+func populate():
+	for e in shop.state.river.owned:
+		var f=Models.make(shop.STOCK[int(e.id)][0])
+		f.palette=shop.family.palette(e)
+		f.female=e.female
+		f.tag_number=int(e.uid)
+		f.set_meta("record",e)
+		f.courting=true
+		add_child(f)
+		f.temperament(int(e.nature),e.stride)
+		f.scale=Vector3.ONE*clampf(sqrt(e.cm*.18),.81,3.25)
+		f.rhythm_offset=fposmod(f.tag_number*.618034,1.)
+		f.phase=f.rhythm_offset*TAU
+		occupants.append(f)
+
+func condition():
+	var r=shop.state.river
+	var stamp=shop.now()
+	volume.material_override.set_shader_parameter("stain",Vector2(Gear.tint(r,stamp)*.01,r.waste*.01))
+	for j in occupants.size():
+		var f=occupants[j]
+		var e=r.owned[j]
+		f.set_meta("record",e)
+		f.pregnancy(clampf(1.-float(e.due-stamp)/maxf(1.,e.span),0.,1.) if e.due>0 else 0.)
+		f.comfort_speed=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
+
+func sprinkle(i):
+	var sphere=SphereMesh.new()
+	sphere.radius=.103
+	sphere.height=.16
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(Feed.FOOD[i][3])
+	mat.emission_enabled=true
+	mat.emission=mat.albedo_color*.35
+	sphere.material=mat
+	for j in maxi(16,total()):
+		var bit=MeshInstance3D.new()
+		bit.mesh=sphere
+		bit.position=Vector3(randf_range(-11.,11.),WATER+randf_range(-.32,.08),randf_range(2.,7.))
+		bit.scale*=randf_range(.65,1.18)
+		add_child(bit)
+		grains.append(bit)
+
+func sink(dt):
+	for bit in grains.duplicate():
+		bit.position.y-=dt*1.34
+		bit.position.x+=sin(elapsed*1.7+bit.position.z)*dt*.24
+		if bit.position.y<SAND+.55:
+			grains.erase(bit)
+			bit.queue_free()
+
+func flush(dt):
+	flush_time+=dt
+	var level=1.-smoothstep(1.,6.,flush_time)*(1.-smoothstep(13.2,18.4,flush_time))/3.
+	water_fraction=level
+	volume.scale.y=level
+	volume.position.y=1.26+12.65*level
+	water_top.position.y=1.26+25.3*level
+	if flush_time>=19.8:
+		flush_time=-1.
+		care("change")
+	else:
+		flush_button.text="跳过动画   ·   %d%%"%roundi(flush_time*100./19.8)
+		status.text=["排出旧水","调水除氯","缓慢补水"][0 if flush_time<6. else 1 if flush_time<13.2 else 2]
+
+func change_water():
+	if flush_time>=0.:
+		flush(20.)
+		return
+	if mode==2 or tracking>=0: view(0)
+	if grains:
+		tell("请待本次投喂结束")
+		return
+	flush_time=0.
+
+func care(kind,i=0):
+	if flush_time>=0.: return
+	var msg=Life.care(shop,room.sky_time.playtime,kind,i)
+	if kind=="feed" and msg.begins_with("已投喂"): sprinkle(i)
+	tell(msg)
+	refresh_care()
+	condition()
+
+func tell(msg):
+	notice_until=elapsed+3.8
+	status.text=msg
+
+func manage_fish(incoming):
+	if flush_time>=0.: return
+	close(true)
+	if active: return
+	room.destination="river_in" if incoming else "river"
+	room.back()
+
+func page(index):
+	if flush_time>=0.: return
+	section=index
+	for j in pages.size():
+		pages[j].visible=j==index
+		shop.paint(tabs[j],j==index)
+	notice_until=0.
+	if index!=3: tool=-1
+	if (mode==2 and index!=3) or (tracking>=0 and index>=2): view(0)
+	update_panel()
+
+func refresh_care():
+	var s=shop.state
+	var r=s.river
+	var day=Life.day(room.sky_time.playtime)
+	var count=Feed.portions_today(r,day)
+	var bill=Life.cost(r,room.sky_time.playtime)
+	var score=clampf(100.-r.waste-r.chlorine,0.,100.)
+	var info_text="第 %d 天    ·    %d 金币"%[day,s.coins]
+	var family=shop.family
+	var free=family.capacity()-s.fry.size()-family.reserved()
+	var parents=r.owned.filter(func(e):return e.due>0)
+	var pending="每窝预留 2 格" if not parents else "%d 尾待产"%parents.size()
+	var note="从主缸或育苗区选鱼，幼鱼需成年"
+	var kinds={}
+	for e in r.owned: kinds[e.id]=true
+	if total()>0: note="已入住 %d 种鱼  ·  固定缸盖"%kinds.size()
+	info[0].text="鱼只  %d / %d     ·     水质  %.1f"%[total(),Stock.RIVER_LIMIT,score]
+	info[1].text=note
+	info[2].text="共享育苗区余 %d 格  ·  "%free+pending
+	info[3].text="水温 %.1f°C      负担 %d%%      今日 %d 餐"%[r.temp,r.burden,count]
+	natural_button.text="孔雀鱼自然繁育     ·     "+("开" if r.natural else "关")
+	var i=food.selected
+	var entry=Feed.FOOD[i]
+	info[4].text=info_text
+	info[5].text="余 %d 份   ·   育苗 / 孕期推进 %d 秒"%[s.food[i],entry[2]]
+	info[6].text="今日 %d 餐  ·  负担 %d%%  ·  下餐 +%d"%[count,r.burden,bill]
+	buy_food.text="购买 %d 份    ·    %d 金币"%[Feed.PORTIONS,entry[1]]
+	serve_food.disabled=not total() or s.food[i]<1 or not grains.is_empty() or bill+r.burden>=100
+	serve_food.text="请先移入鱼只" if not total() else "请先用活性炭" if bill+r.burden>=100 else "鱼群进食中" if grains else "请先购买" if s.food[i]<1 else "投喂一份"
+	info[7].text="水质 %.1f   ·   污物 %.1f   ·   余氯 %.1f"%[score,r.waste,r.chlorine]
+	info[8].text="黄水 %.1f%%    负担 %d%%    %d 金币"%[Gear.tint(r,shop.now()),r.burden,s.coins]
+	info[9].text="%.1f°C    /    目标 %d°C"%[r.temp,r.water_goal]
+	info[10].text=shop.Climate.community(r) if total() else "暂无鱼只"
+	for k in 2:
+		equipment[k].text=["过滤","恒温"][k]+("  ·  开" if r.devices[k] else "  ·  关")
+		media[k].text="使用%s  × %d"%[Gear.MEDIA[k],s.media[k]]
+		media[k].disabled=s.media[k]<1 or (Gear.untreated(r)<.001 if k==0 else r.burden<=0)
+	if flush_time<0.: flush_button.text="换水 1/3    ·    "+("今日首换 +60 金币" if day>s.reward_day else "今日已领奖")
+	if elapsed>=notice_until and flush_time<0.:
+		status.text=["转移前会保存当前造景","每天前两份不增加负担","蛋白棉净黄水，活性炭减负担","点击沙底添加" if tool>=0 else "拖动金圈移位，滚轮缩放造景" if mode==2 else "选素材进入俯视，点沙底安放"][section]
+		if section==2 and r.doses: status.text="蛋白棉净化中   ·   还需 %d 秒"%maxi(0,180+r.doses[-1].start-shop.now())
 
 func install(host):
 	room=host
@@ -51,10 +220,12 @@ func install(host):
 		lamp.light_energy=3.4
 		add_child(lamp)
 		lamps.append(lamp)
-	for i in STOCK.size(): occupants.append([])
-	layout=shop.state.get("river",{"bed":RIVER,"fish":START,"light":0}).duplicate(true)
+	layout=draft()
+	populate()
 	build_ui()
 	rebuild()
+	page(0)
+	condition()
 
 func adjust(item):
 	item[0]=int(item[0])
@@ -85,20 +256,6 @@ func rebuild():
 			fern.material_override=mats[3]
 			fern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.add_child(fern)
-	for i in STOCK.size():
-		var group=occupants[i]
-		var count=int(layout.fish[i])
-		while group.size()>count: group.pop_back().queue_free()
-		while group.size()<count:
-			var f=Models.make(shop.STOCK[STOCK[i]][0])
-			f.tag_number=100*i+group.size()
-			f.palette=shop.family.palette({"id":STOCK[i]})
-			f.courting=true
-			add_child(f)
-			f.scale=Vector3.ONE*SIZES[i]*(1.+.084*sin(f.tag_number*7.3))
-			f.rhythm_offset=fposmod(f.tag_number*.618,1.)
-			f.phase=f.rhythm_offset*TAU
-			group.append(f)
 	shade_bed()
 	set_light()
 	update_panel()
@@ -121,47 +278,63 @@ func set_light():
 	for lamp in lamps:
 		lamp.light_color=dye
 		lamp.light_energy=[4.6,3.2,2.7][k]
-	for group in occupants:
-		for f in group:
-			Models.light_skin(f,Vector4(-.47,.9,.31,.87),1.,dye,true)
+	for f in occupants:
+		Models.light_skin(f,Vector4(-.47,.9,.31,.87),1.,dye,true)
 
 func _process(dt):
 	if not room or not room.built: return
 	elapsed+=minf(.08,dt)
+	if flush_time>=0.: flush(dt)
+	sink(dt)
 	cruise(dt)
+	if active and tracking>=0: follow_fish()
+	if last_stamp!=shop.now():
+		last_stamp=shop.now()
+		condition()
+		if active: refresh_care()
 
 func cruise(dt):
-	for i in occupants.size():
-		var group=occupants[i]
-		for j in group.size():
-			var f=group[j]
-			var pose=f.rhythm_offset*TAU
-			var rate=(.19 if i<4 else .256)+.008*cos(pose)
-			var a=elapsed*rate+i*2.41+j*(.85 if i<4 else .17)+.11*sin(pose+elapsed*.51)
-			var y=7.7+fposmod(i*5.7+j*1.61,12.)+1.61*sin(a*2.16+pose)
-			if i>=4: y=16.1+3.18*sin(a*.92+i)+2.03*cos(pose)+.72*sin(a*2.16+pose)
-			var span=12.+1.73*sin(pose*3.1)
-			var z=3.42+3.68*cos(a)+1.45*sin(pose)
-			var x=span*sin(a)
-			for item in layout.bed:
-				var height=[23.,2.8,3.,11.8,4.,5.,13.][item[0]]*item[3]
-				if y>height+SAND+1.1: continue
-				var d=absf(x-item[1])
-				var gap=(3.8 if item[0] in [0,6] else 2.15)*item[3]+.77
-				if d<gap+2. and absf(z-item[2])<gap+2.:
-					var side=1. if item[2]<4. else -1.
-					var push=gap-(z-item[2])*side
-					z+=(1.-smoothstep(height+SAND-1.,height+SAND+1.1,y))*side*maxf(0.,push)*(1.-smoothstep(.5,gap+2.,d))*(1.-smoothstep(gap,gap+2.,absf(z-item[2])))
-			var p=Vector3(x,y,clampf(z,-8.9,8.9))
-			if dt>0.: p=f.position.move_toward(p,dt*5.4)
-			var velocity=p-f.position
-			var target=atan2(3.68*sin(a),span*cos(a)) if dt==0. else atan2(-velocity.z,velocity.x)
-			var diff=angle_difference(f.heading,target)
-			f.heading=target if dt==0. else f.heading+clampf(diff,-3.*dt,3.*dt)
-			f.pitch=.135*cos(a*2.16+pose)
-			f.steering=clampf(diff*.69,-.84,.84)
-			f.speed=.24+.36*absf(cos(a))+.061*sin(pose+elapsed*3.8)
-			f.position=p
+	for j in occupants.size():
+		var f=occupants[j]
+		var i=int(f.get_meta("record").id)%8
+		if f.scale.x<=1.2: i+=4
+		var pose=f.rhythm_offset*TAU
+		var rate=(.19 if i<4 else .256)+.008*cos(pose)
+		var a=elapsed*rate+i*2.41+j*(.85 if i<4 else .17)+.11*sin(pose+elapsed*.51)
+		var y=7.7+fposmod(i*5.7+j*1.61,12.)+1.61*sin(a*2.16+pose)
+		if i>=4: y=16.1+3.18*sin(a*.92+i)+2.03*cos(pose)+.72*sin(a*2.16+pose)
+		var span=12.+1.73*sin(pose*3.1)
+		var z=3.42+3.68*cos(a)+1.45*sin(pose)
+		var x=span*sin(a)
+		for item in layout.bed:
+			var height=[23.,2.8,3.,11.8,4.,5.,13.][item[0]]*item[3]
+			if y>height+SAND+1.1: continue
+			var d=absf(x-item[1])
+			var gap=(3.8 if item[0] in [0,6] else 2.15)*item[3]+.77
+			if d<gap+2. and absf(z-item[2])<gap+2.:
+				var side=1. if item[2]<4. else -1.
+				var push=gap-(z-item[2])*side
+				z+=(1.-smoothstep(height+SAND-1.,height+SAND+1.1,y))*side*maxf(0.,push)*(1.-smoothstep(.5,gap+2.,d))*(1.-smoothstep(gap,gap+2.,absf(z-item[2])))
+		var p=Vector3(x,y,clampf(z,-8.9,8.9))
+		if grains:
+			var bit=grains[j%grains.size()]
+			p=bit.position-Vector3.UP*.24
+			if f.position.distance_to(p)<maxf(.95,f.scale.x*.82):
+				grains.erase(bit)
+				bit.queue_free()
+				f.chewing=.24
+				if not grains and active: refresh_care()
+		p.y=minf(p.y,water_top.position.y-1.12*f.scale.x)
+		p.x=clampf(p.x,-16.5+f.scale.x*1.2,16.5-f.scale.x*1.2)
+		if dt>0.: p=f.position.move_toward(p,dt*f.comfort_speed*(7.25 if grains else 5.4))
+		var velocity=p-f.position
+		var target=atan2(3.68*sin(a),span*cos(a)) if dt==0. else atan2(-velocity.z,velocity.x)
+		var diff=angle_difference(f.heading,target)
+		f.heading=target if dt==0. else f.heading+clampf(diff,-3.*dt,3.*dt)
+		f.pitch=lerpf(f.pitch,clampf(velocity.y/maxf(dt,.01)*.105,-.63,.63),minf(1.,dt*5.))
+		f.steering=clampf(diff*.69,-.84,.84)
+		f.speed=.24+.36*absf(cos(a))+.061*sin(pose+elapsed*3.8)
+		f.position=p
 
 func hit(p,ray,distance):
 	if not room.orbit and (room.feet.z>room.back_z() or room.in_nursery() or room.feet.x< -11.): return false
@@ -184,22 +357,27 @@ func open():
 	history.clear()
 	selected=-1
 	tool=-1
+	page(0)
 	view(0)
 	update_panel()
 
 func close(save):
 	if not active: return
+	if flush_time>=0.: return
 	if save:
 		var next=shop.state.duplicate()
-		next.river=layout.duplicate(true)
+		next.river=shop.state.river.duplicate()
+		next.river.merge(layout.duplicate(true),true)
+		next.saved_at=shop.now()
 		next.playtime=room.sky_time.playtime
 		if not shop.write_state(next):
-			status.text="保存失败，请重试或取消"
+			tell("保存失败，请重试或取消")
 			return
 		shop.state.river=next.river
+		shop.state.saved_at=next.saved_at
 		shop.state.playtime=next.playtime
 	else:
-		layout=shop.state.get("river",{"bed":RIVER,"fish":START,"light":0}).duplicate(true)
+		layout=draft()
 		selected=-1
 		rebuild()
 	active=false
@@ -232,7 +410,32 @@ func toggle_top(on):
 	canopy.visible=not on
 	volume.visible=not on
 
+func follow_fish():
+	var f=occupants[tracking]
+	var cam=room.cam
+	var off=.5*panel.size.x*panel.scale.x/get_viewport().get_visible_rect().size.y
+	var height=3.7*f.scale.x
+	var aim=f.position
+	var eye=Vector3(aim.x,aim.y,14.6)
+	cam.near=.2
+	cam.position=to_global(eye)
+	cam.look_at(to_global(aim))
+	cam.fov=rad_to_deg(2.*atan(.5*height/(eye.z-aim.z)))
+	cam.h_offset=height*off
+
+func watch(index):
+	view(0)
+	if index<1 or index>occupants.size(): return
+	tracking=index-1
+	observe.select(index)
+	follow_fish()
+	var e=shop.state.river.owned[tracking]
+	var profile=shop.state.book[e.uid]
+	tell("第 %d 代  ·  %s  ·  %.1f cm"%[profile.gen,e.fin,e.cm])
+
 func view(i):
+	tracking=-1
+	observe.select(0)
 	mode=i
 	drag=false
 	toggle_top(i==2)
@@ -252,10 +455,10 @@ func view(i):
 	update_panel()
 
 func words(title,x,y,w,sz=15):
-	return shop.caption(shop.put(panel,Label.new(),x,y,w,30),title,sz,"eff9ee")
+	return shop.caption(shop.put(host_panel,Label.new(),x,y,w,30),title,sz,"eff9ee")
 
 func action(title,x,y,w,cb):
-	var b=shop.btn(shop.put(panel,Button.new(),x,y,w,35),title,cb)
+	var b=shop.btn(shop.put(host_panel,Button.new(),x,y,w,35),title,cb)
 	b.add_theme_font_size_override("font_size",15)
 	b.focus_mode=Control.FOCUS_NONE
 	return b
@@ -268,27 +471,73 @@ func build_ui():
 	panel.size=Vector2(288,609)
 	resize_editor()
 	get_viewport().size_changed.connect(resize_editor)
+	host_panel=panel
 	words("洄游   /   淡水巨缸",15,9,258,20)
 	for i in 3: controls.append(action(["正面","斜看","俯视"][i],15+88*i,48,82,view.bind(i)))
-	current=words("",12,88,264)
-	for i in 8:
-		controls.append(action((TYPES+["选择"])[i],15+66*(i%4),122+41*floori(i/4.),60,pick.bind(i if i<7 else -1)))
 	for i in 4:
-		action(["左转","右转","缩小","放大"][i],15+66*i,210,60,modify.bind(i))
-	action("移除",15,252,82,modify.bind(4))
-	action("撤销",103,252,82,undo)
-	action("原景",191,252,82,restore)
-	status=words("",8,292,272,14)
-	lighting=action("",15,330,258,cycle)
-	fish_num=words("",10,376,268,16)
-	shoal=OptionButton.new()
-	shop.put(panel,shoal,15,414,258,38)
-	for id in STOCK: shoal.add_item(Models.title(shop.STOCK[id][0]))
-	shoal.item_selected.connect(func(_i): update_panel())
-	action("收回一尾",15,460,126,stock.bind(-1))
-	action("放入一尾",147,460,126,stock.bind(1))
-	words("展示鱼群独立保存，不占仓库",10,505,268,14)
-	action("取消",15,552,60,close.bind(false))
+		tabs.append(action(["鱼只","喂食","水质","造景"][i],15+66*i,93,60,page.bind(i)))
+		var container=Control.new()
+		container.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		shop.put(panel,container,0,138,288,360)
+		pages.append(container)
+	status=words("",8,504,272,14)
+	status.add_theme_color_override("font_color",Color("f6dfa1"))
+	host_panel=pages[0]
+	info.append(words("",10,4,268,18))
+	info.append(words("",10,41,268,14))
+	shop.paint(action("移入鱼只",15,70,126,manage_fish.bind(true)),true)
+	action("缸内鱼只",147,70,126,manage_fish.bind(false))
+	shop.put(host_panel,observe,15,115,258,36)
+	observe.fit_to_longest_item=false
+	observe.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	observe.add_theme_font_size_override("font_size",15)
+	shop.paint(observe,false)
+	observe.add_item("跟看单鱼    ·    选择编号" if total() else "移入鱼只后可跟看单鱼")
+	for e in shop.state.river.owned: observe.add_item(shop.family.label(e.uid))
+	observe.disabled=not total()
+	observe.item_selected.connect(watch)
+	info.append(words("",10,218,268,14))
+	info.append(words("",10,275,268,14))
+	natural_button=action("",15,167,258,care.bind("natural",0))
+	words("喂食、换水和繁育设置即时保存",10,321,268,14)
+	host_panel=pages[1]
+	info.append(words("",10,6,268,17))
+	shop.put(host_panel,food,15,55,258,40)
+	shop.paint(food,false)
+	for entry in Feed.FOOD: food.add_item(entry[0]+"   ·   "+entry[4])
+	food.item_selected.connect(func(_i): refresh_care())
+	info.append(words("",10,104,268))
+	info.append(words("",10,231,268))
+	buy_food=action("",15,154,258,func(): care("food",food.selected))
+	serve_food=action("投喂一份",15,278,258,func(): care("feed",food.selected))
+	shop.paint(serve_food,true)
+	words("与普通缸共用鱼食，按缸计算负担",10,325,268,14)
+	host_panel=pages[2]
+	info.append(words("",10,0,268,14))
+	info.append(words("",10,32,268,14))
+	info.append(words("",56,126,176,15))
+	info.append(words("",8,164,272,14))
+	action("−",15,124,43,care.bind("goal",-1))
+	action("+",230,124,43,care.bind("goal",1))
+	for i in 2:
+		equipment.append(action("",15+132*i,78,126,care.bind("device",i)))
+		media.append(action("",15,208+44*i,155,care.bind("use",i)))
+		action("购入 %d 金币"%Gear.COST_MEDIA,177,208+44*i,96,care.bind("media",i))
+	flush_button=action("换水",15,313,258,change_water)
+	shop.paint(flush_button,true)
+	host_panel=pages[3]
+	current=words("",12,4,264)
+	for i in 8:
+		controls.append(action((TYPES+["选择"])[i],15+66*(i%4),50+41*floori(i/4.),60,pick.bind(i if i<7 else -1)))
+	for i in 4:
+		action(["左转","右转","缩小","放大"][i],15+66*i,145,60,modify.bind(i))
+	action("移除",15,189,82,modify.bind(4))
+	action("撤销",103,189,82,undo)
+	action("原景",191,189,82,restore)
+	lighting=action("",15,255,258,cycle)
+	words("取消只撤回未保存的造景和光色",10,313,268,14)
+	host_panel=panel
+	action("取消",15,552,60,close.bind(false)).tooltip_text="放弃未保存的造景和光色"
 	action("保存返回",81,552,82,close.bind(true))
 	shop.paint(action("保存去缸边",169,552,104,visit),true)
 	cursor_ring.mesh=TorusMesh.new()
@@ -307,21 +556,19 @@ func resize_editor():
 	var dims=get_viewport().get_visible_rect().size
 	panel.scale=Vector2.ONE*minf(1.,(dims.y-18.)/panel.size.y)
 	panel.position=Vector2(dims.x-panel.size.x*panel.scale.x-10.,(dims.y-panel.size.y*panel.scale.y)*.5)
-	if active: view(mode)
+	if active and tracking<0: view(mode)
 
 func update_panel():
 	for i in controls.size(): shop.paint(controls[i],i==mode if i<3 else i==3+(tool if tool>=0 else 7))
 	lighting.text="光色     ·     "+LIGHTS[int(layout.light)]+"     ›"
-	var n=shoal.selected
-	fish_num.text="鱼群  %d / %d     ·     本种 %d 尾"%[total(),LIMIT,layout.fish[n]]
-	cursor_ring.visible=selected>=0
+	refresh_care()
+	cursor_ring.visible=section==3 and selected>=0
 	if selected>=0:
 		var item=layout.bed[selected]
 		cursor_ring.position=Vector3(item[1],SAND+.45,item[2])
 		cursor_ring.scale=Vector3.ONE*(1.32*item[3])
 		current.text="%s    ·    %d%%    ·    %d°"%[TYPES[int(item[0])],item[3]*100.,item[4]]
 	else: current.text="河床造景     %d / 40"%layout.bed.size()
-	status.text=("点击沙底添加" if tool>=0 else "拖动金圈移位，滚轮缩放造景") if mode==2 else "选素材进入俯视，点沙底安放"
 
 func pick(index):
 	selected=-1
@@ -347,16 +594,7 @@ func restore():
 	rebuild()
 
 func total():
-	var count=0
-	for v in layout.fish: count+=int(v)
-	return count
-
-func stock(delta):
-	var k=shoal.selected
-	if delta>0 and total()>=LIMIT or delta<0 and layout.fish[k]<=0: return
-	record()
-	layout.fish[k]+=delta
-	rebuild()
+	return shop.state.river.owned.size()
 
 func cycle():
 	record()
@@ -380,7 +618,7 @@ func modify(i):
 
 func event(e):
 	if e is InputEventMouseButton and not e.pressed: drag=false
-	if mode!=2: return
+	if mode!=2 or section!=3: return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			modify(3 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 2)

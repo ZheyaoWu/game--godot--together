@@ -92,7 +92,7 @@ func _ready():
 	death_layer.hide()
 
 func today():
-	return int(shop.state.fed_count) if shop.state.fed_day==shop.game_day() else 0
+	return portions_today(shop.state,shop.game_day())
 
 var flush_in=0.
 func flush_feed():
@@ -156,14 +156,16 @@ func _process(_dt):
 	if morsels: drift(minf(.08,_dt))
 
 func recover(stamp):
-	var s=shop.state
+	recover_tank(shop.state,stamp,shop.family.retime)
+
+static func recover_tank(s,stamp,retime):
 	if s.burden<=0: return
 	while s.burden>0 and s.decay_at<=stamp:
 		var event=s.decay_at
 		s.burden-=1
 		s.decay_at+=DECAY
 		if multiplier(s.burden+1)!=multiplier(s.burden):
-			shop.family.retime(event)
+			retime.call(event)
 
 func cards(msg):
 	for i in FOOD.size():
@@ -276,6 +278,24 @@ func gesture(event):
 func confirm_feed():
 	if selected>=0: drop(target,true)
 
+static func portions_today(s,day):
+	return int(s.fed_count) if s.fed_day==day else 0
+
+static func serve(s,inventory,i,stamp,day,cost,retime):
+	inventory.food[i]-=1
+	s.meal=stamp
+	s.fed_count=portions_today(s,day)+1
+	s.fed_day=day
+	if not s.burden and cost: s.decay_at=stamp+DECAY
+	s.burden=mini(100,s.burden+cost)
+	retime.call()
+	var seconds=FOOD[i][2]
+	for e in inventory.fry:
+		for key in ["sub_at","until"]:
+			if e[key]>stamp: e[key]=maxi(stamp,e[key]-seconds)
+	for e in s.owned:
+		if e.due>stamp: e.due=maxi(stamp,e.due-seconds)
+
 func drop(p,confirmed=false,automatic=false):
 	var i=selected
 	var s=shop.state
@@ -307,19 +327,7 @@ func drop(p,confirmed=false,automatic=false):
 	var old=s.duplicate(true)
 	if automatic: s.feed_slot=(int(s.get("feed_slot",0))+1)%28
 	s.sprinkles[i]=0 if fatal or automatic else COUNTS[i]-1
-	s.food[i]-=1
-	s.meal=stamp
-	s.fed_count=today()+1
-	s.fed_day=shop.game_day()
-	if not s.burden and cost: s.decay_at=stamp+DECAY
-	s.burden=mini(100,s.burden+cost)
-	shop.family.retime()
-	var seconds=FOOD[i][2]
-	for e in s.fry:
-		for key in ["sub_at","until"]:
-			if e[key]>stamp: e[key]=maxi(stamp,e[key]-seconds)
-	for e in s.owned:
-		if e.due>stamp: e.due=maxi(stamp,e.due-seconds)
+	serve(s,s,i,stamp,shop.game_day(),cost,shop.family.retime)
 	var lost=[]
 	var keep={}
 	if fatal:

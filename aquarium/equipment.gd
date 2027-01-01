@@ -713,7 +713,10 @@ func purchase(i):
 	shop.show_page(3,NAMES[i]+"已收纳，请在设备管理选择安装")
 
 func exchange(previous,t):
-	var s=shop.state
+	exchange_water(shop.state,previous,t)
+	sync()
+
+static func exchange_water(s,previous,t):
 	for drop in [9.59,9.88,10.17]:
 		if previous<drop and t>=drop:
 			s.buffer=minf(100,s.buffer+100.0/3)
@@ -731,7 +734,6 @@ func exchange(previous,t):
 		s.buffer=maxf(0,s.buffer-used)
 		s.chlorine=maxf(0,s.chlorine*(1-part)+.15*(100*(b-a)-used))
 	if t>=18.4: s.buffer=0
-	sync()
 
 func _process(dt):
 	cooling.spin(shop.state,dt)
@@ -755,7 +757,7 @@ func _process(dt):
 		if s.get("level",1.)*tank.FULL_DEPTH+.14 < (3. if s.diffuser==2 else 1.38): gas=0.
 		var exchange=[1.,1.28,1.54][int(s.diffuser)] if gas>0. else 1.
 		s.co2=move_toward(s.co2,3.+17.*gas,step*.45*exchange)
-		s.waste=clampf(s.waste+step*(.012+.033*shop.residents().size()-(.155*[1.,1.35,1.72][int(s.filter_type)]*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)) if s.devices[0] else 0.0)),0,100)
+		filter_water(s,step,shop.residents().size(),.155*[1.,1.35,1.72][int(s.filter_type)]*FLOW[int(s.filter_size)]/FLOW[int(s.tier)]*(1.0+.22*(shop.CAP-3)))
 		var light=shop.Climate.intensity(s)*WATT[int(s.light_size)]/WATT[int(s.tier)] if s.devices[2] else 0.
 		var carbon=clampf((s.co2-3)/17,0,1)
 		if not shop.preview and not shop.walking and shop.elapsed<0: shop.garden.films.step(shop.garden,step,light,carbon)
@@ -771,6 +773,9 @@ func _process(dt):
 			shop.save_game()
 	sync()
 
+static func filter_water(s,step,count,flow):
+	s.waste=clampf(s.waste+step*(.012+.033*count-(flow if s.devices[0] else 0.)),0.,100.)
+
 const MEDIA=["蛋白棉","活性炭"]
 const COST_MEDIA=15
 const PERIOD=5*1200
@@ -778,20 +783,26 @@ var message=""
 var message_end=0
 
 func yellow_at(stamp):
-	var s=shop.state
+	return tint(shop.state,stamp)
+
+static func tint(s,stamp):
 	var result=float(s.yellow)
 	for d in s.doses:
 		result-=d.amount*clampf((stamp-d.start)/180.,0,1)
 	return clampf(result,0,100)
 
 func available():
-	var s=shop.state
+	return untreated(shop.state)
+
+static func untreated(s):
 	var amount=float(s.yellow)
 	for d in s.doses: amount-=d.amount
 	return maxf(amount,0)
 
 func settle(stamp):
-	var s=shop.state
+	settle_water(shop.state,stamp)
+
+static func settle_water(s,stamp):
 	if not s.wet: return
 	for d in s.doses.duplicate():
 		if stamp>=d.start+180:
@@ -801,11 +812,14 @@ func settle(stamp):
 func age_water(step):
 	var s=shop.state
 	if not s.wet or shop.preview or shop.walking or shop.elapsed>=0: return
+	age_tank(s,step,shop.now())
+
+static func age_tank(s,step,stamp):
 	s.tint_elapsed+=step
 	if s.tint_elapsed<10.: return
 	var rate=5. if s.devices[0] else 10.
 	var rise=rate*s.tint_elapsed/PERIOD
-	s.yellow+=minf(100.-yellow_at(shop.now()),rise)
+	s.yellow+=minf(100.-tint(s,stamp),rise)
 	s.tint_elapsed=0.
 
 func buy_media(i):
@@ -822,33 +836,37 @@ func buy_media(i):
 		return
 	shop.show_page(3,"已购入一份"+MEDIA[i])
 
+static func apply_media(s,inventory,i,stamp):
+	inventory.media[i]-=1
+	if i==0: s.doses.append({"start":stamp,"amount":minf(20.,untreated(s))})
+	else: s.burden=maxi(0,s.burden-30)
+
 func use_media(i):
 	var s=shop.state
 	settle(shop.now())
 	if not s.wet or s.media[i]<1 or (available()<.001 if i==0 else s.burden<=0): return
 	var old=s.duplicate(true)
-	s.media[i]-=1
-	if i==0:
-		s.doses.append({"start":shop.now(),"amount":minf(20.,available())})
-	else:
-		s.burden=maxi(0,s.burden-30)
-		shop.family.retime()
+	apply_media(s,s,i,shop.now())
+	if i==1: shop.family.retime()
 	if not shop.save_game():
 		shop.state=old
 		shop.notice.text="未保存，已退回耗材"
 		return
 	shop.show_page(3,"蛋白棉净化中，3 分钟后完成" if i==0 else "活性炭已吸附污染，当前负担 %d%%"%s.burden)
 
+static func finish_exchange(s,inventory,day):
+	s.tint_elapsed=0.
+	s.yellow-=untreated(s)/3.
+	if day<=inventory.reward_day: return false
+	inventory.reward_day=day
+	inventory.coins+=60
+	return true
+
 func complete_change(stamp,day):
 	var s=shop.state
 	settle(stamp)
 	var old=s.duplicate(true)
-	s.tint_elapsed=0.
-	s.yellow-=available()/3.
-	var grant=day>s.reward_day
-	if grant:
-		s.reward_day=day
-		s.coins+=60
+	var grant=finish_exchange(s,s,day)
 	message="今日首次换水  +60 金币" if grant else "换水完成 · 今日已领奖"
 	if not shop.save_game():
 		shop.state=old
