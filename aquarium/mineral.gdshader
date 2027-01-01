@@ -39,7 +39,7 @@ void fragment(){
 	float hair=abs(c-.478);
 	float line=1.-smoothstep(.001,.005+min(.024,fwidth(c)),hair);
 	float ore=smoothstep(.33,.71,b)*smoothstep(.39,.6,a);
-	float glint=noise2(q*64.);
+	float glint=mix(noise2(q*64.),.5,smoothstep(.004,.021,length(fwidth(q))));
 	vec3 dye;
 	if(stone==0){
 		dye=mix(vec3(.003,.009,.029),vec3(.054,.115,.225),smoothstep(.29,.81,c));
@@ -58,9 +58,9 @@ void fragment(){
 	ALBEDO=dye*(.85+.22*glint)*(1.-.27*seam);
 	// Polished stone is a dielectric. Broaden the window highlight without
 	// changing the luminous wall slabs, countertop or the matte plinth.
-	ROUGHNESS=stone==3?.81:(pavement?.305+.075*b:.166+.11*b)+.05*seam;
-	SPECULAR=pavement?.31:.53;
+	ROUGHNESS=stone==3?.81:(pavement?.47+.064*b:.166+.11*b)+.05*seam;
+	SPECULAR=pavement?.24:.53;
 	if(stone==0) EMISSION=dye*vec3(.011,.034,.082);
 	METALLIC=(pavement||stone==3)?.0:.16;
-	NORMAL=normalize(NORMAL+vec3(a-.5,b-.5,.0)*.019);
+	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(a-.5,.0,b-.5)*.013);
 }

@@ -2,6 +2,7 @@ extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
 var batches=[[],[],[],[],[],[],[],[],[]]
 var style=0
+var home=0
 var outcrops=[]
 var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -97,7 +98,7 @@ func loggia(x,rise):
 		fitting(4,Vector3(x-4.64,9.21+rise,8.+side*9.77),Vector3(.116,.36,.116),"ae8651")
 	for j in 29:
 		var z=8.+(j-14)*.69
-		fitting(6,Vector3(x-2.77,9.5+rise,z),Vector3(5.11,.41,.239),"805b3e")
+		fitting(6,Vector3(x-2.77,9.5+rise,z),Vector3(5.11,.41,.239),["916a46","bd965e","815931","5d3527","734933","433b39","48382f"][style])
 		if j%7==0:
 			fitting(4,Vector3(x-3.32,9.272+rise,z),Vector3(.26,.07,.26),"443e39")
 			fitting(2,Vector3(x-3.32,9.225+rise,z),Vector3(.16,.03,.16),"ffe0ad")
@@ -116,7 +117,7 @@ func loggia(x,rise):
 			if random.randf()>.32+.44*t: continue
 			for k in 7:
 				var bud=q+Vector3(-.33-.13*sin(k),.39*sin(2.4*k),.43*cos(2.4*k))
-				var hue=["cf3553","eb5874","cc3159","e86266"][(k+j)%4]
+				var hue=["cf3553","eb5874","cc3159","e86266"][(k+j)%4] if style in [1,3,5] else ["ffe9c7","dac38d","f4e7dd","ead7a4"][(k+j)%4]
 				for l in 3:
 					var a=l*TAU/3.+k
 					piece(bud+Vector3(-.065,sin(a)*.085,cos(a)*.085),Vector3(.087,.145,.27),hue,Vector3(-a,.51,.28),true)
@@ -145,17 +146,28 @@ func facade(x,start,end,top,doors,door_rise=0.):
 		var center=(bounds.x+bounds.y)*.5
 		fitting(5,Vector3(x-.177,(bounds.w+low)*.5,center),Vector3(.103,bounds.w-low,width),"806e5c")
 		# Independent dressed stone courses leave a real joint to the backing wall.
-		var rows=ceili((bounds.w-low)/3.65)
+		var split_face=style in [0,2,4]
+		var rows=ceili((bounds.w-low)/(1.76 if split_face else 3.65))
 		var rise=(bounds.w-low)/rows
 		for j in rows:
-			var cols=maxi(1,roundi(width/5.2))
+			var cols=maxi(1,roundi(width/5.2)+int(split_face and j%2==1))
 			for i in cols:
 				var dye=Color(["dfd2bd","f0dfc7","abb7a9","71665e","ad8b71","7c818a","496459"][style]).darkened(.044*sin(i*12.6+j*2.4+center))
-				fitting(7,Vector3(x-.251,low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
+				fitting(7,Vector3(x-.251-(.032*sin(3.45*i+j) if split_face else 0.),low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
 		for y in [low+.21,bounds.w-.15]:
 			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")
 	if doors:
 		loggia(x,door_rise)
+		if home>0:
+			# Brise-soleil outside the garden bay, well above the walk.
+			var run_length=aperture.y-aperture.x
+			var depth=3.6+home*1.18
+			var edge=Vector3(x-depth,12.94,(aperture.x+aperture.y)*.5)
+			fitting(6,edge,Vector3(.48,.68,run_length),"754b30")
+			fitting(2,edge-Vector3.UP*.39,Vector3(.19,.11,run_length),"ffda97")
+			for j in ceili(run_length/1.24):
+				var z=aperture.x+.62+1.24*j
+				fitting(6,Vector3(x-depth*.5,13.52,z),Vector3(depth+.43,.55,.33),"886442")
 		for z in [-1.32,17.32]:
 			if z<end-.55: lantern(x,z)
 		fitting(6,Vector3(x-.76,9.08+door_rise,8.),Vector3(1.52,.28,17.78),"5e4333")
@@ -570,7 +582,7 @@ func prepare_sea(extent,back,wing_end):
 	pools.prepare(self)
 
 func build(a):
-	var dims={"city":int(a.shop.state.vista)==1,"style":int(a.shop.state.finish),"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
+	var dims={"home":int(a.shop.state.home),"city":int(a.shop.state.vista)==1,"style":int(a.shop.state.finish),"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
 		"right_edge":a.right_edge,"length":a.brood.length,"top":11.+a.gallery.taller,
 		"center":a.COURT_CENTER,"half":a.court.DECK*a.UNIT,"lift":a.GATE_RISE}
 	await preload("res://scene_work.gd").run(a,architecture.bind(dims))
@@ -578,6 +590,7 @@ func build(a):
 
 func architecture(a):
 	style=a.style
+	home=a.home
 	rng.seed=631
 	var left=a.ward_center-a.ward_half
 	rear=a.back+40.

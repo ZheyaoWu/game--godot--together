@@ -175,23 +175,12 @@ var window_view
 # Compute the footprint from the save. No live room nodes are needed for these jobs.
 func prepare(s):
 	shop=s
-	# Allow for the complete frontage before a tank is ordered. Buying a
-	# larger tank no longer shifts the stairs, walls and lighting behind it.
-	extent=65.
-	deeper=22.+clampf((extent-38.)*.32,0.,32.)
-	taller=6.+(deeper-22.)*.16
-	var extra=preload("res://home_plan.gd").EXTRA[int(shop.state.finish)]
-	corner=preload("res://home_plan.gd").CORNER[int(shop.state.finish)]
-	extent+=extra.x
-	taller+=extra.y
-	deeper+=extra.z
-	var style=int(shop.state.finish)
-	if style!=4:
-		# Extend beyond all former furniture bounds, keeping the original table anchors.
-		extent+=64.+corner
-		deeper=maxf(deeper,62.)
-		taller=maxf(taller,25.)
-	suite=preload("res://loft.gd").new().layout(extent+11.,back_z(),style)
+	var dims=preload("res://home_plan.gd").shape(shop.state)
+	extent=dims.x-11.
+	deeper=dims.y-16.
+	taller=dims.z
+	corner=dims.w
+	suite=preload("res://loft.gd").new().layout(dims.x,dims.y,int(shop.state.home)==2,corner)
 	annex.shore=preload("res://headland.gd").new()
 
 # Offline hatching can add a column even with no change to the pool capacity.
@@ -288,6 +277,7 @@ func _ready():
 		key.omni_range=height+5.
 		bars[tier]=[key,get_child(first+3)]
 		key.light_energy=2.4
+		key.light_specular=.12
 		key.light_color=Color("fff4da")
 		var pivot=Node3D.new()
 		add_child(pivot)
@@ -377,8 +367,18 @@ func _ready():
 
 var lamps=[]
 
+static var routed={}
+static func bevel(part,r):
+	var key=Vector4(part.mesh.size.x,part.mesh.size.y,part.mesh.size.z,r)
+	if not routed.has(key):
+		preload("res://upholstery.gd").soften(part,r)
+		routed[key]=part.mesh
+	else:
+		part.mesh=routed[key]
+	return part
+
 func walnut(p,size,tint):
-	var part=block(p,size,tint)
+	var part=bevel(block(p,size,tint),.064)
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://wood.gdshader")
 	mat.set_shader_parameter("honey",Color(tint))
@@ -396,7 +396,10 @@ func bench(mid,seats):
 		var px=mid+(i-seats*.5)*(span-1.36)/seats
 		for z in [-2.15,2.15]:
 			walnut(Vector3(px,-2.8,z),Vector3(.53,4.48,.53),"bf733e")
-			block(Vector3(px,-4.92,z),Vector3(.56,.33,.56),"775136")
+			bevel(block(Vector3(px,-4.92,z),Vector3(.56,.33,.56),"524039"),.052)
+			var collar=bevel(block(Vector3(px,-4.702,z),Vector3(.551,.102,.551),"c89e67"),.027)
+			collar.material_override.metallic=.57
+			collar.material_override.roughness=.42
 		walnut(Vector3(px,-4,0),Vector3(.45,.37,4.31),"a85d35")
 	var light=OmniLight3D.new()
 	add_child(light)
@@ -404,12 +407,18 @@ func bench(mid,seats):
 	light.omni_range=23.
 	light.light_color=Color("ffe3bf")
 	light.light_energy=3.
+	light.light_specular=.09
 	for i in seats:
 		var x=mid+(i-(seats-1)*.5)*10.
 		walnut(Vector3(x,-1,0),Vector3(9.38,1.,4.74),"8f4728")
 		for side in [-1,1]:
 			walnut(Vector3(x+side*2.13,-1.02,2.42),Vector3(4.18,.9,.17),"cc7940")
-			block(Vector3(x+side*2.13,-.99,2.57),Vector3(.92,.091,.18),"ffd287")
+			var pull=Vector3(x+side*2.13,-.99,2.658)
+			for offset in [-.46,.46]:
+				bevel(block(pull+Vector3(offset,0,-.088),Vector3(.105,.125,.19),"946338"),.034)
+			var hardware=bevel(block(pull,Vector3(1.32,.123,.13),"edbd7c"),.06)
+			hardware.material_override.metallic=.61
+			hardware.material_override.roughness=.37
 	walnut(Vector3(mid,-4.,-2.15),Vector3(span-1.3,.44,.36),"a65d34")
 
 	var desk=Node3D.new()
@@ -597,7 +606,10 @@ func enter_yard():
 		annex.slide=1.
 
 const MouseLook=preload("res://mouse_look.gd")
+var pending_look=Vector2.ZERO
+
 func follow(on,arm=false):
+	pending_look=Vector2.ZERO
 	following=MouseLook.set_look(self,on,arm)
 
 func _exit_tree():
@@ -724,6 +736,14 @@ func _process(dt):
 	shop.RiverLife.tick(shop,sky_time.playtime)
 	shop.alerts.tick(self)
 	if salon.panel.visible or (river and river.active): return
+	# Accumulate raw screen pixels, independent of render scale and mouse
+	# polling rate. Integrate once before calculating player movement.
+	if following and not orbit and pending_look!=Vector2.ZERO:
+		var turn=pending_look*(1.-exp(-dt*82.))
+		if pending_look.length_squared()<.00000004: turn=pending_look
+		pending_look-=turn
+		cam.rotation.y-=turn.x
+		cam.rotation.x=clampf(cam.rotation.x-turn.y,-1.52,1.52)
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
 		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
@@ -836,7 +856,7 @@ func _input(e):
 			if not orbit: follow(true,true)
 			get_viewport().set_input_as_handled()
 			return
-		if (not orbit or e.keycode in [KEY_G,nav.keys[9]]) and nav.shortcut(e):
+		if (not orbit or e.keycode in [KEY_G,KEY_R,nav.keys[5],nav.keys[9]]) and nav.shortcut(e):
 			get_viewport().set_input_as_handled()
 			return
 	if nav.menu.visible: return
@@ -855,8 +875,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if following and e is InputEventMouseMotion:
-			cam.rotation.y-=e.relative.x*.003*cam.fov/65.
-			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/65.,-1.52,1.52)
+			pending_look+=e.screen_relative*.003*cam.fov/65.
 			get_viewport().set_input_as_handled()
 			return
 	if not editor.visible and e is InputEventKey and e.keycode==preload("res://preferences.gd").keys.get(KEY_SPACE,KEY_SPACE):

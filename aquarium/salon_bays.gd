@@ -4,11 +4,11 @@ extends RefCounted
 # art is 1.5 m above finished floor. No transverse trim enters the walking zone.
 static func dress(s,right,top,rear,opening):
 	var style=s.index
-	if style!=4: preload("res://loft.gd").new().layout(right,rear,style).stairs(s,top)
+	s.staircase.stairs(s,top)
 	var p=s.palette
 	var span=right+11.
 	var mid=right-span*.5
-	var cut=preload("res://home_plan.gd").CORNER[style]
+	var cut=s.cut
 	var angle=Vector3(0,PI*.25,0)
 	if cut>0.:
 		var center=Vector3(right-cut*.5,(top-5.)*.5,rear-cut*.5)

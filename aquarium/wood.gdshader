@@ -23,6 +23,6 @@ void fragment(){
 	float growth=sin(warp*65.+core*3.7);
 	float tone=.82+core*.34+aa*(fiber*.23+growth*.081)-.18*exp(-knot*8.);
 	ALBEDO=honey*tone;
-	ROUGHNESS=.44+.095*fiber+.09*core;
-	SPECULAR=.34;
+	ROUGHNESS=.55+.063*fiber*aa+.07*core;
+	SPECULAR=.24;
 }

@@ -20,37 +20,44 @@ void vertex(){
 	}
 }
 void fragment(){
-	vec2 q=p.xz*vec2(.061,.113);
+	vec2 q=p.xz*vec2(.024,.046);
 	float t=TIME*.024;
 	vec3 ray=normalize(p-eye);
-	float f=pow(1.-abs(dot(ray,axis)),4.);
+	float f=pow(clamp(1.-abs(dot(ray,axis)),0.,1.),4.);
 	if(ripple){
 		float w=n(q+vec2(t,-t*.7))+.42*n(q.yx*2.1+vec2(-1.4*t,t));
-		float crest=smoothstep(.74,.963,w);
-		ALBEDO=mix(water*.75,vec3(.46,.89,.92),crest)+vec3(.81,1.,1.)*smoothstep(.92,1.19,w)*.68;
-		ALPHA=(eye.y>0.?.17:.4)+.23*f;
+		float crest=1.-smoothstep(.014,.052+min(fwidth(w),.08),abs(w-.706));
+		float filigree=1.-smoothstep(.005,.026+min(fwidth(w),.07),abs(w-.786));
+		vec3 sky=mix(water*.46,water*2.17,smoothstep(.46,.98,w));
+		ALBEDO=sky+vec3(.38,.71,.68)*crest+vec3(1.12,.84,.39)*filigree;
+		ALPHA=(eye.y>0.?.24:.53)+.18*f;
 	}else{
 		// Limit absorption to the shorter of the opaque scene and exit pane.
 		float z=textureLod(depth_map,SCREEN_UV,0.).x;
 		vec4 scene=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
 		float dist=max(0.,length(scene.xyz)/max(.000001,scene.w)-length(VERTEX));
-		vec3 sides=(sign(ray)*vec3(17.,12.65,11.)-p)/(ray+vec3(.000001));
+		// Parallel rays have an unbounded exit, including on the optical axis.
+		vec3 sides=(vec3(17.,12.65,11.)-sign(ray)*p)/max(abs(ray),vec3(.00001));
 		dist=clamp(min(dist,min(sides.x,min(sides.y,sides.z))),0.,41.);
 		float h=clamp(.5+p.y/25.3,0.,1.);
-		float absorb=1.-exp(-dist*(.061+.12*stain.y));
+		float absorb=1.-exp(-dist*(.053+.091*stain.y));
+		// Integrate a sloped, surface-anchored light field through the visible
+		// interval only. Mip filtering keeps the rays soft at grazing angles.
 		float shafts=0.;
-		for(int i=0;i<7;i++){
-			vec3 s=p+ray*dist*(float(i)+.5)/7.;
-			vec2 top=(s.xz+vec2(.19,.13)*(s.y-12.65))*.037;
-			float a=textureLod(field,top+vec2(t*.36,t*.4),1.).r;
-			float b=textureLod(field,top.yx+vec2(-t*.42,0.),1.).r;
-			shafts+=smoothstep(.55,.78,a*.62+.38*b)*smoothstep(-13.,13.,s.y);
+		for(int i=0;i<9;i++){
+			vec3 s=p+ray*dist*(float(i)+.5)/9.;
+			vec2 top=(s.xz+vec2(.32,-.17)*(s.y-12.65))*vec2(.025,.019);
+			float a=textureLod(field,top+vec2(t*.21,t*.13),2.).r;
+			float b=textureLod(field,top.yx*.74-vec2(t*.27,0.),2.).r;
+			float beam=1.-smoothstep(.014,.103,abs(.71*a+.29*b-.589));
+			shafts+=beam*smoothstep(-11.,14.,s.y)/9.;
 		}
-		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.11,12.65-p.y));
-		float glow=.17+.66*h*h+.158*shafts;
-		vec3 col=mix(mix(water,vec3(.34,.185,.035),stain.x),vec3(.225,.238,.185),stain.y*.8)*glow+vec3(.19,.25,.21)*shafts*.063;
-		float reflection=smoothstep(.77,.83,abs(ray.x))*.041+.08*f;
-		ALBEDO=col+vec3(.43,.64,.71)*reflection+vec3(.66,.94,.97)*rim;
-		ALPHA=clamp((.018+.97*absorb+.16*f+reflection+.37*rim)*(1.-.56*abs(axis.y)),.05,.98);
+		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.087,12.65-p.y));
+		float glow=.26+.87*h*h+1.28*shafts;
+		vec3 col=mix(mix(water,vec3(.34,.185,.035),stain.x),vec3(.225,.238,.185),stain.y*.8)*glow;
+		col+=vec3(.13,.38,.29)*shafts;
+		float reflection=.012+.09*f;
+		ALBEDO=col+vec3(.25,.58,.58)*reflection+vec3(.66,.94,.97)*rim;
+		ALPHA=clamp((.022+.83*absorb+.13*f+reflection+.37*rim)*(1.-.65*abs(axis.y)),.035,.93);
 	}
 }

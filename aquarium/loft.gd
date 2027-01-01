@@ -69,8 +69,6 @@ static func dress(s,right,top,rear):
 				s.piece(4,edge,Vector3(.146,.31,4.14),"604527",rot)
 		s.box(ridge+Vector3(side*span,-RISE-.21,0),Vector3(.52,.62,36.4),s.palette[1])
 	s.box(ridge,Vector3(.63,.73,36.1),s.palette[1])
-	var suite=new().layout(right,rear)
-	suite.stairs(s,top)
 
 # Distances in the house use 6.8 scene units per metre.
 const WIDTH=56.
@@ -88,9 +86,9 @@ var first
 
 var has_river=true
 
-func layout(r,rear,style=4):
-	has_river=style==4
-	right=r if has_river else r-6.-preload("res://home_plan.gd").CORNER[style]
+func layout(r,rear,river,cut):
+	has_river=river
+	right=r if has_river else r-6.-cut
 	left=right-WIDTH
 	edge=rear-DEPTH
 	first=edge-RUN*STEPS

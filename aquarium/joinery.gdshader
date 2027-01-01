@@ -32,7 +32,7 @@ void fragment(){
 		q.x+=floor(q.y);
 		id=floor(q/vec2(12.,1.))+float(crosscut)*347.;
 		uv=mod(q,vec2(12.,1.));
-		board.x=6.;
+		board.x=12.;
 	}else if(cut==2){
 		float row=floor(q.x/5.);
 		float sign_x=mod(row,2.)*2.-1.;
@@ -72,7 +72,7 @@ void fragment(){
 	float coating=floor_half.x>0.?1.:0.;
 	float pore=grain(vec2(q.x*6.,v*52.))-.5;
 	ALBEDO*=1.+.079*pore*detail;
-	ROUGHNESS=.51-.137*coating+.073*threads*detail+seed*.066+rim*.11;
-	SPECULAR=.32+.066*coating;
+	ROUGHNESS=.55-.065*coating+.073*threads*detail+seed*.066+rim*.11;
+	SPECULAR=.29-.041*coating;
 	NORMAL_MAP=vec3(.5-.11*bevel.x,.5+detail*lines*.103-.11*bevel.y,.99);
 }

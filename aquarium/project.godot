@@ -13,13 +13,16 @@ config_version=5
 config/name="草缸模拟器"
 run/main_scene="res://Opening.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="res://blue_guppy.png"
+config/windows_native_icon="res://aquarium.ico"
 
 [autoload]
 
 Preferences="*res://preferences.gd"
 
 [display]
+
+window/vsync/vsync_mode=1
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"

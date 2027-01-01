@@ -32,9 +32,12 @@ void fragment(){
 			else if(breed==21.) c=vec3(.96,.164,.022);
 		}
 		if(breed<16.) c=mix(c,vec3(.66,.65,.51),smoothstep(.0,.45,x)*.5);
-		c*=1.-2.7*abs(y);
+		c*=max(.16,1.-2.7*abs(y));
 		c+=vec3(.34,.49,.55)*shine;
-		if(distance(local.xy,vec2(.383,.026))<.056) c=vec3(.013);
+		float eye=distance(local.xy,vec2(.383,.026));
+		if(eye<.065) c=vec3(.71,.53,.21);
+		if(eye<.046) c=vec3(.013);
+		if(distance(local.xy,vec2(.399,.046))<.014) c=vec3(.85,.93,.97);
 	}
 	ALBEDO=c*1.1;
 }

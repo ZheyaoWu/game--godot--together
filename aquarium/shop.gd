@@ -112,7 +112,7 @@ const RiverLife=preload("res://river_life.gd")
 var batches
 var alerts
 var batch_button=Button.new()
-const COMMON=["batch_plans","care_log","care_unread","batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["home","home_level","style_levels","old_shells","batch_plans","care_log","care_unread","batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
@@ -263,7 +263,7 @@ var room_return={}
 var gallery_cache
 var room_key
 func gallery_key():
-	var keys=[med.layout,state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
+	var keys=[med.layout,state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.get("home",0),state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
 	for k in state.order:
 		var d=state if k==int(state.tier) else state.racks[str(k)]
 		keys.append([photos.signature(d),d.get("programs"),d.get("extras"),d.get("light_size"),d.get("filter_size"),d.get("layout")])

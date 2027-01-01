@@ -340,7 +340,9 @@ func illuminate(s,in_gallery=false):
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure=1.01 if in_gallery else .97
 	env.tonemap_white=5.
-	env.ssr_enabled=in_gallery and quality and int(s.get("finish",0))>=5
+	# A reflected depth discontinuity under the cursor can light up both
+	# the foreground bench and distant floor. Use local lights only.
+	env.ssr_enabled=false
 	env.ssao_enabled=quality and (main_view or in_gallery)
 	env.ssao_radius=1.14 if in_gallery else .17
 	env.ssao_intensity=1.92 if in_gallery else 1.47

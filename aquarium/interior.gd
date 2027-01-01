@@ -53,7 +53,14 @@ const ITEMS=[
 	["蓝调 · 深海绒沙发",318,16.,6.3,5.78,0,"273855","392924"],
 	["澄砚 · 岩板茶台",147,9.,4.8,2.45,0,"473e3a","b88e57"],
 	["翠微 · 碧玉花吧",298,15.5,6.,11.,0,"eadfce","b29159"],
-	["松影 · 丝绒高椅",69,2.9,3.,6.55,0,"204437","b39964"]
+	["松影 · 丝绒高椅",69,2.9,3.,6.55,0,"204437","b39964"],
+	["月湾 · 弧形绒沙发",326,19.,10.,5.9,0,"b9a181","503527"],
+	["涟漪 · 玄石茶几",136,7.,4.4,2.94,0,"293937","c29759"],
+	["听竹 · 苔石庭",206,12.,7.,15.8,0,"58824d","676452"],
+	["长汀 · 六人餐席",372,20.,14.,6.5,0,"af7851","493024"],
+	["拾光 · 藏品长柜",184,14.,4.,8.3,0,"724832","d9b477"],
+	["余烬 · 石壁炉",258,18.,4.,10.,0,"353231","d3a565"],
+	["浮岛 · 临窗榻",183,12.,7.,5.1,0,"e6d5ad","79533a"]
 ]
 # Cabinet load and usable tank footprints retain the aquarium catalog scale.
 # Furniture height, art and walking distances share the player's eye scale.
@@ -372,6 +379,7 @@ func model(id):
 		for key in kinds:
 			if key==id: break
 			if kinds[key]==16: n.print_id=(n.print_id+1)%4
+	n.finish_index=int(shop.state.finish)
 	n.build(kinds[id],ITEMS[kinds[id]],room.coast.flecks if int(shop.state.vista)==3 else null)
 
 func point(id):
@@ -579,6 +587,7 @@ func finish(save):
 	dragging=false
 	hide()
 	for node in room.shell: node.show()
+	room.salon.align_shades()
 	for node in room.rear_wall: node.show()
 	if room.coast: room.coast.show()
 	update_wall()

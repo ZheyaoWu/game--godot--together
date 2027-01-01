@@ -1,13 +1,13 @@
 extends "res://pond_bar.gd"
 
 const Prefs=preload("res://preferences.gd")
-const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_R,KEY_C,KEY_M,KEY_F10,KEY_V,KEY_U,KEY_I,KEY_O,KEY_B,KEY_H]
+const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_K,KEY_C,KEY_M,KEY_F10,KEY_V,KEY_U,KEY_I,KEY_O,KEY_B,KEY_H]
 var keys=[]
 var keys_used=[]
 var key_labels=[]
 var near_window
 var manage_here=Button.new()
-var hint_key=KEY_F1
+const HINT_KEY=KEY_R
 var hint_off=false
 var return_to_look=false
 var window_fade=0.
@@ -16,17 +16,17 @@ func setup(host):
 	room=host
 	prepare(room.shop)
 	retire([room.label,room.row,room.shortcuts,room.climate.tab,room.meter.tab])
-	near_window=words(self,"",0,0,520,34,17,"ffffff")
+	near_window=words(self,"",0,0,720,34,17,"ffffff")
 	near_window.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	near_window.position=Vector2((size.x-520.)*.5,size.y-117.)
-	resized.connect(func(): near_window.position=Vector2((size.x-520.)*.5,size.y-117.))
+	near_window.position=Vector2((size.x-720.)*.5,size.y-117.)
+	resized.connect(func(): near_window.position=Vector2((size.x-720.)*.5,size.y-117.))
 	outline(near_window)
 	near_window.hide()
 	shop.btn(manage_here,"",func(): go("ward_list" if area()==2 else "fry_list"),true)
 	add_child(manage_here)
 	manage_here.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	manage_here.offset_left=-158
-	manage_here.offset_right=158
+	manage_here.offset_left=-228
+	manage_here.offset_right=228
 	manage_here.offset_top=-119
 	manage_here.offset_bottom=-73
 	manage_here.focus_mode=Control.FOCUS_NONE
@@ -86,35 +86,33 @@ func _process(dt):
 		return
 	if (context!=area() or room.focus!=room.get_meta("panel_focus")) and not menu.visible: make_page()
 	if keys_used!=Prefs.keys.values(): install_keys()
-	manage_here.visible=context in [2,3] and not menu.visible and not closed
+	manage_here.visible=context in [2,3] and not menu.visible and not closed and not hint_off
 	if manage_here.visible:
 		var key=OS.get_keycode_string(keys[context])
-		manage_here.text="%s  ·  %s     |    Alt 点击批量管理"%[key,"管理检疫" if context==2 else "管理育苗"]
-	elif context==0 and not room.orbit and not menu.visible and not closed:
-		var stairs=room.suite
-		if room.feet.y>20. or Vector2(room.feet.x-stairs.right+6.,room.feet.z-stairs.first).length()<9.:
-			near_window.text="双击图鉴左右两侧切换雌雄 / 品系    ·    %s 回楼下"%OS.get_keycode_string(keys[12]) if room.feet.y>20. else "沿亮灯踏步上楼    ·    %s 直达二楼书房"%OS.get_keycode_string(keys[12])
+		manage_here.text="%s · %s   |   Alt 点击批量管理   ·   R 隐藏提示"%[key,"管理检疫" if context==2 else "管理育苗"]
 	var aiming=room.following and not room.orbit and not menu.visible and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
-	for lab in key_labels: lab.visible=aiming
-	# The bench keeps the player further from the window along its centre.
-	var facing=room.cam.global_basis.z.z>.68
-	var nearby=not room.orbit and area()==0 and not menu.visible and not closed
-	nearby=nearby and (room.feet.z< -1.65 or (facing and room.feet.z<5.6))
-	window_fade=move_toward(window_fade,1. if nearby and not hint_off else 0.,dt*3.)
+	for lab in key_labels: lab.visible=aiming and not hint_off
+	var text=""
+	if context==0 and not menu.visible and not closed and not hint_off:
+		var stairs=room.suite
+		if room.river and room.river.hit(room.cam.position,-room.cam.basis.z,38.):
+			text="双击玻璃    ·    洄游巨缸    /    造景与放鱼"
+		elif not room.orbit:
+			if room.feet.y>20.:
+				text="双击图鉴左右两侧切换雌雄 / 品系    ·    %s 回楼下"%OS.get_keycode_string(keys[12])
+			elif Vector2(room.feet.x-stairs.right+6.,room.feet.z-stairs.first).length()<9.:
+				text="沿亮灯踏步上楼    ·    %s 直达二楼书房"%OS.get_keycode_string(keys[12])
+			elif room.feet.z< -1.65 or (room.cam.global_basis.z.z>.68 and room.feet.z<5.6):
+				text=OS.get_keycode_string(keys[5])+("   关窗" if room.opened else "   开窗")+"   ·   "+OS.get_keycode_string(keys[9])+("   开帘" if room.shop.state.quiet_view else "   静赏合帘")
+	window_fade=0. if hint_off or menu.visible or closed else move_toward(window_fade,0. if text.is_empty() else 1.,dt*6.)
 	near_window.visible=window_fade>0.
-	if near_window.visible:
-		near_window.text=OS.get_keycode_string(keys[5])+("   关窗" if room.opened else "   开窗")+"   ·   "+OS.get_keycode_string(keys[9])+("   开帘" if room.shop.state.quiet_view else "   静赏合帘")+"     ·     "+OS.get_keycode_string(hint_key)+"   隐藏提示"
-		near_window.modulate.a=window_fade*(.76+.24*cos(Time.get_ticks_msec()*.0029))
-	if context==0 and not room.orbit and not menu.visible and not closed and (room.feet.y>20. or Vector2(room.feet.x-room.suite.right+6.,room.feet.z-room.suite.first).length()<9.):
-		near_window.show()
-		near_window.modulate.a=1.
-	if room.river and not menu.visible and area()==0 and room.river.hit(room.cam.position,-room.cam.basis.z,38.):
-		near_window.show()
-		near_window.modulate.a=1.
-		near_window.text="双击玻璃    ·    洄游巨缸    /    造景与放鱼"
+	if not text.is_empty(): near_window.text=text+"     ·     R 隐藏提示"
+	near_window.modulate.a=window_fade
+	hint.visible=not closed and (not hint_off or not room.error.is_empty())
 	ticker-=dt
 	if ticker<=0.:
 		refresh_status()
+		if not hint_off and not room.error: hint.text+="    ·    R 隐藏提示"
 		ticker=.18
 
 func outline(label):
@@ -131,15 +129,14 @@ func install_keys():
 	key_labels.clear()
 	keys_used=Prefs.keys.values()
 	keys=KEYS.duplicate()
-	hint_key=KEY_F1
-	while hint_key in keys_used or hint_key==KEY_F10: hint_key+=1
-	var spare=hint_key+1
+	var spare=KEY_F1
 	for i in keys.size():
 		if keys[i] in keys_used and keys[i]!=KEY_F10:
 			while spare in keys_used or spare==KEY_F10: spare+=1
 			keys[i]=spare
 			spare+=1
 		var b=bar.get_child(i)
+		if i==5 and context!=1: b.tooltip_text=OS.get_keycode_string(keys[i])+" 开关窗  ·  R 隐藏或恢复房间提示"
 		var label=words(b,OS.get_keycode_string(keys[i]),0,41,b.size.x,20,13,"f6fff5")
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		outline(label)
@@ -170,7 +167,7 @@ func shortcut(event):
 			dismiss()
 			return true
 		return false
-	if code==hint_key and not room.orbit:
+	if code==HINT_KEY:
 		hint_off=not hint_off
 		get_node("/root/Preferences").save("window_hint_off",hint_off)
 		return true

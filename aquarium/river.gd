@@ -2,7 +2,7 @@ extends "res://river_bank.gd"
 
 const Models=preload("res://fish_models.gd")
 const LIGHTS=["溪谷天光","黑水夕照","月下深潭"]
-const TONES=["328993","866231","264677"]
+const TONES=["03757b","865127","134c68"]
 const BEAMS=["e6ffff","ffd58e","97d5ff"]
 var room
 var shop
@@ -295,6 +295,7 @@ func install(host):
 		lamp.position=Vector3(x,23.,3.)
 		lamp.omni_range=26.
 		lamp.omni_attenuation=.78
+		lamp.light_specular=.11
 		lamp.light_energy=3.4
 		add_child(lamp)
 		lamps.append(lamp)

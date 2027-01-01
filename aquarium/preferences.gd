@@ -108,7 +108,7 @@ func _ready():
 	resolution=options(panel,279,modes,option("window",SIZES.find(get_window().size)),set_window)
 	if resolution.selected>=0 and cfg.has_section_key("options","window"): set_window(resolution.selected,false)
 	label(panel,"帧率上限",35,344,144)
-	var cap=options(panel,344,["垂直同步","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS","165 FPS","200 FPS","不限（关闭同步）"],clampi(option("fps",0),0,8),set_fps)
+	var cap=options(panel,344,["垂直同步","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS","165 FPS","200 FPS"],clampi(option("fps",0),0,7) if option("fps",0)!=8 else 0,set_fps)
 	set_fps(cap.selected,false)
 	label(panel,"自定义按键",430,20,204,21)
 	var index=0
@@ -176,9 +176,9 @@ func options(p,y,items,i,fn):
 	return n
 
 func set_fps(i,persist=true):
-	Engine.max_fps=[0,30,60,90,120,144,165,200,0][i]
+	Engine.max_fps=[0,30,60,90,120,144,165,200][i]
 	if DisplayServer.get_name()!="headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if i!=8 else DisplayServer.VSYNC_DISABLED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	if persist: save("fps",i)
 
 func set_volume(v,persist=true):
@@ -192,7 +192,7 @@ func set_quality(i,persist=true):
 	viewport.use_occlusion_culling=true
 	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
 	viewport.use_debanding=i>=2
-	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][i]
+	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_2X][i]
 	if not get_window().size_changed.is_connected(render_scale): get_window().size_changed.connect(render_scale)
 	render_scale(i)
 	for lamp in get_tree().get_nodes_in_group("aquarium_sun"): lamp.shadow_enabled=i>0
@@ -212,6 +212,7 @@ func set_language(i):
 
 func set_window(i,persist=true):
 	var w=get_window()
+	if DisplayServer.get_name()!="headless": DisplayServer.window_set_vsync_mode.call_deferred(DisplayServer.VSYNC_ENABLED)
 	if i==SIZES.size(): w.mode=Window.MODE_FULLSCREEN
 	else:
 		var rect=DisplayServer.screen_get_usable_rect(w.current_screen)
@@ -266,7 +267,7 @@ func _input(e):
 		else: close()
 	elif pending:
 		var key=e.keycode
-		if key in [KEY_TAB,KEY_ALT,KEY_B,KEY_C,KEY_R,KEY_L,KEY_G,KEY_N,KEY_T,KEY_H,KEY_F,KEY_1,KEY_2,KEY_3,KEY_4,KEY_F1,KEY_F10,KEY_NONE]:
+		if key in [KEY_TAB,KEY_ALT,KEY_B,KEY_C,KEY_R,KEY_K,KEY_L,KEY_G,KEY_N,KEY_T,KEY_H,KEY_F,KEY_1,KEY_2,KEY_3,KEY_4,KEY_F1,KEY_F10,KEY_NONE]:
 			buttons[pending].text="保留键"
 		else:
 			var other=keys.find_key(key)

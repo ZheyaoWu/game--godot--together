@@ -21,7 +21,8 @@ void fragment(){
 	vec2 q=(p.xz+p.y*vec2(.17,.15))*.071;
 	vec2 drift=vec2(.023,-.017)*TIME;
 	float wave=n(q+drift)+n(q.yx*1.32-drift);
-	float lines=exp(-abs(wave-1.)*17.)+.63*exp(-abs(wave-.84)*24.);
+	float aa=min(.08,fwidth(wave));
+	float lines=1.-smoothstep(.009,.064+aa,abs(wave-1.))+.53*(1.-smoothstep(.003,.034+aa,abs(wave-.84)));
 	vec3 dye=COLOR.rgb;
 	float rough=.72;
 	vec2 rock=(local.xz+local.y*vec2(.62,.33));
@@ -38,13 +39,17 @@ void fragment(){
 	}else if(kind==1){
 		float seams=exp(-abs(broad+.09*grain-.66)*64.);
 		dye*=.37+.68*broad+.51*grain+.38*seams;
+		dye=mix(dye,vec3(.105,.24,.039)*(.52+grain),smoothstep(.45,.64,broad*.59+grain*.15+local.y*.14));
 	}else if(kind==2){
 		vec2 bark=vec2(UV.x*3.2,UV.y*.57);
 		float ridges=n(bark+vec2(.06*n(bark*2.4),0.));
 		dye*=.17+1.42*ridges*ridges+.39*grain+.23*n(bark*6.);
+		float moss=smoothstep(.57,.72,.62*broad+.34*grain+.11*n(bark*2.));
+		dye=mix(dye,vec3(.116,.293,.023)*(.42+grain),moss*.86);
 	}else if(kind==3){
 		float mid=abs(UV.x-.5);
 		float veins=pow(.5+.5*cos(67.*UV.y-mid*6.),9.);
+		dye*=vec3(1.09,1.47,1.15);
 		dye*=.57+.77*UV.y+.32*grain+.19*veins+.51*exp(-mid*32.);
 		rough=.41;
 	}
@@ -52,8 +57,8 @@ void fragment(){
 
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	float up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
-	ALBEDO=dye*.49;
-	EMISSION=dye*pool*light_dye*(.24+up*.85)*(.66+.34*smoothstep(.6,2.91,p.y));
+	ALBEDO=dye*.43;
+	EMISSION=dye*pool*light_dye*(.32+up*1.22)*(.66+.34*smoothstep(.6,2.91,p.y));
 	ROUGHNESS=rough;
 	SPECULAR=.21;
 }

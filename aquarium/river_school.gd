@@ -70,6 +70,9 @@ func setup(owner_tank):
 		var width=sqrt((slot+.33)/size)
 		var spread=lerpf(1.51,.91,f.response)
 		f.offset=Vector3(sin(slot*1.79)*5.5,cos(angle)*3.15*width,sin(angle)*3.11*width)*spread
+		if f.kind==SHOAL and shop.state.river.owned.size()>44:
+			# A longer arc rather than a vertical stack at either end.
+			f.offset=Vector3((slot/81.-.5)*19.+sin(angle)*.85,cos(angle)*1.14*width,sin(angle)*1.53*width)*spread
 		f.pace=[.26,.173,.14,.102,.112,.33,.151][f.kind]*(1.+.18*sin(f.route*7.))
 		if f.kind in [BED,AMBUSH]: f.pace*=e.stride
 		var visual=clampf(.38*sqrt(e.cm),.57,3.25)
@@ -164,6 +167,10 @@ func route(f:Swimmer)->Vector3:
 	var z=2.74+3.88*cos(q)+off.z+.5*cos(wave*.7)
 	var y=13.+3.9*sin(q*1.91+f.route)+off.y+.61*sin(wave)*bend
 	match f.kind:
+		SHOAL:
+			if members.size()>44:
+				y=13.+4.71*sin(q*2.+.54)+off.y+.35*sin(wave)*bend
+				z=2.56+4.13*cos(q)+off.z
 		SURFACE:
 			x+=1.34*sin(wave*.71)
 			y=18.23+off.y+2.33*cos(q*1.78)+1.19*sin(wave*.58)

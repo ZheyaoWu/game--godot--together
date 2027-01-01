@@ -17,7 +17,7 @@ static func used(records_list):
 	return points
 
 static func has_river(s):
-	return int(s.finish)==4 or 4 in s.finishes or not s.river.owned.is_empty()
+	return int(s.get("home_level",2 if 4 in s.finishes else 0))>=2 or not s.river.owned.is_empty()
 
 const MAIN=-1
 const CHECK=-2

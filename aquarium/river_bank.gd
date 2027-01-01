@@ -10,7 +10,9 @@ const RIVER=[
 	[2,-11.,4.6,.96,0.],[2,-5.,2.,.78,18.],[2,10.,3.2,1.06,19.],
 	[3,-12.,-6.,1.,2.],[3,13.,-6.,1.12,3.],[3,-4.,-7.,.63,21.],
 	[4,6.,-4.,.83,18.],[4,13.,3.5,.85,65.],[4,-13.,-1.,1.26,63.],
-	[5,-7.,-6.1,1.14,27.],[5,10.,-2.6,.73,47.],[2,-14.1,-6.,.8,155.]]
+	[5,-7.,-6.1,1.14,27.],[5,10.,-2.6,.73,47.],[2,-14.1,-6.,.8,155.],
+	[3,1.,-8.,.91,-23.],[4,-7.,5.,.76,66.],[2,.8,-3.,.71,93.],
+	[1,2.,-4.,.81,18.],[2,5.,-3.,.83,-19.],[4,12.2,6.,.66,21.]]
 var mats=[]
 var noise_map=NoiseTexture2D.new()
 var volume
@@ -75,7 +77,9 @@ func scaffold():
 	for side in [-1.,1.]:
 		for z in [-1.,1.]:
 			box(self,Vector3(side*17.,14.02,z*11.),Vector3(.095,25.62,.095),"234749")
-			box(self,Vector3(side*17.048,14.02,z*11.049),Vector3(.021,25.62,.021),"91b4ac")
+			box(self,Vector3(side*17.048,14.02,z*11.049),Vector3(.031,25.62,.031),"95d8ce",true)
+		box(self,Vector3(side*17.,26.997,0),Vector3(.149,.065,22.14),"ffe8b2",true)
+		box(self,Vector3(0,26.997,side*11.),Vector3(34.,.065,.149),"ffe8b2",true)
 		box(self,Vector3(side*17.,26.85,0),Vector3(.13,.21,22.14),"294343")
 		box(self,Vector3(0,26.85,side*11.),Vector3(34.,.21,.13),"294343")
 		var ceiling=11.+get_parent().taller-position.y
@@ -156,8 +160,8 @@ func twig(st,a,b,c,d,width,thin):
 	var start=vertices
 	var forward=(b-a).normalized()
 	var side=forward.cross(Vector3.FORWARD if absf(forward.z)<.87 else Vector3.RIGHT).normalized()
-	var steps=30 if width>.46 else 16
-	var sides=21 if width>.46 else 9
+	var steps=38 if width>.46 else 16
+	var sides=28 if width>.46 else 9
 	vertices+=(steps+1)*(sides+1)
 	var angle=rng.randf()*TAU
 	for j in steps+1:
@@ -241,9 +245,16 @@ func stone(st):
 func epiphytes(old):
 	vertices=0
 	var st=surface()
+	# Anchored moss cushions and miniature shoots travel with the wood.
 	var clumps=[Vector3(.38,2.16,1.45),Vector3(-.42,5.41,1.24),Vector3(1.1,3.48,-.92)]
 	if old: clumps.append_array([Vector3(.52,9.31,1.37),Vector3(-.41,13.09,-.32),Vector3(.21,13.16,.88),Vector3(1.85,6.35,.36)])
+	if old:
+		clumps.append_array([Vector3(2.02,8.85,1.37),Vector3(3.21,13.1,1.02),Vector3(-.12,17.65,-.31)])
 	for center in clumps:
+		for j in 7:
+			var a=j*2.4
+			var origin=center+Vector3(.53*cos(a),rng.randf_range(-.29,.32),.49*sin(a))
+			plant(st,2,origin,rng.randf_range(.108,.186),true)
 		plant(st,2,center,.39,true)
 		plant(st,4,center,.44,true)
 	st.generate_normals()

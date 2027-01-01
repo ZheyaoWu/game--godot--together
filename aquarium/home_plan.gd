@@ -30,40 +30,125 @@ static func preferred(style,tier):
 
 static func stand(style,tier):
 	return WINGS[style].duplicate() if tier==3 else [BAYS[tier-4],TABLES[style][1]+.86,0.]
-const SEATS=[[29.,24.,0.],[38.,29.,0.],[39.,28.,0.],[43.,26.,0.],[52.,33.,0.],[54.,41.,0.],[51.,26.,0.]]
+
+
+# Dimensions are right wall, rear wall, upper clearance and clipped corner.
+const HOMES=["晴窗小筑","折庭雅居","洄游大宅"]
+const SHAPES=[Vector4(132,74,25,0),Vector4(151,86,28,8),Vector4(181,100,32,0)]
+const LICENSE=[0,680,1680]
+const OLD_HOME=[0,1,1,1,2,1,1]
+
+static func address(s,i,h):
+	return "%d/%d/%d"%[int(s.vista),i,h]
 
 static func key(s):
-	return "%d/%d"%[int(s.vista),int(s.finish)]
+	return address(s,int(s.finish),int(s.home))
+
+static func shape(s):
+	# A hand-placed legacy layout keeps its exact walls until explicitly reset.
+	if key(s) in s.old_shells:
+		var i=int(s.finish)
+		if i==4: return Vector4(162.,86.64,31.3824,0.)
+		return Vector4(140.+EXTRA[i].x+CORNER[i],78.,25.,CORNER[i])
+	return SHAPES[int(s.home)]
 
 static func migrate(s):
-	s.merge({"movable_views":[]})
-	for old in s.layouts.keys():
-		if old.contains("/"): continue
-		var dest=old+"/"+str(int(s.finish))
-		if not s.layouts.has(dest): s.layouts[dest]=s.layouts[old]
-		s.layouts.erase(old)
-		if old in s.movable_views:
-			s.movable_views.erase(old)
-			s.movable_views.append(dest)
-	for i in s.finishes: supply(s,i)
+	s.merge({"movable_views":[],"old_shells":[]})
+	if not s.has("home"):
+		s.home=OLD_HOME[int(s.finish)]
+		s.home_level=2 if 4 in s.finishes or not s.river.owned.is_empty() else (1 if s.finishes.size()>1 else 0)
+		s.style_levels={}
+		for i in s.finishes: s.style_levels[str(i)]=s.home_level
+		for old in s.layouts.keys():
+			var parts=old.split("/")
+			if parts.size()>2: continue
+			var i=int(parts[1]) if parts.size()==2 else int(s.finish)
+			var dest="%d/%d/%d"%[int(parts[0]),i,OLD_HOME[i]]
+			if not s.layouts.has(dest):
+				s.layouts[dest]=s.layouts[old]
+				s.old_shells.append(dest)
+			s.layouts.erase(old)
+			if old in s.movable_views:
+				s.movable_views.erase(old)
+				s.movable_views.append(dest)
+	s.home=int(s.home)
+	s.home_level=int(s.home_level)
+	for i in s.finishes: supply(s,i,int(s.style_levels[str(i)]))
 
-static func supply(s,i):
-	for id in missing(s,i): s.furnishings.append(id)
+# Four clear corridors: front tanks, cross aisle at z=17, the stair and
+# nursery route on the right, and the rear quarantine door at x=4.
+static func suite(i,h):
+	var rows=BUNDLES[i].duplicate(true)
+	for row in rows:
+		# Keep the sideboard on the garden wall. Move the salon out of
+		# the spawn aisle and towards the centre as the room grows.
+		if row[1]>0.: row[1]+=h*3.
+		row[2]+=5.+h*3.
+	# A reading corner, a tea garden and an island dining table.
+	var x=[60.,68.,78.][h]
+	var z=[33.,37.,43.][h]
+	var spin=[0.,-6.,7.,-4.,5.,0.,-5.][i]
+	rows.append([54,x+[-1.,1.,0.,2.,0.,-2.,1.][i],z,spin])
+	rows.append([53,[96.,108.,106.][h],z-3.,90. if i in [0,3,6] else 0.])
+	rows.append([55,[43.,47.,51.][h],[65.,77.,91.][h],180.])
+	# Each focal wall has a companion piece on its open side.
+	var anchor=21.+h*3.
+	var rear=[62.,73.,86.][h]
+	var detail=[44,52,35,8,52,52,46][i]
+	var along=detail in [44,35,8,46]
+	rows.append([detail,anchor+13.2 if along else anchor,rear-2.8 if along else rear-8.2,180. if along else 0.])
+	var focal=[56,51,57,56,51,51,57][i]
+	rows.append([focal,anchor,rear,180.])
+	if h>=1:
+		rows.append([51,69.+(h-1)*15.,[0.,69.,81.][h],180.])
+		rows.append([52,69.+(h-1)*15.,[0.,59.,71.][h],0.])
+		rows.append([35 if i in [1,2,4] else 44,91.+(h-1)*11.,[0.,69.,81.][h],0.])
+		rows.append([57,119.+(h-1)*17.,[0.,76.,91.][h],180.])
+	if h==2:
+		rows.append([56,111.,93.,180.])
+		rows.append([53,54.,61.,-15.])
+		rows.append([55,159.,92.,180.])
+		rows.append([46,123.,30.,0.])
+		rows.append([52,136.,84.,0.])
+		# Keep the central pane free. An arrival group faces the short side.
+		rows.append([[57,41,57,47,57,41,57][i],149.,17.,0.])
+		rows.append([[42,52,0,48,52,42,52][i],149.,24.6,0.])
+		rows.append([[33,45,35,43,37,44,35][i],161.,18.,-26.])
+	return rows
 
-static func missing(s,i):
+static func supply(s,i,h):
+	for id in missing(s,i,h): s.furnishings.append(id)
+
+static func missing(s,i,h):
 	var needed=[]
 	var used={}
-	for item in BUNDLES[i]:
+	for item in suite(i,h):
 		var id=item[0]
 		used[id]=used.get(id,0)+1
 		if s.furnishings.count(id)<used[id]: needed.append(id)
 	return needed
 
-static func extra_cost(s,i,catalog):
-	var amount=0
-	if i not in s.finishes:
-		for id in missing(s,i): amount+=catalog[id][1]
-	return amount
+static func quote(s,i,h,catalog):
+	var shell=maxi(0,LICENSE[h]-LICENSE[int(s.home_level)])
+	var paid=int(s.style_levels.get(str(i),-1))
+	var labor=0
+	var goods=0
+	if h>paid:
+		labor=(WORK[i] if paid<0 else 0)+([0,245,580][h]-[0,245,580][maxi(0,paid)])
+		for id in missing(s,i,h): goods+=catalog[id][1]
+	return [shell,labor,goods,shell+labor+goods]
+
+static func purchase(s,i,h,catalog):
+	var price=quote(s,i,h,catalog)[3]
+	if s.coins<price: return false
+	s.coins-=price
+	s.home=h
+	s.home_level=maxi(h,s.home_level)
+	s.finish=i
+	if not i in s.finishes: s.finishes.append(i)
+	s.style_levels[str(i)]=maxi(h,int(s.style_levels.get(str(i),-1)))
+	supply(s,i,h)
+	return true
 
 static func template(s):
 	var i=int(s.finish)
@@ -71,11 +156,11 @@ static func template(s):
 	var cursor={}
 	for tier in RESERVES[i]:
 		data[preferred(i,tier)[0]]=stand(i,tier)
-	for item in BUNDLES[i]:
+	for item in suite(i,int(s.home)):
 		var index=s.furnishings.find(item[0],cursor.get(item[0],0))
 		cursor[item[0]]=index+1
 		data["F"+str(index)]=item.slice(1)
-	var chair=SEATS[i]
+	var chair=[[96.,61.,0.],[112.,49.,0.],[114.,57.,0.]][int(s.home)]
 	data.Seat=chair.duplicate()
 	data.Coffee=[chair[0]-6.2,chair[1],0.]
 	data.Light=[chair[0],chair[1]+6.,0.]

@@ -228,7 +228,7 @@ func build_nursery():
 	for side in [-1,1]:
 		box(Vector3(right_edge,1.79+BROOD_RISE*.5,z+side*4.6),Vector3(.68,13.83+BROOD_RISE,.36),"986941")
 		box(Vector3(right_edge,1.79+BROOD_RISE*.5,z+side*4.39),Vector3(.71,13.83+BROOD_RISE,.08),"e3ae69")
-		sign_at(Vector3(right_edge+side*.13,4.49,z-7.98),side*PI*.5,"育苗室" if side<0 else "鱼缸房间")
+		sign_at(Vector3(right_edge+side*.32,4.49,z-7.98),side*PI*.5,"育苗室" if side<0 else "鱼缸房间")
 	box(Vector3(right_edge,8.59+BROOD_RISE,z),Vector3(.72,.38,9.56),"785033")
 	if gallery.suite:
 		sign_at(Vector3(gallery.suite.right-.58,5.49,gallery.suite.first+1.39),-PI*.5,"二层书房")

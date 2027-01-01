@@ -7,6 +7,7 @@ var rpm=7.
 var heads=[]
 var rotor
 var metal=false
+var finish_index=0
 var flecks
 func part(parent,x,y,z,w,h,d,c):
 	var m=MeshInstance3D.new()
@@ -56,6 +57,9 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=51:
+		preload("res://house_collection.gd").new().build(self,i,finish_index)
+		return
 	if i>=44:
 		preload("res://collection.gd").new().build(self,i,a,b)
 		return

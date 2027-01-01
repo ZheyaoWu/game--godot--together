@@ -11,7 +11,7 @@ const INKS=[
 	["9a7355","53352c","d8c1a5","35404b","d7a155","50755b"],
 	["1c3451","75452b","ceb89e","223140","c89255","365448"],
 	["1e1d20","342823","e6decc","153e31","cba66a","204337"]]
-const DESC=["长窗观鱼台 · 窗边茶座","拱廊会客厅 · 云朵双圆几","挑高花房 · 斜向缸台","书房长廊 · 围合屏风","复式书房 · 洄游巨缸","蓝金石厅 · 对坐沙龙","墨玉花吧 · 弧光穹顶"]
+const DESC=["长窗观鱼台 · 炉边阅读","拱廊会客厅 · 云朵双圆几","玻璃天窗 · 林下茶席","书房长廊 · 围合屏风","双坡天窗 · 胡桃木会客厅","蓝金石厅 · 对坐沙龙","墨玉花吧 · 弧光穹顶"]
 var costs=[]
 var confirm
 var prompt
@@ -37,9 +37,16 @@ var prior=false
 var selected=-1
 
 var decorated=false
+var staircase
+var cut
+var shades
+var home=0
+var homes=[]
 
 func setup(host):
 	room=host
+	staircase=room.suite
+	cut=room.corner
 	shop=room.shop
 	room.shell.append(design)
 	for part in room.receivers:
@@ -59,6 +66,7 @@ func setup(host):
 			walls.append([lime])
 	await apply(int(shop.state.finish))
 	room.add_child(design)
+	align_shades()
 	room.ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -73,18 +81,22 @@ func setup(host):
 	credit=shop.caption(shop.put(box,Label.new(),22,13,653,42),"",21)
 	credit.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	shop.btn(shop.put(box,Button.new(),696,14,109,41),"完成",close)
+	for h in Plan.HOMES.size():
+		var button=shop.btn(shop.put(box,Button.new(),20+h*265,60,257,49),"",preview_home.bind(h))
+		button.tooltip_text=["紧凑客厅和独立阅读角","斜角庭厅、弧沙发和茶座","增设洄游巨缸、观鱼席与长廊"][h]+" · 解锁后可随时切换"
+		homes.append(button)
 	for i in NAMES.size():
-		var b=shop.put(box,Panel.new(),20,60+i*68,788,65)
+		var b=shop.put(box,Panel.new(),20,117+i*60,788,58)
 		cards.append(b)
 		for j in 4:
-			var chip=shop.put(b,Panel.new(),14+18*j,8,15,49)
+			var chip=shop.put(b,Panel.new(),14+18*j,7,15,44)
 			chip.add_theme_stylebox_override("panel",shop.style(INKS[i][j],INKS[i][j],5))
 		shop.caption(shop.put(b,Label.new(),91,1,118,38),NAMES[i],21)
 		shop.caption(shop.put(b,Label.new(),209,1,260,38),DESC[i],16)
-		costs.append(shop.caption(shop.put(b,Label.new(),96,31,483,32),"",15,"78532d"))
+		costs.append(shop.caption(shop.put(b,Label.new(),96,28,483,29),"",15,"78532d"))
 		costs[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		buttons.append(shop.btn(shop.put(b,Button.new(),581,7,189,51),"",choose.bind(i)))
-	shop.caption(shop.put(box,Label.new(),18,540,562,61),"按景观和风格分别保存布置，同款家具自动抵扣。\n切换只重新摆放已有鱼缸，缸内造景和鱼只保留。",16)
+		buttons.append(shop.btn(shop.put(b,Button.new(),581,5,189,48),"",choose.bind(i)))
+	shop.caption(shop.put(box,Label.new(),18,540,562,61),"先选户型，再选风格。房价、装潢与缺少的家具合并结算。\n大户型含小户型。每套按窗景单独保存，换房保留鱼只。",16)
 	reset_button=shop.btn(shop.put(box,Button.new(),601,549,203,48),"还原当前风格",ask_reset)
 	confirm=ColorRect.new()
 	box.add_child(confirm)
@@ -99,9 +111,23 @@ func setup(host):
 	panel.hide()
 	decorated=true
 
+func align_shades():
+	if not shades: return
+	shades.hide()
+	for id in room.editor.nodes:
+		if room.editor.kinds[id]!=54 or not id in room.editor.data: continue
+		var table=room.editor.nodes[id]
+		# Under the mezzanine use the built-in downlights.
+		if table.position.x>staircase.left-9. and table.position.z>staircase.edge-9.: return
+		shades.position=Vector3(table.position.x,0,table.position.z)
+		shades.rotation.y=table.rotation.y
+		shades.show()
+		return
+
 func open():
 	prior=room.following
 	room.follow(false)
+	home=int(shop.state.home)
 	selected=-1
 	update()
 	panel.show()
@@ -126,65 +152,69 @@ func cancel_reset():
 func restore():
 	if confirm.visible:
 		confirm.hide()
+		home=int(shop.state.home)
 		install_plan(int(shop.state.finish),true)
+
+func preview_home(h):
+	home=h
+	selected=-1
+	update()
 
 func update():
 	var s=shop.state
-	credit.text="居所装潢     /     %d 金币"%s.coins
+	reset_button.disabled=home!=s.home
+	credit.text="居所装潢   /   %s   ·   %s      %d 金币"%[Plan.HOMES[s.home],NAMES[int(s.finish)],s.coins]
+	for h in homes.size():
+		var cost=maxi(0,Plan.LICENSE[h]-Plan.LICENSE[s.home_level])
+		homes[h].text=("✓ " if home==h else "")+Plan.HOMES[h]+"  ·  "+(("%d 金"%cost) if cost else ("当前" if h==s.home else "已解锁"))
+		shop.paint(homes[h],h==home)
 	for i in NAMES.size():
-		var installed=int(s.finish)==i
-		var owned=i in s.finishes
-		var extra=Plan.extra_cost(s,i,room.editor.ITEMS)
-		var price=Plan.WORK[i]+extra
+		var installed=int(s.finish)==i and home==s.home
+		var q=Plan.quote(s,i,home,room.editor.ITEMS)
+		var price=q[3]
 		var btn=buttons[i]
 		var active=installed or selected==i
 		cards[i].add_theme_stylebox_override("panel",shop.style("def1df" if active else "f6ebd4","69a58a" if active else "ead7b3",12))
-		btn.disabled=installed or (not owned and s.coins<price)
-		btn.text="使用中" if installed else ("一键入住" if owned else (("确认购买" if selected==i else "配齐")+" · %d 金"%price))
+		btn.disabled=installed or s.coins<price
+		btn.text="使用中" if installed else ("一键入住" if not price else (("确认购买" if selected==i else "配齐")+" · %d 金"%price))
 		var units=[]
-		for item in Plan.BUNDLES[i]: units.append(room.editor.ITEMS[item[0]][0])
+		for item in Plan.suite(i,home): units.append(room.editor.ITEMS[item[0]][0])
 		btn.tooltip_text="配套家具\n"+"\n".join(units)
-		var custom=("%d/%d"%[int(s.vista),i]) in s.layouts
-		var term=("我的布置" if custom else "初始布局")+"   ·   已配齐" if owned else "装潢 %d  +  家具 %d 金"%[Plan.WORK[i],extra]
-		costs[i].text="%d 件配套家具     ·     %s"%[units.size(),term]
+		var loc=Plan.address(s,i,home)
+		var label="原尺寸布置" if loc in s.old_shells else ("我的布置" if loc in s.layouts else "初始布局")
+		var term="户型 %d  +  装潢 %d  +  家具 %d 金"%q.slice(0,3) if price else label+"  ·  已配齐"
+		costs[i].text="%d 件配套家具   ·   %s"%[units.size(),term]
 		shop.paint(btn,active)
 
 func choose(i):
 	var s=shop.state
-	if room.locked or confirm.visible or i==int(s.finish): return
-	if i not in s.finishes:
-		if s.coins<Plan.WORK[i]+Plan.extra_cost(s,i,room.editor.ITEMS): return
-		if selected!=i:
-			selected=i
-			update()
-			return
+	if room.locked or confirm.visible or (i==int(s.finish) and home==s.home): return
+	var cost=Plan.quote(s,i,home,room.editor.ITEMS)[3]
+	if s.coins<cost: return
+	if cost and selected!=i:
+		selected=i
+		update()
+		return
 	install_plan(i,false)
 
 func install_plan(i,reset):
 	if room.locked: return
 	var s=shop.state
-	# Stage a single save transaction. Live tank references stay intact.
 	var next=s.duplicate()
-	next.furnishings=s.furnishings.duplicate()
-	next.finishes=s.finishes.duplicate()
-	next.layouts=s.layouts.duplicate()
-	next.movable_views=s.movable_views.duplicate()
+	var fields=["finish","finishes","home","home_level","style_levels","old_shells","furnishings","layouts","movable_views","playtime","saved_at","coins"]
+	for field in fields:
+		if s[field] is Array or s[field] is Dictionary: next[field]=s[field].duplicate()
 	next.playtime=room.sky_time.playtime
 	next.saved_at=shop.now()
-	next.finish=i
-	if i not in s.finishes:
-		var price=Plan.WORK[i]+Plan.extra_cost(s,i,room.editor.ITEMS)
-		if s.coins<price: return
-		next.coins-=price
-		next.finishes.append(i)
-		Plan.supply(next,i)
+	if not Plan.purchase(next,i,home,room.editor.ITEMS): return
 	if reset:
 		next.layouts.erase(Plan.key(next))
 		next.movable_views.erase(Plan.key(next))
+		next.old_shells.erase(Plan.key(next))
 	if not shop.write_state(next):
 		credit.text="保存失败，金币和房间保持原样"
 		return
-	for field in ["finish","finishes","furnishings","layouts","movable_views","playtime","saved_at","coins"]:
+	for field in fields:
 		s[field]=next[field]
 	room.locked=true
 	panel.hide()
@@ -269,6 +299,7 @@ func decorate(a,h,extent,rear,taller):
 	preload("res://atelier.gd").new().light(self,top)
 	preload("res://salon_bays.gd").dress(self,x,top,rear,a.opening)
 	dress_lounge(x,top,back)
+	preload("res://house_lights.gd").new().dress(self,x,top,back,a.opening)
 	bake()
 
 # Static batches split by room for culling. No extra draw per leaf or trim.
@@ -423,7 +454,7 @@ func pool_of_light(p,dye,radius,energy):
 	bulb.light_color=Color(dye)
 	bulb.omni_range=radius
 	bulb.light_energy=energy
-	bulb.light_specular=.34
+	bulb.light_specular=.14
 	bulb.omni_attenuation=.88
 
 func lamp(p):
@@ -533,11 +564,11 @@ func dress_lounge(x,top,back):
 	var mid=(x-11.)*.5
 	var span=x+11.
 	for side in [-1.,1.]:
-		if side<0. or index==4: continue
+		if side<0. or staircase.has_river: continue
 		var edge=x-.22
 		# Paired arched wall panels with cap mouldings and opal sconces.
 		var count=maxi(2,roundi((back-16.)/10.))
-		var step=(back-16.-preload("res://home_plan.gd").CORNER[index])/count
+		var step=(back-16.-cut)/count
 		for j in count:
 			var z=16.+step*(j+.5)
 			var r=step*.39
