@@ -9,6 +9,7 @@ var goal=0.
 var shown=0.
 var end_at=-1.
 var sea=GradientTexture2D.new()
+var emblem=ColorRect.new()
 
 static func show_on(host,title):
 	var page=new()
@@ -30,6 +31,13 @@ func _ready():
 	sea.fill_to=Vector2(.53,1)
 	sea.height=256
 	sea.width=4
+	# Keep the animated shader local to the emblem, independent of the 3D scene.
+	emblem.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	emblem.material=ShaderMaterial.new()
+	emblem.material.shader=preload("res://gilded_pool.gdshader")
+	panel.add_child(emblem)
+	panel.resized.connect(place_emblem)
+	place_emblem()
 	for label in [text_line,hint]:
 		panel.add_child(label)
 		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -61,72 +69,13 @@ func _process(dt):
 	hint.position.y=panel.size.y*.807
 	panel.queue_redraw()
 
-# Cubic ink contours. Local +Y runs towards the nose, +X points out of the pool.
-func curve(a,b,c,d):
-	var line=PackedVector2Array()
-	for j in 19: line.append(a.bezier_interpolate(b,c,d,j/18.))
-	return line
-
-func wash(path,ink):
-	panel.draw_colored_polygon(path,ink)
-	path.append(path[0])
-	panel.draw_polyline(path,ink,.9,true)
-
-func koi(c,angle,s,ink):
-	panel.draw_set_transform(c,angle,Vector2.ONE*s)
-	var paper=Color("fff8e1")
-	var glint=ink.lerp(paper,.66)
-	var beat=sin(elapsed*3.1+angle*.4)
-	var wrist=Vector2(44.+3.2*beat,-30.)
-	var fin=ink.lerp(paper,.28)
-	for side in [-1.,1.]:
-		var tip=Vector2(38.+side*14.+8.*beat,-54.+side*4.)
-		var fan=curve(wrist,wrist+Vector2(side*8.,-4.),tip+Vector2(-side*2.,11.),tip)
-		fan.append_array(curve(tip,tip+Vector2(-side*9.,5.),Vector2(40.+6.*beat,-49.),wrist+Vector2(-side*1.1,-2.)).slice(1))
-		wash(fan,fin)
-		panel.draw_polyline(curve(wrist,wrist+Vector2(2.*side,-8.),tip+Vector2(-5.*side,8.),tip),glint,.78,true)
-		var root=Vector2(53.+side*8.,14.)
-		var edge=root+Vector2(side*13.,-13.+beat*2.)
-		var wing=curve(root,root+Vector2(side*11.,0.),edge+Vector2(-side,5.),edge)
-		wing.append_array(curve(edge,edge+Vector2(-side*9.,2.),root+Vector2(0,-8.),root+Vector2(0,-3.)).slice(1))
-		wash(wing,fin)
-	var nose=Vector2(41.,41.)
-	var body=curve(nose,Vector2(53.,45.),Vector2(72.,18.),Vector2(63.,-3.))
-	body.append_array(curve(Vector2(63.,-3.),Vector2(58.,-16.),wrist+Vector2(5.,8.),wrist+Vector2(2.,-4.)).slice(1))
-	body.append_array(curve(wrist+Vector2(-2.,-4.),Vector2(41.,-16.),Vector2(44.,-10.),Vector2(42.,7.)))
-	body.append_array(curve(Vector2(42.,7.),Vector2(41.,18.),Vector2(32.,37.),nose).slice(1,18))
-	wash(body,ink)
-	panel.draw_polyline(curve(Vector2(40.,19.),Vector2(44.,14.),Vector2(53.,11.),Vector2(60.,18.)),paper,1.28,true)
-	panel.draw_polyline(curve(Vector2(48.,10.),Vector2(56.,-6.),Vector2(47.,-11.),wrist),fin,1.5,true)
-	for eye in [Vector2(39.6,31.),Vector2(51.8,35.)]:
-		panel.draw_circle(eye,1.95,paper,true,-1,true)
-		panel.draw_circle(eye+Vector2(.1,.22),1.18,Color("163c38"),true,-1,true)
-	for row in 4:
-		for j in 2:
-			var q=Vector2(52.+j*5.+(row%2)*2.-row*.51,10.-row*4.)
-			panel.draw_arc(q,2.22,.15,PI-.15,9,glint,.76,true)
-	panel.draw_set_transform(Vector2.ZERO)
-
-func spring(c,s,brass):
-	var t=fposmod(elapsed*.46+.16,1.)
-	panel.draw_set_transform(c,0.,Vector2.ONE*s)
-	var y=-14.+21.*pow(clampf(t/.39,0.,1.),2.)
-	var drop=Vector2(0,y)
-	var size=1.-smoothstep(.35,.46,t)
-	if size>.015:
-		var tip=drop+Vector2.UP*14.*size
-		var bulb=curve(tip,drop+Vector2(3,-8)*size,drop+Vector2(13,5)*size,drop+Vector2(0,7)*size)
-		bulb.append_array(curve(drop+Vector2(0,7)*size,drop+Vector2(-13,5)*size,drop+Vector2(-3,-8)*size,tip).slice(1,18))
-		wash(bulb,brass)
-		panel.draw_arc(drop,3.95*size,.61,1.43,10,Color.WHITE,size,true)
-	panel.draw_set_transform(c+Vector2.DOWN*9.*s,0.,Vector2(1.,.39)*s)
-	for i in 3:
-		var u=fposmod(t-.38-i*.135,1.)
-		var r=3.+28.*(1.-pow(1.-u,2.))
-		panel.draw_arc(Vector2.ZERO,r,0,TAU,72,Color(.12,.41,.39,.76*(1.-u)*smoothstep(0.,.08,u)),2.65,true)
-	panel.draw_set_transform(Vector2.ZERO)
+func place_emblem():
+	var size=panel.size
+	emblem.size=Vector2.ONE*248.*minf(size.y/680.,size.x/960.)
+	emblem.position=Vector2(size.x*.5,size.y*.418)-emblem.size*.5
 
 func paint():
+	emblem.material.set_shader_parameter("seconds",elapsed)
 	var size=panel.size
 	var s=minf(size.y/680.,size.x/960.)
 	if s<=0.: return
@@ -138,16 +87,7 @@ func paint():
 		var radius=size.x*(.94+.013*i)
 		for side in [-1.,1.]:
 			var origin=Vector2(size.x*(.5+side*.43),size.y*1.025+size.x*.792)
-			panel.draw_arc(origin,radius,-2.41,-.72,90,Color("49877819"),1.1,true)
-	for i in 2:
-		var a=elapsed*.33+PI*i
-		panel.draw_arc(c,s*82.,a+.73,a+2.48,58,Color("518f8960"),1.1*s,true)
-		koi(c,a,s,jade if i==0 else brass)
-		for j in 3:
-			var u=fposmod(elapsed*.42+j*.33,1.)
-			var p=c+Vector2(34.-u*37.,50.+u*18.).rotated(a)*s
-			panel.draw_arc(p,(2.+2.*u)*s,0,TAU,20,Color(.18,.45,.43,.72*sin(u*PI)),s,true)
-	spring(c,s,brass)
+			panel.draw_arc(origin,radius,-2.41,-.72,90,Color("49877812"),1.1,true)
 	var begin=Vector2(c.x,size.y*.748)-Vector2.RIGHT*179.*s
 	var width=Vector2.RIGHT*358.*s
 	panel.draw_line(begin,begin+width,Color("c8d6c6"),2.*s,true)
