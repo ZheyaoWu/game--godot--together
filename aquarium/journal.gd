@@ -147,6 +147,8 @@ func show_tab(i):
 		update_stats()
 	else:
 		heading("血统档案    ·    编号永久保留，旧存档中未记录的亲本标为未知")
+		var in_batches={}
+		for fish in s.batch_fish: in_batches[fish.uid]=fish.batch_id
 		var keys=s.book.keys()
 		keys.reverse()
 		for uid in keys:
@@ -167,6 +169,7 @@ func show_tab(i):
 			for other in s.racks.values():
 				for e in other.owned+other.get("fry",[]):
 					if e.uid==uid: place="%d cm 缸"%shop.gear.LENGTH[int(other.tier)]
+			if uid in in_batches: place="批量检疫 · 第 %d 批"%in_batches[uid]
 			if uid in s.suite: place="繁殖缸"
 			line("%s     ·     第 %d 代     ·     %s     ·     %s"%[family.label(uid),a.gen,a.origin+" / "+a.get("fin","普通")+" · "+a.get("nature","未记录"),place],18,"246452")
 			if a.has("plumage"): line(preload("res://lineage.gd").label(a,shop.Models.SHAPE[shop.STOCK[int(a.id)][0]]),15)

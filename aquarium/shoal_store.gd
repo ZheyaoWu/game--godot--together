@@ -1,4 +1,7 @@
 extends RefCounted
+const BATCH=-9
+const MAX_ORDER=640
+const BATCH_LIMIT=12800
 const RIVER=-8
 # Space points are game units. A stable measured length controls swimming
 # room and mass adds filtration load. Never recalculate an old fish's size.
@@ -86,6 +89,7 @@ func grade(e):
 func records(src):
 	var s=shop.state
 	match src:
+		BATCH: return s.batch_fish
 		RIVER: return s.river.owned
 		MAIN: return s.owned.filter(func(e):return e.inside)
 		CHECK: return s.owned.filter(func(e):return not e.inside)
@@ -98,38 +102,106 @@ func records(src):
 func locked(e,src):
 	if src in [MAIN,RIVER] and (e.due>0 or e.uid in shop.state.suite or shop.family.busy(e.uid)): return "繁殖中"
 	if src==FRY and e.until>shop.now(): return "未成年"
-	if src==CHECK and e.until>shop.now(): return "检疫中"
+	if src in [CHECK,BATCH] and e.until>shop.now(): return "检疫中"
 	return ""
 
 func value(e,src):
 	return quote(shop,e,src==FRY).total
 
+func batch_space(group):
+	var free=BATCH_LIMIT-used(shop.state.batch_fish)
+	return "批量检疫池仅余 %d 点，请减少数量或先移走已检疫的鱼"%free if used(group)>free else ""
+
+func quarantine(group):
+	var s=shop.state
+	s.batch_serial+=1
+	var until=shop.now()+300
+	for e in group:
+		e.inside=false
+		e.until=until
+		e.batch_id=int(s.batch_serial)
+		s.batch_fish.append(e)
+
+# Quote and commit use the same future serials, so the displayed measurements
+# and the registered fish agree even for a mixed-sex order.
+func quote_order(id,elite,count,male,female):
+	var s=shop.state
+	var q={"group":[],"error":"","total":0,"males":0}
+	if shop.preview or shop.walking or shop.elapsed>=0 or shop.feeding.death_layer.visible:
+		q.error="请先结束当前操作"
+	elif id not in shop.market_ids() or (elite and id not in range(39,44)):
+		q.error="当前品种不可购买"
+	elif shop.page==1 and s.day!=shop.day_key():
+		q.error="每日商店已刷新，请重新选择"
+	elif not ((shop.page==0 and shop.level()>=shop.STOCK[id][1]) or (shop.page==1 and id in s.daily)):
+		q.error="请重新选择商品"
+	elif count<1 or count>MAX_ORDER:
+		q.error="购买数量须为 1 至 %d 尾"%MAX_ORDER
+	elif male<0 or female<0 or male+female==0:
+		q.error="请输入公母比例，两项不能同时为 0"
+	if q.error!="": return q
+	q.total=shop.STOCK[id][2]*(5 if elite else 1)*count
+	q.males=roundi(float(count)*male/(male+female))
+	# Distribute the sexes across the batch so partial transfers remain representative.
+	for i in count:
+		var is_female=roundi(float(i+1)*q.males/count)==roundi(float(i)*q.males/count)
+		var e={"uid":str(int(s.serial)+i+1),"id":id,"female":is_female}
+		if elite: e.elite=true
+		preload("res://measure.gd").ensure(e,shop.STOCK)
+		e.erase("uid")
+		q.group.append(e)
+	q.error=batch_space(q.group)
+	if s.coins<q.total: q.error="金币不足，还差 %d 金币"%(q.total-s.coins)
+	return q
+
+func buy_order(id,elite,count,male,female):
+	var q=quote_order(id,elite,count,male,female)
+	if q.error!="": return q.error
+	var s=shop.state
+	var old=s.duplicate(true)
+	for e in q.group: shop.family.register(e,"商店")
+	quarantine(q.group)
+	s.coins-=q.total
+	s.xp+=10*count
+	if not shop.family.persist(old): return shop.family.error
+	shop.soundscape.purchase()
+	shop.update_hint()
+	if shop.page==0: shop.update_unlocks()
+	return ""
+
 func check(src,ids,dest):
 	var s=shop.state
 	if shop.elapsed>=0 or shop.walking or shop.feeding.death_layer.visible: return "请先结束当前操作"
 	if ids.is_empty(): return "请勾选要处理的小鱼"
-	var matched=0
-	var needed=0
+	var group=[]
 	for e in records(src):
 		if not ids.has(e.uid): continue
-		matched+=1
-		if dest==RIVER: needed+=space(e)
-		if shop.needs_lid(e,dest): return shop.LID_NOTE
-		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择更大的缸"
+		group.append(e)
 		if dest==SALE and e.get("protected_sale",false): return "已锁定，请先解锁"
 		var why=locked(e,src)
 		if why!="" and not (src==CHECK and dest==SALE): return "#"+e.uid+" "+why+"，整批未移动"
-	if matched!=ids.size(): return "鱼只位置已改变，请重新选择"
+	if group.size()!=ids.size(): return "鱼只位置已改变，请重新选择"
 	if dest==SALE: return ""
+	return destination_problem(src,group,dest)
+
+func destination_problem(src,group,dest):
+	var s=shop.state
+	var matched=group.size()
+	if dest>=0 and dest not in s.order: return "请选择已有的鱼缸"
+	for e in group:
+		if shop.needs_lid(e,dest): return shop.LID_NOTE
+		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择更大的缸"
 	if src==STORE:
+		if dest==BATCH: return batch_space(group)
 		if dest!=CHECK: return "仓库鱼只须先检疫"
-		if not shop.med.fits_batch(records(src).filter(func(f):return ids.has(f.uid))): return "没有合适尺寸的检疫位，请扩容后再试"
+		if not shop.med.fits_batch(group): return "没有合适尺寸的检疫位，请扩容后再试"
 		if shop.quarantine_count()+matched>s.bays: return "检疫缸空位不足，整批未移动"
 		return ""
 	if dest==RIVER:
 		if not has_river(s): return "请先解锁洄游巨缸所在的住宅"
 		if src==RIVER: return "鱼只已在巨缸内"
 		if s.river.burden>=100: return "巨缸负担已满，请先换水"
+		var needed=used(group)
 		var free_river=maxi(0,RIVER_LIMIT-used(s.river.owned))
 		return "本批需 %d 点，巨缸仅余 %d 点，整批未移动"%[needed,free_river] if needed>free_river else ""
 	if dest==LOTUS:
@@ -158,8 +230,11 @@ func move(src,ids,dest):
 	for i in shop.previews: active[s.owned[i].uid]=shop.previews[i]
 	var selected=records(src).filter(func(e):return ids.has(e.uid))
 	var origin=s.owned if src in [MAIN,CHECK] else records(src)
+	if src==BATCH:
+		s.batch_fish=origin.filter(func(e):return not ids.has(e.uid))
 	for e in selected:
-		origin.erase(e)
+		if src==BATCH: e.erase("batch_id")
+		else: origin.erase(e)
 		if src==FRY: shop.family.growth(e)
 		if dest==SALE:
 			shop.clear_sold(e)
@@ -168,8 +243,9 @@ func move(src,ids,dest):
 		e.erase("bay_id")
 		e.erase("blue_at")
 		e.inside=dest>=0 or dest==RIVER
-		if src==CHECK and not e.get("admitted",false) and (dest>=0 or dest in [POND,LOTUS,RIVER]): s.xp+=15
+		if src in [CHECK,BATCH] and not e.get("admitted",false) and (dest>=0 or dest in [POND,LOTUS,RIVER]): s.xp+=15
 		if src in [MAIN,FRY] or dest>=0 or dest in [POND,LOTUS,RIVER]: e.admitted=true
+		if dest==BATCH: continue
 		if dest==STORE: s.holding.append(e)
 		elif dest==RIVER: s.river.owned.append(e)
 		elif dest==POND: s.outdoor.append(e)
@@ -179,6 +255,7 @@ func move(src,ids,dest):
 			s.owned.append(e)
 		elif dest==s.tier: s.owned.append(e)
 		else: s.racks[str(dest)].owned.append(e)
+	if dest==BATCH: quarantine(selected)
 	if not shop.family.persist(old): return shop.family.error
 	shop.previews={}
 	for i in s.owned.size():

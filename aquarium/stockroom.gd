@@ -14,6 +14,7 @@ var title=Label.new()
 var ponds=Button.new()
 var purchase=ConfirmationDialog.new()
 var expand=Button.new()
+var batches=Button.new()
 var transfer=Button.new()
 var store_button=Button.new()
 var confirm=ConfirmationDialog.new()
@@ -72,6 +73,7 @@ func _ready():
 	purchase.cancel_button_text="取消"
 	purchase.confirmed.connect(buy_pool)
 	shop.btn(shop.put(board,expand,630,69,358,40),"",upgrade)
+	shop.btn(shop.put(board,batches,806,69,182,40),"批量检疫",func(): shop.batches.manage(),true)
 	shop.put(board,list,19,120,972,345)
 	list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	list.add_child(grid)
@@ -148,7 +150,9 @@ func open(group=Stock.MAIN,draw_now=true):
 	species.select(0)
 	limit.select(0)
 	target.clear()
-	if src==Stock.STORE: add_target("先送检疫池",Stock.CHECK)
+	if src==Stock.STORE:
+		add_target("先送单尾检疫位",Stock.CHECK)
+		add_target("送批量检疫池",Stock.BATCH)
 	else:
 		for tier in shop.state.order:
 			if src==Stock.MAIN and tier==shop.state.tier: continue
@@ -305,13 +309,16 @@ func summary():
 	title.text="金币 %d  ·  仓库 %d/%d  ·  检疫 %d/%d"%[s.coins,s.holding.size(),db.capacity(),shop.quarantine_count(),s.bays]
 	ponds.visible=src in [Stock.POND,Stock.LOTUS]
 	ponds.text="切换到圆池" if src==Stock.LOTUS else ("切换到听荷池" if s.lotus_open else "解锁听荷池 %d"%Stock.LOTUS_PRICE)
-	if src==Stock.LOTUS: expand.text="听荷池 %d/%d"%[s.lotus_pool.size(),Stock.LOTUS_LIMIT]
+	batches.visible=src in [Stock.CHECK,Stock.STORE]
+	batches.text="批量检疫  ·  %d 尾"%s.batch_fish.size()
+	if batches.visible: expand.text="仓库 +25  ·  %d"%db.price()
+	elif src==Stock.LOTUS: expand.text="听荷池 %d/%d"%[s.lotus_pool.size(),Stock.LOTUS_LIMIT]
 	elif src==Stock.POND: expand.text="参观圆池 %d/%d"%[s.outdoor.size(),Stock.LIMIT]
 	else: expand.text="仓库扩容  +25 格  ·  %d 金币"%db.price()
 	# Apply the new label before resizing, so the warehouse price cannot set the pond button minimum.
-	expand.add_theme_font_size_override("font_size",16 if ponds.visible else 18)
+	expand.add_theme_font_size_override("font_size",15 if ponds.visible or batches.visible else 18)
 	ponds.add_theme_font_size_override("font_size",16)
-	expand.size.x=165 if ponds.visible else 358
+	expand.size.x=165 if ponds.visible or batches.visible else 358
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
 	if src in [Stock.CHECK,Stock.FRY] and target.selected>=0:
 		transfer.text="选缸放入" if target.get_selected_metadata()>=0 else ("移入巨缸" if target.get_selected_metadata()==Stock.RIVER else "移入鱼池")
@@ -469,7 +476,7 @@ func execute():
 	species.select(kind)
 	limit.select(rank)
 	render(scroll)
-	status.text="已处理 %d 尾"%count
+	status.text="已送入批量检疫池 %d 尾，点右上方「批量检疫」查看"%count if destination==Stock.BATCH else "已处理 %d 尾"%count
 
 var detail_scroll=0
 func size_detail(w,h):

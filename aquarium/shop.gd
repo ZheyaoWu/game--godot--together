@@ -109,14 +109,16 @@ var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
 const RiverLife=preload("res://river_life.gd")
-const COMMON=["river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+var batches
+var batch_button=Button.new()
+const COMMON=["batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
 func share_pools():
-	state.merge({"fry":[],"pools":0})
+	state.merge({"fry":[],"pools":0,"batch_fish":[],"batch_serial":0})
 	var known={}
-	for e in state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[])+state.get("river",{}).get("owned",[]):
+	for e in state.batch_fish+state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[])+state.get("river",{}).get("owned",[]):
 		if e.has("uid"): known[e.uid]=true
 	for rack in state.racks.values():
 		for e in rack.owned:
@@ -142,13 +144,14 @@ func tank_name():
 func snapshot(tier,display=false):
 	var result={}
 	for key in COMMON:
-		if key in state and key!="racks" and not (display and key=="river"): result[key]=state[key]
+		if key in state and key!="racks" and not (display and key in ["river","batch_fish"]): result[key]=state[key]
 	result.racks={}
 	var current=int(state.tier)
 	if tier==current:
 		if not display: return state.duplicate(true)
 		var local=state.duplicate()
 		local.erase("river")
+		local.erase("batch_fish")
 		local.racks={}
 		return local.duplicate(true)
 	result.merge(state.racks[str(tier)],true)
@@ -588,6 +591,7 @@ func _ready():
 	grid.add_theme_constant_override("v_separation",13)
 	put(board,notice,15,470,900,45)
 	caption(put(board,shop_footer,14,520,902,32),"新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。",16,"806c52")
+	btn(put(board,batch_button,494,517,198,43),"批量检疫",func(): batches.manage())
 	btn(put(board,sill_button,332,517,266,43),"主缸盆栽与日光",open_sill,true)
 	btn(put(board,equip_btn,704,517,201,43),"野采装备室",open_outfit,true)
 	if staged: await get_tree().process_frame
@@ -617,6 +621,8 @@ func _ready():
 		gear.message_end=now()+8
 	storage=preload("res://stockroom.gd").new()
 	add_child(storage)
+	batches=preload("res://batch_pool.gd").new()
+	add_child(batches)
 	if staged: await get_tree().process_frame
 	if staged: add_child(soundscape)
 	creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
@@ -859,6 +865,7 @@ func refresh():
 	update_hint()
 
 func update_hint():
+	batch_button.text="批量检疫  ·  %d 尾"%state.batch_fish.size()
 	if TranslationServer.get_locale() not in ["zh_CN","zh_TW"]:
 		caption(hint,"Lv. %d   ·   XP %d/50      "%[level(),int(state.xp)%50]+hud.get_node("Totals").text,16)
 		return
@@ -962,9 +969,12 @@ func show_page(p,msg=""):
 	shop_footer.visible=p<5
 	shop_footer.text="点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
 	if p==4: shop_footer.text="选择窗外风景   ·   切换后回到房间欣赏"
-	if p in [0,1]: shop_footer.text="点击鱼图欣赏游姿   ·   右键旋转   ·   新鱼需检疫 5 分钟"
+	batch_button.visible=p in [0,1]
+	if batch_button.visible:
+		shop_footer.size.x=470
+		shop_footer.text="点鱼图看游姿   ·   批量购鱼独立检疫 5 分钟"
 	for i in 8: paint(tabs[i],i==p)
-	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
+	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="单尾检疫位已满，可选择批量购买，使用独立检疫池。"
 	elif msg=="" and p in [0,1,2] and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
 	elif msg=="" and p in [0,1] and main_full(): msg="主缸已满，仍可购鱼。检疫结束后可继续暂养。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
@@ -1064,9 +1074,13 @@ func card(id,index):
 				var popup=preload("res://fish_inspector.gd").new()
 				panel.add_child(popup)
 				popup.inspect(self,art.palette,art.female))
-			b.size.x=118
-			btn(b,tr("公鱼  %d 金币")%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
-			var mother=btn(put(panel,Button.new(),142,112,118,42),tr("母鱼  %d 金币")%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)
+			b.position.x=7
+			b.size.x=87
+			btn(b,tr("公鱼 %d")%item[2],func(): buy(id,false,panel.get_meta("royal",false)),true)
+			var mother=btn(put(panel,Button.new(),97,112,87,42),tr("母鱼 %d")%item[2],func(): buy(id,true,panel.get_meta("royal",false)),true)
+			var bulk=btn(put(panel,Button.new(),187,112,84,42),"批量购买",func(): batches.order(id,panel.get_meta("royal",false)))
+			for button in [b,mother,bulk]:
+				button.add_theme_font_size_override("font_size",15)
 			if id in range(39,44):
 				var pick=put(panel,Button.new(),6,31,63,29)
 				paint(pick,false)
@@ -1081,7 +1095,7 @@ func card(id,index):
 					art.render()
 					for button in [b,mother]:
 						var sex_f=button==mother
-						button.text=("母" if sex_f else "公")+(" · 精英 " if on else "鱼  ")+str(item[2]*(5 if on else 1))
+						button.text=("母" if sex_f else "公")+("★ " if on else "鱼 ")+str(item[2]*(5 if on else 1))
 				)
 			mother.mouse_entered.connect(art.preview.bind(true))
 			mother.mouse_exited.connect(art.preview.bind(false))
@@ -1115,7 +1129,7 @@ func buy(id,female=false,royal=false):
 		notice.text="缺少合适尺寸的空缸，请到检疫区扩容"
 		return
 	if quarantine_count()>=state.bays:
-		notice.text="检疫池已满，请先腾出检疫位或扩容。"
+		notice.text="单尾检疫位已满，可选择批量购买，使用独立检疫池。"
 		return
 	if state.coins<item[2]:
 		notice.text="金币不足"

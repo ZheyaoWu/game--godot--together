@@ -52,7 +52,7 @@ func init(host):
 	var mom=null
 	var dad=null
 	var migrated=false
-	for e in s.owned+s.fry+s.get("holding",[])+s.outdoor+s.lotus_pool+s.river.owned:
+	for e in s.owned+s.fry+s.batch_fish+s.get("holding",[])+s.outdoor+s.lotus_pool+s.river.owned:
 		if not e.has("nature") or (int(e.id) in Line.DRAGONS and not e.get("plumage",{}).has("metal")): migrated=true
 		register(e)
 		if not e.inside or not s.owned.has(e): continue
