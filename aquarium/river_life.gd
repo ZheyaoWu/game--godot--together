@@ -36,7 +36,7 @@ static func tick(shop,playtime):
 	Feed.recover_tank(r,stamp,func(at): retime(shop,at))
 	Gear.settle_water(r,stamp)
 	Gear.age_tank(r,dt,stamp)
-	Gear.filter_water(r,dt,r.owned.size(),.155*(1.+.22*(Stock.RIVER_LIMIT-3)))
+	Gear.filter_water(r,dt,48.*Stock.used(r.owned)/Stock.RIVER_LIMIT,1.69)
 	var air=Climate.room(s)
 	var passive=lerpf(r.temp,air.air,1.-exp(-dt/720.))
 	r.temp=Climate.regulate(r,r.temp,passive,air.rh,dt,720.)
@@ -59,11 +59,13 @@ static func tick(shop,playtime):
 		else: males.append(e)
 	males.shuffle()
 	females.shuffle()
-	while males and females and s.fry.size()+fam.reserved()+2<=fam.capacity():
+	var free=fam.capacity()-s.fry.size()-fam.reserved() if males and females else 0
+	while males and females and free>=2:
 		var dad=males.pop_back()
 		var mom=females.pop_back()
 		if not fam.compatible(dad.uid,mom.uid): continue
 		if not old: old=s.duplicate(true)
+		free-=2
 		var rank=maxi(shop.STOCK[int(dad.id)][3],shop.STOCK[int(mom.id)][3])
 		mom.span=roundi([180,360,720,900][rank]/r.fish_rate)
 		mom.due=stamp+mom.span

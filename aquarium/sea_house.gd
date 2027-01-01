@@ -93,6 +93,16 @@ func build(host,x,start,end,top,bay,main):
 		host.lantern(x-.5,bay.y+5.3)
 	# A horizontal shadow gap marks the slab. The two wings have different setbacks.
 	var lip=[-6.6,-8.4,-7.7,-9.2,-10.3,-8.,-9.][style] if main else [-3.65,-5.6,-6.8,-4.2,-5.3,-4.2,-5.8][style]
+	if main:
+		# The actual mezzanine now sits inside the envelope.
+		part(6,lip*.5,top-.48,mid,-lip+.24,.34,length+.36,OAK)
+		part(7,lip*.5,top+.13,mid,-lip+.53,.88,length+.58,LIME)
+		part(4,lip-.31,top+.54,mid,.17,.14,length+.68,COPPER)
+		part(7,-.92,15.73,mid,1.83,1.62,length+.18,LIME)
+		part(6,-1.24,14.81,mid,1.31,.22,length+.22,WOOD)
+		for j in ceili(length/6.):
+			part(6,-.51,(top+16.6)*.5,start+2.+j*6.,.81,top-16.6,.29,OAK)
+		return
 	var deck=top+.74
 	part(6,lip*.5,top-.53,mid,-lip+.2,.26,length+.45,OAK)
 	part(7,lip*.5,top+.04,mid,-lip+.71,1.03,length+.66,LIME)

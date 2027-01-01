@@ -165,7 +165,7 @@ func open(group=Stock.MAIN,draw_now=true):
 	tabs[5].visible=Stock.has_river(shop.state)
 	shop.paint(tabs[5],src==Stock.RIVER)
 	if tabs[5].visible and src not in [Stock.RIVER,Stock.STORE]:
-		add_target("洄游巨缸 · 余 %d"%(Stock.RIVER_LIMIT-shop.state.river.owned.size()),Stock.RIVER)
+		add_target("洄游巨缸 · 余 %d 点"%maxi(0,Stock.RIVER_LIMIT-Stock.used(shop.state.river.owned)),Stock.RIVER)
 		if shop.room_return.get("river",false): target.select(target.item_count-1)
 	transfer.disabled=target.item_count==0
 	transfer.text="送检疫池" if src==Stock.STORE else ("转缸" if src==Stock.MAIN else "一键入缸")
@@ -211,6 +211,7 @@ func render(scroll=0):
 		n.queue_free()
 	boxes.clear()
 	shown.clear()
+	drawn.clear()
 	sparkles.clear()
 	var entries=db.records(src).duplicate()
 	if picks: entries.sort_custom(func(a,b):return picks.has(a.uid) and not picks.has(b.uid))
@@ -219,8 +220,46 @@ func render(scroll=0):
 		var grade=db.grade(e)
 		if limit.selected>0 and grade>=limit.selected: continue
 		shown.append(e)
+		var pad=Control.new()
+		pad.custom_minimum_size=Vector2(181,156)
+		grid.add_child(pad)
+	visible_row=-1
+	fill_rows(scroll)
+	if shown.is_empty():
+		var empty=Label.new()
+		grid.add_child(empty)
+		empty.custom_minimum_size=Vector2(930,280)
+		shop.caption(empty,"这里还没有小鱼。可从主缸、检疫池或育苗区送入仓库。" if src==Stock.STORE else "没有符合条件的小鱼",18)
+	update_labels()
+	summary()
+	restore.call_deferred(scroll)
+
+var visible_row=-1
+var drawn={}
+
+func fill_rows(scroll):
+	var first=maxi(0,floori(scroll/166.)-1) if shown.size()>40 else 0
+	if first==visible_row: return
+	visible_row=first
+	var start=first*5
+	var end=mini(shown.size(),start+30 if shown.size()>40 else 40)
+	for n in drawn.keys():
+		if n>=start and n<end: continue
+		var e=drawn[n]
+		boxes.erase(e.uid)
+		var old=grid.get_child(n).get_child(0)
+		old.get_parent().remove_child(old)
+		old.queue_free()
+		drawn.erase(n)
+	sparkles=sparkles.filter(func(g):return is_instance_valid(g) and g.is_inside_tree())
+	for n in range(start,end):
+		if drawn.has(n): continue
+		var e=shown[n]
+		drawn[n]=e
+		var grade=db.grade(e)
 		var cell=Panel.new()
-		grid.add_child(cell)
+		grid.get_child(n).add_child(cell)
+		cell.size=Vector2(181,156)
 		cell.custom_minimum_size=Vector2(181,156)
 		var style=shop.style("fff0cf" if e.get("elite",false) else "ffedf9" if grade==5 else "f4f9ee","da9036" if e.get("elite",false) else Stock.EDGE[grade],13)
 		style.set_border_width_all(3)
@@ -243,14 +282,7 @@ func render(scroll=0):
 		tick.button_pressed=picks.has(e.uid)
 		tick.toggled.connect(mark.bind(e.uid))
 		boxes[e.uid]=[tick,state_label]
-	if shown.is_empty():
-		var empty=Label.new()
-		grid.add_child(empty)
-		empty.custom_minimum_size=Vector2(930,280)
-		shop.caption(empty,"这里还没有小鱼。可从主缸、检疫池或育苗区送入仓库。" if src==Stock.STORE else "没有符合条件的小鱼",18)
 	update_labels()
-	summary()
-	restore.call_deferred(scroll)
 
 func restore(scroll):
 	await get_tree().process_frame
@@ -258,6 +290,7 @@ func restore(scroll):
 
 func update_labels():
 	for e in shown:
+		if not boxes.has(e.uid): continue
 		var why=db.locked(e,src)
 		var label=boxes[e.uid][1]
 		label.add_theme_color_override("font_color",Color("577159"))
@@ -282,6 +315,10 @@ func summary():
 	status.text="筛选 %d 尾  ·  已勾选 %d 尾    |    点卡片看详情，未勾选时按筛选结果整批处理"%[shown.size(),picks.size()]
 	if src in [Stock.CHECK,Stock.FRY] and target.selected>=0:
 		transfer.text="选缸放入" if target.get_selected_metadata()>=0 else ("移入巨缸" if target.get_selected_metadata()==Stock.RIVER else "移入鱼池")
+	if src==Stock.RIVER: status.text="洄游巨缸  %d 尾  ·  空间 %d / %d 点  ·  已选 %d 尾"%[s.river.owned.size(),Stock.used(s.river.owned),Stock.RIVER_LIMIT,picks.size()]
+	if target.selected>=0 and target.get_selected_metadata()==Stock.RIVER:
+		var batch=shown.filter(func(e): return picks.has(e.uid) if picks else db.locked(e,src)=="")
+		status.text="按体长和体重计算空间  ·  %s %d 尾  ·  需要 %d 点"%["已选" if picks else "全部可转",batch.size(),Stock.used(batch)]
 	transfer.disabled=target.selected<0
 	if not transfer.disabled and target.get_selected_metadata()<0:
 		for e in shown:
@@ -312,12 +349,16 @@ func protect(on):
 	status.text="已锁定，出售时将跳过" if on else "已解锁"
 
 func clear_all():
-	for pair in boxes.values(): pair[0].button_pressed=false
+	for pair in boxes.values(): pair[0].set_pressed_no_signal(false)
 	picks.clear()
 	summary()
 
 func select_all():
-	for e in shown: boxes[e.uid][0].button_pressed=db.locked(e,src)=="" and not e.get("protected_sale",false)
+	picks.clear()
+	for e in shown:
+		if db.locked(e,src)=="" and not e.get("protected_sale",false): picks[e.uid]=true
+	for uid in boxes: boxes[uid][0].set_pressed_no_signal(picks.has(uid))
+	summary()
 
 var garden
 func upgrade():
@@ -381,7 +422,8 @@ func request(dest):
 		return
 	destination=dest
 	if dest==Stock.SALE:
-		for e in shown: boxes[e.uid][0].button_pressed=ids.has(e.uid)
+		picks=ids.duplicate()
+		for uid in boxes: boxes[uid][0].set_pressed_no_signal(picks.has(uid))
 	pending=ids.keys()
 	var label="出售" if dest==Stock.SALE else ("送入仓库" if dest==Stock.STORE else "移入"+target.text.get_slice(" · ",0))
 	confirm.title=label
@@ -524,7 +566,7 @@ func show_detail(e):
 	if e.has("plumage"):
 		shop.btn(shop.put(detail,Button.new(),365,54,106,38),"选育家谱",ancestry.bind(e.uid,e),true)
 		desc+="\n"+preload("res://lineage.gd").label(e,shop.Models.SHAPE[shop.STOCK[int(e.id)][0]])
-	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e),15 if e.has("plumage") else 17)
+	shop.caption(shop.put(detail,Label.new(),10,196,468,122),desc+"\n"+preload("res://measure.gd").label(e)+("   ·   巨缸 %d 点"%Stock.space(e) if Stock.has_river(shop.state) else ""),15 if e.has("plumage") else 17)
 	shop.btn(shop.put(detail,Button.new(),22,327,120,46),"返回",hide_detail)
 	shop.btn(shop.put(detail,Button.new(),155,327,143,46),"水族日记",read_diary.bind(e.uid))
 	shop.btn(shop.put(detail,Button.new(),311,327,155,46),"取消勾选" if picks.has(e.uid) else "勾选本鱼",pick_one.bind(e.uid),true)
@@ -541,7 +583,8 @@ func hide_detail():
 	restore.call_deferred(detail_scroll)
 
 func pick_one(uid):
-	boxes[uid][0].button_pressed=not picks.has(uid)
+	if boxes.has(uid): boxes[uid][0].button_pressed=not picks.has(uid)
+	else: mark(not picks.has(uid),uid)
 	hide_detail()
 
 func read_diary(uid):
@@ -635,6 +678,7 @@ func _process(_dt):
 		guide.text="点击或拖网选鱼  ·  再点放回    |    已捞 %d 尾    %s"%[picks.size(),shop.family.label(uid) if uid else ""]
 		overlay.queue_redraw()
 	if not shade.visible: return
+	fill_rows(list.scroll_vertical)
 	for gem in sparkles: gem.modulate.a=.62+.38*sin(Time.get_ticks_msec()*.005)
 	if last!=shop.now():
 		last=shop.now()
@@ -712,8 +756,8 @@ func choose_home(source,ids,batch=false):
 		b.disabled=why!=""
 		b.tooltip_text=why
 		shop.caption(shop.put(b,Label.new(),4,12,265,40),"洄游   /   淡水巨缸",20)
-		shop.caption(shop.put(b,Label.new(),4,66,265,32),"建筑内置   ·   常设缸盖",16)
-		shop.caption(shop.put(b,Label.new(),4,109,265,32),"余 %d 位  ·  负担 %d%%"%[Stock.RIVER_LIMIT-shop.state.river.owned.size(),shop.state.river.burden],16)
+		shop.caption(shop.put(b,Label.new(),4,66,265,32),"本批需要 %d 点"%Stock.used(db.records(source).filter(func(e):return ids.has(e.uid))),16)
+		shop.caption(shop.put(b,Label.new(),4,109,265,32),"余 %d 点  ·  负担 %d%%"%[maxi(0,Stock.RIVER_LIMIT-Stock.used(shop.state.river.owned)),shop.state.river.burden],16)
 		var note=shop.caption(shop.put(b,Label.new(),5,162,263,40),why if why else "放入巨缸",15,"ae4124" if why else "28683e")
 		note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.pressed.connect(move_home.bind(source,ids,Stock.RIVER,batch))
@@ -728,7 +772,9 @@ func move_home(source,ids,tier,batch):
 	if batch:
 		for i in target.item_count:
 			if target.get_item_metadata(i)==tier: target.select(i)
-		for uid in ids: boxes[uid][0].button_pressed=true
+		for uid in ids:
+			picks[uid]=true
+			if boxes.has(uid): boxes[uid][0].set_pressed_no_signal(true)
 		request(tier)
 		return
 	var result=db.move(source,ids,tier)

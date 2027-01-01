@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "ground_detail.gdshaderinc"
 varying vec3 p;
 varying float slope;
 #include "littoral.gdshaderinc"
@@ -33,6 +34,13 @@ void fragment(){
 	float base_light=.8+.17*smoothstep(.11,.76,patch);
 	vec3 ground=mix(scrub,stone*(.72+.28*bank),exposed)*base_light;
 	ALBEDO=mix(ground,COLOR.rgb*vec3(.93,.95,.99)*(1.+variation)*(1.-.41*wet),sand);
+	vec2 tide=vec2(q.x+.27*q.y,q.y-.21*q.x);
+	float ridgeline=tide.y*6.4+field(tide*.56)*5.1+sin(tide.x*1.3);
+	float ripple=cos(ridgeline)*.042*(1.-smoothstep(.10,.6,length(fwidth(q))));
+	vec3 coast=ALBEDO*(1.+ripple+.3*grit_layer(tide*13.)+.36*grit_layer(tide*42.));
+	coast=litter(coast,tide*2.3,.14,vec3(.31,.221,.141),false);
+	coast=litter(coast,q*4.9,.095,vec3(.8,.737,.56),false);
+	ALBEDO=mix(ALBEDO,coast,sand);
 	ROUGHNESS=.88-.49*wet;
 	vec3 n=faceforward(NORMAL,-VIEW,NORMAL);
 	NORMAL=crag_normal(n,VERTEX,mix(mix(.028*heath+.009*grit,h*1.49,exposed),.063*ridges+.004*grit+.0015*macro*grain,sand));

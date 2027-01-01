@@ -1,11 +1,12 @@
 extends "res://pond_bar.gd"
 
 const Prefs=preload("res://preferences.gd")
-const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_R,KEY_C,KEY_M,KEY_F10,KEY_V,KEY_B,KEY_H]
+const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_R,KEY_C,KEY_M,KEY_F10,KEY_V,KEY_U,KEY_I,KEY_O,KEY_B,KEY_H]
 var keys=[]
 var keys_used=[]
 var key_labels=[]
 var near_window
+var manage_here=Button.new()
 var hint_key=KEY_F1
 var hint_off=false
 var return_to_look=false
@@ -21,6 +22,15 @@ func setup(host):
 	resized.connect(func(): near_window.position=Vector2((size.x-520.)*.5,size.y-117.))
 	outline(near_window)
 	near_window.hide()
+	shop.btn(manage_here,"",func(): go("ward_list" if area()==2 else "fry_list"),true)
+	add_child(manage_here)
+	manage_here.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	manage_here.offset_left=-158
+	manage_here.offset_right=158
+	manage_here.offset_top=-119
+	manage_here.offset_bottom=-73
+	manage_here.focus_mode=Control.FOCUS_NONE
+	manage_here.hide()
 	hint_off=get_node("/root/Preferences").option("window_hint_off",false)
 	make_page()
 
@@ -38,12 +48,17 @@ func make_page():
 	var window=["window","管理鱼池" if context==1 else ("关窗" if room.opened else "开窗"),room.toggle_window]
 	var drape=["drape","开帘" if room.shop.state.quiet_view else "静赏合帘",room.drapes.toggle]
 	var settings=["gear","设置",get_node("/root/Preferences").toggle]
+	var vista=["vista","窗景",go.bind("views")]
+	var store=["bag","商店",go.bind("store")]
+	var study=["steps","二楼书房",room.visit_study]
 	var tanks=["选缸观赏"]
 	if room.river: tanks.append(["tank","洄游巨缸",room.river.open])
 	for tier in shop.state.order:
 		tanks.append(["fish","%d cm"%shop.gear.LENGTH[tier],room.look.bind(tier)])
-	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",drape,["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings,drape],["选择鱼缸",expand])
+	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",vista,study,drape,["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings,drape,store,vista,study],["选择鱼缸",expand])
 	var primary=[{0:tank[1],9:drape[1]},{5:window[1],1:yard[1]},{2:ward[1],0:tank[1]},{3:fry[1],0:tank[1]}]
+	primary[context][10]="商店"
+	primary[context][11]="窗景"
 	caption_actions(primary[context])
 	install_keys()
 
@@ -71,6 +86,14 @@ func _process(dt):
 		return
 	if (context!=area() or room.focus!=room.get_meta("panel_focus")) and not menu.visible: make_page()
 	if keys_used!=Prefs.keys.values(): install_keys()
+	manage_here.visible=context in [2,3] and not menu.visible and not closed
+	if manage_here.visible:
+		var key=OS.get_keycode_string(keys[context])
+		manage_here.text="%s  ·  %s     |    Alt 点击批量管理"%[key,"管理检疫" if context==2 else "管理育苗"]
+	elif context==0 and not room.orbit and not menu.visible and not closed:
+		var stairs=room.suite
+		if room.feet.y>20. or Vector2(room.feet.x-stairs.right+6.,room.feet.z-stairs.first).length()<9.:
+			near_window.text="双击图鉴左右两侧切换雌雄 / 品系    ·    %s 回楼下"%OS.get_keycode_string(keys[12]) if room.feet.y>20. else "沿亮灯踏步上楼    ·    %s 直达二楼书房"%OS.get_keycode_string(keys[12])
 	var aiming=room.following and not room.orbit and not menu.visible and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	for lab in key_labels: lab.visible=aiming
 	# The bench keeps the player further from the window along its centre.
@@ -82,6 +105,9 @@ func _process(dt):
 	if near_window.visible:
 		near_window.text=OS.get_keycode_string(keys[5])+("   关窗" if room.opened else "   开窗")+"   ·   "+OS.get_keycode_string(keys[9])+("   开帘" if room.shop.state.quiet_view else "   静赏合帘")+"     ·     "+OS.get_keycode_string(hint_key)+"   隐藏提示"
 		near_window.modulate.a=window_fade*(.76+.24*cos(Time.get_ticks_msec()*.0029))
+	if context==0 and not room.orbit and not menu.visible and not closed and (room.feet.y>20. or Vector2(room.feet.x-room.suite.right+6.,room.feet.z-room.suite.first).length()<9.):
+		near_window.show()
+		near_window.modulate.a=1.
 	if room.river and not menu.visible and area()==0 and room.river.hit(room.cam.position,-room.cam.basis.z,38.):
 		near_window.show()
 		near_window.modulate.a=1.

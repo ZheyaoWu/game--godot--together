@@ -190,7 +190,7 @@ func lane(z):
 # side of its centre. Only the camera and pelvis follow the eased grade.
 const STEPS=44
 const RUN=2.4
-const DROP=47.72/STEPS
+const DROP=47.56/STEPS
 const START=34.
 const END=START+RUN*STEPS
 func step_at(z):
@@ -212,7 +212,7 @@ func allowed(p):
 	var widen=smoothstep(END,147.,p.z)
 	return p.z<170. and absf(p.x+61.)<5.3+29.*widen
 func floor_height(p):
-	return grade(p.z)-dip(p.x,p.z)
+	return grade(p.z)-.16*smoothstep(END+2.2,END+2.65,p.z)-dip(p.x,p.z)
 func ground(p):
 	if p.z<START: return "deck"
 	if p.z<=END: return "stairs"
@@ -238,7 +238,7 @@ func land(x,z):
 	var beach_y=-52.8-dip(x,z)-15.*smoothstep(170.,189.,z+sin(x*.25)*2.8)
 	var stone=.52*sin(x*.91+z*.27)+.38*sin(1.85*z-.52*x)+.64*cos(x*.43+z*.17)
 	trail+=stone*smoothstep(6.4,12.,d)
-	var path_y=lerpf(trail,beach_y,smoothstep(END,END+1.82,z))
+	var path_y=lerpf(trail,beach_y,smoothstep(END-.2,END+1.98,z))
 	var width=lerpf(19.,42.,smoothstep(118.,143.,z))
 	var strength=(1.-smoothstep(width,width+29.,d))*smoothstep(28.5,30.7,z)
 	strength*=1.-smoothstep(-30.,-13.,x)
@@ -480,11 +480,11 @@ func path():
 		board(a,b,y-.32,.92,width-.34,"5c412d")
 		board(a,b+.099,y,.33,width,["936641","976946","876044","957054","a4764c"][j%5])
 		board(b+.098,b+.148,y-.025,.205,width-.024,"b8895d")
-		board(b-.29,b-.23,y+.008,.027,width-.17,"604332")
+		board(b-.29,b-.23,y+.036,.054,width-.17,"604332")
 		for side in [-1.,1.]:
 			for t in [.22,.81]:
 				var at=lerpf(a,b,t)
-				piece(Vector3(lane(at)+side*4.96,y+.004,at),Vector3(.128,.035,.128),"493c32",Vector3.ZERO,true)
+				piece(Vector3(lane(at)+side*4.96,y+.026,at),Vector3(.128,.035,.128),"493c32",Vector3.ZERO,true)
 			var q=Vector3(lane(z)+side*5.79,y,z)
 			if j<STEPS:
 				var toe=Vector3(lane(z+RUN)+side*5.79,level(j+1),z+RUN)
@@ -570,7 +570,7 @@ func prepare_sea(extent,back,wing_end):
 	pools.prepare(self)
 
 func build(a):
-	var dims={"style":int(a.shop.state.finish),"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
+	var dims={"city":int(a.shop.state.vista)==1,"style":int(a.shop.state.finish),"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
 		"right_edge":a.right_edge,"length":a.brood.length,"top":11.+a.gallery.taller,
 		"center":a.COURT_CENTER,"half":a.court.DECK*a.UNIT,"lift":a.GATE_RISE}
 	await preload("res://scene_work.gd").run(a,architecture.bind(dims))
@@ -590,6 +590,23 @@ func architecture(a):
 		var half=a.half
 		base(c.x-half.x,-11.1,c.z-1.+s*(half.y-1.),c.z+1.+s*(half.y-1.))
 		base(c.x-1.+s*(half.x-1.),c.x+1.+s*(half.x-1.),c.z-half.y+2.,c.z+half.y-2.)
+	if a.city:
+		# Continuous podium below both the terrace and projecting wings.
+		var west=a.center.x-a.half.x
+		var south=a.center.z-a.half.y
+		var north=a.center.z+a.half.y
+		for rect in [Rect2(west,south,-11.-west,north-south),Rect2(-11.,-8.,a.right_edge+11.,a.back+8.),Rect2(a.right_edge,-8.,a.length,24.),Rect2(left,a.back,a.ward_half*2.,40.)]:
+			var c=rect.get_center()
+			piece(Vector3(c.x,-79.,c.y),Vector3(rect.size.x-.05,147.5,rect.size.y-.05),"454d56")
+			for j in 18:
+				var y=-8.1-j*7.8
+				piece(Vector3(c.x,y,c.y),Vector3(rect.size.x+.28,.63,rect.size.y+.28),"747671")
+				for side in [-1.,1.]:
+					piece(Vector3(c.x,y-3.8,c.y+side*rect.size.y*.5),Vector3(rect.size.x-.34,5.82,.125),"344651")
+		for k in ceili((a.back+8.)/6.):
+			var z=-5.+6.*k
+			piece(Vector3(-11.15,-75.,z),Vector3(.76,138.,.55),"898980")
+		piece(Vector3(-11.27,-5.34,(a.back-8.)*.5),Vector3(.84,.48,a.back+8.),"51493c")
 	facade(-11.,-8.,a.back,a.top,true,a.lift)
 	facade(left,a.back,rear,a.ward_top,false)
 	veranda(a)

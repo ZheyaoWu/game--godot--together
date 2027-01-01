@@ -29,9 +29,9 @@ const ITEMS=[
 	["月白 · 龟背竹",86,5.6,5.6,7.3,0,"f0e4cd","a68464"],
 	["青釉 · 斑叶竹芋",68,4.6,4.6,4.9,0,"53958c","e5c489"],
 	["陶土 · 四季柠檬",126,6.,6.,9.3,0,"ca7551","f8d4a0"],
-	["雾银 · 120 底柜",0,12.6,6.,5.,450,"79868f","333e49"],
-	["曜石 · 180 底柜",0,18.6,7.5,5.,980,"394758","192128"],
-	["云白 · 250 底柜",0,25.6,9.5,5.,2100,"dce4e6","637078"],
+	["雾银 · 120 底柜",390,12.6,6.,5.,450,"79868f","333e49"],
+	["曜石 · 180 底柜",635,18.6,7.5,5.,980,"394758","192128"],
+	["云白 · 250 底柜",960,25.6,9.5,5.,2100,"dce4e6","637078"],
 	["砂陶 · 金边虎尾兰",38,2.7,2.7,5.,0,"c5714b","e6ca91"],
 	["青瓷 · 羽纹竹芋",46,3.7,3.7,4.3,0,"68aba0","e6ca91"],
 	["月白 · 花叶绿萝",36,3.1,3.1,3.,0,"ecdec1","e6ca91"],
@@ -135,7 +135,7 @@ const RACK=[10,11]
 const WALL=[16,17]
 const HANG=[12,13,14,38,39,40]
 static func listings():
-	return range(29,ITEMS.size())+range(8,19)+range(6)+range(23,26)
+	return range(29,ITEMS.size())+range(8,19)+range(6)+range(23,29)
 const HEIGHTS=[1.,5.9,10.8]
 const LIMITS=[180,110]
 var level=0
@@ -153,20 +153,30 @@ var start_y=0.
 static func catalog(host):
 	host.notice.text="在模型上按住右键拖动，旋转查看  ·  购买后在鱼缸房间点「布置」"
 	for i in listings():
-		var v=ITEMS[i]
-		var caption="承重 %d kg"%v[5] if v[5] else ("落地 · 随风摆叶" if i>=29 and i<=40 else "落地")
-		if i in RACK: caption="每层 %d kg · 总计 %d kg"%[LIMITS[i-10],v[5]]
-		elif i in HANG: caption="天花板 · 随风摆叶" if i>=38 else "天花板"
-		elif i in WALL: caption="背墙"
 		var p=Panel.new()
 		host.grid.add_child(p)
 		p.custom_minimum_size=Vector2(278,263)
-		p.add_theme_stylebox_override("panel",host.style("f1f5e8","9db995",15))
-		host.caption(host.put(p,Label.new(),3,4,272,30),v[0],18)
-		var view=host.put(p,preload("res://showroom.gd").new(),5,34,268,132)
-		view.display(i,v)
-		host.caption(host.put(p,Label.new(),3,166,272,43),"%s\n%s   ·   已购 %d"%[dimensions(i),caption,host.state.furnishings.count(i)],14)
-		host.btn(host.put(p,Button.new(),13,212,252,40),"购买   %d 金币"%v[1],purchase.bind(host,i),true)
+		furniture_card(host,p,i)
+
+static func furniture_card(host,p,i):
+	var scroll=host.grid.get_parent()
+	await host.get_tree().process_frame
+	while is_instance_valid(p) and p.is_inside_tree():
+		if not p.is_visible_in_tree() or not scroll.get_global_rect().grow(200.).intersects(p.get_global_rect()):
+			await host.get_tree().create_timer(.12).timeout
+		else: break
+	if not is_instance_valid(p) or not p.is_inside_tree(): return
+	var v=ITEMS[i]
+	var caption="承重 %d kg"%v[5] if v[5] else ("落地 · 随风摆叶" if i>=29 and i<=40 else "落地")
+	if i in RACK: caption="每层 %d kg · 总计 %d kg"%[LIMITS[i-10],v[5]]
+	elif i in HANG: caption="天花板 · 随风摆叶" if i>=38 else "天花板"
+	elif i in WALL: caption="背墙"
+	p.add_theme_stylebox_override("panel",host.style("f1f5e8","9db995",15))
+	host.caption(host.put(p,Label.new(),3,4,272,30),v[0],18)
+	var view=host.put(p,preload("res://showroom.gd").new(),5,34,268,132)
+	view.display(i,v)
+	host.caption(host.put(p,Label.new(),3,166,272,43),"%s\n%s   ·   已购 %d"%[dimensions(i),caption,host.state.furnishings.count(i)],14)
+	host.btn(host.put(p,Button.new(),13,212,252,40),"购买   %d 金币"%v[1],purchase.bind(host,i),true)
 
 static func purchase(host,i):
 	var s=host.state
@@ -181,24 +191,117 @@ static func purchase(host,i):
 		return
 	var idx=listings().find(i)
 	if host.page==7 and idx>=0:
-		var desc=host.grid.get_child(idx).get_child(2)
+		host.update_hint()
+		host.grid.set_meta("version",[TranslationServer.get_locale(),null,s.furnishings.duplicate()])
+		var card=host.grid.get_child(idx)
+		if card.get_child_count()<3:
+			host.notice.text="已购买 "+ITEMS[i][0]+"，请回房间布置"
+			return
+		var desc=card.get_child(2)
 		desc.text=desc.text.replace("已购 %d"%(s.furnishings.count(i)-1),"已购 %d"%s.furnishings.count(i))
 	host.notice.text="已购买 "+ITEMS[i][0]+"，进入鱼缸房间 → 布置，选择家具放下。"
+
+const Plan=preload("res://home_plan.gd")
+
+static func stand_kind(s,id):
+	if id=="B": return 6
+	if id=="X": return 7
+	if id.begins_with("D"): return 22+int(id.substr(1,1))
+	if id.begins_with("F") and id!="Frame":
+		var idx=int(id.substr(1))
+		if idx>=0 and idx<s.furnishings.size(): return int(s.furnishings[idx])
+	return {"Coffee":20,"Seat":19,"Light":21,"Frame":16,"Rug":22}.get(id,-1)
+
+static func outline_for(kind,pose):
+	var poly=PackedVector2Array()
+	var v=ITEMS[kind]
+	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		poly.append(Vector2(pose[0],pose[1])+(corner*Vector2(v[2],v[3])*.5).rotated(-deg_to_rad(pose[2])))
+	return poly
+
+static func clear_site(s,d,id,pose):
+	var poly=outline_for(stand_kind(s,id),pose)
+	for other in d:
+		if other==id or other.begins_with("T") or other=="Rug": continue
+		var kind=stand_kind(s,other)
+		if kind<0 or kind in WALL: continue
+		if Geometry2D.intersect_polygons(poly,outline_for(kind,d[other])).size(): return false
+	return true
+
+static func locate(s,d,tier,sizes):
+	var preferred=Plan.preferred(int(s.finish),tier)
+	var best=[]
+	var score=INF
+	for desk in d:
+		var kind=stand_kind(s,desk)
+		if kind<0 or not ITEMS[kind][5]: continue
+		for slot in (3 if desk=="B" or kind in RACK else 1):
+			if fit(tier,desk,kind,slot,d,sizes)!="": continue
+			if preferred==[desk,slot]: return preferred
+			# Fill the smallest compatible stand first. Keep broad cabinets free.
+			var cost=9.6 if desk=="B" else ITEMS[kind][2]
+			if cost<score:
+				best=[desk,slot]
+				score=cost
+	return best
+
+static func plan(s,sizes):
+	var style=int(s.finish)
+	var key=Plan.key(s)
+	var d=s.layouts[key].duplicate(true) if key in s.layouts else Plan.template(s)
+	d.merge({"B":Plan.TABLES[style].duplicate()})
+	# Recognise the old factory angles, leaving custom edits alone.
+	for id in ["B","X"]:
+		if not id in d: continue
+		var old=Plan.OLD_TABLES[style] if id=="B" else Plan.OLD_WINGS[style]
+		var straight=Plan.TABLES[style] if id=="B" else Plan.WINGS[style]
+		if d[id]==old and clear_site(s,d,id,straight): d[id]=straight.duplicate()
+	# Existing tanks must remain usable when visiting a different home or
+	# migrating an old layout. This fallback never runs for a prospective sale.
+	var tiers=s.order.duplicate()
+	tiers.sort()
+	tiers.reverse()
+	for tier in tiers:
+		var id="T"+str(int(tier))
+		if id in d and d.has(d[id][0]): continue
+		var berth=locate(s,d,int(tier),sizes)
+		if not berth:
+			var extra=maxi(3,tier)
+			for j in range(extra,7):
+				var desk=Plan.preferred(style,j)[0]
+				if d.has(desk): continue
+				var pose=Plan.stand(style,j)
+				for x in range(0,100):
+					var p=[pose[0] if x==0 else 12.+x,pose[1],0.]
+					if clear_site(s,d,desk,p):
+						d[desk]=p
+						berth=[desk,0]
+						break
+				if berth: break
+		if not berth:
+			# A stored layout may have every large cabinet reassigned. On
+			# entry only, supply an extra stand in the clear window strip.
+			var desk="D"+str(maxi(4,tier))+"_"+str(tier)
+			var pose=Plan.stand(style,maxi(4,tier))
+			for z in [pose[1],15.,21.]:
+				for x in range(13,102):
+					var p=[float(x),z,0.]
+					if clear_site(s,d,desk,p):
+						d[desk]=p
+						berth=[desk,0]
+						break
+				if berth: break
+		if berth: d[id]=berth
+	return d
 
 func setup(host):
 	hide()
 	room=host
 	shop=room.shop
 	vista=preload("res://home_plan.gd").key(shop.state)
-	if shop.state.layouts.has(vista):
-		data=shop.state.layouts[vista].duplicate(true)
-	else:
-		data=preload("res://home_plan.gd").template(shop.state)
-	for id in ["B","X"]:
-		if id=="X" and room.tanks.size()<4: continue
-		kinds[id]=6 if id=="B" else 7
-		var extra=preload("res://home_plan.gd").WINGS[int(shop.state.finish)]
-		data.merge({id:[14.,0.,0.] if id=="B" else extra.duplicate()})
+	data=plan(shop.state,shop.gear.SIZE)
+	for id in data:
+		if id in ["B","X"] or id.begins_with("D"): kinds[id]=stand_kind(shop.state,id)
 	if room.coast:
 		for id in room.coast.movable:
 			var n=room.coast.movable[id]
@@ -216,28 +319,8 @@ func setup(host):
 	# Wall anchors are derived from the room even for pre-expansion saves.
 	for id in kinds:
 		if kinds[id] in WALL and id in data: data[id][1]=wall_z(kinds[id])
-	if data.has("X") and valid("X"):
-		# A fourth tank widens the room. Leave prior placements untouched.
-		for z in range(0,13):
-			data.X=[43.,float(z),0.]
-			if not valid("X"): break
 	for k in room.tanks:
-		var id="T"+str(k)
-		if k>=4:
-			var stand="D"+str(k)
-			kinds[stand]=22+k
-			var style=int(shop.state.finish)
-			var lane=[1.2,4.6,2.25,5.4,2.4,4.,3.][style]
-			data.merge({stand:[room.bases[k],lane,0.],id:[stand,0]})
-			data[id][1]=int(data[id][1])
-			continue
-		var index=shop.state.order.filter(func(t):return t<4).find(k)
-		data.merge({id:["B" if index<3 else "X",index%3]})
-		data[id][1]=int(data[id][1])
-		if conflict(id):
-			for slot in 3:
-				data[id]=["B",slot]
-				if not conflict(id): break
+		data["T"+str(k)][1]=int(data["T"+str(k)][1])
 	for id in kinds:
 		if id in data and not nodes.has(id): model(id)
 	apply()
@@ -343,37 +426,30 @@ func apply():
 	update_wall()
 	queue_redraw()
 
-func conflict(id):
-	for k in room.tanks:
-		var other="T"+str(k)
-		if other!=id and data.has(other) and data[other][0]==data[id][0] and int(data[other][1])==int(data[id][1]): return "这个位置已有鱼缸"
-	return ""
-
 func support(id,desk):
-	var k=int(id.substr(1))
-	var v=ITEMS[kinds[desk]]
+	return fit(int(id.substr(1)),desk,kinds[desk],data[id][1],data,shop.gear.SIZE)
+
+static func fit(k,desk,kind,slot,layout,sizes):
+	var v=ITEMS[kind]
 	if not v[5]: return "请选择桌子或水族柜"
-	var dims=shop.gear.SIZE[k].split("×")
-	if float(dims[0])>v[2]*10 or float(dims[1])>v[3]*10: return "桌面太小，鱼缸底部必须完整受托"
-	if kinds[desk] in RACK:
-		var slot=data[id][1]
+	var dims=sizes[k].split("×")
+	var width=9.6 if desk=="B" else v[2]
+	if float(dims[0])>width*10 or float(dims[1])>v[3]*10: return "桌面太小，鱼缸底部必须完整受托"
+	if kind in RACK:
 		var clear=HEIGHTS[slot+1]-.44-HEIGHTS[slot] if slot<2 else 15.9-HEIGHTS[slot]
 		if float(dims[0])>10.*(v[2]-.84) or float(dims[1])>10.*(v[3]-.78): return "缸底超过架内可用面积"
 		if float(dims[2])*.1+.4>clear: return "层高不足，需预留设备净空"
-		if MASS[k]>LIMITS[kinds[desk]-10]: return "超过本层承重 %d kg"%LIMITS[kinds[desk]-10]
+		if MASS[k]>LIMITS[kind-10]: return "超过本层承重 %d kg"%LIMITS[kind-10]
 	var kg=MASS[k]
-	for t in room.tanks:
-		var other="T"+str(t)
-		if other!=id and data[other][0]==desk: kg+=MASS[t]
+	for id in layout:
+		if not id.begins_with("T") or id=="T"+str(k) or layout[id][0]!=desk: continue
+		if int(layout[id][1])==int(slot): return "这个位置已有鱼缸"
+		kg+=MASS[int(id.substr(1))]
 	if kg>v[5]: return "满载约 %d kg，超过承重 %d kg"%[kg,v[5]]
-	return conflict(id)
+	return ""
 
 func corners(id):
-	var v=ITEMS[kinds[id]]
-	var poly=PackedVector2Array()
-	for q in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
-		poly.append(point(id)+(q*Vector2(v[2],v[3])*.5).rotated(-angle(id)))
-	return poly
+	return outline_for(kinds[id],data[id])
 
 func valid(id):
 	if id.begins_with("T"): return support(id,data[id][0])
@@ -390,9 +466,9 @@ func valid(id):
 		if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.y<room.corner+.64: return "请避开转角墙面"
 		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>room.back_z()-(.09 if i in WALL else .8): return "请留在房间内，避开窗台与墙壁"
 
-	if room.annex.is_inside_tree() and i not in HANG and id!="Rug" and data[id]!=original.get(id):
+	if room.annex.is_inside_tree() and i not in HANG and id!="Rug" and (data[id]!=original.get(id) or ITEMS[i][5]>0):
 		var x=room.annex.opening
-		for path in [Rect2(x-5.35,room.back_z()-4.,10.7,4.2),Rect2(-11.,4.2,5.,7.6),Rect2(room.extent+6.,8.,5.,6.9)]:
+		for path in [Rect2(x-5.35,room.back_z()-4.,10.7,4.2),Rect2(-11.,4.2,12.,7.6),Rect2(room.extent+6.,8.,5.,6.9)]:
 			var passage=PackedVector2Array([path.position,Vector2(path.end.x,path.position.y),path.end,Vector2(path.position.x,path.end.y)])
 			if not Geometry2D.intersect_polygons(poly,passage).is_empty(): return "请留出房门通道"
 	for other in kinds:
@@ -529,6 +605,8 @@ func choose(id):
 				var label=ITEMS[i][0]+(" #"+str(int(desk.substr(1))+1) if desk.begins_with("F") else "")
 				if i in RACK: label+=" · "+["下层","中层","上层"][slot]
 				if desk=="B": label+=" · "+["左","中","右"][slot]
+				for tier in 7:
+					if Plan.preferred(int(shop.state.finish),tier)==[desk,slot]: label+=" · 预留 %d cm"%shop.gear.LENGTH[tier]
 				popup.add_item(label)
 				popup.set_item_metadata(popup.item_count-1,[desk,slot])
 	elif kinds[id] in HANG and not ceiling_visible: toggle_overhead()

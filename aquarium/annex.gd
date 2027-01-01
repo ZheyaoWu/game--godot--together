@@ -229,7 +229,7 @@ func build_nursery():
 		sign_at(Vector3(right_edge+side*.13,4.49,z-7.98),side*PI*.5,"育苗室" if side<0 else "鱼缸房间")
 	box(Vector3(right_edge,8.59+BROOD_RISE,z),Vector3(.72,.38,9.56),"785033")
 	if gallery.suite:
-		sign_at(Vector3(right_edge-.33,5.49,gallery.suite.first-1.01),-PI*.5,"二层书房")
+		sign_at(Vector3(gallery.suite.right-.58,5.49,gallery.suite.first+1.39),-PI*.5,"二层书房")
 		sign_at(Vector3(gallery.suite.left+19.,33.24,gallery.suite.edge+7.55),PI,"观鱼书房")
 	add_child(brood)
 	brood.position=Vector3(right_edge,-5.1,0)

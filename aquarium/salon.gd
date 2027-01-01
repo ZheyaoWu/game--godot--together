@@ -170,6 +170,7 @@ func install_plan(i,reset):
 	next.layouts=s.layouts.duplicate()
 	next.movable_views=s.movable_views.duplicate()
 	next.playtime=room.sky_time.playtime
+	next.saved_at=shop.now()
 	next.finish=i
 	if i not in s.finishes:
 		var price=Plan.WORK[i]+Plan.extra_cost(s,i,room.editor.ITEMS)
@@ -183,7 +184,7 @@ func install_plan(i,reset):
 	if not shop.write_state(next):
 		credit.text="保存失败，金币和房间保持原样"
 		return
-	for field in ["finish","finishes","furnishings","layouts","movable_views","playtime","coins"]:
+	for field in ["finish","finishes","furnishings","layouts","movable_views","playtime","saved_at","coins"]:
 		s[field]=next[field]
 	room.locked=true
 	panel.hide()

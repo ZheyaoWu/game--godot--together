@@ -5,6 +5,7 @@ uniform float gold;
 uniform float rain;
 uniform float quiet;
 uniform float sun_x;
+#include "ground_detail.gdshaderinc"
 uniform bool asphalt=false;
 #include "res://district.gdshaderinc"
 varying flat vec4 info;
@@ -59,6 +60,7 @@ void fragment(){
 		float patches=hash(floor(g*vec2(.27,.48)));
 		float wheel=1.-smoothstep(.06,.28,abs(abs(edge-.79)-.304));
 		base=vec3(.077,.087,.097)*(.96+.072*patches+fine*(.33*(grit-.5)-.12*wheel));
+		base*=1.+.28*grit_layer(g*5.6)+.49*grit_layer(g*23.);
 		float along=grid.x<grid.y?g.y:g.x;
 		float lane=1.-smoothstep(.022,.033+aa,abs(edge-1.49));
 		float line=1.-smoothstep(.02,.037+aa,edge);
@@ -77,6 +79,7 @@ void fragment(){
 		float joint=smoothstep(.46,.499,max(seam.x,seam.y));
 		float strip=step(d,.144);
 		base=mix(vec3(.283,.274,.25)*(.9+.19*hash(floor(f))-.43*fine*joint),vec3(.51,.478,.414),strip);
+		base*=1.+.21*grit_layer(g*9.)+.35*grit_layer(g*32.);
 		base*=.62+.38*smoothstep(.12,.36,d)+strip*.23;
 		base*=1.-.27*fine*step(.946,fract(2.7*(g.x+g.y)))*strip;
 	}else if(kind==2.){

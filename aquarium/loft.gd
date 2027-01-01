@@ -86,9 +86,12 @@ var edge
 var left
 var first
 
-func layout(r,rear):
-	right=r
-	left=r-WIDTH
+var has_river=true
+
+func layout(r,rear,style=4):
+	has_river=style==4
+	right=r if has_river else r-6.-preload("res://home_plan.gd").CORNER[style]
+	left=right-WIDTH
 	edge=rear-DEPTH
 	first=edge-RUN*STEPS
 	START=first-.5*RUN
@@ -115,7 +118,7 @@ func river_base():
 	return Rect2(c.x-12.,c.z-18.,24.,36.)
 
 func allowed(p):
-	if river_base().grow(1.).has_point(Vector2(p.x,p.z)): return false
+	if has_river and river_base().grow(1.).has_point(Vector2(p.x,p.z)): return false
 	var x=p.x-left
 	var z=p.z-edge
 	if on_run(p): return true
@@ -130,13 +133,16 @@ func allowed(p):
 		if z>10.2 and x<7.35: return false
 		if z>14.99 and x>34. and x<47.: return false
 		return true
+	if not has_river and absf(p.x-right)<1.2 and p.z>=first-.5: return false
 	if x>43.85 and x<WIDTH+1. and z>=-STEPS*RUN and z<1.: return false
 	for u in [1.,26.,44.8]:
 		if absf(x-u)<1.9 and absf(z-1.1)<1.95: return false
 	return true
 
 func footprints(high):
-	var areas=[river_base(),Rect2(right-13.,first-5.,13.,edge-first+6.)]
+	var areas=[Rect2(right-13.,first-5.,14.,edge-first+6.)]
+	if has_river: areas.append(river_base())
+	else: areas.append(Rect2(right-.6,edge,1.2,DEPTH))
 	if high: areas.append(Rect2(left,edge,WIDTH,DEPTH))
 	for u in [1.,26.,44.8]:
 		areas.append(Rect2(left+u-1.,edge,2.,2.16))
@@ -152,6 +158,12 @@ func stairs(s,top):
 	var timber=s.palette[1]
 	var gold=s.palette[4]
 	var mid=right-6.
+	if not has_river:
+		var length=DEPTH+RUN*STEPS
+		s.box(Vector3(right+.1,(top+FLOOR)*.5,first+length*.5),Vector3(.42,top-FLOOR,length),s.palette[3])
+		for j in 12:
+			s.box(Vector3(right+.35,7.3,first+2.+j*4.7),Vector3(.11,24.8,.15),gold)
+		s.box(Vector3(right+.39,18.,first+length*.5),Vector3(.15,.12,length),"ffdeae",true)
 	var plane=Vector3(left+28.,LEVEL,edge+11.)
 	s.box(plane-Vector3.UP*1.23,Vector3(WIDTH,2.28,DEPTH),timber)
 	for i in 22:
@@ -172,7 +184,7 @@ func stairs(s,top):
 	# Open stringers flank solid nosings, each with a recessed step light.
 	for k in STEPS:
 		var p=Vector3(mid,level(k+1),first+(k+.5)*RUN)
-		s.box(p-Vector3.UP*.23,Vector3(9.45,.46,RUN+.12),"aa7652")
+		s.box(p-Vector3.UP*.23,Vector3(9.45,.46,RUN-.014),["b78960","d3b793","a97b4f","835737","aa7652","304662","254239"][s.index])
 		s.box(p-Vector3.UP*.76,Vector3(9.25,.84,RUN),timber)
 		s.box(p+Vector3(0,-.49,-RUN*.5-.01),Vector3(8.45,.063,.068),"ffd796",true)
 		for side in [-1.,1.]:
@@ -263,9 +275,9 @@ func stairs(s,top):
 		var extra=axis*(1.27 if seat.x<10. else 5.52)
 		s.box(c+Vector3.UP*.921,Vector3(4.6,1.84,4.61)+extra,timber)
 		s.box(c+Vector3.UP*2.,Vector3(4.91,.41,4.92)+extra,gold)
-		s.piece(3,c+Vector3.UP*2.41,Vector3(5.75,1.43,5.75)+extra*1.25,"384c63")
+		s.piece(3,c+Vector3.UP*2.41,Vector3(5.75,1.43,5.75)+extra*1.25,s.palette[3])
 		for i in [-1.,0.,1.]:
-			s.piece(3,c+back*1.89+axis*i*(1.87 if seat.x<10. else 3.42)+Vector3.UP*3.53,Vector3(1.76,4.09,1.76)+axis*3.26,"394f68")
+			s.piece(3,c+back*1.89+axis*i*(1.87 if seat.x<10. else 3.42)+Vector3.UP*3.53,Vector3(1.76,4.09,1.76)+axis*3.26,s.palette[1])
 	for x in [6.,22.,41.]:
 		var anchor=base+Vector3(x,14.39,13.9)
 		s.piece(9,anchor+Vector3.UP*(h-14.39)*.5,Vector3(.069,h-14.39,.069),gold)

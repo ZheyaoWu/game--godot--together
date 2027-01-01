@@ -2,6 +2,7 @@ extends RefCounted
 const FILTERS=["挂壁过滤","静音外置桶","大流量底滤"]
 const LIGHTS=["标准水草灯","晨昏定时灯","全光谱调光灯"]
 
+static var built_frame=-1
 static func insert(gear,panel):
 	var title=panel.get_meta("product","")
 	var id=gear.FIT.find(title)
@@ -23,6 +24,17 @@ static func insert(gear,panel):
 	var backing=gear.shop.put(panel,Panel.new(),12,40,254,87)
 	backing.add_theme_stylebox_override("panel",gear.shop.style("d7ece2","bed8c9",10))
 	backing.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	# Let the scroll container lay out its cards before allocating 3D previews.
+	var scroll=panel.get_parent().get_parent()
+	await gear.get_tree().process_frame
+	while is_instance_valid(panel) and panel.is_inside_tree() and is_instance_valid(gear) and gear.is_inside_tree():
+		if not panel.is_visible_in_tree() or not scroll.get_global_rect().grow(72.).intersects(backing.get_global_rect()):
+			await gear.get_tree().create_timer(.15).timeout
+		elif built_frame==Engine.get_process_frames():
+			await gear.get_tree().process_frame
+		else: break
+	if not is_instance_valid(panel) or not panel.is_inside_tree() or not is_instance_valid(gear) or not gear.is_inside_tree(): return
+	built_frame=Engine.get_process_frames()
 	var view=SubViewport.new()
 	view.size=Vector2i(504,168)
 	view.transparent_bg=true

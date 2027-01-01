@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "ground_detail.gdshaderinc"
 uniform float day;
 uniform float gold;
 uniform float rain;
@@ -52,6 +53,12 @@ void fragment(){
 		float light=smoothstep(.23,.72,grain(p.xz*.037));
 		col*=.49+.42*grass+.42*light;
 		col=mix(col,col*vec3(.67,.95,1.13),.36*patch);
+		vec2 stalk=vec2(p.x+.36*p.z,p.z-.24*p.x);
+		float tuft=grit_layer(stalk*vec2(13.,3.1));
+		float stem=grit_layer(stalk*vec2(39.,7.4));
+		col*=1.+.56*tuft+.53*stem+.23*grit_layer(p.xz*29.);
+		col=litter(col,p.xz*1.8,.18,vec3(.25,.24,.054),true);
+		col*=1.-.19*rain;
 	}else if(grove && leaf>.5){
 		float back=pow(max(0.,1.-abs(dot(normalize(n),normalize(CAMERA_POSITION_WORLD-p)))),3.);
 		float vein=(1.-smoothstep(.025,.09,abs(UV.x)))*step(.001,UV.y);

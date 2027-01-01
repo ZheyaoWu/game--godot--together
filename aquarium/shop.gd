@@ -139,13 +139,18 @@ func share_pools():
 func tank_name():
 	return str(state.order.find(int(state.tier))+1)+" 号缸"
 
-func snapshot(tier):
+func snapshot(tier,display=false):
 	var result={}
 	for key in COMMON:
-		if key in state and key!="racks": result[key]=state[key]
+		if key in state and key!="racks" and not (display and key=="river"): result[key]=state[key]
 	result.racks={}
 	var current=int(state.tier)
-	if tier==current: return state.duplicate(true)
+	if tier==current:
+		if not display: return state.duplicate(true)
+		var local=state.duplicate()
+		local.erase("river")
+		local.racks={}
+		return local.duplicate(true)
 	result.merge(state.racks[str(tier)],true)
 	result=result.duplicate(true)
 	result.owned.append_array(state.owned.filter(func(e):return not e.inside).duplicate(true))
@@ -252,11 +257,12 @@ var room_return={}
 var gallery_cache
 var room_key
 func gallery_key():
-	var keys=[state.river.owned,state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
+	var keys=[med.layout,state.get("sill",{}),state.order,state.vista,state.furnishings,state.layouts,state.wards,state.pools,state.outdoor,state.fry,state.get("finish",0)]
 	for k in state.order:
 		var d=state if k==int(state.tier) else state.racks[str(k)]
 		keys.append([photos.signature(d),d.get("programs"),d.get("extras"),d.get("light_size"),d.get("filter_size"),d.get("layout")])
 		for e in d.owned:
+			if not e.inside: continue
 			keys.append([e.uid,e.inside,e.get("slot"),e.get("colors"),e.get("plumage"),e.get("cm")])
 	return hash(JSON.stringify(keys))
 
@@ -278,6 +284,7 @@ func enter_room(focus=-1):
 	var selected=focus if focus in state.order else room_return.get("focus",int(state.tier))
 	if selected not in state.order: selected=int(state.tier)
 	if is_instance_valid(gallery_cache):
+		med.assign()
 		if room_key==gallery_key():
 			gallery_cache.resume(selected)
 			return
@@ -849,6 +856,9 @@ func refresh():
 	if viewing: hud.text=(tr("检疫池")+"    %d/%d    ·    "+tr("金币")+" %d")%[quarantine_count(),state.bays,state.coins]
 	if nursery: hud.text=(tr("育苗区")+"   %d/%d   ·   "+tr("金币")+" %d")%[state.fry.size(),family.capacity(),state.coins]
 	tick_breeding()
+	update_hint()
+
+func update_hint():
 	if TranslationServer.get_locale() not in ["zh_CN","zh_TW"]:
 		caption(hint,"Lv. %d   ·   XP %d/50      "%[level(),int(state.xp)%50]+hud.get_node("Totals").text,16)
 		return
@@ -862,37 +872,122 @@ func open_outfit():
 	modal.hide()
 	add_child(preload("res://field_kit.gd").new())
 
+var scroll_positions={}
+var cached_grids={}
+var active_catalog=-1
+var switch_id=0
+
+func remember_scroll():
+	if active_catalog>=0:
+		scroll_positions[active_catalog]=grid.get_parent().scroll_vertical
+
+func restore_scroll(id,p):
+	await get_tree().process_frame
+	if switch_id==id and page==p:
+		grid.get_parent().scroll_vertical=scroll_positions.get(p,0)
+
+# Keep built product models while the equipment configuration is unchanged.
+# Live readings (temperature and water level) are refreshed separately.
+func equipment_version():
+	var fields=[state.order,Climate.tank_lamp(state),gear.available()>=.001,state.burden>0]
+	for key in ["tier","blue","stored","devices","extras","sands","media","wet","lid","wand","ato",
+			"daily_feed","heat_on","cool_fan","chiller","back_removed","hide_gear","concealed",
+			"filter_size","light_size","filter_type","lamp_type","programs","timer","sunrise","sunset",
+			"diffuser","gas_rate","gas_auto"]:
+		fields.append(state.get(key))
+	return fields.duplicate(true)
+
+func select_catalog(p):
+	var sc=grid.get_parent()
+	var key=p if p in [0,1,3,4,5,7] else -1
+	if not cached_grids: cached_grids[-1]=grid
+	if not cached_grids.has(key):
+		var next=GridContainer.new()
+		next.add_theme_constant_override("h_separation",14)
+		next.add_theme_constant_override("v_separation",13)
+		sc.add_child(next)
+		cached_grids[key]=next
+	grid.hide()
+	grid=cached_grids[key]
+	grid.show()
+	active_catalog=p
+	var stamp=[TranslationServer.get_locale(),state.daily.duplicate() if p==1 else null,state.furnishings.duplicate() if p==7 else null]
+	if p==3: stamp.append(equipment_version())
+	if p==4: stamp.append([state.vista,state.views.duplicate(),state.cloud_seed])
+	if p==5: stamp.append([state.food.duplicate(),state.sprinkles.duplicate()])
+	if key!=-1 and grid.get_meta("version",[])==stamp:
+		if p==0: update_unlocks()
+		return true
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+	grid.set_meta("version",stamp)
+	return false
+
+func update_unlocks():
+	if grid.get_meta("level",-1)==level(): return
+	grid.set_meta("level",level())
+	for panel in grid.get_children():
+		var id=panel.get_meta("stock_id",-1)
+		if id<0 or panel.get_meta("locked",false)==(level()<STOCK[id][1]): continue
+		var pos=panel.get_index()
+		grid.remove_child(panel)
+		panel.queue_free()
+		card(id,id)
+		grid.move_child(grid.get_child(-1),pos)
+
 func show_page(p,msg=""):
 	if p==2 and storage!=null:
 		storage.open()
 		return
+	remember_scroll()
+	switch_id+=1
 	selling=-1
 	page=p
 	modal.visible = p>=0
 	hud.visible = p<0
 	icons.visible = p<0
-	refresh()
-	action.visible = action.visible and p<0
-	for child in grid.get_children():
-		grid.remove_child(child)
-		child.queue_free()
 	if p<0:
+		active_catalog=-1
+		refresh()
 		if room_return and not viewing: return_to_room.call_deferred()
 		return
+	update_hint()
+	action.hide()
+	var reused=select_catalog(p)
+	restore_scroll.call_deferred(switch_id,p)
 	sill_button.visible=p==7 and not viewing and not walking
 	equip_btn.visible=p in [0,1,3,8]
 	shop_footer.size.x=666 if equip_btn.visible else 902
 	shop_footer.visible=p<5
 	shop_footer.text="点击设备图放大   ·   右键拖动旋转   ·   滚轮缩放" if p==3 else "新鱼检疫 5 分钟，不占主缸位置。期满可继续暂养，有空位时手动移入主缸。"
+	if p==4: shop_footer.text="选择窗外风景   ·   切换后回到房间欣赏"
 	if p in [0,1]: shop_footer.text="点击鱼图欣赏游姿   ·   右键旋转   ·   新鱼需检疫 5 分钟"
 	for i in 8: paint(tabs[i],i==p)
 	if msg=="" and p in [0,1] and quarantine_count()>=state.bays: msg="检疫池已满，请先腾出检疫位或扩容。"
-	elif msg=="" and p!=3 and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
+	elif msg=="" and p in [0,1,2] and not state.wet: msg="可先购买并检疫，移入主缸前请注水。"
 	elif msg=="" and p in [0,1] and main_full(): msg="主缸已满，仍可购鱼。检疫结束后可继续暂养。"
 	elif msg=="" and p==2 and state.owned.is_empty(): msg="仓库里还没有鱼，去商店挑选第一条吧。"
 	elif msg=="" and p==1: msg="今日特选不受等级限制，每个品系可重复购买。"
 	caption(notice,msg,17,"955124")
 	grid.columns=2 if p==8 else 3
+	if p==3:
+		notice.text=tr("当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格")%gear.LENGTH[int(state.tier)] if msg=="" else msg
+		notice.text+="    ·    "+tr("成长与繁育")+" ×%.2f"%state.fish_rate
+		if reused:
+			gear.water_status()
+			gear.update_thermal()
+		else:
+			med.offer()
+			gear.cards()
+		return
+	if reused:
+		if p==4: notice.text=msg if msg else "每款 500 金币，永久解锁。已购窗景可免费切换。"
+		if p==5:
+			notice.text=msg
+			feeding.describe()
+		if p==7: notice.text="右键拖动旋转家具   ·   购买后到房间布置"
+		return
 	if p==8:
 		preload("res://creek_log.gd").atlas(self)
 		return
@@ -901,35 +996,35 @@ func show_page(p,msg=""):
 		return
 	if p==6:
 		hatch.cards()
-		grid.get_parent().scroll_vertical=0
 		return
 	if p==5:
 		feeding.cards(msg)
-		grid.get_parent().scroll_vertical=0
 		return
 	if p==4:
 		window_cards(msg)
-		return
-	if p==3:
-
-		notice.text=tr("当前主缸 %d cm   ·   向下滚动查看探测设备与新缸规格")%gear.LENGTH[int(state.tier)] if msg=="" else msg
-		notice.text+="    ·    "+tr("成长与繁育")+" ×%.2f"%state.fish_rate
-		med.offer()
-		gear.cards()
-		grid.get_parent().scroll_vertical=0
 		return
 	var ids = [market_ids(),state.daily,range(state.owned.size())][p]
 	for key in ids:
 		var id = int(state.owned[key].id) if p==2 else int(key)
 		card(id,int(key))
-	grid.get_parent().scroll_vertical = 0
 
 func card(id,index):
 	var item = family.palette(state.owned[index]) if page==2 else family.palette({"id":id})
 	var locked = page==0 and level()<item[1]
 	var panel = Panel.new()
 	panel.custom_minimum_size = Vector2(278,166)
+	panel.set_meta("stock_id",id)
+	panel.set_meta("locked",locked)
 	grid.add_child(panel)
+	if page==0:
+		# Keep a stable grid extent, but only build controls near the visible rows.
+		var list=grid.get_parent()
+		await get_tree().process_frame
+		while is_instance_valid(panel) and panel.is_inside_tree():
+			if not panel.is_visible_in_tree() or not list.get_global_rect().grow(182.).intersects(panel.get_global_rect()):
+				await get_tree().create_timer(.10).timeout
+			else: break
+		if not is_instance_valid(panel) or not panel.is_inside_tree(): return
 	var frame = style("eaeeee" if locked else "f4ffdf","acb4b2" if locked else "98d56b",18)
 	frame.border_width_bottom = 5
 	panel.add_theme_stylebox_override("panel",frame)
@@ -1027,18 +1122,21 @@ func buy(id,female=false,royal=false):
 		return
 	state.coins-=item[2]
 	state.xp+=10
-	var prior=state.duplicate(true)
+	var serial=state.serial
 	state.owned.append({"id":id,"until":now()+300,"inside":false,"female":female})
 	if royal: state.owned.back().elite=true
 	family.register(state.owned.back(),"商店")
 	if not save_game():
-		state=prior
+		state.book.erase(state.owned.pop_back().uid)
+		state.serial=serial
 		state.coins+=item[2]
 		state.xp-=10
 		notice.text="无法保存，本次购买已取消。"
 		return
 	soundscape.purchase()
-	show_page(page,Models.title(item[0])+"已送入检疫池，关闭商店后点击「检疫池」查看。")
+	update_hint()
+	if page==0: update_unlocks()
+	notice.text=Models.title(item[0])+"已送检疫  ·  检疫位 %d / %d  ·  余 %d 金币"%[quarantine_count(),state.bays,state.coins]
 
 const LID_NOTE="雷龙喜欢跳缸，请先在目标缸的设备页安装磁吸防跳网"
 func needs_lid(e,dest):
@@ -1346,7 +1444,6 @@ const VIEWS=["晴空","城市景","海景","森林景"]
 const VIEW_PRICE=500
 func window_cards(msg):
 	notice.text=msg if msg else "每款 500 金币，永久解锁。已购窗景可免费切换。"
-	grid.get_parent().scroll_vertical=0
 	for id in [1,2,3,0]:
 		var active=state.vista==id
 		var owned=id in state.views

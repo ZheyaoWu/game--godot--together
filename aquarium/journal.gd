@@ -93,7 +93,17 @@ func more_notes():
 		elif not text.begins_with("#"): line(text)
 	previous_notes=previous_notes.slice(mini(15,previous_notes.size()))
 
+var tab_scroll={}
+var scroll_version=0
+
+func return_scroll(id,y):
+	await get_tree().process_frame
+	if scroll_version==id and shade.visible: scroll.scroll_vertical=y
+
 func show_tab(i):
+	if shade.visible: tab_scroll[mode]=scroll.scroll_vertical
+	scroll_version+=1
+	return_scroll.call_deferred(scroll_version,tab_scroll.get(i,0))
 	if i!=3 or not shade.visible: confirming=false
 	mode=i
 	shade.show()

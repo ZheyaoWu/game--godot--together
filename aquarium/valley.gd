@@ -67,6 +67,17 @@ static func build(view,half):
 		view.piece(grass,root,Vector3(1.6,h,1.6),hue.srgb_to_linear(),pose)
 		if i%6==1 and sin(x*.32-z*.22)>.21:
 			view.piece(petals,root+Vector3.UP*h*.68,Vector3.ONE*.48,Color("ffd15e" if i%4==1 else "fff3d5").srgb_to_linear(),pose)
+	# Low tussocks along the window line, outside the house and terrace.
+	for i in (2500 if view.quiet else 6800):
+		var x=rng.randf_range(-89.,161.)
+		var z=rng.randf_range(-40.,-9.7)
+		if view.terrace or (x>deck_l and x<deck_r and z> -25.): continue
+		if not view.forest and absf(x-Hills.trail(-z))<3.4: continue
+		var cluster=.5+.27*sin(.61*x+.27*z)+.21*cos(.32*x-.57*z)
+		var y=Hills.level(x,z,view.forest)
+		var hue=Color("294e25" if view.forest else "586e27").lerp(Color("a6ab49"),rng.randf()*.68)
+		var pose=Basis(Vector3.UP,TAU*rng.randf())
+		view.piece(grass,Vector3(x,y-.085,z),Vector3(1.6,.36+1.36*cluster,1.6),hue.srgb_to_linear(),pose)
 	var green=view.material(preload("res://landscape.gdshader"))
 	green.set_shader_parameter("meadow",true)
 	view.batch(Hills.spray(7),green,grass)

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "ground_detail.gdshaderinc"
 uniform float day;
 uniform float gold;
 uniform float rain;
@@ -52,7 +53,9 @@ void fragment(){
 		float aa=clamp(fwidth(lateral)*.53,.014,.24);
 		float edge=1.-smoothstep(.026,.057+aa,abs(lateral-2.63));
 		float center=1.-smoothstep(.037,.089+aa,lateral);
-		float dashed=(1.-smoothstep(.016,.036+aa,abs(lateral-1.34)))*step(.65,fract(along*.21));
+		float dashed=(1.-smoothstep(.016,.036+aa,abs(lateral-1.34)))*(1.-smoothstep(.147,.18+aa,abs(fract(along*.21)-.5)))*(1.-smoothstep(.35,.9,aa*3.));
+		float tyre=1.-smoothstep(.05,.24+aa,abs(abs(lateral-1.35)-.54));
+		c*=1.+.21*grit_layer(world.xz*3.8)+.52*grit_layer(world.xz*18.)-.094*tyre;
 		c=mix(c,vec3(.61,.59,.51)*(.21+.47*day),max(edge,dashed));
 		c=mix(c,vec3(.95,.58,.15)*(.32+.57*day),center);
 		c+=vec3(.045,.065,.105)*rain*night;

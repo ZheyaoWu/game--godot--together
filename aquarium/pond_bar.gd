@@ -25,6 +25,8 @@ const ART={
  "gear":"M12 5a7 7 0 1 0 .01 0M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 9a3 3 0 1 0 .01 0",
  "yard":"M12 21V10M5 13a4 4 0 0 1 2-7 5 5 0 0 1 10 0 4 4 0 0 1-2 8H8zM3 21h18",
  "drape":"M2 3h20M4 4v17h5L6 14Q11 10 11 4M20 4v17h-5l3-7q-5-4-5-10M4 14h3m10 0h3",
+ "vista":"M2 4h20v16H2zM3 17l6-7 5 6 3-4 4 5M17 8a1.5 1.5 0 1 0 .01 0",
+ "steps":"M2 20h5v-5h5v-5h5V5h5M3 12l9-9M6 3h6v6",
  "window":"M3 3h18v17H3zM12 3v17M3 14h18M7 10l2-3m7 3 2-3",
  "sofa":"M5 12V6q0-3 3-3h8q3 0 3 3v6M7 14h10v-2a2.5 2.5 0 0 1 5 0v6H2v-6a2.5 2.5 0 0 1 5 0zM5 18v3m14-3v3",
  "brush":"M4 3h16v8H4zM7 3v4m10-4v4M4 11v3h6v6a2 2 0 0 0 4 0v-6h6v-3",
@@ -181,11 +183,14 @@ func retire(widgets):
 		if w: w.reparent(stash,false)
 
 func place():
-	bar.position=Vector2(size.x-bar.size.x-18,15)
+	var available=maxf(1.,size.x-badge.size.x-50.)
+	bar.scale=Vector2.ONE*minf(1.,available/maxf(1.,bar.size.x))
+	bar.position=Vector2(size.x-bar.size.x*bar.scale.x-18,15)
 	menu.scale=Vector2.ONE*minf(1.,maxf(1.,size.y-32.)/maxf(1.,menu.size.y))
 	menu.position=Vector2(size.x-menu.size.x*menu.scale.x-18,15)
 
 func dismiss():
+	reset_exit()
 	bar.show()
 	if tween: tween.kill()
 	menu.hide()
@@ -249,6 +254,36 @@ func caption_actions(titles):
 	bar.set_meta("fold_x",toggle_button.position.x)
 	update_fold()
 
+var exit_button
+var confirm_until=0
+
+func request_exit():
+	var now=Time.get_ticks_msec()
+	if confirm_until<=now:
+		confirm_until=now+5000
+		exit_button.text="再点一次确认保存并退出"
+		var token=confirm_until
+		get_tree().create_timer(5.).timeout.connect(func():
+			if token==confirm_until: reset_exit())
+		return
+	reset_exit()
+	if not shop.diary.save():
+		exit_button.text="日记未能保存，请重试"
+		return
+	var ok=false
+	if room:
+		shop.state.playtime=room.sky_time.playtime
+		shop.state.saved_at=shop.now()
+		ok=shop.write_state(shop.state)
+	else:
+		ok=shop.save_game()
+	if ok: get_tree().quit()
+	else: exit_button.text="保存失败，游戏未退出，请重试"
+
+func reset_exit():
+	confirm_until=0
+	if is_instance_valid(exit_button): exit_button.text="保存进度并退出游戏"
+
 func rebuild(groups,quick,left):
 	for container in [bar,cells]:
 		for n in container.get_children():
@@ -285,7 +320,10 @@ func rebuild(groups,quick,left):
 				b.add_theme_stylebox_override("normal",surface("296056",12,"a1e1bd"))
 			if item[0] in ["mail","tasks","water"] and item[1]!="批量管理": marks.append([item[0],b])
 		y+=68*ceili((group.size()-1)/4.)+6
-	menu.size=Vector2(389,y+10)
+	exit_button=shop.btn(shop.put(cells,Button.new(),20,y+4,349,44),"保存进度并退出游戏",request_exit,true)
+	exit_button.focus_mode=Control.FOCUS_NONE
+	reset_exit()
+	menu.size=Vector2(389,y+62)
 	place()
 	refresh_status()
 

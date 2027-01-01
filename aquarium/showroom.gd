@@ -1,12 +1,25 @@
 extends Control
 
-var scene=SubViewport.new()
-var cam=Camera3D.new()
+var scene
+var cam
 var pivot=Vector3.ZERO
 var yaw=.43
 var pitch=.25
 
+static var last_built=-1
 func display(i,item):
+	var scroll=get_parent().get_parent().get_parent()
+	await get_tree().process_frame
+	while is_inside_tree():
+		if not is_visible_in_tree() or not scroll.get_global_rect().grow(94.).intersects(get_global_rect()):
+			await get_tree().create_timer(.14).timeout
+		elif last_built==Engine.get_process_frames():
+			await get_tree().process_frame
+		else: break
+	if not is_inside_tree(): return
+	last_built=Engine.get_process_frames()
+	scene=SubViewport.new()
+	cam=Camera3D.new()
 	var surface=SubViewportContainer.new()
 	add_child(surface)
 	surface.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -46,7 +59,7 @@ func frame():
 	scene.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _gui_input(e):
-	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+	if scene and e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
 		yaw-=e.relative.x*.014
 		pitch=clampf(pitch+e.relative.y*.013,-1.49,1.49)
 		frame()

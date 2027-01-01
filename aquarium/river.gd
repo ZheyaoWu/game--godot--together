@@ -59,20 +59,96 @@ func draft():
 	var r=shop.state.river
 	return {"bed":r.bed.duplicate(true),"light":int(r.light)}
 
+const School=preload("res://river_school.gd")
+var school=School.new()
+var focused
+var current_ids=[]
+
+func detail(f,e):
+	var fish=Models.make(shop.STOCK[int(e.id)][0])
+	fish.palette=shop.family.palette(e)
+	fish.female=e.female
+	fish.tag_number=int(e.uid)
+	fish.set_meta("record",e)
+	fish.courting=true
+	add_child(fish)
+	fish.temperament(int(e.nature),e.stride)
+	fish.scale=Vector3.ONE*f.scale.x
+	fish.rhythm_offset=f.phase/TAU
+	fish.phase=f.phase
+	fish.position=f.position
+	fish.heading=f.heading
+	fish.rotation.y=f.heading
+	f.model=fish
+
 func populate():
-	for e in shop.state.river.owned:
-		var f=Models.make(shop.STOCK[int(e.id)][0])
-		f.palette=shop.family.palette(e)
-		f.female=e.female
-		f.tag_number=int(e.uid)
-		f.set_meta("record",e)
-		f.courting=true
-		add_child(f)
-		f.temperament(int(e.nature),e.stride)
-		f.scale=Vector3.ONE*clampf(sqrt(e.cm*.18),.81,3.25)
-		f.rhythm_offset=fposmod(f.tag_number*.618034,1.)
-		f.phase=f.rhythm_offset*TAU
-		occupants.append(f)
+	school.setup(self)
+	occupants=school.members
+	current_ids.clear()
+	for i in occupants.size():
+		var f=occupants[i]
+		var e=shop.state.river.owned[i]
+		current_ids.append(e.uid)
+		if f.slot<0: detail(f,e)
+
+func sync_stock():
+	clear_focus()
+	if current_ids!=shop.state.river.owned.map(func(e):return e.uid):
+		for f in occupants:
+			if f.model: f.model.queue_free()
+		for batch in school.batches: batch[0].queue_free()
+		school=School.new()
+		populate()
+		school.bed(layout.bed)
+		set_light()
+		cruise(0.)
+	list_fish()
+	condition()
+
+func list_fish():
+	observe.clear()
+	observe.add_item("跟看单鱼    ·    选择编号" if total() else "移入鱼只后可跟看单鱼")
+	for e in shop.state.river.owned: observe.add_item(shop.family.label(e.uid))
+	observe.disabled=not total()
+	observe.get_popup().max_size=Vector2i(640,480)
+
+# In macro view, promote the nearest neighbours gradually. Keep a wider
+# exit radius so a pair swimming side by side doesn't swap meshes every beat.
+var neighbours=[]
+func resolve_neighbours():
+	var aim=occupants[tracking]
+	var radius=aim.scale.x*3.1
+	for f in neighbours.duplicate():
+		if f.position.distance_squared_to(aim.position)>radius*radius*2.25:
+			f.model.queue_free()
+			f.model=null
+			neighbours.erase(f)
+	if neighbours.size()>=12: return
+	var best=radius*radius
+	var pick=-1
+	for i in occupants.size():
+		var f=occupants[i]
+		if f.model: continue
+		var d=f.position.distance_squared_to(aim.position)
+		if d<best and (f.position.z<aim.position.z or Vector2(f.position.x-aim.position.x,f.position.y-aim.position.y).length()>aim.scale.x*1.12):
+			best=d
+			pick=i
+	if pick>=0:
+		var f=occupants[pick]
+		detail(f,shop.state.river.owned[pick])
+		Models.light_skin(f.model,Vector4(-.47,.9,.31,.87),1.,Color(BEAMS[int(layout.light)]),true)
+		neighbours.append(f)
+
+func clear_focus():
+	for f in neighbours:
+		f.model.queue_free()
+		f.model=null
+	neighbours.clear()
+	if focused:
+		focused.model.queue_free()
+		focused.model=null
+		focused=null
+	tracking=-1
 
 func condition():
 	var r=shop.state.river
@@ -81,9 +157,11 @@ func condition():
 	for j in occupants.size():
 		var f=occupants[j]
 		var e=r.owned[j]
-		f.set_meta("record",e)
-		f.pregnancy(clampf(1.-float(e.due-stamp)/maxf(1.,e.span),0.,1.) if e.due>0 else 0.)
-		f.comfort_speed=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
+		f.comfort=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
+		if not f.model: continue
+		f.model.set_meta("record",e)
+		f.model.pregnancy(clampf(1.-float(e.due-stamp)/maxf(1.,e.span),0.,1.) if e.due>0 else 0.)
+		f.model.comfort_speed=f.comfort
 
 func sprinkle(i):
 	var sphere=SphereMesh.new()
@@ -94,7 +172,7 @@ func sprinkle(i):
 	mat.emission_enabled=true
 	mat.emission=mat.albedo_color*.35
 	sphere.material=mat
-	for j in maxi(16,total()):
+	for j in clampi(total(),16,64):
 		var bit=MeshInstance3D.new()
 		bit.mesh=sphere
 		bit.position=Vector3(randf_range(-11.,11.),WATER+randf_range(-.32,.08),randf_range(2.,7.))
@@ -179,8 +257,8 @@ func refresh_care():
 	var note="从主缸或育苗区选鱼，幼鱼需成年"
 	var kinds={}
 	for e in r.owned: kinds[e.id]=true
-	if total()>0: note="已入住 %d 种鱼  ·  固定缸盖"%kinds.size()
-	info[0].text="鱼只  %d / %d     ·     水质  %.1f"%[total(),Stock.RIVER_LIMIT,score]
+	if total()>0: note="%d 种鱼   ·   水质 %.1f   ·   按体型占用"%[kinds.size(),score]
+	info[0].text="%d 尾   ·   空间 %d / %d"%[total(),Stock.used(r.owned),Stock.RIVER_LIMIT]
 	info[1].text=note
 	info[2].text="共享育苗区余 %d 格  ·  "%free+pending
 	info[3].text="水温 %.1f°C      负担 %d%%      今日 %d 餐"%[r.temp,r.burden,count]
@@ -262,6 +340,7 @@ func rebuild():
 	cruise(.0)
 
 func shade_bed():
+	school.bed(layout.bed)
 	var shades=PackedVector3Array()
 	for item in layout.bed:
 		shades.append(Vector3(item[1],item[2],[4.4,2.8,2.,1.52,1.6,1.74,3.6][item[0]]*item[3]))
@@ -279,14 +358,15 @@ func set_light():
 		lamp.light_color=dye
 		lamp.light_energy=[4.6,3.2,2.7][k]
 	for f in occupants:
-		Models.light_skin(f,Vector4(-.47,.9,.31,.87),1.,dye,true)
+		if f.model: Models.light_skin(f.model,Vector4(-.47,.9,.31,.87),1.,dye,true)
 
 func _process(dt):
 	if not room or not room.built: return
 	elapsed+=minf(.08,dt)
 	if flush_time>=0.: flush(dt)
 	sink(dt)
-	cruise(dt)
+	if active or not grains.is_empty() or room.cam.position.distance_squared_to(position)<82.*82.:
+		cruise(dt)
 	if active and tracking>=0: follow_fish()
 	if last_stamp!=shop.now():
 		last_stamp=shop.now()
@@ -294,47 +374,8 @@ func _process(dt):
 		if active: refresh_care()
 
 func cruise(dt):
-	for j in occupants.size():
-		var f=occupants[j]
-		var i=int(f.get_meta("record").id)%8
-		if f.scale.x<=1.2: i+=4
-		var pose=f.rhythm_offset*TAU
-		var rate=(.19 if i<4 else .256)+.008*cos(pose)
-		var a=elapsed*rate+i*2.41+j*(.85 if i<4 else .17)+.11*sin(pose+elapsed*.51)
-		var y=7.7+fposmod(i*5.7+j*1.61,12.)+1.61*sin(a*2.16+pose)
-		if i>=4: y=16.1+3.18*sin(a*.92+i)+2.03*cos(pose)+.72*sin(a*2.16+pose)
-		var span=12.+1.73*sin(pose*3.1)
-		var z=3.42+3.68*cos(a)+1.45*sin(pose)
-		var x=span*sin(a)
-		for item in layout.bed:
-			var height=[23.,2.8,3.,11.8,4.,5.,13.][item[0]]*item[3]
-			if y>height+SAND+1.1: continue
-			var d=absf(x-item[1])
-			var gap=(3.8 if item[0] in [0,6] else 2.15)*item[3]+.77
-			if d<gap+2. and absf(z-item[2])<gap+2.:
-				var side=1. if item[2]<4. else -1.
-				var push=gap-(z-item[2])*side
-				z+=(1.-smoothstep(height+SAND-1.,height+SAND+1.1,y))*side*maxf(0.,push)*(1.-smoothstep(.5,gap+2.,d))*(1.-smoothstep(gap,gap+2.,absf(z-item[2])))
-		var p=Vector3(x,y,clampf(z,-8.9,8.9))
-		if grains:
-			var bit=grains[j%grains.size()]
-			p=bit.position-Vector3.UP*.24
-			if f.position.distance_to(p)<maxf(.95,f.scale.x*.82):
-				grains.erase(bit)
-				bit.queue_free()
-				f.chewing=.24
-				if not grains and active: refresh_care()
-		p.y=minf(p.y,water_top.position.y-1.12*f.scale.x)
-		p.x=clampf(p.x,-16.5+f.scale.x*1.2,16.5-f.scale.x*1.2)
-		if dt>0.: p=f.position.move_toward(p,dt*f.comfort_speed*(7.25 if grains else 5.4))
-		var velocity=p-f.position
-		var target=atan2(3.68*sin(a),span*cos(a)) if dt==0. else atan2(-velocity.z,velocity.x)
-		var diff=angle_difference(f.heading,target)
-		f.heading=target if dt==0. else f.heading+clampf(diff,-3.*dt,3.*dt)
-		f.pitch=lerpf(f.pitch,clampf(velocity.y/maxf(dt,.01)*.105,-.63,.63),minf(1.,dt*5.))
-		f.steering=clampf(diff*.69,-.84,.84)
-		f.speed=.24+.36*absf(cos(a))+.061*sin(pose+elapsed*3.8)
-		f.position=p
+	if tracking>=0 and school.batches: resolve_neighbours()
+	school.advance(dt,grains,water_top.position.y,occupants[tracking] if tracking>=0 else null)
 
 func hit(p,ray,distance):
 	if not room.orbit and (room.feet.z>room.back_z() or room.in_nursery() or room.feet.x< -11.): return false
@@ -380,6 +421,7 @@ func close(save):
 		layout=draft()
 		selected=-1
 		rebuild()
+	clear_focus()
 	active=false
 	drag=false
 	layer.hide()
@@ -414,7 +456,7 @@ func follow_fish():
 	var f=occupants[tracking]
 	var cam=room.cam
 	var off=.5*panel.size.x*panel.scale.x/get_viewport().get_visible_rect().size.y
-	var height=3.7*f.scale.x
+	var height=3.03*f.scale.x
 	var aim=f.position
 	var eye=Vector3(aim.x,aim.y,14.6)
 	cam.near=.2
@@ -427,6 +469,11 @@ func watch(index):
 	view(0)
 	if index<1 or index>occupants.size(): return
 	tracking=index-1
+	if occupants[tracking].slot>=0:
+		focused=occupants[tracking]
+		detail(focused,shop.state.river.owned[tracking])
+		set_light()
+		condition()
 	observe.select(index)
 	follow_fish()
 	var e=shop.state.river.owned[tracking]
@@ -434,7 +481,7 @@ func watch(index):
 	tell("第 %d 代  ·  %s  ·  %.1f cm"%[profile.gen,e.fin,e.cm])
 
 func view(i):
-	tracking=-1
+	clear_focus()
 	observe.select(0)
 	mode=i
 	drag=false
@@ -492,9 +539,7 @@ func build_ui():
 	observe.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	observe.add_theme_font_size_override("font_size",15)
 	shop.paint(observe,false)
-	observe.add_item("跟看单鱼    ·    选择编号" if total() else "移入鱼只后可跟看单鱼")
-	for e in shop.state.river.owned: observe.add_item(shop.family.label(e.uid))
-	observe.disabled=not total()
+	list_fish()
 	observe.item_selected.connect(watch)
 	info.append(words("",10,218,268,14))
 	info.append(words("",10,275,268,14))

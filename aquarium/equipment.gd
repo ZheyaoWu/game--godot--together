@@ -626,10 +626,20 @@ func cards():
 		var btn=offer(row[0],row[2],row[1],"已安装" if i in s.extras else "",extra.bind(i))
 		if i in [0,1,2,5] and (6 if i==5 else i+3) in s.stored: btn.disabled=true; btn.text="已收纳"
 		if i in s.extras and i in [0,1,2,5]: placement(btn,6 if i==5 else i+3)
+	var furnishing=preload("res://interior.gd")
+	var layout=furnishing.plan(s,SIZE)
 	for i in SIZE.size():
 		var lock="当前鱼缸" if i==t else ("前往鱼缸" if str(i) in s.racks else "")
 		var b=offer(SIZE[i]+" cm", "独立新缸  ·  容量 %d 尾\n造景网格 %d × %d"%[LIMIT[i],12*(i+1),ROWS_Z[i]],PRICE[i],lock,upgrade.bind(i))
 		if i!=t: b.disabled=false
+		if lock=="":
+			var spot=furnishing.locate(s,layout,i,SIZE)
+			var note="需先布置缸柜"
+			if spot:
+				note="已有合适空位"
+				if spot==furnishing.Plan.preferred(int(s.finish),i): note="预留缸位"
+				b.tooltip_text=furnishing.ITEMS[furnishing.stand_kind(s,spot[0])][0]
+			b.text="%s · %d 金币"%[note,PRICE[i]]
 	for panel in shop.grid.get_children():
 		preload("res://product_view.gd").insert(self,panel)
 
@@ -642,7 +652,15 @@ func upgrade(i):
 	if s.coins<PRICE[i]:
 		shop.notice.text="金币不足"
 		return
+	var furnishing=preload("res://interior.gd")
+	var layout=furnishing.plan(s,SIZE)
+	var spot=furnishing.locate(s,layout,i,SIZE)
+	if not spot:
+		shop.notice.text="没有合适的空位。请先在家具页购买能承重 %d kg 的桌柜，回房间布置后再购缸。"%furnishing.MASS[i]
+		return
 	var old=s.duplicate(true)
+	layout["T"+str(i)]=spot
+	s.layouts[furnishing.Plan.key(s)]=layout
 	s.coins-=PRICE[i]
 	s.racks[str(i)]={"tier":i,"wet":false,"owned":[],"resting_since":shop.now()}
 	s.order.append(i)

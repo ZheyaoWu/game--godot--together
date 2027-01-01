@@ -1,6 +1,17 @@
 extends RefCounted
 const RIVER=-8
-const RIVER_LIMIT=48
+# Space points are game units. A stable measured length controls swimming
+# room and mass adds filtration load. Never recalculate an old fish's size.
+const RIVER_LIMIT=6400
+static func space(e):
+	var cm=clampf(float(e.get("cm",4.)),.5,160.)
+	var grams=maxf(.01,e.get("grams",.012*cm*cm*cm))
+	return maxi(10,roundi(7.+.30*cm*cm+.33*pow(grams,.75)))
+
+static func used(records_list):
+	var points=0
+	for e in records_list: points+=space(e)
+	return points
 
 static func has_river(s):
 	return int(s.finish)==4 or 4 in s.finishes or not s.river.owned.is_empty()
@@ -98,9 +109,11 @@ func check(src,ids,dest):
 	if shop.elapsed>=0 or shop.walking or shop.feeding.death_layer.visible: return "请先结束当前操作"
 	if ids.is_empty(): return "请勾选要处理的小鱼"
 	var matched=0
+	var needed=0
 	for e in records(src):
 		if not ids.has(e.uid): continue
 		matched+=1
+		if dest==RIVER: needed+=space(e)
 		if shop.needs_lid(e,dest): return shop.LID_NOTE
 		if dest>=0 and shop.too_large(e,dest): return "体长超过目标缸长的 32%，请选择更大的缸"
 		if dest==SALE and e.get("protected_sale",false): return "已锁定，请先解锁"
@@ -117,8 +130,8 @@ func check(src,ids,dest):
 		if not has_river(s): return "请先解锁洄游巨缸所在的住宅"
 		if src==RIVER: return "鱼只已在巨缸内"
 		if s.river.burden>=100: return "巨缸负担已满，请先换水"
-		var free_river=RIVER_LIMIT-s.river.owned.size()
-		return "巨缸仅剩 %d 位，整批未移动"%free_river if matched>free_river else ""
+		var free_river=maxi(0,RIVER_LIMIT-used(s.river.owned))
+		return "本批需 %d 点，巨缸仅余 %d 点，整批未移动"%[needed,free_river] if needed>free_river else ""
 	if dest==LOTUS:
 		if not s.lotus_open: return "请先解锁听荷池"
 		return "听荷池空间不足" if src==LOTUS or s.lotus_pool.size()+matched>LOTUS_LIMIT else ""

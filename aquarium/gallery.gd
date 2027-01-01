@@ -40,7 +40,6 @@ var origin=Vector3.ZERO
 func block(p,size,color):
 	return shop.get_parent().box(self,p,size,color)
 
-var bases={}
 var corner=0.
 var salon=preload("res://salon.gd").new()
 var hidden_main=[]
@@ -80,6 +79,14 @@ func refit():
 	queue_free()
 	get_parent().add_child(replacement)
 
+var waiting_patients=[]
+
+func patients():
+	var ids=[]
+	for e in shop.state.owned:
+		if not e.inside: ids.append([e.uid,e.get("bay_id",-1)])
+	return ids
+
 func resume(selected):
 	walker.dress(int(shop.state.outfit.get("daily",0)))
 	if surf.stream: surf.stream_paused=false
@@ -96,13 +103,16 @@ func resume(selected):
 	show()
 	ui.show()
 	cam.make_current()
+	# A purchase changes the quarantine rack, not the entire furnished home.
+	if patients()!=waiting_patients: annex.rack.rebuild()
+	if river: river.sync_stock()
 	restore_view(selected,true)
 
 func restore_view(selected,capture):
 	var saved=shop.room_return
 	shop.room_return={}
 	look(selected)
-	if saved.is_empty() or saved.focus!=selected:
+	if saved.is_empty() or saved.focus!=selected or saved.get("vista",shop.state.vista)!=shop.state.vista:
 		overview(capture)
 		return
 	feet=saved.feet
@@ -138,11 +148,15 @@ func park():
 	shop.walking=false
 	main.illuminate(shop.state)
 	shop.refresh()
+	waiting_patients=patients()
 	shop.room_key=shop.gallery_key()
 	match destination:
 		"river","river_in":
 			shop.storage.open(shop.storage.Stock.RIVER if destination=="river" else shop.storage.Stock.MAIN)
 		"store": shop.show_page(0)
+		"views": shop.show_page(4)
+		"ward_list": shop.storage.open(shop.storage.Stock.CHECK)
+		"fry_list": shop.storage.open(shop.storage.Stock.FRY)
 		"warehouse": shop.show_page(2)
 		"field": shop.show_page(8)
 		"pond":
@@ -160,13 +174,9 @@ var window_view
 # Compute the footprint from the save. No live room nodes are needed for these jobs.
 func prepare(s):
 	shop=s
-	extent=28. if shop.state.order.size()<=3 else 38.
-	for k in shop.state.order:
-		if k<4: continue
-		var width=shop.gear.LENGTH[k]*.1
-		extent=maxf(extent,46.)
-		bases[k]=extent+width*.5+3.
-		extent+=width+4.
+	# Allow for the complete frontage before a tank is ordered. Buying a
+	# larger tank no longer shifts the stairs, walls and lighting behind it.
+	extent=65.
 	deeper=22.+clampf((extent-38.)*.32,0.,32.)
 	taller=6.+(deeper-22.)*.16
 	var extra=preload("res://home_plan.gd").EXTRA[int(shop.state.finish)]
@@ -174,7 +184,13 @@ func prepare(s):
 	extent+=extra.x
 	taller+=extra.y
 	deeper+=extra.z
-	if int(shop.state.finish)==4: suite=preload("res://loft.gd").new().layout(extent+11.,back_z())
+	var style=int(shop.state.finish)
+	if style!=4:
+		# Extend beyond all former furniture bounds, keeping the original table anchors.
+		extent+=64.+corner
+		deeper=maxf(deeper,62.)
+		taller=maxf(taller,25.)
+	suite=preload("res://loft.gd").new().layout(extent+11.,back_z(),style)
 	annex.shore=preload("res://headland.gd").new()
 
 # Offline hatching can add a column even with no change to the pool capacity.
@@ -215,6 +231,7 @@ func _ready():
 	walker.scale=Vector3.ONE*6.8
 	cam.environment=main.env
 	cam.fov=50
+	cam.near=.19
 	cam.make_current()
 	process_priority=4
 	main.sun.show()
@@ -234,7 +251,7 @@ func _ready():
 		var height=float(dims[2])*.1
 
 		var tank=load("res://Main.tscn").instantiate()
-		tank.display_data=shop.snapshot(tier)
+		tank.display_data=shop.snapshot(tier,true)
 		if curtain: curtain.advance("布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()],.04+.5*tanks.size()/shop.state.order.size())
 		tank.set_meta("staged",true)
 		tank.process_mode=Node.PROCESS_MODE_DISABLED
@@ -286,7 +303,7 @@ func _ready():
 		key.reparent(pivot)
 		x+=10.
 	bench(14.,3)
-	if tanks.size()>3: bench(34.,1)
+	if editor.plan(shop.state,shop.gear.SIZE).has("X"): bench(34.,1)
 	await get_tree().process_frame
 	if curtain: curtain.advance("推开窗，迎接清风",.56)
 	await build_room()
@@ -325,6 +342,7 @@ func _ready():
 		add_child(folio)
 		shell.append(folio)
 		folio.install(self)
+	if suite.has_river:
 		river=preload("res://river.gd").new()
 		add_child(river)
 		shell.append(river)
@@ -491,6 +509,13 @@ var brood_button=Button.new()
 
 func in_nursery():
 	return not orbit and feet.x>annex.right_edge and feet.z<back_z()
+
+func visit_study():
+	var base=Vector3(suite.left,suite.LEVEL+10.54,suite.edge)
+	if not orbit and feet.y>19. and feet.x>suite.left:
+		walk_from(Vector3(suite.right-6.,5.46,suite.first-3.),base+Vector3(50.,-7.,0.))
+	else:
+		walk_from(base+Vector3(48.,0.,4.),folio.global_position)
 
 func visit_nursery():
 	if in_nursery():
@@ -906,7 +931,7 @@ func manage():
 		error="保存失败，原缸已保留"
 		return
 	if temporary:
-		shop.room_return={"river":destination in ["river","river_in"],"focus":focus,"feet":feet,"camera":cam.transform,"fov":cam.fov,
+		shop.room_return={"vista":shop.state.vista,"river":destination in ["river","river_in"],"focus":focus,"feet":feet,"camera":cam.transform,"fov":cam.fov,
 			"orbit":orbit,"origin":origin,"radius":radius,"yaw":yaw,"tilt":tilt,
 			"capture":following or alt_return or nav.return_to_look}
 	follow(false)

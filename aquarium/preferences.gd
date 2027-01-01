@@ -99,7 +99,7 @@ func _ready():
 	volume.value_changed.connect(set_volume)
 	set_volume(volume.value,false)
 	label(panel,"画质",35,214,144)
-	quality=options(panel,214,["流畅","均衡","精细"],option("quality",2),set_quality)
+	quality=options(panel,214,["流畅","均衡","精细","超清 · 2K"],option("quality",2),set_quality)
 	set_quality(quality.selected,false)
 	label(panel,"分辨率",35,279,144)
 	var modes=[]
@@ -108,8 +108,8 @@ func _ready():
 	resolution=options(panel,279,modes,option("window",SIZES.find(get_window().size)),set_window)
 	if resolution.selected>=0 and cfg.has_section_key("options","window"): set_window(resolution.selected,false)
 	label(panel,"帧率上限",35,344,144)
-	var cap=options(panel,344,["垂直同步","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS","165 FPS","200 FPS","不限"],clampi(option("fps",0),0,8),set_fps)
-	if cap.selected>0: set_fps(cap.selected,false)
+	var cap=options(panel,344,["垂直同步","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS","165 FPS","200 FPS","不限（关闭同步）"],clampi(option("fps",0),0,8),set_fps)
+	set_fps(cap.selected,false)
 	label(panel,"自定义按键",430,20,204,21)
 	var index=0
 	for k in ACTIONS:
@@ -178,7 +178,7 @@ func options(p,y,items,i,fn):
 func set_fps(i,persist=true):
 	Engine.max_fps=[0,30,60,90,120,144,165,200,0][i]
 	if DisplayServer.get_name()!="headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if i==0 else DisplayServer.VSYNC_DISABLED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if i!=8 else DisplayServer.VSYNC_DISABLED)
 	if persist: save("fps",i)
 
 func set_volume(v,persist=true):
@@ -191,10 +191,18 @@ func set_quality(i,persist=true):
 	var viewport=get_viewport()
 	viewport.use_occlusion_culling=true
 	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
-	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][i]
-	get_viewport().scaling_3d_scale=[.72,.9,1.][i]
+	viewport.use_debanding=i>=2
+	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][i]
+	if not get_window().size_changed.is_connected(render_scale): get_window().size_changed.connect(render_scale)
+	render_scale(i)
 	for lamp in get_tree().get_nodes_in_group("aquarium_sun"): lamp.shadow_enabled=i>0
 	if persist: save("quality",i)
+
+func render_scale(i=-1):
+	if i<0: i=quality.selected
+	var pixels=Vector2(get_window().size)
+	var ratio=minf(2560./maxf(pixels.x,1.),1440./maxf(pixels.y,1.))
+	get_viewport().scaling_3d_scale=clampf(ratio,1.,2.) if i==3 else [.72,.9,1.][i]
 
 func set_language(i):
 	TranslationServer.set_locale(LANG[i])
@@ -207,6 +215,10 @@ func set_window(i,persist=true):
 	if i==SIZES.size(): w.mode=Window.MODE_FULLSCREEN
 	else:
 		var rect=DisplayServer.screen_get_usable_rect(w.current_screen)
+		if i==4 and DisplayServer.screen_get_size(w.current_screen)==SIZES[i]:
+			w.mode=Window.MODE_FULLSCREEN
+			if persist: save("window",i)
+			return
 		w.mode=Window.MODE_WINDOWED
 		w.size=SIZES[i].min(rect.size-Vector2i(16,44))
 		w.position=rect.position+(rect.size-w.size)/2

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "ground_detail.gdshaderinc"
 uniform bool rock=false;
 uniform vec4 deck=vec4(0.);
 uniform float day;
@@ -45,6 +46,10 @@ void fragment(){
 		float moss=mottling(q*.165)+.23*(medium-.5)+.19*(grain-.5);
 		surface=mix(vec3(.13,.079,.034),vec3(.108,.202,.042),smoothstep(.13,.52,moss));
 		surface*=.47+.47*medium+.38*grain+.27*fine;
+		surface*=1.+.47*grit_layer(q*8.)+.54*grit_layer(q*31.);
+		surface=litter(surface,q*1.36,.32,vec3(.33,.151,.032),true);
+		surface=litter(surface,vec2(q.y,-q.x)*2.88,.26,vec3(.22,.243,.041),true);
+		surface*=1.-.29*rain;
 	}
 	surface*=.76+.77*sun+.23*dap;
 	if(!rock) surface=mix(surface,vec3(.061,.133,.061)*(.67+.48*dap),smoothstep(58.,159.,dist));

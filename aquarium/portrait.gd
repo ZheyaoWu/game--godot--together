@@ -60,11 +60,21 @@ func appearance():
 
 func render():
 	var key=appearance()
+	var scroll=get_parent()
+	while scroll and not scroll is ScrollContainer: scroll=scroll.get_parent()
+	if scroll and not live and not cache.has(key):
+		# Positions are all (0,0) until the container finishes its first sort.
+		await get_tree().process_frame
+		if not is_inside_tree() or key!=appearance(): return
 	while not live and not cache.has(key):
+		if scroll and (not is_visible_in_tree() or not scroll.get_global_rect().grow(126.).intersects(get_global_rect())):
+			await get_tree().create_timer(.17).timeout
+			if not is_inside_tree() or key!=appearance(): return
+			continue
 		if Engine.get_process_frames()!=batch_frame:
 			batch_frame=Engine.get_process_frames()
 			batch_count=0
-		if batch_count<4:
+		if batch_count<(1 if scroll else 4):
 			batch_count+=1
 			break
 		await get_tree().process_frame
@@ -139,7 +149,7 @@ func render():
 	if img and not img.is_empty():
 		var shot=ImageTexture.create_from_image(img)
 		if key==appearance(): texture=shot
-		if cache.size()>=64: cache.erase(cache.keys()[0])
+		if cache.size()>=196: cache.erase(cache.keys()[0])
 		cache[key]=shot
 		view.queue_free()
 

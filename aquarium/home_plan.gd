@@ -16,8 +16,20 @@ const BUNDLES=[
 	[[41,5.,34.,90.],[47,35.,34.,-90.],[48,20.,34.,0.],[45,5.,44.,0.],[43,-7.,34.,90.],[36,36.,46.,0.]],
 	[[49,19.,30.,0.],[50,14.,24.,0.],[50,19.,24.,0.],[50,24.,24.,0.],[43,-7.8,33.,90.],[41,35.,35.,-90.],[46,35.,44.,0.],[33,-6.,23.,0.]]
 ]
-const TABLES=[[14.,0.,0.],[15.,4.,0.],[13.,3.,-11.],[16.,5.,14.],[15.,4.,-9.],[20.,2.,0.],[13.,5.,16.]]
-const WINGS=[[34.,0.,0.],[38.,3.,90.],[37.,3.,-18.],[39.,1.,0.],[37.,4.,0.],[41.,4.,0.],[36.,2.,-16.]]
+const OLD_TABLES=[[14.,0.,0.],[15.,4.,0.],[13.,3.,-11.],[16.,5.,14.],[15.,4.,-9.],[20.,2.,0.],[13.,5.,16.]]
+const OLD_WINGS=[[34.,0.,0.],[38.,3.,90.],[37.,3.,-18.],[39.,1.,0.],[37.,4.,0.],[41.,4.,0.],[36.,2.,-16.]]
+# Keep the entire entrance aisle clear. The main bench has three 10-unit bays.
+const TABLES=[[14.,0.,0.],[15.,.8,0.],[14.,.6,0.],[16.,1.,0.],[15.,.7,0.],[18.,1.,0.],[14.,.5,0.]]
+const WINGS=[[35.,0.,0.],[37.,.8,0.],[36.,.6,0.],[38.,1.,0.],[37.,.7,0.],[41.,1.,0.],[36.,.5,0.]]
+const RESERVES=[[4],[3,4],[3,5],[4,5],[3,4,5,6],[3,5,6],[3,4,6]]
+const BAYS=[54.,73.,99.]
+static func preferred(style,tier):
+	if tier<3:
+		return ["B",(tier+[1,0,2,1,2,0,1][style])%3]
+	return ["X" if tier==3 else "D"+str(tier),0]
+
+static func stand(style,tier):
+	return WINGS[style].duplicate() if tier==3 else [BAYS[tier-4],TABLES[style][1]+.86,0.]
 const SEATS=[[29.,24.,0.],[38.,29.,0.],[39.,28.,0.],[43.,26.,0.],[52.,33.,0.],[54.,41.,0.],[51.,26.,0.]]
 
 static func key(s):
@@ -57,17 +69,12 @@ static func template(s):
 	var i=int(s.finish)
 	var data={"B":TABLES[i].duplicate()}
 	var cursor={}
-	if s.order.size()>3: data.X=WINGS[i].duplicate()
+	for tier in RESERVES[i]:
+		data[preferred(i,tier)[0]]=stand(i,tier)
 	for item in BUNDLES[i]:
 		var index=s.furnishings.find(item[0],cursor.get(item[0],0))
 		cursor[item[0]]=index+1
 		data["F"+str(index)]=item.slice(1)
-	# Place the long cabinets on the window side, leaving both doors open.
-	var small=s.order.filter(func(k): return k<4)
-	for slot in small.size():
-		var k=small[slot]
-		var place=(slot+[1,0,2,1,2,0,1][i])%3
-		data["T"+str(k)]=["B",place] if slot<3 else ["X",0]
 	var chair=SEATS[i]
 	data.Seat=chair.duplicate()
 	data.Coffee=[chair[0]-6.2,chair[1],0.]
