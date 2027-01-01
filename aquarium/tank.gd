@@ -38,6 +38,7 @@ var coast
 var vista_id=-1
 var planks=[]
 var sun=DirectionalLight3D.new()
+var tank_sun_specular=sun.light_specular
 var env=Environment.new()
 var beams=ColorRect.new()
 
@@ -350,6 +351,9 @@ func illuminate(s,in_gallery=false):
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if in_gallery else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1=.15 if in_gallery else .39
 	sun.light_angular_distance=1.38 if in_gallery and quality else 0.
+	# The shared sun skims polished floors in the walkable rooms. Soften
+	# only its specular lobe, and restore the tank view on leaving the room.
+	sun.light_specular=.14 if in_gallery else tank_sun_specular
 	if in_gallery:
 		sun.shadow_blur=2.1
 		sun.rotation_degrees=Vector3(-12.-20.*sin(PI*minf(1.,phase/720.)),180.+43.*cos(PI*minf(1.,phase/720.)),0)

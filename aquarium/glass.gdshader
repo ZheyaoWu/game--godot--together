@@ -4,12 +4,12 @@ render_mode depth_draw_never, cull_back, unshaded;
 uniform vec3 pane_center;
 uniform float thickness_mm=10.;
 varying vec3 local_pos;
-varying float cut;
+varying float edge_weight;
 
 void vertex(){
 	vec2 axis=abs(pane_center.x)>0. ? vec2(sign(pane_center.x),0.) : vec2(0.,sign(pane_center.z));
 	local_pos=VERTEX+pane_center;
-	cut=1.-abs(dot(NORMAL.xz,axis));
+	edge_weight=1.-abs(dot(NORMAL.xz,axis));
 }
 
 // Energy from the nearest point of the strip. Distances are in metres, even
@@ -24,6 +24,9 @@ float strip_light(vec3 p){
 	return spread*spread/(spread*spread+dot(ray,ray));
 }
 void fragment(){
+	// MSAA can evaluate a subpixel bevel outside the covered triangle.
+	// Extrapolated weights make both opacity and radiance go negative.
+	float cut=clamp(edge_weight,0.,1.);
 	float facing=clamp(dot(VIEW,NORMAL),0.,1.);
 	float f=pow(1.-facing,4.);
 	vec2 edge=min(UV,1.-UV);
@@ -68,5 +71,5 @@ void fragment(){
 	energy+=sky*(.16*side_glow+.06*bevel*bright);
 	float peaks=max(energy.r,max(energy.g,energy.b));
 	ALPHA=clamp(a+peaks,.001,.94);
-	ALBEDO=(tint*a*(.34+.66*daylight)+energy)/ALPHA;
+	ALBEDO=clamp((tint*a*(.34+.66*daylight)+energy)/ALPHA,vec3(0.),vec3(3.));
 }

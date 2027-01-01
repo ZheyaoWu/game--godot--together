@@ -56,9 +56,11 @@ void fragment(){
 		dye=vec3(.45,.37,.28)*(.49+.5*c+.41*glint);
 	}
 	ALBEDO=dye*(.85+.22*glint)*(1.-.27*seam);
-	ROUGHNESS=stone==3?.81:.166+.11*b+.05*seam;
-	SPECULAR=.53;
+	// Polished stone is a dielectric. Broaden the window highlight without
+	// changing the luminous wall slabs, countertop or the matte plinth.
+	ROUGHNESS=stone==3?.81:(pavement?.305+.075*b:.166+.11*b)+.05*seam;
+	SPECULAR=pavement?.31:.53;
 	if(stone==0) EMISSION=dye*vec3(.011,.034,.082);
-	METALLIC=stone==3?.0:.16;
+	METALLIC=(pavement||stone==3)?.0:.16;
 	NORMAL=normalize(NORMAL+vec3(a-.5,b-.5,.0)*.019);
 }
