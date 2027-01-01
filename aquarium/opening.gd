@@ -28,7 +28,7 @@ var bgm=AudioStreamPlayer.new()
 
 func _ready():
 	page=preload("res://passage.gd").show_on(self,"唤醒水草与鱼群")
-	page.hint.text="移动鼠标逗逗鱼   ·   按任意键，准备好后自动入缸"
+	page.hint.text="按任意键，准备好后自动入缸"
 	prepare_room()
 
 func setup_title():
@@ -42,6 +42,7 @@ func setup_title():
 	stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	inside.own_world_3d=true
 	inside.msaa_3d=get_viewport().msaa_3d
+	inside.screen_space_aa=get_viewport().screen_space_aa
 	inside.scaling_3d_scale=get_viewport().scaling_3d_scale
 	stage.add_child(inside)
 	inside.add_child(world)
@@ -221,7 +222,7 @@ func _input(event):
 		requested=true
 		if not warmed:
 			prompt.text="即将入缸…"
-			if is_instance_valid(page): page.hint.text="已准备入缸   ·   移动鼠标逗逗鱼"
+			if is_instance_valid(page): page.hint.text="准备好后自动入缸"
 	if requested: get_viewport().set_input_as_handled()
 
 func begin_dive():
@@ -290,7 +291,7 @@ func _process(dt):
 					news.queue_free()
 					lounge.locked=false
 					lounge.ui.show()
-					lounge.follow(false)
+					lounge.follow(true,true)
 			,CONNECT_ONE_SHOT)
 			book.paper.pivot_offset=book.paper.size*.5
 			book.paper.scale=Vector2.ONE*.55

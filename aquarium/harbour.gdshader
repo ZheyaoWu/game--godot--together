@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "shore_noise.gdshaderinc"
+#include "aquatic_print.gdshaderinc"
 varying vec2 pos;
 void vertex(){
 	pos=VERTEX.xz*2.;
@@ -49,6 +50,7 @@ void fragment(){
 	vec2 boat=uv+vec2(.19,.49);
 	if(boat.y>.0 && boat.y<.31 && abs(boat.x-.014)<(.31-boat.y)*.39 && abs(boat.x-.014)>.008) col=vec3(.99,.85,.63);
 	if(boat.y<-.01 && boat.y>-.059 && abs(boat.x)<.156+.61*boat.y) col=vec3(.28,.081,.032);
+	if(COLOR.r<.5) col=pond_print(.5+.5*uv);
 	ALBEDO=col*(.9+.22*canvas+.1*sky);
 	ROUGHNESS=.78;
 	SPECULAR=.12;

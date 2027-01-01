@@ -16,11 +16,7 @@ uniform float ocean_center=-1075.;
 varying vec2 shore_pos;
 varying vec3 eye;
 float hash(vec2 v){return fract(sin(dot(v,vec2(61.91,22.41)))*12451.43);}
-float noise(vec2 v){
-	vec2 i=floor(v),f=fract(v);
-	f=f*f*(3.-2.*f);
-	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-}
+
 // Integer lattice keys keep adjacent cloud cells continuous even with fast math.
 float cloud_hash(ivec2 id){
 	uint h=uint(id.x)*1597334677u+uint(id.y)*3812015801u;
@@ -43,7 +39,6 @@ void vertex(){
 	shore_pos=VERTEX.xz+vec2(0.,ocean_center);
 	if(water){
 		VERTEX.y+=.72*sin(dot(shore_pos,vec2(.024,.049))+swell)+.35*sin(dot(shore_pos,vec2(-.058,.034))+1.5*swell);
-		VERTEX.y+=.17*sin(VERTEX.z*.84+TIME*1.35+sin(VERTEX.x*.25))+.1*sin(dot(VERTEX.xz,vec2(.35,.63))+TIME);
 	}
 	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
@@ -82,26 +77,41 @@ void fragment(){
 	if(!inland && (water || d.y<-.009)){
 		vec2 q=d.xz*(eye.y+57.)/max(.005,-d.y);
 		if(water){q=shore_pos-eye.xz+vec2(0.,-ocean_center);}
-		float nearest=1.-smoothstep(148.,520.,length(q));
-		vec2 v=(water?shore_pos:q+eye.xz)*.17;
+		float range_m=length(q);
+		float nearest=1.-smoothstep(148.,520.,range_m);
+		// Only the hull-scale swells displace vertices. The smaller waves
+		// travel in a continuous, shore-relative field even across triangles.
+		vec2 p=water?shore_pos:q+eye.xz;
 		float t=TIME*.63;
-		float deep=noise(v*.061+vec2(.1*t,.23*t));
-		float roll=sin(v.y*1.8+deep*7.+v.x*.27+t*2.);
-		float fine=noise(v*vec2(.54,2.8)+vec2(.36*t,t)+deep*3.);
-		vec2 wind=vec2(v.x*.91-v.y*.42,v.x*.42+v.y*.91);
-		float cross_wave=cloud_noise(wind*vec2(3.4,8.2)+vec2(-t,1.5*t)+fine*2.);
-		float chop=cloud_noise(v*vec2(9.,21.)+vec2(.91*t,2.7*t)+roll);
-		float detail=1.-smoothstep(.03,.21,length(fwidth(v)));
-		float crest=roll*.11+.43*fine+.15*deep+.42*cross_wave+detail*(chop-.5)*.42;
-		float ripple=1.-smoothstep(250.,1400.,length(q));
+		float pixel=length(fwidth(p));
+		vec2 drift=vec2(.017,.046)*t;
+		float basin=cloud_noise(p*.0093+drift);
+		vec2 wind=mat2(vec2(.932,-.362),vec2(.362,.932))*p;
+		float deep=.61*basin+.39*cloud_noise(wind*.021-drift*1.31+basin);
+		vec2 phase=vec2(dot(p,vec2(.024,.049))+swell,dot(p,vec2(-.058,.034))+1.5*swell);
+		vec2 slope=cos(phase)*vec2(.72,.35);
+		float tilt=dot(slope,vec2(.049,.034));
+		float roll=sin(dot(wind,vec2(.052,.304))+deep*8.+t*2.);
+		float curl=sin(dot(p,vec2(-.089,.17))+t*1.54+3.6*basin);
+		vec2 bend=vec2(roll,curl)*.31+deep*3.;
+		float fine=cloud_noise(wind*vec2(.082,.471)+vec2(.36*t,t)+bend);
+		float cross_wave=cloud_noise(p*vec2(.54,1.26)+vec2(-t,1.5*t)+fine*1.65+bend);
+		float chop=cloud_noise(wind*vec2(1.4,3.1)+vec2(.91*t,2.7*t)+roll);
+		// Filter each band before thresholding glints. Distant waves retain
+		// their mean brightness without subpixel pinpricks.
+		float detail=1.-smoothstep(.08,.55,pixel);
+		cross_wave=mix(.5,cross_wave,1.-smoothstep(.32,1.66,pixel));
+		fine=mix(.5,fine,1.-smoothstep(.88,4.2,pixel));
+		float crest=.5+.075*roll+.048*curl+.45*(fine-.5)+.48*(cross_wave-.5)+detail*(chop-.5)*.4+tilt*.87;
+		float ripple=1.-smoothstep(250.,1400.,range_m);
 		float path=exp(-pow(abs(d.x-star.x)*10./(1.+1.7*abs(d.y)),2.));
 		sea+=vec3(.008,.115,.086)*nearest*(.53+deep*.74)*(.1+.9*day);
 		sea=mix(sea,vec3(.27,.192,.207),gold*.56);
-		sea*=.94+(.29*deep-.08+.56*(crest-.5)+.24*(cross_wave-.5))*ripple;
+		sea*=.94+(.29*deep-.08+.64*(crest-.5)+.17*(cross_wave-.5)+tilt*1.3)*ripple;
 		sea=mix(sea,horizon,.43*(1.-smoothstep(.0,.075,-d.y)));
 		if(quiet){sea*=.62; ripple*=.22; path*=.24;}
-		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.61,.92,crest)*ripple) * (.3+.7*ripple);
-		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.81,1.04,crest)*ripple*(.26+.7*path+.16*detail);
+		sea+=mix(vec3(.29,.44,.72),mix(vec3(1.,.85,.58),vec3(1.,.53,.15),gold),day)*path*(.06+.31*gold+.84*smoothstep(.57,.88,crest)*ripple) * (.3+.7*ripple);
+		sea+=vec3(.66,.94,1.)*(.12+.83*day)*smoothstep(.71,.965,crest)*ripple*(.26+.7*path+.16*detail);
 		if(water){
 			for(int i=0;i<3;i++){
 				vec4 boat=fleet[i];

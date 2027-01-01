@@ -42,11 +42,13 @@ var pitch=.077
 var zoom_step=0
 var heading=Label.new()
 var wardrobe
+var look_tabs=[]
+const FIRST_MALE=preload("res://walker.gd").COAST
 var walk_button
 var walking_preview=false
 var walk_speed=0.
-const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊","海风领航员"]
-const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋","男角色 · 旅行披肩与罗盘扣"]
+const LOOKS=["薄荷潮汐","风帆来信","珊瑚工坊","海风领航员","潮间漫步","林间手记","栗色午后"]
+const DETAILS=["双层帽衫 · 抽绳与金属绳尾","海军领 · 领结与双线褶裙","圆领衫 · 背带与小鱼贴袋","旅行披肩 · 罗盘扣","海魂衫 · 撞色袖口","工装夹克 · 立体翻袋","绞花针织 · 衬衫与领带"]
 
 static func initialize(s):
 	s.merge({"outfit":{"wear":[0,0,0,0,1,1,1,0,0],"paid":[]}})
@@ -141,6 +143,8 @@ func _ready():
 	fill.light_energy=.36
 	fill.light_color=Color("d5edff")
 	shop.caption(shop.put(self,heading,453,77,258,41),"",19,"28493e")
+	for j in 2:
+		look_tabs.append(shop.btn(shop.put(self,Button.new(),460+j*125,78,119,38),["女角色","男角色"][j],browse_looks.bind(j==1)))
 	for j in LOOKS.size():
 		var row=[]
 		var x=460
@@ -242,14 +246,25 @@ func toggle_walk():
 	walk_button.text="停下脚步" if walking_preview else "走动预览"
 	shop.paint(walk_button,walking_preview)
 
-func layout_offers(looks):
+func browse_looks(male):
+	var saved=shop.state.outfit.daily
+	var first=FIRST_MALE if male else 0
+	layout_offers(true,male)
+	var target=saved if (saved>=FIRST_MALE)==male else first
+	inspect(target+1)
+
+func layout_offers(looks,male=false):
+	heading.visible=not looks
+	for t in 2:
+		look_tabs[t].visible=looks
+		if looks: shop.paint(look_tabs[t],t==int(male))
 	for j in offers.size():
 		var row=offers[j]
 		for k in 3:
 			var b=row[k]
-			b.visible=looks or j<3
+			b.visible=((j>=FIRST_MALE)==male) if looks else j<3
 			if looks:
-				b.position=Vector2([460,460,619][k],123+j*89+[0,42,0][k])
+				b.position=Vector2([460,460,619][k],123+(j-FIRST_MALE if j>=FIRST_MALE else j)*89+[0,42,0][k])
 				b.size=Vector2([154,244,85][k],40)
 			else:
 				b.position=Vector2(471 if k==2 else 460,122+j*119+k*36)
@@ -261,7 +276,6 @@ func show_looks():
 		return
 	choice=-1
 	walk_button.show()
-	layout_offers(true)
 	zoom_step=0
 	heading.text="日常衣橱   /   试穿"
 	wardrobe.text="返回装备"
@@ -276,7 +290,7 @@ func show_looks():
 		row[2].text="已选" if active else "换上"
 		row[2].disabled=active
 		shop.paint(row[2],active)
-	inspect(shop.state.outfit.daily+1)
+	browse_looks(shop.state.outfit.daily>=FIRST_MALE)
 
 func select(i):
 	if walking_preview: toggle_walk()
@@ -354,7 +368,7 @@ func inspect(j):
 	var wear=shop.state.outfit.wear.duplicate()
 	wear[choice]=j
 	player.field_face(null,wear)
-	player.set_navigator(shop.state.outfit.daily==player.COAST)
+	player.set_navigator(shop.state.outfit.daily>=FIRST_MALE)
 	ready_tool=.26
 	if choice>=4 and (j or choice==9):
 		gear=Node3D.new()
@@ -393,7 +407,7 @@ func pose(dt=0.):
 				for j in [1,2,4]: pair[j].rotation=Vector3.ZERO
 		curious=smoothstep(.18,.66,sin(seconds*.94))
 		for pair in player.limbs:
-			pair[0].rotation.z=pair[3]*((.214 if player.daily==player.COAST else .128)+.011*breath)
+			pair[0].rotation.z=pair[3]*(player.arm_rest()+.011*breath)
 			pair[1].rotation.y=pair[3]*.095
 	player.neck.rotation=Vector3(.018*breath,.029*sin(seconds*1.31)+.037*curious,.013*breath+.046*curious)
 	player.body.rotation.x=.005*breath

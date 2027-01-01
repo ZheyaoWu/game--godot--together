@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "aquatic_print.gdshaderinc"
 uniform float panel_index;
 uniform vec2 canvas_size;
 varying vec2 sheet;
@@ -39,6 +40,21 @@ void fragment(){
 		float glint=sin(p.y*213.+sin(p.x*38.));
 		c=mix(vec3(.04,.19,.25),vec3(.98,.49,.13),exp(-abs(p.x-.68)*11.)*(.68+.3*glint));
 	}
+	if(panel_index>4.5){
+		// A pale moon and a forest of kelp cut from indigo paper.
+		c=mix(vec3(.06,.12,.28),vec3(.31,.62,.66),p.y);
+		if(length((p-vec2(.47,.38))*vec2(1.88,1.))<.226) c=vec3(.99,.9,.69);
+		for(int k=0;k<9;k++){
+			float n=float(k);
+			float t=1.-p.y;
+			float stem=.12*n+.033*sin(t*6.+n);
+			vec2 q=vec2(p.x-stem,t);
+			float bud=floor(t*10.);
+			q.y=fract(t*10.)-.5;
+			q.x*=cos(bud*3.14)*13.;
+			if(t<.52+.26*sin(n*5.) && (abs(q.x)<.075 || length(vec2((q.x-.5)*.91,q.y-.5*q.x+.25)*vec2(1.,2.4))<.48)) c=mix(vec3(.021,.083,.18),vec3(.18,.47,.44),.5+.5*cos(n*2.));
+		}
+	}else if(panel_index>3.5) c=pond_print(p);
 	ALBEDO=pow(c,vec3(1.45))*(1.+.061*grain+.036*sin(157.*p.y+sin(p.x*103.)));
 	ROUGHNESS=.73;
 }

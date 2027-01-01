@@ -174,6 +174,7 @@ func embark():
 	cam.far=157.
 	cam.fov=59
 	passage.advance("沿河岸铺开山林",.15)
+	var ambience_job=preload("res://scene_work.gd").start(self,prepare_river_sound)
 	await preload("res://scene_work.gd").run(self,world.build.bind(cam))
 	add_child(cam)
 	cam.make_current()
@@ -187,11 +188,14 @@ func embark():
 	if river: cam.look_at(Vector3(0.,1.9,-6.))
 	build_net()
 	build_ui()
+	await get_tree().process_frame
 	dip.attach(self)
 	dive.setup(self)
 	fishing.setup(self)
 	if river: fishing.choose(1)
+	await ambience_job.finish()
 	sounds()
+	await get_tree().process_frame
 	if route!="":
 		await Logbook.Routes.populate(self)
 		return
@@ -358,36 +362,41 @@ func train():
 func sounds():
 	add_child(audio)
 	add_child(ambient)
-	var rng=RandomNumberGenerator.new()
-	rng.seed=843
 	audio.stream=motion.clip("res://underflow.wav").duplicate()
 	audio.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	audio.stream.loop_end=int(audio.stream.get_length()*audio.stream.mix_rate)
 	audio.volume_db=-65.
 	audio.play()
-	for player in [ambient]:
-		var wave=AudioStreamWAV.new()
-		wave.format=AudioStreamWAV.FORMAT_16_BITS
-		wave.mix_rate=22050
-		wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
-		wave.loop_end=wave.mix_rate*5
-		var bytes=PackedByteArray()
-		bytes.resize(wave.loop_end*2)
-		var smooth=0.
-		var slow=0.
-		for i in wave.loop_end:
-			var t=i/22050.
-			var n=rng.randf_range(-1.,1.)
-			smooth=lerpf(smooth,n,.018 if player==audio else .32)
-			slow=lerpf(slow,n,.004)
-			var b=fmod(t,.625)
-			var pop=sin(TAU*(280.*b+390.*b*b))*b*exp(-b*28.)
-			var value=(smooth-slow)*(.58+.11*sin(t*TAU*.8))+pop
-			bytes.encode_s16(i*2,int(value*22000))
-		wave.data=bytes
-		player.stream=wave
-		player.volume_db=-22. if player==ambient else -65.
-		player.play()
+	ambient.stream=river_sound
+	ambient.volume_db=-22.
+	ambient.play()
+
+static var river_sound
+
+func prepare_river_sound():
+	if river_sound: return
+	var rng=RandomNumberGenerator.new()
+	rng.seed=843
+	var wave=AudioStreamWAV.new()
+	wave.format=AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate=22050
+	wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	wave.loop_end=wave.mix_rate*5
+	var bytes=PackedByteArray()
+	bytes.resize(wave.loop_end*2)
+	var smooth=0.
+	var slow=0.
+	for i in wave.loop_end:
+		var t=i/22050.
+		var n=rng.randf_range(-1.,1.)
+		smooth=lerpf(smooth,n,.32)
+		slow=lerpf(slow,n,.004)
+		var b=fmod(t,.625)
+		var pop=sin(TAU*(280.*b+390.*b*b))*b*exp(-b*28.)
+		var value=(smooth-slow)*(.58+.11*sin(t*TAU*.8))+pop
+		bytes.encode_s16(i*2,int(value*22000))
+	wave.data=bytes
+	river_sound=wave
 
 func footing(p):
 	var h=world.ground(p.x,p.z)

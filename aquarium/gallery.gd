@@ -147,10 +147,14 @@ func prepare(s):
 		extent+=width+4.
 	deeper=22.+clampf((extent-38.)*.32,0.,32.)
 	taller=6.+(deeper-22.)*.16
-	var theme=int(shop.state.vista)
 	annex.shore=preload("res://headland.gd").new()
-	if theme==2:
-		coast_job=preload("res://scene_work.gd").start(shop,annex.shore.prepare_sea.bind(extent,back_z()))
+
+# Offline hatching can add a column even with no change to the pool capacity.
+func prepare_shore():
+	if int(shop.state.vista)==2:
+		annex.brood.plan(shop)
+		var nursery_end=extent+11.+annex.brood.length
+		coast_job=preload("res://scene_work.gd").start(shop,annex.shore.prepare_sea.bind(extent,back_z(),nursery_end))
 
 # Stagger first-use shader creation across planting, lighting and tank setup.
 # Launching the three workers in the same frame can block the render thread.
@@ -162,6 +166,7 @@ func prepare_view():
 func _ready():
 	if not view_job:
 		prepare(shop)
+		prepare_shore()
 		prepare_view()
 	annex.court.linked=true
 	garden_job=preload("res://scene_work.gd").start(shop,annex.court.build.bind(annex.pond,false,int(shop.state.vista)))
@@ -512,8 +517,8 @@ func enter_yard():
 		annex.slide=1.
 
 const MouseLook=preload("res://mouse_look.gd")
-func follow(on,by_tab=false):
-	following=MouseLook.set_look(self,on,by_tab)
+func follow(on,arm=false):
+	following=MouseLook.set_look(self,on,arm)
 
 func _exit_tree():
 	if MouseLook.player_id==get_instance_id():MouseLook.reset()

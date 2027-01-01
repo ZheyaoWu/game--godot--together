@@ -213,11 +213,15 @@ func portrait():
 var collar_skin
 var trim=[]
 var daily=-1
-const CLOTHES=["res://mint.res","res://sailor.res","res://atelier.res","res://coast.res"]
+const CLOTHES=["res://mint.res","res://sailor.res","res://atelier.res","res://coast.res",
+	"res://mariner.res","res://fieldcoat.res","res://rowan.res"]
 const COAST=3
+const BOOT_DEPTH=.841
+var navigator=false
 
 # Daywear and dive gear share the same bind pose, wrist and ankle sockets.
 func set_navigator(coast):
+	navigator=coast
 	if not face_mesh: return
 	face_mesh.mesh=load("res://cedar_head.res" if coast else "res://mio_head.res")
 	face_mesh.material_override.set_shader_parameter("coast",coast)
@@ -228,11 +232,13 @@ func dress(index):
 	var fitted=load(CLOTHES[index])
 	if not fitted: return
 	daily=index
-	set_navigator(index==COAST)
+	set_navigator(index>=COAST)
 	# Preserve contact height, shoulder sockets and rig rest matrices.
-	body.scale=Vector3(.982,1.,.968) if index==COAST else Vector3(.86,1.,.882)
-	neck.scale=Vector3(1.01,1.,1.) if index==COAST else Vector3(1.078,.934,1.043)
+	body.scale=Vector3(.982,1.,.968) if navigator else Vector3(.86,1.,.882)
+	neck.scale=Vector3(1.01,.995,1.) if navigator else Vector3(1.078,.934,1.043)
 	neck.position.y=1.431
+	collar_skin.scale.x=1.19 if navigator else 1.
+	collar_skin.scale.z=1.13 if navigator else 1.
 	for part in trim: part.hide()
 	collar_skin.material_override=ShaderMaterial.new()
 	collar_skin.material_override.shader=preload("res://portrait_skin.gdshader")
@@ -257,7 +263,7 @@ func dress(index):
 					if not shoe.has_meta("welt"):
 						shoe.set_meta("welt",shoe.material_override.get_shader_parameter("dye")==Color("342f31"))
 					var dark=shoe.get_meta("welt")
-					shoe.material_override.set_shader_parameter("dye",Color(["dfdad2","31293c","dfdad2","302728"][index] if dark else ["60867f","714550","435270","634339"][index]))
+					shoe.material_override.set_shader_parameter("dye",Color(["dfdad2","31293c","dfdad2","302728","dedaca","342823","282022"][index] if dark else ["60867f","714550","435270","634339","315674","905735","4c3531"][index]))
 
 func _ready():
 	add_child(body)
@@ -519,18 +525,34 @@ func stair_ankle(pair):
 	target=target.rotated(Vector3.UP,-across)+Vector3.BACK*.051
 	return body.to_local(to_global(target))-pair[1].position
 
+func arm_rest():
+	if daily==COAST: return .214
+	if daily<0: return .158
+	return .153 if navigator else .128
+
 func plant_leg(pair,stride,run,drop,bob):
 	var cycle=fposmod(beat/TAU+(.5 if pair[3]<0. else 0.),1.)
-	var stance=lerpf(.60,.42,run)
+	var stance=lerpf(.595 if navigator else .61,.42,run)
 	var swing=clampf((cycle-stance)/(1.-stance),0.,1.)
 	var phase=.5-cycle/stance if cycle<stance else smoothstep(0.,1.,swing)-.5
 	var lift=sin(PI*swing)*weight
-	var reach=local_dir*phase*minf(.575,stride*2.*stance)*weight
+	var reach=local_dir*phase*minf(.733,stride*2.*stance)*weight
+	# Ease the boot from heel strike onto the sole, pivot around the toe
+	# before lift-off, then clear the ground and prepare for the next heel.
+	var forward=clampf(-local_dir.z,-1.,1.)
+	var heel=1.-smoothstep(0.,.122,cycle)+smoothstep(.68,.968,swing)
+	var push=smoothstep(stance*.73,stance,cycle)*(1.-smoothstep(.06,.64,swing))
+	var roll=(.151*heel-(.31+.14*run)*push)*weight*forward*(1.-crouch)
 	var ankle=reach+Vector3.DOWN*(.748-drop+bob-.109*lift-.12*run*lift-.044*weight)
 	if daily>=0:
 		# Land in the walking plane, cancelling torso lean, pelvis shift and roll.
-		var goal=reach+Vector3(.085*pair[3],.127+.068*lift+.093*lift*run,.118)
-		goal.y+=.012*weight*exp(-cycle*29.)+.025*lift*(1.-swing)
+		var width=lerpf(.091 if navigator else .085,.063 if navigator else .052,weight*absf(forward))
+		var goal=reach+Vector3(width*pair[3],.1276+.118*run*lift,.149)
+		var pivot_z=(.071 if roll>0. else -.175)*BOOT_DEPTH
+		goal.y+=pivot_z*sin(roll)-.127*(1.-cos(roll))
+		goal.z+=pivot_z*(1.-cos(roll))+.127*sin(roll)
+		goal.y+=lift*(.038+.035*(1.-swing))
+		goal.z+=.031*lift*forward*(1.-swing)
 		ankle=body.transform.affine_inverse()*goal-pair[1].position
 	if flight and tread>=0:
 		var plant=stair_ankle(pair)
@@ -548,11 +570,11 @@ func plant_leg(pair,stride,run,drop,bob):
 	var knee=pair[2]
 	thigh.quaternion=Quaternion(Vector3.DOWN,upper.normalized())
 	knee.quaternion=Quaternion(Vector3.DOWN,(thigh.basis.inverse()*lower).normalized())
-	var roll=.105*weight*exp(-cycle*29.)-.29*lift*(1.-swing)
+	var turnout=(.087 if navigator else .059)*pair[3] if daily>=0 else 0.
 	var foot_basis=Basis.IDENTITY if flight or daily>=0 else body.basis
-	pair[4].basis=(body.basis*thigh.basis*knee.basis).inverse()*foot_basis*Basis(Vector3.RIGHT,roll*(1.-climbing))
+	pair[4].basis=(body.basis*thigh.basis*knee.basis).inverse()*foot_basis*Basis(Vector3.UP,-turnout)*Basis(Vector3.RIGHT,roll*(1.-climbing))
 	if daily>=0:
-		pair[4].basis=pair[4].basis.scaled_local(Vector3(.799,1.,.841))
+		pair[4].basis=pair[4].basis.scaled_local(Vector3(.799,1.,BOOT_DEPTH))
 
 func pose(dt,eye,heading,motion,wet,fast):
 	draw_time=maxf(0.,draw_time-dt)
@@ -583,7 +605,9 @@ func pose(dt,eye,heading,motion,wet,fast):
 			speed=0.
 	settling+=dt
 	var run=smoothstep(1.45,2.85,pace)
-	var stride=lerpf(.48,.69,smoothstep(.16,1.55,pace))+.33*run+.13*maxf(0.,pace-3.)
+	# Distance sets the cadence. A full cycle contains two footfalls.
+	var stride=lerpf(.387,.612 if navigator else .567,smoothstep(.14,1.63,pace))
+	stride+=.40*run+.13*maxf(0.,pace-3.)
 	var old=floori(beat/PI)
 	weight=lerpf(weight,smoothstep(.03,.85,actual),1.-exp(-dt*14.))
 	var next=flight.step_at(eye.z) if flight else -1
@@ -622,7 +646,7 @@ func pose(dt,eye,heading,motion,wet,fast):
 	rotation.y=heading
 	show()
 	wet_pose=lerpf(wet_pose,1. if wet else 0.,1.-exp(-dt*7.))
-	body.rotation.x=-wet_pose*(.83 if carried else 1.12)-(.043+.064*run)*weight*(1.-wet_pose)
+	body.rotation.x=-wet_pose*(.83 if carried else 1.12)-((.043 if navigator else .032)+.064*run)*weight*(1.-wet_pose)
 	body.rotation.z=.019*sin(beat)*weight-.036*action+.025*wet_pose*sin(beat-.28)
 	var advancing=weight*(1.-wet_pose)*(1.-crouch)
 	if neck and lens:
@@ -633,26 +657,33 @@ func pose(dt,eye,heading,motion,wet,fast):
 		follow_hose()
 	if daily>=0:
 		var speed_mix=smoothstep(.29,1.43,pace)
-		var yaw=.067*advancing*cos(beat-.26)*(-local_dir.z)
-		var thorax=.047*advancing*cos(beat-.26-lerpf(.31,2.58,speed_mix))*(-local_dir.z)
+		var yaw=(.062 if navigator else .081)*advancing*cos(beat-.26)*(-local_dir.z)
+		var thorax=(.051 if navigator else .06)*advancing*cos(beat-.26-lerpf(.31,2.58,speed_mix))*(-local_dir.z)
 		body.rotation.y=thorax
-		var bank=.033*advancing*sin(beat-.24)
+		var bank=(.029 if navigator else .042)*advancing*sin(beat-.24)
 		pelvis.rotation=Vector3(0.,yaw-thorax,bank-body.rotation.z)
 		for pair in limbs:
 			pair[1].position=pelvis.transform*Vector3(.104*pair[3],0.,0.)
 		neck.rotation.y=-thorax*.86
-		neck.rotation.z=-body.rotation.z*.72
+		neck.rotation.z=-body.rotation.z*(.74 if navigator else .87)
 		if preview_walk: neck.rotation.x=.021*advancing*sin(beat*2.-.73)-body.rotation.x*.7
 	body.position=Vector3(0.,1.55+bob-.044*weight*(1.-wet_pose)-.083*climbing,.135-.091*climbing)-body.basis.y*1.55
-	if daily>=0: body.position.x+=.013*advancing*sin(beat-.29)
+	if daily>=0:
+		body.position.x+=(.017 if navigator else .014)*advancing*sin(beat-.29)
+		# Settle into double support, then rise over the planted leg.
+		var support=cos(beat*2.-.31)
+		body.position.y+=(-.001-.018*support)*advancing*(1.-run)*(1.-climbing)
 	for pair in limbs:
 		var swing=cos(beat-.31)*weight*pair[3]
-		pair[0].rotation.z=pair[3]*(.214+.038*weight if daily==COAST else .128+.046*weight if daily>=0 else .158)
+		var elbow_delay=cos(beat-.71)*weight*pair[3]
+		var sweep=lerpf(.66,1.,smoothstep(.27,1.32,pace))
+		var clearance=(.032 if navigator else .023)+.015*absf(swing)
+		pair[0].rotation.z=pair[3]*(arm_rest()+clearance*weight*(1.-wet_pose))
 		var stroke=sin(beat-.42)*pair[3]
-		var arm_swing=-swing*(.31+.21*run)*(-local_dir.z)+rise*1.6
+		var arm_swing=-swing*((.28 if navigator else .317)+.235*run)*sweep*(-local_dir.z)+rise*1.6
 		pair[0].rotation.x=lerpf(arm_swing,1.78+stroke*(.12+.38*weight),wet_pose)
 		pair[0].rotation.z+=pair[3]*wet_pose*(.21+.12*cos(beat))
-		pair[5].rotation.x=lerpf(.29+.15*run+.08*swing,.55-.22*stroke,wet_pose)
+		pair[5].rotation.x=lerpf((.242 if navigator else .201)+.31*run-.087*elbow_delay*(-local_dir.z),.55-.22*stroke,wet_pose)
 		pair[4].rotation.x=bend+.21*weight*maxf(.0,cos(beat)*pair[3])
 		pair[1].rotation.x=bend+swing*(.43-.26*crouch)+rise*.92
 		pair[2].rotation.x=-2.*bend-maxf(0.,cos(beat)*pair[3])*.44*weight-rise*1.2

@@ -16,7 +16,7 @@ func setup(host):
 	r=host
 	wear=r.shop.state.outfit.wear
 	r.walker.field_face(r.cam,wear)
-	r.walker.set_navigator(r.shop.state.outfit.get("daily",0)==r.walker.COAST)
+	r.walker.set_navigator(r.shop.state.outfit.get("daily",0)>=r.walker.COAST)
 	capacity=[0.,96.,144.,180.][wear[1]]
 	air=capacity
 	r.cam.add_child(lamp)

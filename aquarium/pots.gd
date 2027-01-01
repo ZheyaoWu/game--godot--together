@@ -24,15 +24,13 @@ func leaf(origin,angle,slope,length,width,species,index):
 						var v=Vector3(side*u*span,.16*sin(t*PI)-.21*t*t-.056*u*u*span,-t)
 						var col=base.lightened(.08*(1.-u)+.04*side)
 						if species==1 and k<3 and (j-k*2)%5 in [0,1]: col=Color("a3ce78")
-						if k==0 and u==0: col=col.lightened(.23)
-						st.set_color(col)
+						st.set_uv(Vector2(u*side,t))
+						st.set_color(col.srgb_to_linear())
 						st.add_vertex(v)
 		st.generate_normals()
 		leaf_meshes[key]=st.commit()
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.roughness=.53
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://pothos.gdshader")
 		leaf_meshes[key].surface_set_material(0,mat)
 	var m=MeshInstance3D.new()
 	m.mesh=leaf_meshes[key]

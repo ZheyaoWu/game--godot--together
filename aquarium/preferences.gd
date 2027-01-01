@@ -188,7 +188,10 @@ func set_volume(v,persist=true):
 	if persist: save("volume",v)
 
 func set_quality(i,persist=true):
-	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][i]
+	var viewport=get_viewport()
+	viewport.use_occlusion_culling=true
+	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
+	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][i]
 	get_viewport().scaling_3d_scale=[.72,.9,1.][i]
 	for lamp in get_tree().get_nodes_in_group("aquarium_sun"): lamp.shadow_enabled=i>0
 	if persist: save("quality",i)

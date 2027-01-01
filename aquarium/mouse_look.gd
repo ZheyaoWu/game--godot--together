@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Only an unmodified Tab in a focused gameplay window can arm mouse look.
+# The first gameplay handoff or an explicit Tab can arm mouse look.
 # A temporary menu may suspend it, but focus loss revokes the request.
 static var player_id=0
 
@@ -19,9 +19,9 @@ static func reset():
 	player_id=0
 	release()
 
-static func set_look(player,on,by_tab=false):
+static func set_look(player,on,arm=false):
 	if not on:
-		if by_tab:reset()
+		if arm:reset()
 		else:release()
 		return false
 	if preview() or not player.is_inside_tree() or not player.is_visible_in_tree() or not player.can_process():
@@ -31,7 +31,7 @@ static func set_look(player,on,by_tab=false):
 	if not window or not window.visible or not window.has_focus() or window.mode==Window.MODE_MINIMIZED:
 		reset()
 		return false
-	if by_tab:player_id=player.get_instance_id()
+	if arm:player_id=player.get_instance_id()
 	if player_id!=player.get_instance_id():return false
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	return Input.mouse_mode==Input.MOUSE_MODE_CAPTURED

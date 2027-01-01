@@ -65,7 +65,38 @@ void fragment() {
 	vec3 gilt = vec3(.88,.48,.134);
 	vec3 mint = vec3(.188,.536,.502);
 	vec3 shade;
-	if (cut==3){
+	if(cut>=4){
+		float leg=1.-smoothstep(.901,.912,y+.006*sin(33.*x+8.*z));
+		float arm=smoothstep(.212,.249,x);
+		vec3 cloth;
+		vec3 trouser;
+		if(cut==4){
+			// Breton jersey, with the sleeve repeat following its own grain.
+			float t=mix(1.318-y,a,arm);
+			float stripe=hem(mod(t+.01,.051)-.0255,.0085)*smoothstep(.058,.062,t);
+			cloth=mix(cream,navy,stripe);
+			cloth=mix(cloth,navy,arm*smoothstep(.497,.499,a));
+			cloth=mix(cloth,vec3(.14,.52,.5),arm*hem(a-.519,.002));
+			trouser=vec3(.034,.071,.114);
+		} else if(cut==5){
+			float placket=.047+.031*(y-.93)/.432+.012*cos(7.272*(y-.93));
+			cloth=mix(cream,vec3(.135,.193,.122),smoothstep(placket-.002,placket,x));
+			cloth*=1.-.34*arm*smoothstep(.45,.455,a);
+			cloth=mix(cloth,vec3(.34,.327,.19),arm*hem(a-.507,.003));
+			trouser=vec3(.072,.128,.183);
+		} else {
+			float edge=(y-1.238)*.91;
+			float shirt=(1.-smoothstep(edge-.002,edge+.002,x))*smoothstep(.03,.068,-z);
+			vec3 knit=vec3(.443,.128,.062);
+			float cuff=max(arm*smoothstep(.483,.49,a),hem(y-.943,.032)*(1.-arm));
+			float knit_x=mix(UV.x,z,arm);
+			float rib=sin(1280.*knit_x)*.055*(1.-smoothstep(.001,.004,fwidth(knit_x)));
+			knit*=1.+rib-cuff*.285;
+			cloth=mix(knit,cream,shirt);
+			trouser=vec3(.059,.055,.066);
+		}
+		shade=mix(cloth,trouser,leg*(1.-arm));
+	} else if (cut==3){
 		shade=COLOR.rgb;
 	} else if (cut==0){
 		float line = y-.938-.007*sin(36.*x+z*8.);

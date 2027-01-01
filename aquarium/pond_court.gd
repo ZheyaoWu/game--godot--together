@@ -5,6 +5,7 @@ var rng=RandomNumberGenerator.new()
 var large
 var depth
 var terrace_mode=false
+const DECK=Vector2(6.4,4.2)
 var linked=false
 var detail
 var water_mat
@@ -55,8 +56,8 @@ func basin():
 		var u=a.normalized()*15.
 		var v=b.normalized()*15.
 		if linked:
-			u/=maxf(absf(u.x)/5.,absf(u.z)/3.5)
-			v/=maxf(absf(v.x)/5.,absf(v.z)/3.5)
+			u/=maxf(absf(u.x)/DECK.x,absf(u.z)/DECK.y)
+			v/=maxf(absf(v.x)/DECK.x,absf(v.z)/DECK.y)
 		elif terrace_mode:
 			var edge=5.8 if large else 4.
 			if u.z< -edge: u*=edge/-u.z
@@ -353,8 +354,8 @@ func build(parent,big,theme=0):
 	if linked:
 		if theme in [0,3]: detail.orchard(self,theme)
 		for j in 6:
-			detail.bed(Vector3(-4.43,.48,-2.76+j*1.09),Vector2(.85,1.02),theme)
-		for side in [-1,1]: detail.maple(Vector3(-4.11,0,side*2.86),.92,side<0 and theme!=3)
+			detail.bed(Vector3(-5.85,.48,-2.76+j*1.09),Vector2(.85,1.02),theme)
+		for side in [-1,1]: detail.maple(Vector3(-5.74,0,side*3.49),.92,side<0 and theme!=3)
 	elif theme!=0:
 		terrace(theme)
 	else:

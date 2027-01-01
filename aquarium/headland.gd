@@ -1,6 +1,6 @@
 extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
-var batches=[[],[],[],[],[],[],[],[]]
+var batches=[[],[],[],[],[],[],[],[],[]]
 var outcrops=[]
 var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -10,8 +10,8 @@ func piece(p,d,c,turn=Vector3.ZERO,round_shape=false):
 
 func finish():
 	var orb=SphereMesh.new()
-	orb.radial_segments=16
-	orb.rings=8
+	orb.radial_segments=12
+	orb.rings=6
 	for k in batches.size():
 		if batches[k].is_empty(): continue
 		var m=MultiMesh.new()
@@ -33,8 +33,18 @@ func finish():
 		var paint=StandardMaterial3D.new()
 		paint.vertex_color_use_as_albedo=true
 		paint.roughness=.92
+		# Flower petals and stair bolts share one batch spanning the island.
+		# They are smaller than the sun's penumbra at gameplay distance.
+		if k in [1,2]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k==2: paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		if k>=4:
+		if k==8:
+			paint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			paint.albedo_color=Color(1.,1.,1.,.19)
+			paint.roughness=.085
+			paint.metallic=.24
+			node.material_override=paint
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif k>=4:
 			var mat=ShaderMaterial.new()
 			mat.shader=preload("res://villa_finish.gdshader")
 			mat.set_shader_parameter("kind",k-4)
@@ -51,49 +61,6 @@ func finish():
 func base(left,right,start,end):
 	piece(Vector3((right+left)*.5,-10.,(start+end)*.5),Vector3(right-left,9.4,end-start),"897463")
 	piece(Vector3((right+left)*.5,-5.48,(start+end)*.5),Vector3(right-left+.48,.41,end-start+.48),"bfab87")
-
-func shutter(x,z,index):
-	var tint=["355865","345762","426363","375762"][index]
-	var flower=["ed4777","fff6df","e4496c","fe9061"][index]
-	piece(Vector3(x-.25,3.5,z),Vector3(.29,7.6,6.5),"563f33")
-	for s in [-1,1]:
-		piece(Vector3(x-.52,3.5,z+s*3.04),Vector3(.45,7.8,.36),"ac6744")
-		piece(Vector3(x-.52,3.5+s*3.82,z),Vector3(.54,.39,6.85),"f5d3a0")
-		for i in 13:
-			fitting(6,Vector3(x-.49,.23+i*.54,z+s*1.5),Vector3(.28,.44,2.64),tint,Vector3(0,0,.46))
-	piece(Vector3(x-.59,3.5,z),Vector3(.37,7.4,.28),"784431")
-	for s in [-1,1]:
-		for y in [.44,6.64]:
-			piece(Vector3(x-.75,y,z+s*2.61),Vector3(.12,.21,1.14),"543c2e")
-	for side in [-1.,1.]:
-		fitting(6,Vector3(x-.65,3.5,z+side*3.32),Vector3(.39,8.26,.16),"f2e1c1")
-		for y in [.44,6.64]:
-			for dz in [2.26,2.94]:
-				fitting(4,Vector3(x-.825,y,z+side*dz),Vector3(.105,.094,.105),"cdab78",Vector3(0,0,PI*.5))
-	fitting(5,Vector3(x-.61,7.66,z),Vector3(1.23,.26,7.33),"deccaa")
-	fitting(6,Vector3(x-.66,7.82,z),Vector3(1.31,.094,7.46),"796454")
-	for side in [-1.,1.]:
-		for k in [1.,2.87]:
-			fitting(6,Vector3(x-.717,3.5,z+side*k),Vector3(.11,7.18,.135),tint)
-		fitting(6,Vector3(x-.72,3.49,z+side*1.53),Vector3(.16,.24,2.81),tint)
-	fitting(7,Vector3(x-.65,-.56,z),Vector3(1.48,.24,7.29),"dbc9aa")
-	if index==2: return
-	piece(Vector3(x-.85,-.83,z),Vector3(1.46,1.09,6.97),"ac5234")
-	piece(Vector3(x-.85,-.36,z),Vector3(1.68,.24,7.26),"e18d5d")
-	for i in 14:
-		var p=Vector3(x-1.24,.15,z+(i-6.5)*.49)
-		var n=rng.randi_range(1,4)+(3 if i%6==0 else 0)
-		for j in n:
-			var q=p+Vector3(-minf(j*.53,.62),-.36*j,.2*sin(i+j))
-			var a=rng.randf_range(-1.2,1.2)
-			piece(q,Vector3(.82,.72,.83),["448149","749c40","296854"][j%3],Vector3(.4,i,.35),true)
-			piece(q+Vector3(-.29,.15,.19),Vector3(.54,.21,.93),"92b837",Vector3(a,.63,.28),true)
-			if (j==0 or rng.randf()<.24) and rng.randf()<.73:
-				var bud=q+Vector3(-.46,.38,0)
-				for k in 5:
-					var b=a+TAU*k/5.
-					piece(bud+Vector3(0,sin(b),cos(b))*.16,Vector3(.19,.28,.43),flower,Vector3(-b,.25,.18),true)
-				piece(bud+Vector3.LEFT*.08,Vector3.ONE*.21,"ffba42",Vector3.ZERO,true)
 
 func fitting(type,p,size,tint,rotation_v=Vector3.ZERO):
 	batches[type].append([Transform3D(Basis.from_euler(rotation_v).scaled_local(size),p),Color(tint).srgb_to_linear()])
@@ -115,29 +82,29 @@ func lantern(x,z):
 	glow.light_energy=1.22
 	glow.light_specular=.48
 
-func loggia(x):
+func loggia(x,rise):
 	var branches=preload("res://copse.gd").new()
 	var random=RandomNumberGenerator.new()
 	random.seed=30177
 	# Recessed soffit between limestone fascia and the existing glass rail.
-	fitting(7,Vector3(x-5.38,9.57,8.),Vector3(.39,.57,20.9),"eadcc6")
-	fitting(6,Vector3(x-5.36,9.22,8.),Vector3(.42,.137,20.8),"503c32")
+	fitting(7,Vector3(x-5.38,9.57+rise,8.),Vector3(.39,.57,20.9),"eadcc6")
+	fitting(6,Vector3(x-5.36,9.22+rise,8.),Vector3(.42,.137,20.8),"503c32")
 	for side in [-1.,1.]:
 		var z=8.+side*10.17
-		fitting(7,Vector3(x-2.79,9.57,z),Vector3(4.98,.57,.56),"e1d3bd")
-		fitting(6,Vector3(x-2.71,9.21,z),Vector3(5.04,.14,.53),"564237")
-		fitting(4,Vector3(x-4.64,9.21,8.+side*9.77),Vector3(.116,.36,.116),"ae8651")
+		fitting(7,Vector3(x-2.79,9.57+rise,z),Vector3(4.98,.57,.56),"e1d3bd")
+		fitting(6,Vector3(x-2.71,9.21+rise,z),Vector3(5.04,.14,.53),"564237")
+		fitting(4,Vector3(x-4.64,9.21+rise,8.+side*9.77),Vector3(.116,.36,.116),"ae8651")
 	for j in 29:
 		var z=8.+(j-14)*.69
-		fitting(6,Vector3(x-2.77,9.5,z),Vector3(5.11,.41,.239),"805b3e")
+		fitting(6,Vector3(x-2.77,9.5+rise,z),Vector3(5.11,.41,.239),"805b3e")
 		if j%7==0:
-			fitting(4,Vector3(x-3.32,9.272,z),Vector3(.26,.07,.26),"443e39")
-			fitting(2,Vector3(x-3.32,9.225,z),Vector3(.16,.03,.16),"ffe0ad")
+			fitting(4,Vector3(x-3.32,9.272+rise,z),Vector3(.26,.07,.26),"443e39")
+			fitting(2,Vector3(x-3.32,9.225+rise,z),Vector3(.16,.03,.16),"ffe0ad")
 	# Clusters of three papery bracts gather at the sunlit tips.
 	for j in 34:
 		var z=-2.14+.61*j
 		var t=absf(z-8.)*.097
-		var base=Vector3(x-5.29,9.94,z)
+		var base=Vector3(x-5.29,9.94+rise,z)
 		branches.limb(base+Vector3(.54,-.38,0.),base,.081)
 		var count=int(2.+pow(t,3.)*random.randf_range(3.,12.))
 		for i in count:
@@ -157,69 +124,45 @@ func loggia(x):
 	foliage.shader=preload("res://sprigs.gdshader")
 	branches.bake(self,foliage,true)
 
-func facade(x,start,end,top,doors):
+const SILL=-1.88
+const HEAD=11.36
+static func bay_limits(start,end,main):
+	return Vector2(start+4.,end-3.8) if main else Vector2(start+2.6,start+21.4)
+
+func facade(x,start,end,top,doors,door_rise=0.):
 	var length=end-start
 	var mid=(start+end)*.5
 	# Recessed lime render with timber reveals and a continuous copper rain channel.
 	var bronze="655344"
-	for bounds in ([Vector2(start,-.2),Vector2(16.2,end),Vector2(-.2,16.2)] if doors else [Vector2(start,end)]):
+	var aperture=bay_limits(16. if doors else start,end,doors)
+	var spans=[Vector4(aperture.x,aperture.y,-5.11,SILL),Vector4(aperture.x,aperture.y,HEAD,top),
+		Vector4(16.2 if doors else start,aperture.x,-5.11,top),Vector4(aperture.y,end,-5.11,top)]
+	if doors: spans.append_array([Vector4(start,-.2,-5.11,top),Vector4(-.2,16.2,8.83+door_rise,top)])
+	for bounds in spans:
 		var width=bounds.y-bounds.x
-		if width<=0.: continue
-		var low=8.83 if doors and is_equal_approx(bounds.x,-.2) else -5.11
+		var low=bounds.z
 		var center=(bounds.x+bounds.y)*.5
-		fitting(5,Vector3(x-.177,(top+low)*.5,center),Vector3(.103,top-low,width),"806e5c")
+		fitting(5,Vector3(x-.177,(bounds.w+low)*.5,center),Vector3(.103,bounds.w-low,width),"806e5c")
 		# Independent dressed stone courses leave a real joint to the backing wall.
-		var rows=ceili((top-low)/3.65)
-		var rise=(top-low)/rows
+		var rows=ceili((bounds.w-low)/3.65)
+		var rise=(bounds.w-low)/rows
 		for j in rows:
 			var cols=maxi(1,roundi(width/5.2))
 			for i in cols:
 				var dye=Color("dfd2bd").darkened(.044*sin(i*12.6+j*2.4+center))
 				fitting(7,Vector3(x-.251,low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
-		for y in [low+.21,top-.95]:
+		for y in [low+.21,bounds.w-.15]:
 			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")
 	if doors:
-		loggia(x)
+		loggia(x,door_rise)
 		for z in [-1.32,17.32]:
 			if z<end-.55: lantern(x,z)
-		fitting(6,Vector3(x-.76,9.08,8.),Vector3(1.52,.28,17.78),"5e4333")
-		fitting(2,Vector3(x-1.12,8.934,8.),Vector3(.19,.041,16.59),"ffe6b8")
+		fitting(6,Vector3(x-.76,9.08+door_rise,8.),Vector3(1.52,.28,17.78),"5e4333")
+		fitting(2,Vector3(x-1.12,8.934+door_rise,8.),Vector3(.19,.041,16.59),"ffe6b8")
 		for z in [-.24,16.24]:
-			fitting(6,Vector3(x-.41,1.93,z),Vector3(.53,14.,.48),"79553e")
-			fitting(4,Vector3(x-.69,1.93,z),Vector3(.078,14.,.078),"d1a268")
-	fitting(4,Vector3(x-2.21,top-.05,mid),Vector3(.38,length+.87,.38),bronze,Vector3(PI*.5,0,0))
-	var drain=end-.74
-	fitting(4,Vector3(x-1.,(top-5.2)*.5,drain),Vector3(.29,top+5.2,.29),bronze)
-	fitting(4,Vector3(x-1.59,top-.18,drain),Vector3(.31,1.52,.31),bronze,Vector3(0,0,1.39))
-	for j in 5:
-		var y=-4.+j*(top+3.)*.235
-		fitting(4,Vector3(x-1.,y,drain),Vector3(.38,.11,.38),"a5845e")
-		fitting(6,Vector3(x-.64,y,drain),Vector3(.57,.093,.12),bronze)
-	piece(Vector3(x-.51,top+.18,mid),Vector3(2.52,.54,length+.83),"6b4731")
-	piece(Vector3(x-.47,top-.66,mid),Vector3(.79,1.17,length),"b26a3c")
-	piece(Vector3(x-.92,top-.29,mid),Vector3(.22,.19,length+.22),"ffdb9d")
-	var count=ceili(length/.73)
-	for i in count:
-		var z=start+(i+.5)*length/count
-		piece(Vector3(x-.84,top+.55,z),Vector3(2.85,.39,length/count+.04),["b75c40","d6794c","c06043"][rng.randi_range(0,2)],Vector3(0,0,.24))
-		fitting(4,Vector3(x-.84,top+.73,z),Vector3(.44,2.97,.44),["96543b","aa6044","b86a49"][i%3],Vector3(0,0,-1.33))
-		if i%3==0: piece(Vector3(x-.95,top-.4,z),Vector3(1.56,.41,.36),"62402c",Vector3(0,0,.26))
-	for i in 5:
-		var z=start+i*length/4.
-		if doors and z>-.5 and z<16.5: continue
-		piece(Vector3(x-.31,(top-5.)*.5,z),Vector3(.53,top+5.,.53),"855538")
-		piece(Vector3(x-.61,(top-5.)*.5,z-.12),Vector3(.09,top+5.,.12),"c88d5d")
-	for i in 4:
-		var z=start+(i+.5)*length/4.
-		if length<31. or (doors and z<20.): continue
-		shutter(x,z,i)
-		if top>13.:
-			var y=(top+6.6)*.5
-			piece(Vector3(x-.24,y,z),Vector3(.24,2.47,5.73),"78523c")
-			for j in 9:
-				piece(Vector3(x-.43,y,z+(j-4)*.59),Vector3(.3,2.28,.26),"c78a58")
-			for side in [-1,1]:
-				piece(Vector3(x-.52,y+side*1.22,z),Vector3(.61,.23,6.12),"ffe0aa")
+			fitting(6,Vector3(x-.41,1.93+door_rise*.5,z),Vector3(.53,14.+door_rise,.48),"79553e")
+			fitting(4,Vector3(x-.69,1.93+door_rise*.5,z),Vector3(.078,14.+door_rise,.078),"d1a268")
+	preload("res://sea_house.gd").new().build(self,x,start,end,top,aperture,doors)
 	for j in 7:
 		var cursor=start
 		while cursor<end:
@@ -233,6 +176,7 @@ func facade(x,start,end,top,doors):
 				piece(Vector3(x-.39,-8.9+j*.91,(lo+hi)*.5),Vector3(rng.randf_range(.62,.85),.87,hi-lo-.045),["ae8f73","c8ac87","957d6b","d1b696"][rng.randi_range(0,3)])
 			cursor+=w
 
+var nursery_end
 var mid_x
 var radius
 var rear
@@ -285,7 +229,7 @@ func land(x,z):
 	var y=-6.35+(.6*sin(x*.29)+1.6*sin(x*.11+z*.13)+.45*cos(z*.46))*smoothstep(lip-9.,lip+9.,z)
 	y+=8.*smoothstep(84.,125.,absf(x-mid_x))*(.67+.32*sin(x*.15+z*.08))
 	# Leave room for the sunken koi pond beneath the timber deck.
-	y-=6.65*smoothstep(-80.,-74.,x)*(1.-smoothstep(-18.,-11.,x))*(1.-smoothstep(30.,33.,z))
+	y-=6.65*smoothstep(-101.,-96.,x)*(1.-smoothstep(-18.,-11.,x))*(1.-smoothstep(30.,33.,z))
 	y=lerpf(-5.14,y,smoothstep(-8.,-1.,z))
 	y=lerpf(y,-67.,t)
 	var d=absf(x-lane(z))
@@ -307,6 +251,10 @@ func land(x,z):
 		var shelf=sin(band)+.24*sin(2.*band+.5)
 		var gully=absf(erosion.get_noise_2d(x*1.67,z+.39*x))
 		y+=mask*(8.1*(ridge-.74)+2.1*spurs+.6*shelf+3.5*(gully-.28))
+	# Include a full coarse grid cell past the floor before resuming the slope.
+	if x>=mid_x and z<30.:
+		var edge=maxf(x-nursery_end,z-16.)
+		y=minf(y,-6.35+12.*smoothstep(4.,14.,edge))
 	return lerpf(y,-66.,smoothstep(radius-46.,radius,absf(x-mid_x)))
 
 func beach():
@@ -362,7 +310,8 @@ func beach():
 	for i in 260:
 		var x=rng.randf_range(mid_x-radius,mid_x+radius)
 		var z=rng.randf_range(1.,145.)
-		if x> -83. and x<mid_x+84. and z<(35. if x< -18. else rear+3.): continue
+		if x>=mid_x and x<nursery_end+16. and z<32.: continue
+		if x> -110. and x<mid_x+84. and z<(35. if x< -18. else rear+3.): continue
 		var y=land(x,z)
 		if y< -58. or absf(x-lane(z))<14.: continue
 		var p=Vector3(x,y,z)
@@ -607,7 +556,8 @@ func veranda(_annex):
 	plaque.modulate=Color("ffedbe")
 	plaque.no_depth_test=false
 
-func prepare_sea(extent,back):
+func prepare_sea(extent,back,wing_end):
+	nursery_end=wing_end
 	rng.seed=631
 	sea=true
 	rear=back+40.
@@ -619,20 +569,26 @@ func prepare_sea(extent,back):
 	pools.prepare(self)
 
 func build(a):
+	var dims={"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
+		"right_edge":a.right_edge,"length":a.brood.length,"top":11.+a.gallery.taller,
+		"center":a.COURT_CENTER,"half":a.court.DECK*a.UNIT,"lift":a.GATE_RISE}
+	await preload("res://scene_work.gd").run(a,architecture.bind(dims))
+	if sea: pools.bind_room(a.gallery)
+
+func architecture(a):
 	rng.seed=631
 	var left=a.ward_center-a.ward_half
 	rear=a.back+40.
-	sea=int(a.shop.state.vista)==2
 	base(-11.,a.right_edge,-8.,a.back)
-	base(a.right_edge,a.right_edge+a.brood.length,-8.,16.)
+	base(a.right_edge,a.right_edge+a.length,-8.,16.)
 	base(left,left+2.*a.ward_half,a.back,rear)
 	# Perimeter beams stay clear of the actual pond basin.
 	for s in [-1,1]:
-		base(-78.9,-11.1,7.+s*22.68,9.+s*22.68)
-		base(-46.+s*32.9,-44.+s*32.9,-13.8,29.8)
-	facade(-11.,-8.,a.back,11.+a.gallery.taller,true)
-	if sea:
-		facade(left,a.back,rear,a.ward_top,false)
-		pools.bind_room(a.gallery)
+		var c=a.center
+		var half=a.half
+		base(c.x-half.x,-11.1,c.z-1.+s*(half.y-1.),c.z+1.+s*(half.y-1.))
+		base(c.x-1.+s*(half.x-1.),c.x+1.+s*(half.x-1.),c.z-half.y+2.,c.z+half.y-2.)
+	facade(-11.,-8.,a.back,a.top,true,a.lift)
+	facade(left,a.back,rear,a.ward_top,false)
 	veranda(a)
 	finish()

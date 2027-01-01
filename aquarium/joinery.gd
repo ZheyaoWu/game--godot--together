@@ -1,6 +1,7 @@
 extends Node3D
 
 const Soft=preload("res://upholstery.gd")
+var print_id=0
 var foliage
 var rpm=7.
 var heads=[]
@@ -246,7 +247,7 @@ func detail(i,w,h,d,a,b):
 		part(self,0,h*.5,-.074,w,h,.372,a)
 		part(self,0,h*.5,.12,w-.18,h-.18,.07,b)
 		part(self,0,h*.5,.17,w-.35,h-.35,.04,"f3e1bb")
-		panel(self,Vector3(0,h*.5,.21),w-.69,h-.69,3)
+		panel(self,Vector3(0,h*.5,.21),w-.69,h-.69,3+print_id)
 	elif i==17:
 		part(self,0,h*.5,-.033,w,h,d-.064,a)
 		part(self,0,h*.62,d*.5-.06,w-.09,h*.72,.12,"f2f0df")

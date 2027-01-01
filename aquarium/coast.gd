@@ -121,15 +121,25 @@ func shore(span):
 	sand.vertex_color_use_as_albedo=true
 	sand.cull_mode=BaseMaterial3D.CULL_DISABLED
 	shape(self,st.commit(),Vector3.ZERO,Vector3.ONE,sand)
+	var detail=preload("res://garden_detail.gd").new(self)
+	var clump=Vector2.ZERO
+	var spray=RandomNumberGenerator.new()
+	spray.seed=7126
 	for i in 460:
 		var x=rng.randf_range(-half,half)
 		var t=rng.randf_range(.025,.54)
+		var offset=i%5
+		if offset==0: clump=Vector2(x,t)
+		elif offset<4:
+			var drift=Vector2.from_angle(i*2.4)*spray.randf_range(1.4,4.6)
+			x=clampf(clump.x+drift.x,-half,half)
+			t=clampf(clump.y+drift.y*.011,.025,.54)
 		var p=bank(x,t)
-		var h=rng.randf_range(2.,7.)
+		var h=rng.randf_range(2.,7.)*(1.16-.12*offset)
 		if x< -span*.5 and t<.14: continue
 		for j in 8:
-			var a=j*2.4
-			dot_shape(p+Vector3(sin(a),.64,cos(a))*h*.35,Vector3(.19,1.04,.32)*h,["225c3b","689944","95af55","407558"][j%4],Vector3(.83,a,0))
+			var a=j*2.4+i*.63
+			detail.blade(p,Vector3(sin(a)*.43,.52+.13*sin(j*2.7),cos(a)*.43)*h,.13*h,Color(["225c3b","689944","95af55","407558"][j%4]),.55)
 		if i%3: continue
 		for j in 5:
 			var flower=p+Vector3(rng.randf_range(-1.62,1.62),h*.63,rng.randf_range(-1.6,1.6))
@@ -137,6 +147,7 @@ func shore(span):
 				var a=k*TAU/6.
 				dot_shape(flower+Vector3(sin(a),cos(a),0)*.32,Vector3(.36,.54,.23),"fff9dc" if i%2 else "eb7184",Vector3(0,0,-a))
 			dot_shape(flower+Vector3.BACK*.14,Vector3.ONE*.32,"ffb538")
+	detail.finish()
 	for i in 85:
 		var x=rng.randf_range(-half,half)
 		var p=bank(x,rng.randf_range(.71,.95))

@@ -11,7 +11,24 @@ func setup(host,camera_lens,camera_photo):
 	sounds=[swish(false),swish(true)]
 	add_child(speaker)
 	speaker.volume_db=-17.
-	retire([shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button,shop.settings_button,shop.garden.open,shop.garden.care,shop.guide.button,lens.enter,photo.enter,shop.storage.quick,shop.med.walk,shop.med.overview])
+	retire([shop.hud,shop.icons,shop.journal.heart,shop.journal.inbox,shop.feeding.open,shop.diary.entry,shop.room_button,shop.storage.net_button,shop.day_clock,shop.creek_button,shop.settings_button,shop.garden.open,shop.garden.care,shop.guide.button,lens.enter,photo.enter,shop.med.walk,shop.med.overview])
+	# Keep the original action and visibility logic even when the drawer is folded.
+	var batch=shop.storage.quick
+	batch.reparent(shop.note,false)
+	batch.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	batch.offset_left=-129
+	batch.offset_right=-4
+	batch.offset_top=-20
+	batch.offset_bottom=20
+	batch.clip_text=true
+	batch.icon=glyph("tasks")
+	batch.expand_icon=true
+	batch.add_theme_constant_override("icon_max_width",20)
+	batch.add_theme_stylebox_override("normal",surface("b7f2cf",12,"79d6b1",2))
+	batch.add_theme_stylebox_override("hover",surface("deffcb",12,"88e7c3",3))
+	batch.add_theme_stylebox_override("pressed",surface("93daba",12))
+	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","icon_normal_color","icon_hover_color","icon_pressed_color","icon_focus_color"]:
+		batch.add_theme_color_override(key,Color("113e39"))
 	# During a water change the original control displays live progress.
 	setup_page()
 
@@ -39,7 +56,8 @@ func setup_page():
 		var manage=["tasks","批量管理",shop.storage.quick]
 		var mode=breed if shop.nursery else ["eye","切换全景",shop.med.overview]
 		var other=health if shop.nursery else brood
-		rebuild([["鱼房",home,walk,manage,grow],["管理",other,mode,warehouse,store]], [home,walk,mode,manage,grow,other,warehouse,store],[home[1],home[2]])
+		rebuild([["鱼房",home,walk,manage,grow],["管理",other,mode,warehouse,store]], [home,walk,mode,other,warehouse,store],[home[1],home[2]])
+		caption_actions({0:home[1],1:walk[1],2:mode[1]})
 		return
 	var tasks=["tasks","新手任务",shop.guide.button]
 	var mail=["mail","生涯邮箱",shop.journal.inbox]

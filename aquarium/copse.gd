@@ -1,8 +1,9 @@
 extends RefCounted
 # Shared multimeshes use different twig densities for the window, midground and horizon.
 static var sprays={}
-static func spray(kind):
-	if sprays.has(kind): return sprays[kind]
+static func spray(kind,distant=false):
+	var cache_key=kind+10 if distant else kind
+	if sprays.has(cache_key): return sprays[cache_key]
 	var rng=RandomNumberGenerator.new()
 	rng.seed=845+kind*37
 	var st=SurfaceTool.new()
@@ -27,7 +28,8 @@ static func spray(kind):
 			st.set_uv(Vector2.ZERO)
 			st.set_color(Color(.244,.138,.084))
 			st.set_normal(Vector3.UP)
-			for pt in [last-w,p-w,p+w,last-w,p+w,last+w]: st.add_vertex(pt)
+			if not distant:
+				for pt in [last-w,p-w,p+w,last-w,p+w,last+w]: st.add_vertex(pt)
 			last=p
 			for signum in [-1.,1.]:
 				var d=out.rotated(Vector3.UP,signum*rng.randf_range(.36,1.31))
@@ -43,7 +45,15 @@ static func spray(kind):
 				var tint=Color(value,value,value)
 				st.set_color(tint)
 				st.set_normal(normal)
-				if shaped:
+				if distant:
+					# Same random sequence and leaf centres, one triangle per distant leaf.
+					st.set_uv(Vector2(-1.,.21))
+					st.add_vertex(p+dir*length_x*.13-across*m*1.48)
+					st.set_uv(Vector2(1.,.21))
+					st.add_vertex(p+dir*length_x*.13+across*m*1.48)
+					st.set_uv(Vector2(0.,1.))
+					st.add_vertex(end)
+				elif shaped:
 					var camber=sin(a*13.+p.y*154.+signum)
 					var spine=rib+n*m*.19*camber
 					var base_n=(normal+dir*.26).normalized()
@@ -72,8 +82,8 @@ static func spray(kind):
 						st.set_normal((normal+across*uv[k].x*.41).normalized())
 						st.add_vertex(shape[k]+Vector3.UP*.21*m*sin(PI*uv[k].y))
 	st.index()
-	sprays[kind]=st.commit()
-	return sprays[kind]
+	sprays[cache_key]=st.commit()
+	return sprays[cache_key]
 
 var groups=[[],[],[],[],[],[]]
 var branches=[]
@@ -136,22 +146,38 @@ func bake(parent,mat,coastal=false):
 	for i in 7:
 		var entries=branches if i==6 else groups[i]
 		if entries.is_empty(): continue
-		var mm=MultiMesh.new()
-		mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.use_custom_data=true
-		mm.mesh=trunk if i==6 else spray(i)
-		mm.instance_count=entries.size()
-		for j in entries.size():
-			mm.set_instance_transform(j,entries[j][0])
-			var c=entries[j][1]
-			c.a=0. if i==6 else 1.
-			mm.set_instance_custom_data(j,c)
-		var node=MultiMeshInstance3D.new()
-		parent.add_child(node)
-		node.multimesh=mm
-		node.material_override=mat
-		# Reserve shadow work for trunks and the lighter outer canopy batches.
-		if not coastal or i<4:
-			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		else:
-			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		# One island-wide bounding box kept the whole hillside in every frustum.
+		# Keep the same transforms but cull groups on the scale of a room.
+		var cells={}
+		for entry in entries:
+			var pos=entry[0].origin
+			var key=Vector2i(floori(pos.x/40.),floori(pos.z/40.)) if coastal else Vector2i.ZERO
+			if not cells.has(key): cells[key]=[]
+			cells[key].append(entry)
+		for cell in cells.values():
+			var full=batch(parent,mat,cell,i,trunk if i==6 else spray(i))
+			if coastal and i>=4:
+				full.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+			if coastal and i<6:
+				var far_leaves=batch(parent,mat,cell,i,spray(i,true))
+				far_leaves.visibility_range_begin=103.
+				far_leaves.visibility_range_begin_margin=6.
+				full.visibility_parent=full.get_path_to(far_leaves)
+
+func batch(parent,mat,entries,i,mesh):
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_custom_data=true
+	mm.mesh=mesh
+	mm.instance_count=entries.size()
+	for j in entries.size():
+		mm.set_instance_transform(j,entries[j][0])
+		var c=entries[j][1]
+		c.a=0. if i==6 else 1.
+		mm.set_instance_custom_data(j,c)
+	var node=MultiMeshInstance3D.new()
+	parent.add_child(node)
+	node.multimesh=mm
+	node.material_override=mat
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node

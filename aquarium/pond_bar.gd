@@ -230,6 +230,24 @@ func invoke(cb):
 		if cb.visible and not cb.disabled: cb.pressed.emit()
 	else: cb.call()
 
+# Widen actions in place so the shortcut indices and their callbacks stay stable.
+func caption_actions(titles):
+	var x=5
+	for i in bar.get_child_count():
+		var b=bar.get_child(i)
+		b.position.x=x
+		if titles.has(i):
+			var w=clampi(44+16*titles[i].length(),86,144)
+			b.size.x=w
+			b.add_theme_stylebox_override("normal",surface("175750ef",19,"99dfc5bf",2))
+			var title=words(b,titles[i],34,0,w-41,40,15,"fff9e3")
+			title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			x+=w+6
+		else: x+=42
+	bar.set_meta("fold_x",toggle_button.position.x)
+	update_fold()
+
 func rebuild(groups,quick,left):
 	for container in [bar,cells]:
 		for n in container.get_children():

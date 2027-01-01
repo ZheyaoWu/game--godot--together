@@ -41,6 +41,8 @@ func make_page():
 	for tier in shop.state.order:
 		tanks.append(["fish","%d cm"%shop.gear.LENGTH[tier],room.look.bind(tier)])
 	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings],["选择鱼缸",expand])
+	var primary=[{0:tank[1],1:yard[1]},{5:window[1],1:yard[1]},{2:ward[1],0:tank[1]},{3:fry[1],0:tank[1]}]
+	caption_actions(primary[context])
 	install_keys()
 
 func go(target):
@@ -106,7 +108,7 @@ func install_keys():
 			keys[i]=spare
 			spare+=1
 		var b=bar.get_child(i)
-		var label=words(b,OS.get_keycode_string(keys[i]),-1,41,42,20,13,"f6fff5")
+		var label=words(b,OS.get_keycode_string(keys[i]),0,41,b.size.x,20,13,"f6fff5")
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		outline(label)
 		key_labels.append(label)

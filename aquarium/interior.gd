@@ -256,6 +256,10 @@ func model(id):
 	var n=preload("res://joinery.gd").new()
 	room.add_child(n)
 	nodes[id]=n
+	if kinds[id]==16:
+		for key in kinds:
+			if key==id: break
+			if kinds[key]==16: n.print_id=(n.print_id+1)%3
 	n.build(kinds[id],ITEMS[kinds[id]],room.coast.flecks if vista=="3" else null)
 
 func point(id):

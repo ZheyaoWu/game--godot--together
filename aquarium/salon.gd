@@ -39,6 +39,7 @@ func setup(host):
 			if part is MeshInstance3D and part.material_override is ShaderMaterial and part.material_override.shader==preload("res://joinery.gdshader"):
 				timber.append([part.material_override,part.material_override.get_shader_parameter("honey"),true])
 	for piece in room.rear_wall+room.annex.get_children()+room.annex.brood.get_children():
+		if piece is MeshInstance3D and piece.material_override is StandardMaterial3D and piece.material_override.albedo_color.a<1.: continue
 		if piece is MeshInstance3D and piece.mesh is BoxMesh and piece.mesh.size.y>8. and maxf(piece.mesh.size.z,piece.mesh.size.x)>4.:
 			var lime=ShaderMaterial.new()
 			lime.shader=preload("res://lime.gdshader")
@@ -189,7 +190,7 @@ func decorate(a,h,extent,rear,taller):
 						box(Vector3(u,-2.7,back),Vector3(width/panels-.069,3.83,.091),palette[2])
 					box(Vector3(center,-.694,back-.052),Vector3(width,.084,.13),palette[4])
 					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
-			medallion(furniture+Vector3(0,1.25,-.33),2.7)
+			medallion(furniture+Vector3(0,1.25,-.33),2.7,side<0.)
 			console(furniture,w)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,height*.5-.48,-.44),j)
@@ -206,6 +207,8 @@ func start(pos):
 
 func piece(type,p,s,c,rot=Vector3.ZERO,lit=false):
 	var key=type+int(lit)*10
+	# Small relief beads and petals share a lighter sphere. Keep large opals smooth.
+	if key==3 and maxf(s.x,maxf(s.y,s.z))<.92: key=7
 	if not packs.has(key): packs[key]=[]
 	packs[key].append([Transform3D(Basis.from_euler(rot).scaled_local(s),p),Color(c)])
 
@@ -233,6 +236,12 @@ func bake():
 				mesh.rings=1
 			6:
 				mesh=folded_linen()
+			8:
+				mesh=foliage_mesh()
+			7:
+				mesh=SphereMesh.new()
+				mesh.radial_segments=18
+				mesh.rings=8
 			3:
 				mesh=SphereMesh.new()
 				mesh.radial_segments=48
@@ -257,6 +266,10 @@ func bake():
 			finish.shader=preload("res://villa_finish.gdshader")
 			finish.set_shader_parameter("kind",0 if key==4 else 2)
 			mesh.material=finish
+		elif key==8:
+			var leaf=ShaderMaterial.new()
+			leaf.shader=preload("res://pothos.gdshader")
+			mesh.surface_set_material(0,leaf)
 		elif key==5:
 			var painting=ShaderMaterial.new()
 			painting.shader=preload("res://harbour.gdshader")
@@ -278,18 +291,36 @@ func bake():
 func pendants(p,n):
 	preload("res://luminaire.gd").new().cluster(zone,p,n)
 
+# A folded, heart-shaped blade with a tapered tip and a curved midrib.
+func foliage_mesh():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 8:
+		for j in 4:
+			for at in [Vector2i(0,0),Vector2i(0,1),Vector2i(1,0),Vector2i(1,0),Vector2i(0,1),Vector2i(1,1)]:
+				var t=(i+at.y)*.125
+				var u=(j+at.x)*.5-1.
+				var w=pow(maxf(.0001,sin(PI*pow(t,.71))),.67)*(.68-.32*t)
+				var y=.43-.97*t+.136*sin(PI*absf(u))*exp(-7.*t)
+				var z=.38*sin(PI*t)-.32*absf(u)*w+.18*u*t
+				st.set_uv(Vector2(u,t))
+				st.set_normal(Vector3(.42*u,.2-.36*t,1).normalized())
+				st.add_vertex(Vector3(u*w,y,z))
+	st.index()
+	return st.commit()
+
 func vine(p,seed):
 	var count=12+posmod(seed*7,18)
 	for j in count:
 		var q=p+Vector3(.18*sin(j*.53+seed),-.157*j,.17*cos(j*.4))
 		box(q,Vector3(.039,.28,.04),"50673c")
 		var side=1 if j%2 else -1
-		piece(1,q+Vector3.RIGHT*.146*side,Vector3(.32+.08*sin(j),.41+.19*cos(j*.57),.074),[palette[5],"50843d","92b74b","639048"][(j+seed)%4],Vector3(.43+.3*cos(j),seed+.47*sin(j*2.76),(.71+.4*cos(j*2.1))*side))
+		piece(8,q+Vector3.RIGHT*.146*side,Vector3(.32+.08*sin(j),.41+.19*cos(j*.57),.074),[palette[5],"50843d","92b74b","639048"][(j+seed)%4],Vector3(.34+.36*cos(j),.77*sin(seed+j*2.76),(.65+.34*cos(j*2.1))*side))
 
-func medallion(p,r):
+func medallion(p,r,koi=false):
 	for i in 3:
 		piece(3,p-Vector3.BACK*i*.078,Vector3(r*2.-i*.18,r*2.-i*.18,.16),[palette[1],palette[4],"473122"][i])
-	piece(5,p-Vector3.BACK*.245,Vector3(2.*r-.43,.07,2.*r-.43),"ffffff",Vector3(-PI*.5,0,0))
+	piece(5,p-Vector3.BACK*.245,Vector3(2.*r-.43,.07,2.*r-.43),"00ffff" if koi else "ffffff",Vector3(-PI*.5,0,0))
 
 func folded_linen():
 	var st=SurfaceTool.new()
@@ -339,7 +370,16 @@ func wing(w,h,d,nursery):
 	for j in 2:
 		var z=edge if j else z0+.21
 		if not nursery and not j: continue
+		if nursery and j:
+			for i in ceili(w/.52):
+				box(Vector3(.24+i*.52,1.91,z),Vector3(.28,3.8,.21),trim)
+			for k in ceili(w/7.9):
+				vine(Vector3((k+.24)*w/ceili(w/7.9),h-2.4,z-.42),k+5)
+			box(Vector3(w*.5,h-2.32,z-.34),Vector3(w,.36,1.05),accent)
+			box(Vector3(w*.5,h-2.54,z-.81),Vector3(w,.08,.12),"ffe7bd",true)
+			continue
 		for i in ceili(w/.49):
+			if i%16>=5: continue
 			box(Vector3(.23+i*.49,h*.5,z),Vector3(.28,h,.21),trim)
 		for y in [.41,h-.77]:
 			box(Vector3(w*.5,y,z),Vector3(w,.62,.38),trim)
@@ -351,14 +391,12 @@ func wing(w,h,d,nursery):
 			box(anchor,Vector3(6.95,.27,.87),accent)
 			for k in 4: vine(anchor+Vector3(1.77*k-2.62,0,inward*.44),i*4+k)
 	if nursery:
-		var p=Vector3(w*.39,7.6,edge-.2)
-		box(p,Vector3(10.2,9.4,.35),palette[2])
-		medallion(p-Vector3.BACK*.32,3.6)
 		pendants(Vector3(4.5,h-.15,-3.5),3)
 	else:
 		for side in [-1.,1.]:
 			var x=w*.5+side*(w*.5-.32)
 			for j in 5:
+				if side<0.: continue
 				var p=Vector3(x,7.46,3.9+j*4.44)
 				box(p,Vector3(.16,12.9,4.31),accent)
 				box(p+Vector3(0,.0,-2.),Vector3(.41,12.9,.12),brass)
@@ -371,7 +409,7 @@ func wing(w,h,d,nursery):
 				for k in 21:
 					var angle=2.4*k
 					var tip=Vector3(cos(angle),0,sin(angle))*(.43+.39*sin(k))
-					piece(1,pot+tip+Vector3.UP*(1.94+.4*cos(k)),Vector3(.42,2.41,.112),[palette[5],"7eab46","347855"][k%3],Vector3(.35,angle,.52+.34*cos(k)))
+					piece(8,pot+tip+Vector3.UP*(1.94+.4*cos(k)),Vector3(.42,2.41,.112),[palette[5],"7eab46","347855"][k%3],Vector3(.35,angle,.52+.34*cos(k)))
 	var glow=OmniLight3D.new()
 	zone.add_child(glow)
 	glow.position=Vector3(w*.5,h-3.,z0+d*.62)
@@ -422,7 +460,7 @@ func bouquet(vase):
 		piece(0,stem+axis*.67,Vector3(.028,1.4,.028),"695232",rot)
 		for n in 5:
 			var sign_x=1 if n%2 else -1
-			piece(1,stem+axis*(.47+n*.21)+Vector3(.129*sign_x,0.,0.),Vector3(.15,.39,.075),palette[5],Vector3(.2,j*.32,sign_x*-.87))
+			piece(8,stem+axis*(.47+n*.21)+Vector3(.129*sign_x,0.,0.),Vector3(.15,.39,.075),palette[5],Vector3(.2,j*.32,sign_x*-.87))
 
 func dress_lounge(x,top,back):
 	var fill=OmniLight3D.new()
@@ -437,7 +475,8 @@ func dress_lounge(x,top,back):
 	var mid=(x-11.)*.5
 	var span=x+11.
 	for side in [-1.,1.]:
-		var edge=-10.78 if side<0. else x-.22
+		if side<0.: continue
+		var edge=x-.22
 		# Paired arched wall panels with cap mouldings and opal sconces.
 		var count=maxi(2,roundi((back-16.)/10.))
 		var step=(back-16.)/count
@@ -476,7 +515,7 @@ func dress_lounge(x,top,back):
 					var pot=p+Vector3(0,.59,(k-1)*r*.55)
 					piece(2,pot,Vector3(.83,.84,.83),["b99679","d6c9b8","726559"][k])
 					for n in 9:
-						piece(1,pot+Vector3(.21*sin(n*2.4),.56,.21*cos(n*2.4)),Vector3(.23,.59,.092),["496348","688457","768760"][n%3],Vector3(.89,n*2.4,.19))
+						piece(8,pot+Vector3(.21*sin(n*2.4),.56,.21*cos(n*2.4)),Vector3(.23,.59,.092),["496348","688457","768760"][n%3],Vector3(.89,n*2.4,.19))
 					vine(pot+Vector3(-side*.49,.38,0),k+j)
 	# Recessed track tucked under the outer step of the ceiling.
 	box(Vector3(mid,top-.53,-7.49),Vector3(span,.21,.74),palette[1])

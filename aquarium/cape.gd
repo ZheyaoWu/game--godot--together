@@ -13,7 +13,7 @@ func build(seed_value):
 	grove.seed=rng.seed+389
 	material.shader=preload("res://distance.gdshader")
 	var relief=preload("res://relief.gd").new()
-	var meshes=[BoxMesh.new(),relief.slab(),preload("res://copse.gd").spray(4),BoxMesh.new(),BoxMesh.new(),BoxMesh.new()]
+	var meshes=[BoxMesh.new(),relief.slab(),preload("res://copse.gd").spray(4,true),BoxMesh.new(),BoxMesh.new(),BoxMesh.new()]
 	for args in [[-1,246.,.15,60.],[1,294.,.36,41.],[1,129.,.62,21.],[0,0.,0.,0.]]:
 		pieces.append([[Transform3D.IDENTITY,Color.WHITE]])
 		meshes.append(relief.mass(args[0],args[1],args[2],args[3]))

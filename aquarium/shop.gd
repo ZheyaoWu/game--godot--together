@@ -536,11 +536,16 @@ func _ready():
 	slots.add_theme_constant_override("separation",12)
 	add_child(note)
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	note.offset_left=-375
-	note.offset_right=375
+	note.offset_left=-426
+	note.offset_right=426
 	note.offset_top=-55
 	note.offset_bottom=-14
-	note.add_theme_stylebox_override("normal",style("24443df5","768d72"))
+	var strip=style("163f3bf5","789f88")
+	strip.content_margin_left=207
+	strip.content_margin_right=249
+	note.add_theme_stylebox_override("normal",strip)
+	note.clip_text=true
+	note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	caption(note,"游戏检疫 5 分钟  ·  现实中需更长时间",16,"fff4d1")
 
 	if staged: await get_tree().process_frame
@@ -594,6 +599,7 @@ func _ready():
 	if staged: await get_tree().process_frame
 	if not get_parent().has_meta("portrait"): hatch.resume_game()
 	if catches>0 or away>0 or not state.has("saved_at"): save_game()
+	if pending_room: pending_room.prepare_shore()
 	rotate_stock(day_key())
 	show_page(-1)
 	if preview:
@@ -1152,17 +1158,21 @@ func setup_breeding():
 	note.add_child(upgrade_pool)
 	upgrade_pool.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	upgrade_pool.offset_left=6
-	upgrade_pool.offset_right=190
+	upgrade_pool.offset_right=200
 	upgrade_pool.offset_top=-20
 	upgrade_pool.offset_bottom=20
 	btn(upgrade_pool,"扩容",unlock_bays,true)
+	upgrade_pool.add_theme_font_size_override("font_size",16)
+	upgrade_pool.clip_text=true
 	note.add_child(next_group)
 	next_group.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	next_group.offset_left=-105
-	next_group.offset_right=-4
+	next_group.offset_left=-239
+	next_group.offset_right=-135
 	next_group.offset_top=-20
 	next_group.offset_bottom=20
 	btn(next_group,"换组",switch_group,true)
+	next_group.add_theme_font_size_override("font_size",16)
+	next_group.clip_text=true
 	next_group.hide()
 	add_child(choice)
 	choice.title="育苗区 · 成鱼去向"

@@ -31,7 +31,7 @@ void vertex(){
 		float lip=1.-smoothstep(.001,.012,abs(VERTEX.y-1.479));
 		lip*=1.-smoothstep(.015,.024,abs(VERTEX.x));
 		lip*=1.-smoothstep(-.081,-.065,VERTEX.z);
-		VERTEX.y+=.0023*lip*mood.w*smoothstep(.002,.015,abs(VERTEX.x));
+		VERTEX.y+=(coast ? .001 : .0023)*lip*mood.w*smoothstep(.002,.015,abs(VERTEX.x));
 	}
 	local_pos=VERTEX;
 }
@@ -42,7 +42,7 @@ float disc(vec2 p,float r,float blur){
 // Surface stays fixed. The irises move independently of the reflected sky.
 vec3 iris(vec3 p, vec4 mood){
 	vec2 q=vec2((p.x-sign(p.x)*.0409)/.01695,(p.y-1.543)/.01665);
-	if(coast) q=vec2((p.x-sign(p.x)*.03513)/.01131,(p.y-1.5365)/.01214);
+	if(coast) q=vec2((p.x-sign(p.x)*.03646)/.01007,(p.y-1.54363)/.01051);
 	vec2 v=q-mood.xy;
 	float aa=clamp(fwidth(v.x)*.6,.012,.12);
 	float r=length(v);
@@ -57,9 +57,9 @@ vec3 iris(vec3 p, vec4 mood){
 	purple=mix(purple,vec3(.029,.012,.044),disc((v-vec2(0.,.03))*vec2(1.27,1.),.407,aa));
 	purple+=vec3(.33,.16,.12)*disc((v+vec2(.02,.559))*vec2(.81,2.95),.33,.09);
 	if(coast){
-		purple=mix(vec3(.012,.046,.043),vec3(.204,.514,.209),shade);
+		purple=mix(vec3(.012,.046,.043),vec3(.124,.343,.199),shade);
 		purple+=arc*vec3(.177,.219,.052)*(.48+.62*fibers);
-		purple+=smoothstep(.32,.95,-v.y)*vec3(.49,.34,.052);
+		purple+=smoothstep(.32,.95,-v.y)*vec3(.32,.26,.073);
 		purple=mix(purple,vec3(.014,.027,.023),max(disc(v*vec2(1.14,1.),.431,aa),smoothstep(.812,.98,r)));
 	}
 	vec3 white=mix(vec3(1.,.958,.929),vec3(.586,.443,.545),smoothstep(.12,.56,q.y));
@@ -69,6 +69,7 @@ vec3 iris(vec3 p, vec4 mood){
 	glint+=disc(h-vec2(.658,.094),.065,aa);
 	glint+=disc(h+vec2(.43,.446),.095,aa);
 	glint+=disc(h+vec2(-.526,.397),.048,aa);
+	if(coast) glint*=.76;
 	return mix(tint,vec3(1.,.988,.936),clamp(glint,0.,1.)*(1.-mood.z));
 }
 void fragment(){

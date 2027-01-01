@@ -28,11 +28,14 @@ void fragment(){
 		ROUGHNESS=.55;
 		SPECULAR=.25;
 	}else if(u<=1.){
-		float vein=1.-smoothstep(.012,.059,u);
+		float vein=1.-smoothstep(.012,.052+fwidth(UV.x)*.45,u);
 		float band=t*38.+.64*sin(11.*t)+.26*sin(UV.x*6.+24.*t)+.11*sin(u*11.+t*81.);
 		float fleck=.5+.5*sin(102.*UV.x+sin(13.*t+u));
 		if(variety==0){
-			float stripes=.44*sin(band*5.)+.28*cos(band*11.)+.19*sin(band*23.);
+			float pixel=fwidth(band);
+			float stripes=.44*sin(band*5.)*(1.-smoothstep(.24,.64,pixel))
+				+.28*cos(band*11.)*(1.-smoothstep(.12,.29,pixel))
+				+.19*sin(band*23.)*(1.-smoothstep(.052,.14,pixel));
 			c=mix(c,vec3(.19,.395,.149),smoothstep(-.22,.78,stripes)*.58);
 			float edge=smoothstep(.79+.064*sin(t*16.+UV.x),.92,u);
 			c=mix(c,vec3(.74,.70,.13)*(.42+.44*t),edge);
@@ -67,7 +70,12 @@ void fragment(){
 			c=mix(c,vec3(.66,.77,.24),.84*smoothstep(.86,1.34,pale));
 			c+=vec3(.12,.16,.045)*vein;
 		}
-		ROUGHNESS=.69+.12*u;
+		// Secondary veins follow the leaf fold and fade before they alias.
+		float branch=9.*t-1.46*u+.31*u*u+.062*sin(17.*t+4.*UV.x);
+		float footprint=fwidth(branch);
+		float veinlet=(1.-smoothstep(.012,.052+footprint,abs(fract(branch)-.5)))*(1.-smoothstep(.12,.48,footprint));
+		if(variety!=0) c+=vec3(.057,.096,.028)*veinlet*(1.-u);
+		ROUGHNESS=.56+.16*u;
 		SPECULAR=.21;
 		c*=mix(vec3(.54,.63,.52),vec3(.82,.88,.69),t);
 		EMISSION=c*.023;

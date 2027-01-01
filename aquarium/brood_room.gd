@@ -12,42 +12,66 @@ var wide=0.
 func box(parent,p,d,c):
 	return shop.get_parent().box(parent,p,d,c)
 
-func build(s):
-	shop=s
-	var groups=shop.fry_groups()
+func plan(shop_data):
+	var groups=shop_data.fry_groups()
 	var small=[]
 	var along=[]
 	for group in groups:
 		var width=6.36
-		for i in group: width=maxf(width,shop.state.fry[i].cm*.32)
+		for i in group: width=maxf(width,shop_data.state.fry[i].cm*.32)
 		if width<=6.36 and small.size()<6: small.append(group)
 		else: along.append([group,width])
 	while small.size()<6: small.append([])
-	while small.size()+along.size()<shop.family.capacity()/6: along.append([[],6.36])
+	while small.size()+along.size()<shop_data.family.capacity()/6: along.append([[],6.36])
+	var run=8.
+	for pair in along: run+=pair[1]+1.2
+	length=maxf(27.,run)
+	return [small,along]
+
+func build(s):
+	shop=s
+	var layout=plan(shop)
+	var small=layout[0]
+	var along=layout[1]
 	for i in 3:
 		stand(Vector3(length-2.5,0,11.1-i*7.2),-PI*.5,6.36,[small[i],small[3+i]],i+1)
 	var x=3.
-	for pair in along:
-		wide=maxf(wide,pair[1]*.39)
-		x+=pair[1]+1.2
-	# Extra columns continue along the side wall without narrowing the aisle.
-	var run=maxf(0.,x+5.-length)
-	if run>0.:
-		for child in get_children(): child.position.x+=run
-		length+=run
-	x=3.
 	for i in along.size():
 		var w=along[i][1]
+		wide=maxf(wide,w*.39)
 		stand(Vector3(x+w*.5,0,-6.9+w*.195),0.,w,[along[i][0]],7+i)
 		x+=w+1.2
 	var mid=length*.5
 	var boards=box(self,Vector3(mid,-.095,4.),Vector3(length,.18,24.),"c8996d")
 	preload("res://floor_finish.gd").finish(boards,.85,"bf956e")
 	for z in [-8.,16.]:
-		box(self,Vector3(mid,8.,z),Vector3(length,16.,.21),"e8e0c6")
+		if z<0.:
+			box(self,Vector3(mid,8.,z),Vector3(length,16.,.21),"e8e0c6")
+		else:
+			box(self,Vector3(mid,2.,z),Vector3(length,4.,.21),"e8e0c6")
+			box(self,Vector3(mid,14.4,z),Vector3(length,3.2,.21),"e8e0c6")
+			var pane=box(self,Vector3(mid,8.4,z),Vector3(length,8.8,.043),"97d9e226")
+			pane.material_override.roughness=.13
+			var bays=ceili(length/7.9)
+			for i in bays+1:
+				box(self,Vector3(i*length/bays,8.4,z),Vector3(.18,8.83,.36),"41565a")
+			for y in [4.,10.99,12.8]:
+				box(self,Vector3(mid,y,z),Vector3(length,.14,.39),"4b6565")
+			box(self,Vector3(mid,3.91,z-.34),Vector3(length,.21,1.16),"bd9566")
 		box(self,Vector3(mid,.45,z-signf(z)*.17),Vector3(length,.89,.18),"936849")
 	box(self,Vector3(length,8.,4.),Vector3(.19,16.,24.),"97b9a3")
 	box(self,Vector3(mid,16.,4.),Vector3(length,.21,24.),"ffefd6")
+	for i in 3:
+		var center=Vector3(length-.165,13.22,11.1-i*7.2)
+		box(self,center,Vector3(.13,3.13,5.72),"654936")
+		box(self,center-Vector3.RIGHT*.08,Vector3(.052,3.,5.59),"fff4db")
+		var print_mesh=box(self,center-Vector3.RIGHT*.114,Vector3(5.31,2.72,.036),"fff4db")
+		print_mesh.rotation.y=-PI*.5
+		var art=ShaderMaterial.new()
+		art.shader=preload("res://brocade.gdshader")
+		art.set_shader_parameter("panel_index",float(i+3))
+		art.set_shader_parameter("canvas_size",Vector2(5.31,2.72))
+		print_mesh.material_override=art
 	for i in ceili(length/20.):
 		var glow=OmniLight3D.new()
 		add_child(glow)
