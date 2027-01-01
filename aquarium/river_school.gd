@@ -42,6 +42,12 @@ class Swimmer:
 	var bank=0.
 	var effort=.42
 	var stroke=0.
+	var beat_rate=0.
+	var previous=Vector3.ZERO
+	var glide=Vector3.ZERO
+	var lean=0.
+	var angular=0.
+	var power=.42
 	var pigment:Color
 	var stripe:Color
 	var recoil=Vector3.ZERO
@@ -54,8 +60,26 @@ var accumulator=0.
 var initialized=false
 var clock=0.
 var hash_shift=0.
+var wood_cells={}
+var circuit=Curve3D.new()
+
+func build_circuit():
+	# Smooth rising run past the wood, with a deeper return via the far bank.
+	# Baked length keeps the school moving at the same pace through corners.
+	var path=[Vector3(-11,6.8,5.3),Vector3(-3.2,8.4,6.4),Vector3(9.4,12.,5.1),
+		Vector3(12.16,14.2,3.5),Vector3(8.6,16.1,2.41),Vector3(-4.2,17.8,3.48),
+		Vector3(-10.6,19.,1.34),Vector3(-10.,21.3,-2.31),Vector3(-1.,22.,-5.52),
+		Vector3(9.,19.84,-5.41),Vector3(13.41,14.76,-3.62),Vector3(10.51,9.5,.32),
+		Vector3(2.08,6.43,1.58),Vector3(-7.7,5.46,3.66)]
+	circuit.bake_interval=.135
+	for j in path.size()+1:
+		var i=j%path.size()
+		var tangent=path[i-1].direction_to(path[(i+1)%path.size()])
+		var span=minf(path[i].distance_to(path[i-1]),path[i].distance_to(path[(i+1)%path.size()]))
+		circuit.add_point(path[i],-tangent*span*.39,tangent*span*.39)
 
 func setup(owner_tank):
+	build_circuit()
 	var shop=owner_tank.shop
 	var count={}
 	var lod={}
@@ -164,10 +188,28 @@ func hull(form):
 	st.set_material(material)
 	return st.commit()
 
-func bed(items):
+func bed(items,spines={}):
+	wood_cells.clear()
 	obstacles.clear()
 	for item in items:
 		var k=int(item[0])
+		if k in [0,6] and spines:
+			var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
+			var base=Vector3(item[1],1.68,item[2])
+			for v in spines[k==0]:
+				var point=base+rot*Vector3(v.x,v.y,v.z)*item[3]
+				var radius=v.w*1.16*item[3]
+				var span=Vector3.ONE*(radius+2.6)
+				var lo=Vector3i(((point-span)/4.).floor())
+				var hi=Vector3i(((point+span)/4.).floor())
+				for x in range(lo.x,hi.x+1):
+					for y in range(lo.y,hi.y+1):
+						for z in range(lo.z,hi.z+1):
+							var cell=Vector3i(x,y,z)
+							if not wood_cells.has(cell): wood_cells[cell]=[]
+							wood_cells[cell].append(Vector4(point.x,point.y,point.z,radius))
+			obstacles.append(Vector4(base.x,base.z,1.8+2.7*item[3],3.32*item[3]))
+			continue
 		var h=[21.,2.8,3.,11.8,4.,5.,13.][k]*item[3]+2.2
 		var reach=[3.83,2.27,1.35,1.38,1.4,1.41,2.75][k]*item[3]
 		obstacles.append(Vector4(item[1],item[2],h,reach))
@@ -190,8 +232,14 @@ func route(f:Swimmer)->Vector3:
 	match f.kind:
 		SHOAL:
 			if members.size()>44:
-				y=13.+4.71*sin(q*2.+.54)+off.y+.35*sin(wave)*bend
-				z=2.56+4.13*cos(q)+off.z
+				var progress=f.route+clock*(.187+.006*sin(f.route*4.))+.094*off.x+.072*sin(f.phase+clock*.51)
+				var u=fposmod(progress+.097*sin(progress*2.+clock*.32),TAU)/TAU
+				var point=circuit.sample_baked(u*circuit.get_baked_length(),true)
+				var wide=.91+.29*sin(progress*3.+clock*.6)
+				point.z+=off.z*wide+.53*sin(wave*.71)+.43*cos(progress+clock*.38)
+				point.y+=off.y*wide+.27*sin(wave)+.74*sin(2.*progress+clock*.47)
+				point.x+=.58*cos(wave*.8)+.57*off.z*sin(progress*3.)
+				return point
 		SURFACE:
 			x+=1.34*sin(wave*.71)
 			y=18.23+off.y+2.33*cos(q*1.78)+1.19*sin(wave*.58)
@@ -351,12 +399,30 @@ func simulate(food,water,initial):
 				d=d.normalized()*gap if d.length_squared()>.00001 else Vector2(0.,gap)
 				p.x=block.x+d.x
 				p.z=block.y+d.y
+		# Look ahead along the actual stroke. Only test thick branches in
+		# the swimmer's local cell and let it pass beneath an overhang.
+		var here=p if initial else f.goal
+		var nearby_wood=wood_cells.get(Vector3i((here/4.).floor()))
+		if nearby_wood:
+			var probe=here+f.speed*.23
+			var lift=Vector3.ZERO
+			for stem in nearby_wood:
+				var away=probe-Vector3(stem.x,stem.y,stem.z)
+				var width=stem.w+.77*f.scale.x+.41
+				var d=away.length_squared()
+				if d>=width*width: continue
+				var dir=away.normalized() if d>.00001 else Vector3.BACK
+				var push=dir*(width-sqrt(d))
+				if push.length_squared()>lift.length_squared(): lift=push
+			p+=lift
+			f.separation+=lift*5.35
 		var bound=Vector3(17.-margin,water-(.39*f.scale.x if feeding else .7*f.scale.y),11.-margin)
 		var dip=feeding and f.kind==BED
 		var low=Vector3(-bound.x,1.91+(.38 if dip else .68)*f.scale.y,-bound.z)
 		p=p.clamp(low,bound)
 		if initial:
 			f.goal=p
+			f.previous=p
 			f.position=p
 			f.heading=0. if cos(f.route)>0. else PI
 			continue
@@ -371,9 +437,10 @@ func simulate(food,water,initial):
 		var turn=clampf(angle_difference(f.heading,atan2(-desired.z,desired.x)),-1.,1.) if desired.length_squared()>.024 else 0.
 		f.bank=lerpf(f.bank,turn,.29)
 		f.effort=lerpf(f.effort,power,.42)
-		f.stroke=fposmod(f.stroke+STEP*(4.1+f.effort*8.8+absf(turn)*2.4+f.bold),TAU)
+		f.beat_rate=3.8+f.effort*8.8+absf(turn)*2.4+f.bold
 		var pickup=desired.length_squared()>f.speed.length_squared()
 		f.speed=f.speed.lerp(desired,.37 if pickup or feeding else .21)
+		f.previous=f.goal
 		f.goal=(f.goal+f.speed*STEP).clamp(low,bound)
 
 func advance(dt,food,water,focus):
@@ -385,14 +452,22 @@ func advance(dt,food,water,focus):
 		accumulator-=STEP
 		clock+=STEP
 		simulate(food,water,false)
-	var blend=1.-exp(-dt*21.)
+	# Interpolate across fixed ticks. Smooth visual steering separately so
+	# sub-frame strokes never jump and phases stay continuous across wraps.
+	var alpha=clampf(accumulator/STEP,0.,1.)
+	var blend=1.-exp(-dt*12.)
 	for f in members:
-		f.position=f.position.lerp(f.goal,blend)
+		f.position=f.previous.lerp(f.goal,alpha)
+		f.glide=f.glide.lerp(f.speed,blend)
+		f.lean=lerpf(f.lean,f.bank,blend)
+		f.power=lerpf(f.power,f.effort,blend)
+		f.stroke=fposmod(f.stroke+minf(dt,.1)*f.beat_rate,TAU)
 		var turn=0.
-		if f.speed.length_squared()>.022:
-			turn=angle_difference(f.heading,atan2(-f.speed.z,f.speed.x))
-			f.heading+=clampf(turn,-4.8*dt,4.8*dt)
-		var tilt=clampf(f.speed.y*.136,-.58,.58)
+		if Vector2(f.glide.x,f.glide.z).length_squared()>.027:
+			turn=angle_difference(f.heading,atan2(-f.glide.z,f.glide.x))
+		f.angular=lerpf(f.angular,clampf(turn*9.6,-5.3,5.3),1.-exp(-dt*19.))
+		f.heading=wrapf(f.heading+f.angular*minf(.08,dt),-PI,PI)
+		var tilt=clampf(atan2(f.glide.y,maxf(1.8,Vector2(f.glide.x,f.glide.z).length())),-.57,.57)
 		if f.kind==BED and is_instance_valid(f.pursuit) and f.pursuit.on_bed>0.:
 			tilt=lerpf(tilt,-.41,1.-smoothstep(.6,1.8,f.goal.distance_to(f.pursuit.position)))
 		f.pitch=lerpf(f.pitch,tilt,blend*.65)
@@ -410,10 +485,10 @@ func advance(dt,food,water,focus):
 		var m=batch[0].multimesh
 		for pair in batch[1]:
 			var f=pair[0]
-			var banked=Basis.from_euler(Vector3(0.,f.heading,f.pitch))*Basis(Vector3.RIGHT,f.bank*.31)
+			var banked=Basis.from_euler(Vector3(0.,f.heading,f.pitch))*Basis(Vector3.RIGHT,f.lean*.32)
 			var basis=banked.scaled_local(f.scale)
 			var pigment=f.pigment
 			pigment.a+=f.stroke/TAU*.985
 			m.set_instance_custom_data(f.slot,pigment)
-			m.set_instance_color(f.slot,Color(f.stripe.r,f.stripe.g,f.stripe.b,.49+.46*f.effort))
+			m.set_instance_color(f.slot,Color(f.stripe.r,f.stripe.g,f.stripe.b,.28+.67*f.power))
 			m.set_instance_transform(f.slot,Transform3D(basis,f.position))

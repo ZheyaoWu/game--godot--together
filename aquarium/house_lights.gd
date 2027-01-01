@@ -60,11 +60,10 @@ func dress(host,right,top,rear,opening):
 				s.piece(4,Vector3(x+span/count*offset,16.+h*.5,rear-.62),Vector3(.054,h,.08),gilt)
 			if j%2==0:
 				s.pool_of_light(Vector3(x,13.,rear-4.),"ffd69b",15.,3.76)
-				for b in 3: s.vine(Vector3(x+.84*b,15.62,rear-1.25),j+3*b)
+				planter(Vector3(x,15.52,rear-.77),4.37,5,j,rear)
 	if stairs.has_river:
 		for x in [stairs.left+12.,stairs.left+36.]:
 			s.pool_of_light(Vector3(x,9.5,stairs.edge+10.),"ffcd8e",17.,4.1)
-			for j in 4: s.vine(Vector3(x+j*.64,16.61,stairs.edge-.4),j+3)
 	# Light the full run of aquarium benches, even with the drapes closed.
 	for x in [16.,51.,89.]:
 		s.box(Vector3(x,top-.73,-3.),Vector3(26.,.36,.48),timber)
@@ -183,17 +182,30 @@ func alcoves(right,rear,opening,stairs):
 		for j in 3:
 			var from=Vector3(stairs.left+8.+j*15.,13.25,rear-4.63)
 			s.pool_of_light(from-Vector3.UP*3.72,"ffd099",12.91,4.68)
-			for k in 6: s.vine(from+Vector3(k*.49,.93,2.24),j*13+k)
-		# Suspended garden over the seating under the gallery.
-		for box_id in 3:
-			var a=stairs.left+6.+box_id*15.76
-			s.box(Vector3(a,16.92,stairs.edge-.15),Vector3(11.51,.97,1.42),timber)
-			s.piece(4,Vector3(a,16.51,stairs.edge-.91),Vector3(11.51,.11,.12),gilt)
-			for i in 17:
-				var loc=Vector3(a-5.+.617*i,17.48,stairs.edge-.87)
-				for k in 4:
-					s.piece(8,loc,Vector3(.7,1.52+.49*sin(i),.37),["466740","67884b","96a74f","38624a"][k],Vector3(.64,k*2.4,-1.09+.69*k))
-				if i%3!=0: s.vine(loc,i*3+box_id*11)
+			planter(Vector3(from.x,12.22,rear-1.43),4.73,6,41+j,rear)
+		# Mount to the front joist. Leave the stair landing clear.
+		for i in 3:
+			planter(Vector3(stairs.left+6.7+i*15.4,15.56,stairs.edge-.81),10.93,13,72+i,stairs.edge+.62)
+
+func planter(base,w,n,label,wall_z):
+	# Tapered cedar trough with a dark liner, rolled lip and two bronze
+	# L-brackets. Back plates sit against wall or penetrate the floor joist.
+	var depth=wall_z-base.z
+	for side in [-1.,1.]:
+		var x=side*(w*.5-.49)
+		var plate=base+Vector3(x,.39,depth)
+		s.piece(4,plate,Vector3(.34,1.46,.23),gilt)
+		s.box(base+Vector3(x,-.087,(depth-.69)*.5),Vector3(.27,.192,depth+.79),trim)
+		for y in [-.51,.51]:
+			s.piece(3,plate+Vector3(0,y,-.134),Vector3(.13,.13,.08),trim)
+		s.piece(4,base+Vector3(x,.46,-.657),Vector3(.142,1.11,.122),gilt)
+	s.box(base+Vector3.UP*.49,Vector3(w,.98,1.27),timber)
+	for i in 5:
+		s.box(base+Vector3(0,.123+.172*i,-.633),Vector3(w-.045,.157,.041),s.palette[0] if i%2 else timber)
+	s.piece(4,base+Vector3.UP*.921,Vector3(w+.106,.133,1.41),gilt)
+	s.box(base+Vector3.UP*.979,Vector3(w-.127,.083,1.21),trim)
+	s.box(base+Vector3.UP*1.024,Vector3(w-.224,.044,1.086),"37261e")
+	s.trailing(base+Vector3.UP*1.044,PI,w-.36,.771,n,label)
 
 func sconce(p):
 	s.box(p,Vector3(1.03,6.1,.45),timber)

@@ -17,6 +17,8 @@ static func init_tank(s):
 		"temp":25.,"water_goal":25.,"chiller":true,"chlorine":0.,"buffer":0.,
 		"burden":0,"waste":0.,"decay_at":0,"yellow":0.,"doses":[],"tint_elapsed":0.,
 		"meal":0,"fed_day":0,"fed_count":0,"natural":false,"fish_rate":1.35,"at":s.playtime})
+	var bank=preload("res://river_bank.gd")
+	if bank.original_bed(r.bed): r.bed=bank.RIVER.duplicate(true)
 	r.light=int(r.light)
 
 static func retime(shop,stamp):

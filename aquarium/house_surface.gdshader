@@ -31,7 +31,8 @@ void fragment(){
 	if(m<.5){
 		// Quarter-sawn veneer
 		float t=p.y+.23*noise2(p*.56);
-		float ribbon=noise2(vec2(p.x*.8,t*12.));
+		vec2 grain_uv=vec2(p.x*.68,t*13.);
+		float ribbon=noise2(grain_uv)+.16*noise2(grain_uv*3.71);
 		float ring=t*63.+ribbon*4.1+1.97*noise2(p*1.38);
 		dye*=.79+.39*ribbon+detail*(.084*sin(ring)+.094*noise2(p*97.));
 		rough=.48+.17*ribbon;
@@ -41,7 +42,9 @@ void fragment(){
 		float weft=sin(189.*p.y+warp);
 		dye*=1.+.131*mottling+detail*(nap*.42+.082*warp*weft);
 		NORMAL=normalize(NORMAL+vec3(warp,weft,.0)*.085*detail);
-		RIM=.15;
+		float crease=sin(p.x*7.1+mottling*3.+p.y*.36)*smoothstep(.43,.73,noise2(p*.61));
+		dye*=1.+.04*crease;
+		RIM=.12;
 		RIM_TINT=.66;
 		dye+=vec3(.063,.048,.036)*pow(clamp(1.-abs(dot(NORMAL,VIEW)),0.,1.),3.);
 		rough=.86;
@@ -55,6 +58,10 @@ void fragment(){
 	}else if(m<4.5){
 		glow=dye*1.62;
 	}else if(m<5.5){
+		float u=abs(UV.x-5.)/.18;
+		float rib=abs(fract(UV.y*12.-u*.57)-.5);
+		float veins=(1.-smoothstep(.021,.089,rib))*(1.-smoothstep(.014,.091,fwidth(UV.y)));
+		if(UV.y>0.) dye*=.73+.19*veins+.25*UV.y+.16*(1.-u);
 		float sun=.5+.5*sin(local.y*2.17+local.x+local.z*1.72);
 		dye*=.86+.31*mottling+.19*sun;
 		glow=dye*(.074+.083*sun);

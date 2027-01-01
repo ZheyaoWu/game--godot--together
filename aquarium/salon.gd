@@ -420,13 +420,8 @@ func foliage_mesh():
 	st.index()
 	return st.commit()
 
-func vine(p,seed):
-	var count=12+posmod(seed*7,18)
-	for j in count:
-		var q=p+Vector3(.18*sin(j*.53+seed),-.157*j,.17*cos(j*.4))
-		box(q,Vector3(.039,.28,.04),"50673c")
-		var side=1 if j%2 else -1
-		piece(8,q+Vector3.RIGHT*.146*side,Vector3(.32+.08*sin(j),.41+.19*cos(j*.57),.074),[palette[5],"50843d","92b74b","639048"][(j+seed)%4],Vector3(.34+.36*cos(j),.77*sin(seed+j*2.76),(.65+.34*cos(j*2.1))*side))
+func trailing(at,yaw,width,depth,number,label):
+	preload("res://living_wall.gd").new().spilling(self,at,yaw,width,depth,number,label)
 
 func medallion(p,r,koi=false):
 	for i in 3:
@@ -609,9 +604,9 @@ func dress_lounge(x,top,back):
 				for k in 3:
 					var pot=p+Vector3(0,.59,(k-1)*r*.55)
 					piece(2,pot,Vector3(.83,.84,.83),["b99679","d6c9b8","726559"][k])
-					for n in 9:
-						piece(8,pot+Vector3(.21*sin(n*2.4),.56,.21*cos(n*2.4)),Vector3(.23,.59,.092),["496348","688457","768760"][n%3],Vector3(.89,n*2.4,.19))
-					vine(pot+Vector3(-side*.49,.38,0),k+j)
+					piece(5,pot+Vector3.UP*.42,Vector3(.86,.068,.86),"ad8d65")
+					piece(5,pot+Vector3.UP*.466,Vector3(.748,.037,.748),"39281b")
+					trailing(pot+Vector3.UP*.48,-side*PI*.5,.57,.56,1,k+j*3)
 	# Recessed track tucked under the outer step of the ceiling.
 	box(Vector3(mid,top-.53,-7.49),Vector3(span,.21,.74),palette[1])
 	box(Vector3(mid,top-.57,-7.102),Vector3(span,.047,.043),palette[4])

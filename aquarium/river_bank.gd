@@ -3,7 +3,7 @@ const TYPES=["老树根","溪石","水榕","苦草","铁皇冠","红草","枝桠
 const SAND=1.74
 const WATER=26.56
 const SEED=14527
-const RIVER=[
+const OLD_RIVER=[
 	[0,-9.,-2.6,1.,0.],[6,11.,-4.,.88,165.],
 	[1,-13.,2.,1.21,62.],[1,-8.,2.,.91,-14.],[1,12.,1.,1.13,34.],
 	[1,8.,-5.,.85,72.],[1,5.,-6.6,.58,17.],[1,-3.,-4.,.72,47.],
@@ -13,6 +13,33 @@ const RIVER=[
 	[5,-7.,-6.1,1.14,27.],[5,10.,-2.6,.73,47.],[2,-14.1,-6.,.8,155.],
 	[3,1.,-8.,.91,-23.],[4,-7.,5.,.76,66.],[2,.8,-3.,.71,93.],
 	[1,2.,-4.,.81,18.],[2,5.,-3.,.83,-19.],[4,12.2,6.,.66,21.]]
+# The unmodified old preset could also be saved with bounds applied.
+static func original_bed(items):
+	if items.size()!=OLD_RIVER.size(): return false
+	var fitted={2:-12.521562,12:12.343037,16:-11.457089,17:-4.717622,19:-13.382493,20:-6.765853}
+	for j in items.size():
+		if items[j].size()!=5: return false
+		for k in 5:
+			var v=float(items[j][k])
+			if absf(v-OLD_RIVER[j][k])<.00001: continue
+			if k!=(2 if j in [17,20] else 1) or not fitted.has(j) or absf(v-fitted[j])>.00001: return false
+	return true
+
+# Two asymmetric root islands. The pale diagonal from front-centre through
+# the saddle is kept open both for benthic fish and for the low camera.
+const RIVER=[
+	[0,-7.7,-2.55,1.,0.],[6,10.9,-3.6,.91,178.],
+	[1,-11.67,1.16,1.38,24.],[1,-7.8,2.24,1.04,77.],[1,-3.8,.12,.79,28.],
+	[1,-5.5,4.7,.52,47.],[1,11.2,1.38,1.26,12.],[1,7.75,-1.,.84,79.],
+	[1,6.32,1.6,.48,23.],[1,1.38,-5.26,.63,0.],[1,-11.,6.5,.62,68.],
+	[3,-12.,-5.48,1.29,0.],[3,-8.45,-6.7,.96,0.],[3,-3.,-7.22,.76,8.],
+	[3,2.28,-7.86,.56,13.],[3,8.1,-6.58,.9,0.],[3,12.4,-5.84,1.18,0.],
+	[4,-12.7,-2.38,1.19,1.],[4,-5.3,-4.9,.94,39.],[4,-3.6,2.34,.67,101.],
+	[4,4.6,-3.95,.83,28.],[4,13.,-.54,1.05,0.],[4,11.74,4.65,.71,67.],
+	[5,-9.,-.12,1.08,34.],[5,9.3,.36,1.,119.],[5,6.55,-2.9,.64,38.],
+	[2,-12.8,4.9,1.05,0.],[2,-8.4,5.,.88,42.],[2,-5.85,6.33,.54,95.],
+	[2,-1.69,-1.53,.56,67.],[2,.6,-4.,.76,4.],[2,5.36,1.51,.57,92.],
+	[2,8.64,3.28,.87,19.],[2,13.3,5.83,.68,69.]]
 var mats=[]
 var noise_map=NoiseTexture2D.new()
 var volume
@@ -118,6 +145,7 @@ func scaffold():
 	for k in TYPES.size():
 		rng.seed=SEED+37*k
 		forms[k]=make_form(k)
+	rng.seed=SEED+93
 	forms[7]=epiphytes(true)
 	forms[8]=epiphytes(false)
 
@@ -137,7 +165,7 @@ func gravel():
 			var x=rng.randf_range(-15.55,15.55)
 			var z=rng.randf_range(-9.84,9.84)
 			var side=smoothstep(1.,10.,absf(x+sin(z*.34)*3.))
-			var w=rng.randf_range(.66,1.96)*(.18+side*.89) if big else rng.randf_range(.052,.48)*(.46+.63*side)
+			var w=rng.randf_range(.45,1.82)*(.18+side*.8) if big else rng.randf_range(.041,.44)*(.46+.63*side)
 			var orient=Basis(Vector3.UP,rng.randf_range(-PI,PI))*Basis(Vector3.RIGHT,rng.randf_range(-.28,.28))
 			var scale_v=Vector3(w,w*rng.randf_range(.39,.84),w*rng.randf_range(.64,.97))
 			mm.set_instance_transform(j,Transform3D(orient.scaled_local(scale_v),Vector3(x,SAND+w*.065,z)))
@@ -156,80 +184,189 @@ func surface():
 func quad(st,index,stride):
 	for k in [0,1,stride,stride,1,stride+1]: st.add_index(index+k)
 
-func twig(st,a,b,c,d,width,thin):
+# Sweep a fluted cross section along a hand-placed spine. The frame is
+# parallel transported, so grain follows bends without flipping at a fork.
+var spines={true:[],false:[]}
+var pockets={true:[],false:[]}
+func timber(st,path,old,patches=[],split=false):
+	var rings=[]
+	var count=8 if path[0][3]>.62 else 5
+	var sides=34 if path[0][3]>1.1 else 18 if path[0][3]>.43 else 10
+	var phase=rng.randf()*TAU
+	for i in path.size()-1:
+		var knots=[]
+		for j in range(i-1,i+3):
+			var d=path[clampi(j,0,path.size()-1)]
+			knots.append(Vector4(d[0],d[1],d[2],d[3]))
+		for j in count:
+			var t=float(j)/count
+			rings.append(knots[1].cubic_interpolate(knots[2],knots[0],knots[3],t))
+	if path[0][3]>.6:
+		var prev=Vector3(0,-100,0)
+		for v in rings:
+			var point=Vector3(v.x,v.y,v.z)
+			if v.w<.4 or point.y<1.21 or point.distance_squared_to(prev)<pow(maxf(.65,v.w),2.): continue
+			spines[old].append(v)
+			prev=point
+	var tip=path[-1]
+	rings.append(Vector4(tip[0],tip[1],tip[2],tip[3]))
+	var side=Vector3.FORWARD
+	var along=0.
+	var last=Vector3.ZERO
 	var start=vertices
-	var forward=(b-a).normalized()
-	var side=forward.cross(Vector3.FORWARD if absf(forward.z)<.87 else Vector3.RIGHT).normalized()
-	var steps=38 if width>.46 else 16
-	var sides=28 if width>.46 else 9
-	vertices+=(steps+1)*(sides+1)
-	var angle=rng.randf()*TAU
-	for j in steps+1:
-		var t=float(j)/steps
-		var center=a.bezier_interpolate(b,c,d,t)
-		forward=a.bezier_derivative(b,c,d,t).normalized()
-		side=(side-forward*side.dot(forward)).normalized()
-		var around=forward.cross(side)
+	for j in rings.size():
+		var v=rings[j]
+		var p=Vector3(v.x,v.y,v.z)
+		var vel=rings[mini(j+1,rings.size()-1)]-rings[maxi(0,j-1)]
+		var dir=Vector3(vel.x,vel.y,vel.z).normalized()
+		if absf(dir.dot(side))>.986: side=Vector3.RIGHT
+		side=side.slide(dir).normalized()
+		var cross=dir.cross(side)
+		if j: along+=p.distance_to(last)
+		last=p
+		var at=float(j)/count
+		var best=-INF
+		var seat=p
+		var normal=Vector3.ZERO
+		var lit=(Vector3.UP+Vector3.BACK*(.46+.29*sin(along))).normalized()
+		var twist=along*.116+phase+.22*sin(.78*along)
 		for k in sides+1:
 			var u=float(k)/sides
-			var r=u*TAU+angle+1.08*t
-			var flutes=.117*sin(5.*r+t*4.)+.127*cos(3.*r-t*1.7)+.052*cos(9.*r+1.6*t)
-			var radius=lerpf(width,thin,pow(t,.73))*(1.+flutes+.063*sin(t*PI*5.1))
-			st.set_color(Color("71462a").srgb_to_linear().darkened(.23+.12*cos(4.*u*TAU)))
-			st.set_uv(Vector2(u,t))
-			st.add_vertex(center+radius*(side*cos(r)+around*sin(r)))
-			if j<steps and k<sides: quad(st,start+j*(sides+1)+k,sides+1)
+			var a=TAU*u
+			var angle=a+twist
+			var arm=side*cos(angle)+cross*sin(angle)
+			var groove=pow(.5+.5*cos(a*7.+.43*sin(along)),6.)
+			var lobes=.148*sin(3.*a+along*.31)+.097*cos(5.*a+.37*sin(along))+.036*sin(12.*a+along)
+			var r=maxf(.008,v.w)*(1.+lobes-.17*groove+.045*sin(along*3.+phase))
+			var point=p+arm*r
+			if split: point+=dir*(.53*sin(a*3.)+.34*cos(a*5.))*smoothstep(path.size()-1.52,path.size()-1.,at)
+			var score=arm.dot(lit)+.12*lobes
+			if score>best:
+				best=score
+				seat=point
+				normal=arm
+			var warmth=.24+.18*sin(2.*a+.27*along)+.19*cos(a*4.-.4*along)
+			var color=Color("5a311b").lerp(Color("c38a45"),clampf(warmth,0.,1.)).srgb_to_linear()
+			st.set_color(color.darkened(.48*groove))
+			st.set_uv(Vector2(u,along*.078))
+			st.add_vertex(point)
+			vertices+=1
+			if j<rings.size()-1 and k<sides: quad(st,start+j*(sides+1)+k,sides+1)
+		for patch in patches:
+			if absf(at-patch)<.045:
+				pockets[old].append([seat,normal,dir,clampf(v.w,.37,1.28)])
+	# Weathered, splintered end grain.
+	if split:
+		st.set_color(Color("a87236").srgb_to_linear())
+		st.set_uv(Vector2(.5,along*.078))
+		st.add_vertex(last)
+		for k in sides:
+			for idx in [vertices,vertices-sides-1+k,vertices-sides+k]: st.add_index(idx)
+		vertices+=1
 
 func tree(st,old):
-	var trunk=Vector3(1.,5.,0.)
+	pockets[old].clear()
+	spines[old].clear()
 	if old:
-		twig(st,Vector3(0,-.41,0),Vector3(3.,9.,-1.),Vector3(-3.,16.,-.8),Vector3(2.,23.3,0),3.2,.37)
-		twig(st,Vector3(.7,3.,0),Vector3(-1.,12.,3.),Vector3(3.,12.,1.),Vector3(7.,18.,0.),1.34,.13)
-	for i in 12:
-		var angle=i*2.4
-		var unit=Vector3(sin(angle),0,cos(angle))
-		var dest=unit*rng.randf_range(3.4,6.6)
-		twig(st,trunk+Vector3.UP*rng.randf_range(-2.,2.6),unit*1.4+Vector3.UP*1.3,dest*.56+Vector3.UP*1.1,dest-Vector3.UP*.35,rng.randf_range(.62,1.33),.13)
-	for i in (13 if old else 7):
-		var high=old and i>=7
-		var root=Vector3(.55,rng.randf_range(11.,18.) if high else rng.randf_range(1.,5.),0.)
-		var end=Vector3(rng.randf_range(5.,12.) if i%4!=0 else -5.3,rng.randf_range(5.,20.) if old else rng.randf_range(4.,13.),rng.randf_range(-4.6,4.6))
-		var bend=Vector3(.14,3.7,-.5)
-		var b=root.lerp(end,.24)+bend
-		var c=root.lerp(end,.71)-bend*.64
-		twig(st,root,b,c,end,rng.randf_range(.35,.89),.034)
-		for j in 5:
-			var at=root.bezier_interpolate(b,c,end,.38+j*.11)
-			var tip=at+Vector3(rng.randf_range(-1.,2.6),rng.randf_range(-3.9,3.8),rng.randf_range(-1.64,1.64))
-			twig(st,at,at.lerp(end,.31),tip+Vector3.UP*.7,tip,.19-j*.022,.009)
+		timber(st,[[0,-.7,0,3.67],[-.36,2.7,.3,2.73],[.68,5.77,0,2.12],[3.04,9.23,.46,1.73],[3.7,12.28,.18,1.36],[3.42,15.25,-.52,1.07],[4.31,18.42,.04,.85],[6.38,20.9,-.6,.54],[6.86,22.39,-.94,.25]],true,[1.5,2.,3.,3.375,4.625,5.875],true)
+		timber(st,[[.2,4.,.05,1.72],[2.65,6.57,.81,1.36],[5.89,7.94,1.18,1.04],[9.85,8.56,.61,.82],[12.55,10.07,.08,.54],[14.14,12.53,.22,.29],[15.47,13.37,0,.04]],true,[1.5,2.,2.375,2.875,3.25,4.])
+		timber(st,[[6.48,7.91,1.11,.68],[8.26,9.12,1.07,.49],[8.78,10.91,.96,.26],[10.16,12.35,.63,.045]],true,[1.125])
+		timber(st,[[11.8,9.67,.1,.36],[14.27,9.84,-.51,.23],[16.33,11.16,-1.51,.028]],true)
+		timber(st,[[3.55,12.5,0,1.04],[5.57,14.62,.1,.77],[8.17,15.71,.57,.46],[10.44,17.64,.12,.18]],true,[1.125,1.625,2.],true)
+		timber(st,[[7.87,15.63,.45,.31],[9.66,15.64,.77,.18],[11.14,16.37,.83,.026]],true)
+		timber(st,[[3.52,15.14,-.4,.58],[2.19,16.75,.37,.46],[.18,17.45,1.17,.28],[-1.04,18.87,1.41,.068]],true,[1.125])
+		timber(st,[[4.28,18.43,0,.51],[4.53,20.16,.68,.36],[4.24,21.86,1.05,.047]],true)
+		timber(st,[[-.4,1.7,.6,1.79],[-1.,5.36,1.51,1.18],[-.81,8.91,1.83,.79],[-1.91,11.22,1.7,.43],[-2.42,14.26,.4,.15]],true,[1.625,2.25],true)
+		timber(st,[[-1.61,10.77,1.68,.45],[-3.51,11.43,1.28,.27],[-5.1,13.53,1.8,.03]],true)
+		timber(st,[[-.83,6.,1.66,.52],[.38,8.32,2.9,.27],[.09,10.24,3.39,.028]],true)
+	else:
+		timber(st,[[0,-.4,0,2.28],[.36,2.35,-.3,1.85],[2.82,4.63,-.94,1.23],[5.38,5.44,-.69,.84],[7.49,7.58,-.24,.44],[9.35,8.87,0,.082]],false,[1.75,2.25,2.75,3.125,3.75])
+		timber(st,[[1.64,3.97,-.67,.95],[2.65,6.59,-.14,.61],[4.45,8.06,.44,.37],[5.63,10.28,.57,.12]],false,[1.5],true)
+		timber(st,[[0,1.18,0,1.25],[-1.28,4.88,1.03,.83],[-.76,7.53,.7,.42],[-1.49,9.36,1.18,.048]],false,[1.,1.625])
+		timber(st,[[4.77,5.27,-.68,.49],[7.67,5.42,-1.88,.26],[9.52,6.57,-2.41,.024]],false)
+	# Buttress roots wrap over stone, then flatten and disappear into gravel.
+	for i in 10:
+		var axis=Vector3(cos(i*2.4),0,sin(i*2.4))
+		var toe=axis*rng.randf_range(3.94,6.1)
+		if toe.x< -4.87: toe.x=-4.87
+		var b=toe*.52+axis.cross(Vector3.UP)*rng.randf_range(-1.21,1.21)
+		var h=rng.randf_range(2.18,4.83) if old else 2.64
+		timber(st,[[0,h,0,1.21],[b.x,1.26,b.z,.84],[toe.x,.38,toe.z,.35],[toe.x*1.11,-.26,toe.z*1.1,.04]],old,[1.] if i%3==0 else [])
+# A rosette starts on petioles, fern edges corrugate, ribbon leaves bend
+# along their full length. Reuse each mesh with a different current phase.
+func blade(st,p,d,side,w,color,type,small=false):
+	var steps=6 if small else 21 if type in [3,4] else 14
+	var cols=3 if small else 7
+	var start=vertices
+	var axis=d.normalized()
+	var dir=side.cross(axis).normalized()
+	var h=d.length()
+	var twist=rng.randf_range(-1.,1.)*(2.27 if type==3 else 1.03)
+	var phase=rng.randf()*TAU
+	for j in steps+1:
+		var t=float(j)/steps
+		var u=clampf((t-.23)/.77,0.,1.) if type==2 else t
+		var broad=pow(maxf(.001,sin(PI*u)),.58)*(1.21-.41*u)
+		var width=w*maxf(.044,broad)
+		if type==3: width=w*(1.-.94*pow(t,8.))
+		if type==4: width*=.9+.12*sin(t*38.+phase)
+		var bow=.066 if type==3 else .24 if type in [2,5] else .115
+		var mid=p+d*t+Vector3.UP*h*bow*sin(PI*t)+side*w*.43*sin(t*5.1+phase)*t
+		if type==3: mid+=dir*(.059*h*sin(t*6.+phase)*t)
+		var lateral=side.rotated(axis,twist*(t-.35))
+		var unit=lateral.cross(axis)
+		for m in cols:
+			var v=2.*float(m)/(cols-1)-1.
+			var curl=.31*absf(v)+v*v*.082*sin(t*18.+phase)
+			st.set_uv(Vector2(v*.5+.5,t))
+			st.set_color(color)
+			st.add_vertex(mid+width*(lateral*v+unit*curl))
+			if j<steps and m<cols-1: quad(st,start+j*cols+m,cols)
+			vertices+=1
 
 func plant(st,k,anchor=Vector3.ZERO,factor=1.,tuft=false):
-	var strap=k==3
-	var broad=k==2
-	var reds=k==5
-	for i in (19 if tuft else 66 if strap else 46):
+	var colors=[[],[],["436916","649825","88b428","396717","a7c93e"],["2c6729","66a228","3c8225","8ebd32"],["306823","547a17","7c9925","2f701c"],["c24e21","df873a","8d3720","b93718"]]
+	var total=12 if tuft else [0,0,33,47,41,14][k]
+	for i in total:
 		var theta=i*2.4
 		var unit=Vector3(cos(theta),0,sin(theta))
-		var origin=unit*rng.randf_range(.02,1.35)-Vector3.UP*.23
-		var cross=unit.cross(Vector3.UP)
-		var h=rng.randf_range(.43,1.)*[0.,0.,3.64,12.4,5.61,6.83][k]
-		var w=[0.,0.,.57,.131,.207,.283][k]*rng.randf_range(.57,1.13)
-		var arc=unit*rng.randf_range(.74,2.74)
-		var hue=Color(["344b17","577a29","668522","99b443","315c25"][rng.randi()%5] if not reds else ["992d19","ba6238","7d3121"][rng.randi()%3]).srgb_to_linear()
-		var start=vertices
-		vertices+=65
-		for j in 13:
-			var t=j/12.
-			var center=origin+Vector3.UP*h*(t-(.057 if strap else .32)*t*t*t)+arc*t*t
-			center+=cross*(sin(5.*t+theta)*t*.27)
-			var blade=w*maxf(.012,pow(maxf(.0,sin(PI*t)),.64) if not strap else 1.-.97*pow(t,6))
-			for m in 5:
-				var u=(m-2)*.5
-				st.set_uv(Vector2(m*.25,t))
-				st.set_color(hue)
-				st.add_vertex(anchor+factor*(center+blade*(cross*u+unit*(u*.48*sin(4.*t+theta)+absf(u)*.28))))
-				if j<12 and m<4: quad(st,start+j*5+m,5)
+		var side=unit.cross(Vector3.UP)
+		var stage=sqrt(i/float(total))
+		var p=anchor+factor*(unit*stage*(.18 if tuft else 1.05)-Vector3.UP*.11)
+		var h=rng.randf_range(.74,1.17)*[0.,0.,3.65,12.76,5.19,5.36][k]*(1.12-.47*stage)
+		var out=(.17+stage*stage)*rng.randf_range(1.24,1.95)
+		var c=Color(colors[k][rng.randi()%colors[k].size()]).srgb_to_linear()
+		if k==5:
+			# Alternating paired leaves on upright, red stems.
+			var d=Vector3.UP*h+unit*out*.73
+			blade(st,p,d,side,.048,c,3)
+			for n in 8:
+				for sign_v in [-1.,1.]:
+					var a=unit.rotated(Vector3.UP,n*1.79)*sign_v
+					var t=.19+.102*n
+					var stem=p+d*t+Vector3.UP*(d.length()*.066*sin(PI*t))
+					var v=a*(.79-.043*n)+Vector3.UP*(.47+.065*n)
+					blade(st,stem,v,a.cross(Vector3.UP),.212,c.lerp(Color(.88,.33,.031),.055*n),5,true)
+			continue
+		var w=[0.,0.,.637,.165,.264][k]*rng.randf_range(.61,1.23)
+		var d=Vector3.UP*h+unit*out
+		if k==2:
+			d+=unit*.56
+			d.y*=.66+.29*sin(i*3.7)
+			w*=.76
+		blade(st,p,d*factor,side,w*factor,c,k,tuft)
 
+func moss(st,p,n,along,scale_v):
+	var side=n.cross(along).normalized()
+	for j in 72:
+		var a=j*2.4
+		var dist=sqrt(j/72.)
+		var axis=side*sin(a)+along*cos(a)
+		var base=p+(axis*dist-n*(.16+.37*dist*dist))*scale_v
+		var h=rng.randf_range(.29,.66)*scale_v
+		var c=Color(["689116","82bd18","3b7110","a8ca28","598a13"][j%5]).srgb_to_linear()
+		var d=(axis*.36+n*.54+Vector3.UP*.58)*h
+		blade(st,base,d,axis.cross(d).normalized(),scale_v*.143,c,4,true)
 func stone(st):
 	for j in 15:
 		var angle=(j/14.-.5)*PI
@@ -245,18 +382,15 @@ func stone(st):
 func epiphytes(old):
 	vertices=0
 	var st=surface()
-	# Anchored moss cushions and miniature shoots travel with the wood.
-	var clumps=[Vector3(.38,2.16,1.45),Vector3(-.42,5.41,1.24),Vector3(1.1,3.48,-.92)]
-	if old: clumps.append_array([Vector3(.52,9.31,1.37),Vector3(-.41,13.09,-.32),Vector3(.21,13.16,.88),Vector3(1.85,6.35,.36)])
-	if old:
-		clumps.append_array([Vector3(2.02,8.85,1.37),Vector3(3.21,13.1,1.02),Vector3(-.12,17.65,-.31)])
-	for center in clumps:
-		for j in 7:
-			var a=j*2.4
-			var origin=center+Vector3(.53*cos(a),rng.randf_range(-.29,.32),.49*sin(a))
-			plant(st,2,origin,rng.randf_range(.108,.186),true)
-		plant(st,2,center,.39,true)
-		plant(st,4,center,.44,true)
+	for i in pockets[old].size():
+		var data=pockets[old][i]
+		var p=data[0]
+		moss(st,p,data[1],data[2],data[3])
+		if i%3==0:
+			plant(st,2,p,.33*data[3],true)
+			plant(st,4,p,.49*data[3],true)
+		elif i%4==1:
+			plant(st,4,p,.24,true)
 	st.generate_normals()
 	return st.commit()
 

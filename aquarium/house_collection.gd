@@ -160,6 +160,7 @@ func pillow(p,hue,yaw,roll):
 			var y=signf(sin(a))*pow(absf(sin(a)),.47)*r
 			var pinch=sin(19.*a+yaw)*.028*pow(r,5.)
 			var q=Vector3(x*(1.28+.15*y*y+pinch),y*(1.17+.13*x*x+pinch),z*(.69+.12*pinch))
+			q.z+=z*(.03*sin(8.*x+yaw)+.055*cos(y*8.+3.*x)-.13*exp(-7.*(x*x+y*y)))
 			var norm=Vector3(x*x*x,y*y*y,z*2.17).normalized()
 			point(p+rot*q,rot*norm)
 			if k and j:
@@ -188,6 +189,14 @@ func crescent(profile,hue,kind,a,b):
 			var k=(j+1)%stride
 			var tan=profile[k]-profile[(j+stride-1)%stride]
 			var q=profile[j]
+			var t=float(i)/steps
+			if kind==1:
+				var edge=smoothstep(.66,1.,absf(2.*t-1.))
+				q.y+=(.093*sin(PI*t)-.17*edge)*smoothstep(1.96,2.52,q.y)
+				q.x+=.116*edge*(1.-smoothstep(6.25,7.,q.x))
+			elif kind==0 and q.y>3.:
+				q.y+=.19*sin(6.1*angle+.31)+.054*cos(17.*angle)-.67*pow(absf(angle)/.84,5.)
+				q.x+=.076*sin(11.*angle)
 			point(Vector3(0,0,7.6)+dir*q.x+UP*q.y,(dir*tan.y-UP*tan.x).normalized())
 			var m=start+i*stride
 			if i: quad(m+j,m+k,m+k-stride,m+j-stride)
@@ -264,6 +273,7 @@ func leaf(p,d,w,hue):
 			var n=(up+side*(v*.64+.09*sin(t*12.))).normalized()
 			var c=Color(hue).lerp(Color("cace60"),(.24 if j==2 else .025)+t*.08).darkened(.23*(1.-t))
 			ink(c,5)
+			st.set_uv(Vector2(5.+v*.18,t))
 			point(mid+width*(side*v+up*(.11-.26*v*v)),n)
 			if k and j:
 				var b=start+k*5+j
@@ -293,7 +303,57 @@ func tea():
 		disc(p,.388,.038,walnut)
 		turn(p+UP*.04,[Vector2(.17,0.),Vector2(.19,.07),Vector2(.31,.22),Vector2(.318,.39),Vector2(.28,.39),Vector2(.27,.25),Vector2(.16,.09),Vector2(0,.09)],IVORY,2)
 		disc(p+UP*.35,.277,.016,"955221",2)
-	disc(Vector3(1.55,2.32,-.27),.53,.54,walnut)
+	var pot=Vector3(1.39,2.32,-.23)
+	turn(pot,[Vector2(0,0),Vector2(.37,0),Vector2(.56,.18),Vector2(.62,.41),Vector2(.58,.63),Vector2(.42,.76),Vector2(.34,.81),Vector2(.29,.81),Vector2(.27,.73)],accent,2)
+	disc(pot+UP*.794,.365,.073,GOLD,3)
+	disc(pot+UP*.864,.149,.113,dark)
+	var rings=count
+	ink(accent,2)
+	for j in 13:
+		var t=j/12.
+		var center=pot+Vector3(-.45-.68*t,.395+.4*t*t,0)
+		var direction=Vector3(-.68,.8*t,0).normalized()
+		for i in 16:
+			var n=Vector3.BACK.rotated(direction,i*TAU/16.)
+			point(center+n*(.207-.125*t),n)
+			var k=rings+j*16
+			var b=k+(i+1)%16
+			if j: quad(k+i,b,b-16,k+i-16)
+		if j:
+			var a=(t-.5)*3.69
+			var b=a-3.69/12.
+			rod(pot+Vector3(.55+.36*cos(b),.47+.333*sin(b),0),pot+Vector3(.55+.36*cos(a),.47+.333*sin(a),0),.059,walnut)
+
+func seat_back(p,side):
+	var base=p+Vector3(0,2.87,side*1.41)
+	var last=[]
+	var prior=0
+	var steps=26
+	# A slightly reclined curved shell wraps around the sitter's shoulders.
+	for j in steps+1:
+		var u=2.*j/steps-1.
+		var t=u*1.18
+		var pos=base+Vector3(2.19*sin(t),0,side*(cos(t)-1.)*1.42)
+		var high=3.49-.73*pow(absf(u),3.7)
+		var n=Vector3(sin(t),-.12,side*cos(t)).normalized()
+		var at=count
+		var row=[]
+		for v in [Vector2(-.24,0),Vector2(-.38,.19),Vector2(-.43,.66),Vector2(-.32,.94),Vector2(-.21,.99),Vector2(.01,1.),Vector2(.25,.968),Vector2(.28,.8),Vector2(.26,.09),Vector2(.21,0.)]:
+			var q=pos+n*v.x+Vector3(0,v.y*high,side*v.y*.34)
+			var norm=n*signf(v.x)+UP*(smoothstep(.88,1.,v.y)*1.28-1.+smoothstep(.0,.15,v.y))
+			row.append(q)
+			ink(cloth if v.x<.03 else walnut,1 if v.x<.03 else 0)
+			point(q,norm.normalized())
+		for i in row.size():
+			var k=(i+1)%row.size()
+			if j: quad(at+i,at+k,prior+k,prior+i)
+			if (j==0 or j==steps) and i>0 and k>0:
+				for v in [at,at+i,at+k]: st.add_index(v)
+		if j:
+			rod(last[5],row[5],.043,accent,1)
+			rod(last[7],row[7],.031,GOLD,3)
+		prior=at
+		last=row
 
 func chaise():
 	block(Vector3(0,.46,0),Vector3(10.3,.88,5.6),.25,dark)
@@ -323,8 +383,7 @@ func table():
 				for b in [-1,1]:
 					rod(p+Vector3(a*1.46,0,b*1.39),p+Vector3(a*1.16,2.87,b*1.18),.128,dark)
 			block(p+UP*2.73,Vector3(3.91,1.05,3.74),.51,cloth,1)
-			block(p+Vector3(0,4.52,side*1.46),Vector3(3.95,3.81,.83),.4,cloth,1)
-			block(p+Vector3(0,4.34,side*1.9),Vector3(2.7,.113,.055),.024,GOLD,3)
+			seat_back(p,side)
 			p=Vector3(x,5.16,side*2.19)
 			disc(p,1.36,.045,dark,1)
 			turn(p+UP*.046,[Vector2(0,0),Vector2(.68,0),Vector2(.99,.102),Vector2(1.08,.19),Vector2(1.01,.19),Vector2(.76,.11),Vector2(0,.11)],IVORY,2)
@@ -372,6 +431,7 @@ func hearth():
 
 func court():
 	disc(Vector3.ZERO,5.94,.63,dark,2,.575,52)
+	disc(UP*.537,5.957,.061,GOLD,3,.575,64)
 	disc(UP*.63,5.65,.092,"bfb39c",2,.552,52)
 	for j in 24:
 		var a=j*2.4
@@ -381,6 +441,11 @@ func court():
 	for j in 4:
 		var p=Vector3(-3.6+j*2.4,.69,-.14+.8*sin(j*2.4))
 		block(p+UP*.73,Vector3(2.31,1.75,2.1),.77,["595343","92806a"][j%2],2,Basis.from_euler(Vector3(.24,j,.09)))
+	for j in 59:
+		var a=j*2.4
+		var size=rng.randf_range(.21,.67)
+		var p=Vector3(4.42*cos(a),.692,1.99*sin(a))
+		turn(p,[Vector2(.99,0),Vector2(.84,.25),Vector2(.57,.44),Vector2(.16,.53),Vector2(0,.55)],["445830","758243","5f6d37"][j%3],5,Vector3.ONE*size,10)
 	for j in 17:
 		var a=j*2.4
 		var q=Vector3(4.3*cos(a),1.,1.81*sin(a))
@@ -395,7 +460,8 @@ func court():
 		rod(p,top,.112,"636633",5)
 		for k in 10:
 			var c=p.lerp(top,k*.1)
-			disc(c,.133,.075,"a7a465",5,1.,8)
+			disc(c,.126,.043,"959757",5,1.,12)
+			disc(c+UP*.044,.117,.027,"3f5527",5,1.,12)
 			if k<5: continue
 			var dir=Vector3(cos(a+k),.47,sin(a+k))
 			var tip=c+dir*1.55+UP*.72

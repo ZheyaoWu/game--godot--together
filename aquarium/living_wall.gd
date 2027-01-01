@@ -92,6 +92,58 @@ func build(host,origin,angle,width,h,small=false):
 		node.material_override=mat
 		s.zone.add_child(node)
 
+# Local +Z points out over the sill. Each runner climbs from an embedded
+# node, crosses the lip, then hangs clear. One mesh per planter.
+func spilling(host,at,angle,width,depth,number,label):
+	rng.seed=1117+label*71
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in number:
+		var x=((i+.5)/number-.5)*width
+		var start=Vector3(x,-.062,0)
+		var span=rng.randf_range(.51,.83) if width>1. else .38
+		crown(start,span,true)
+		var length_v=rng.randf_range(1.68,4.53) if i%3 else rng.randf_range(.82,1.68)
+		var phase=rng.randf()*TAU
+		var drift=.39*sin(phase*3.27)
+		var stride=rng.randf_range(.245,.352)
+		var over=start+Vector3(.07,.13,depth+.18)
+		var p=start
+		var steps=ceili(length_v/stride)
+		for j in range(-5,steps):
+			var t=(j+1.+(.133*sin(j*1.67+phase) if j>=0 and j<steps-1 else 0.))/steps
+			var q
+			if j<0:
+				q=start.bezier_interpolate(start+Vector3.UP*.59,over+Vector3.UP*.32,over,(j+6)/5.)
+			else:
+				q=over+Vector3(.179*(sin(t*6.+phase)-sin(phase))+drift*t,-length_v*t,.18*sin(5.*t+phase)*t+.24*t)
+			# Closed, tapering stem keeps the same attachment from below.
+			var axis=p.direction_to(q)
+			var tangent=axis.cross(Vector3.RIGHT).normalized()
+			for k in 5:
+				for h in [0,1,3,0,3,2]:
+					var n=tangent.rotated(axis,TAU*(k+h%2)/5.)
+					leaves.set_normal(n)
+					leaves.set_color(Color("42562a").srgb_to_linear())
+					leaves.set_uv(Vector2(.91,.57))
+					leaves.add_vertex((p if h<2 else q)+n*.022*(1.07-.49*t))
+			var side=-1. if (j+i)%2 else 1.
+			var scale_v=(1.-.51*maxf(0.,t))*rng.randf_range(.69,1.31)
+			var azimuth=phase+.94*j
+			var petiole=Vector3(.133*side,.04+.093*cos(azimuth),.113+.071*sin(azimuth))*scale_v
+			var hue=Color("174526").lerp(Color("a3b35a"),clampf(.27*t+rng.randf_range(.03,.63),.06,.84))
+			blade(q,petiole,.027,hue,Vector3.UP*.042)
+			blade(q+petiole,Vector3(side*(.269+.149*sin(azimuth)),rng.randf_range(-.58,-.25),.11+.23*cos(azimuth))*scale_v,.211*scale_v,hue,Vector3(.082*sin(azimuth),.096,.13),true)
+			p=q
+	var node=MeshInstance3D.new()
+	node.mesh=leaves.commit()
+	node.position=at
+	node.rotation.y=angle
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://bryophyte.gdshader")
+	mat.set_shader_parameter("blade",true)
+	node.material_override=mat
+	host.zone.add_child(node)
+
 func hummock(p,r,dye):
 	var phase=rng.randf_range(0.,TAU)
 	for j in 5:

@@ -99,7 +99,7 @@ func sync_stock():
 		for batch in school.batches: batch[0].queue_free()
 		school=School.new()
 		populate()
-		school.bed(layout.bed)
+		school.bed(fitted,spines)
 		set_light()
 		cruise(0.)
 	list_fish()
@@ -288,7 +288,7 @@ func refresh_care():
 		media[k].disabled=s.media[k]<1 or (Gear.untreated(r)<.001 if k==0 else r.burden<=0)
 	if flush_time<0.: flush_button.text="换水 1/3    ·    "+("今日首换 +60 金币" if day>s.reward_day else "今日已领奖")
 	if elapsed>=notice_until and flush_time<0.:
-		status.text=["转移前会保存当前造景","每天前两份不增加负担","蛋白棉净黄水，活性炭减负担","点击沙底添加" if tool>=0 else "拖动金圈移位，滚轮缩放造景" if mode==2 else "选素材进入俯视，点沙底安放"][section]
+		status.text=["转移前会保存当前造景","每天前两餐不增加负担","蛋白棉净黄水，活性炭减负担","点击沙底添加" if tool>=0 else "拖动金圈移位，滚轮缩放造景" if mode==2 else "选素材进入俯视，点沙底安放"][section]
 		if section==2 and r.doses: status.text="蛋白棉净化中   ·   还需 %d 秒"%maxi(0,180+r.doses[-1].start-shop.now())
 
 func install(host):
@@ -318,20 +318,29 @@ func adjust(item):
 	var k=item[0]
 	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39][k])
 	var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
-	var bounds=Transform3D(rot,Vector3.ZERO)*forms[k].get_aabb()
+	var box_bounds=forms[k].get_aabb()
+	if k in [0,6]: box_bounds=box_bounds.merge(forms[7 if k==0 else 8].get_aabb())
+	var bounds=Transform3D(rot,Vector3.ZERO)*box_bounds
+	s=minf(s,(WATER-SAND-.19)/bounds.end.y)
 	s=minf(s,minf(33./bounds.size.x,21./bounds.size.z))
 	item[3]=s
 	item[1]=clampf(item[1],-16.71-s*bounds.position.x,16.71-s*bounds.end.x)
 	item[2]=clampf(item[2],-10.73-s*bounds.position.z,10.73-s*bounds.end.z)
 	return Transform3D(rot.scaled(Vector3.ONE*s),Vector3(item[1],SAND-.06,item[2]))
 
+var fitted=[]
+
 func rebuild():
+	fitted.clear()
 	for node in garden.get_children():
 		garden.remove_child(node)
 		node.queue_free()
 	for item in layout.bed:
 		var part=MeshInstance3D.new()
-		part.transform=adjust(item)
+		# Fit to the glass on a copy so opening a custom bed never moves the saved anchors.
+		var placed=item.duplicate()
+		part.transform=adjust(placed)
+		fitted.append(placed)
 		part.mesh=forms[item[0]]
 		part.material_override=mats[2 if item[0] in [0,6] else 1 if item[0]==1 else 3]
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -348,9 +357,9 @@ func rebuild():
 	cruise(.0)
 
 func shade_bed():
-	school.bed(layout.bed)
+	school.bed(fitted,spines)
 	var shades=PackedVector3Array()
-	for item in layout.bed:
+	for item in fitted:
 		shades.append(Vector3(item[1],item[2],[4.4,2.8,2.,1.52,1.6,1.74,3.6][item[0]]*item[3]))
 	shades.resize(40)
 	mats[0].set_shader_parameter("bases",shades)
@@ -623,7 +632,7 @@ func update_panel():
 	refresh_care()
 	cursor_ring.visible=section==3 and selected>=0
 	if selected>=0:
-		var item=layout.bed[selected]
+		var item=fitted[selected]
 		cursor_ring.position=Vector3(item[1],SAND+.45,item[2])
 		cursor_ring.scale=Vector3.ONE*(1.32*item[3])
 		current.text="%s    ·    %d%%    ·    %d°"%[TYPES[int(item[0])],item[3]*100.,item[4]]
@@ -666,7 +675,8 @@ func modify(i):
 		status.text="先点「选择」，再点击造景根部"
 		return
 	record()
-	var a=layout.bed[selected]
+	var a=fitted[selected].duplicate()
+	layout.bed[selected]=a
 	match i:
 		0,1: a[4]=fposmod(a[4]+(-15. if i==0 else 15.),360.)
 		2,3: a[3]+=(-.1 if i==2 else .1)
@@ -701,7 +711,7 @@ func event(e):
 			var gap=2.71
 			selected=-1
 			for j in layout.bed.size():
-				var a=layout.bed[j]
+				var a=fitted[j]
 				var d=Vector2(pos.x-a[1],pos.z-a[2]).length()
 				if d<gap:
 					selected=j
@@ -714,9 +724,11 @@ func event(e):
 			if start_drag.distance_to(pos)<.14: return
 			start_drag=null
 			record()
-		var a=layout.bed[selected]
+		var a=fitted[selected].duplicate()
+		layout.bed[selected]=a
 		a[1]=pos.x
 		a[2]=pos.z
 		garden.get_child(selected).transform=adjust(a)
+		fitted[selected]=a.duplicate()
 		shade_bed()
 		update_panel()
