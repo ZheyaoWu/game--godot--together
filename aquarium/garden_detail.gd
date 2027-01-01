@@ -112,18 +112,17 @@ func maple(p,scale_factor,red,distant=false):
 
 func orchard(court,theme):
 	# Cover the return view alongside the house without reaching into the front vista.
-	court.block(Vector3(-16.,-.77,8.),Vector3(42.,.5,25.),"607e48")
 	for i in 9:
 		var x=-8.4-1.39*cos(i*2.4)
 		var z=-3.55+i*1.68
-		var origin=Vector3(x,-.53,z)
+		var origin=Vector3(x,-.29,z)
 		maple(origin,1.32+.41*cos(i*1.54),theme==0 and i%4==3,true)
 		for j in 8:
 			rosette(origin+Vector3(.83*sin(j),0,.92*cos(j)),1.36)
 	for i in 21:
-		var point=Vector3(-5.62,-.54,-3.31+i*.48)
+		var point=Vector3(-5.62,-.4,-3.31+i*.48)
 		rosette(point,1.07+.26*cos(i*2.4))
-		rosette(Vector3(-4.85+i*.434,-.54,4.27),1.15+.25*sin(i))
+		rosette(Vector3(-4.85+i*.434,-.34,4.27),1.15+.25*sin(i))
 		if i%2==0: bloom(point+Vector3.UP*.82,.14,"ffe3a1")
 
 func shoal(court,rocks):

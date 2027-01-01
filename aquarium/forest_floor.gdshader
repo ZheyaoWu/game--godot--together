@@ -1,6 +1,7 @@
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded,cull_disabled;
 uniform bool rock=false;
+uniform vec4 deck=vec4(0.);
 uniform float day;
 uniform float gold;
 uniform float rain;
@@ -19,11 +20,12 @@ float mottling(vec2 v){
 }
 void vertex(){
 	p=VERTEX;
-	if(!rock) p.z-=42.;
+
 	n=NORMAL;
 }
 void fragment(){
 	vec2 q=p.xz;
+	if(all(lessThan(abs((MODEL_MATRIX*vec4(p,1.)).xz-deck.xy),deck.zw))) discard;
 	float dist=length(VERTEX);
 	float medium=mottling(q*2.6);
 	float grain=mottling(q*18.);
@@ -41,13 +43,14 @@ void fragment(){
 		surface*=.46+.57*max(0.,dot(normalize(n),vec3(.44,.85,.25)));
 	}else{
 		float path=radius+.29*(medium-.5)+.28*(grain-.5)+.32*(dap-.5);
-		surface=mix(vec3(.125,.074,.04),vec3(.015,.067,.026),smoothstep(.87,1.74,path));
+		surface=mix(vec3(.125,.074,.04),vec3(.094,.167,.041),smoothstep(.87,1.74,path));
 		surface*=.47+.47*medium+.38*grain+.27*fine;
 	}
-	surface*=.57+.65*sun+.19*dap;
+	surface*=.76+.77*sun+.23*dap;
+	if(!rock) surface=mix(surface,vec3(.061,.133,.061)*(.67+.48*dap),smoothstep(58.,159.,dist));
 	surface+=vec3(.069,.065,.024)*sun*sun;
 	surface*=mix(vec3(.068,.135,.29),vec3(1.,.98,.88),day);
 	surface+=gold*vec3(.21,.08,.022)*sun;
 	vec3 mist=mix(vec3(.041,.094,.19),vec3(.37,.64,.59),day);
-	ALBEDO=mix(surface,mist,.83*smoothstep(10.,66.,dist)+rain*.12)*(1.-.32*quiet);
+	ALBEDO=mix(surface,mist,.51*smoothstep(71.,331.,dist)+rain*.12)*(1.-.32*quiet);
 }

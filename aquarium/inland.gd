@@ -20,6 +20,16 @@ func material(shader):
 	materials.append(mat)
 	return mat
 
+# World-space recess in both the full gallery and the scaled pond scene.
+func recess(mat):
+	if terrace:
+		mat.set_shader_parameter("deck",Vector4(0,0,6.35,4.15))
+	elif not quiet:
+		var center=preload("res://annex.gd").COURT_CENTER
+		var half=preload("res://pond_court.gd").DECK*preload("res://annex.gd").UNIT
+		mat.set_shader_parameter("deck",Vector4(center.x,center.z,half.x-.18,half.y-.18))
+	return mat
+
 func install(span,seed_value):
 	quiet=span<30.
 	atmosphere(seed_value,false)
@@ -27,6 +37,8 @@ func install(span,seed_value):
 	sky.set_shader_parameter("metro",not meadow and not forest)
 	sky.set_shader_parameter("cloud_seed",fmod(seed_value,39.))
 	var half=span*.5
+	if meadow or forest:
+		preload("res://valley.gd").build(self,half)
 	if not quiet and not terrace:
 		rain_curtain(span)
 		shower.position.z=-24.
@@ -257,6 +269,22 @@ func build_city():
 			for side in [-1.,1.]:
 				if data.b>.48:
 					piece(blocks,Vector3(x+w*.5,height*.5-44.,z+side*d*.49),Vector3(.39,height,.34),Color(.2,data.r,.85,.32))
+	# Continue the district behind the roof garden. Leave an open plaza
+	# beneath the villa so no tower can intersect the expanded wings.
+	for row in 16:
+		for col in range(-3,18):
+			var z=47.+row*18.
+			var x=col*18.+west.randf_range(-1.4,1.4)
+			if z<66. and absf(x)<42.: continue
+			var height=west.randf_range(13.,44.)+clampf((z-59.)*.108,0.,19.)
+			var w=west.randf_range(7.,12.8)
+			var d=west.randf_range(8.,13.)
+			var tint=Color(west.randf(),west.randf(),west.randf(),0.)
+			piece(blocks,Vector3(x,height*.5-44.,z),Vector3(w,height,d),tint)
+			piece(blocks,Vector3(x,height-43.,z),Vector3(w*.7,2.25,d*.64),tint)
+			if col%2==0:
+				piece(blocks,Vector3(x,height-40.8,z),Vector3(.26,4.8,.26),tint)
+				piece(blocks,Vector3(x,height-38.4,z),Vector3.ONE*.48,Color(.61,.4,.52,1.))
 	# A low observation deck and a lit lattice mast break up the roofline.
 	var spire=[]
 	var steel=Color(.3,.33,.54,0.)
@@ -432,13 +460,16 @@ func woods():
 	var puff=SphereMesh.new()
 	puff.radial_segments=9
 	puff.rings=5
-	for row in 12:
-		for col in range(-11,12):
-			var x=col*5.+rng.randf_range(-2.,2.)
-			var z=-18.-row*5.+rng.randf_range(-2.,2.)
-			if absf(x-3.*sin(z*.18))<4. and row<8: continue
-			var h=rng.randf_range(16.,30.)
-			var r=rng.randf_range(.53,1.64)
+	for row in 9:
+		for col in range(-8,9):
+			var x=col*10.+rng.randf_range(-4.4,4.4)
+			var z=-26.-row*7.+rng.randf_range(-3.,3.)
+			if rng.randf()<.49 or absf(x-6.*sin(z*.087))<19.-row*.81: continue
+			if row<2 and absf(x)<34.: continue
+			var h=rng.randf_range(26.,69.) if row>0 else rng.randf_range(24.,43.)
+			var r=h*rng.randf_range(.028,.054)
+			var spread=rng.randf_range(.95,1.67)
+			var breadth=rng.randf_range(.78,1.29)
 			var base=Vector3(x,-6.,z)
 			var tilt=rng.randf_range(-.14,.14)
 			var rot=Basis(Vector3.BACK,tilt)
@@ -447,20 +478,20 @@ func woods():
 			piece(stems,base+rot.y*h*.5,Vector3(r,h,r),Color(hue,0,0,1),rot)
 			# Crown clusters follow the leaning trunk, with a separate deterministic pattern.
 			var crown=base+rot.y*h
-			piece(canopy,crown,Vector3(6.7,5.4,6.1),Color(hue,1,0,0))
+			piece(canopy,crown,Vector3(7.3*breadth,7.4,6.7*breadth)*spread,Color(hue,1,0,0))
 			for branch in 5:
 				var a=h+branch*2.4
 				var axis=Basis(Vector3.UP,a)*Basis(Vector3.BACK,.74)
-				var start=crown-rot.y*(3.2+branch*.45)
-				piece(trunks,start+axis.y*2.5,Vector3(r*.42,5.1,r*.42),Color(hue,0,0,0),axis)
-				var end=start+axis.y*5.
-				piece(canopy,end,Vector3(5.3,4.,5.),Color(.47+.42*cos(a),1,0,0))
+				var start=crown-rot.y*(3.2+branch*.45)*spread
+				piece(trunks,start+axis.y*2.5*spread,Vector3(r*.42,5.1*spread,r*.42),Color(hue,0,0,0),axis)
+				var end=start+axis.y*5.*spread
+				piece(canopy,end,Vector3(6.3*breadth,5.3,6.*breadth)*spread,Color(.47+.42*cos(a),1,0,0))
 				if row<4:
 					for j in 8:
 						var u=a+j*2.4
 						piece(foliage,end+Vector3(2.5*cos(u),1.28*sin(3.*u),2.42*sin(u)),Vector3(2.46,1.13,1.76),Color(.5+.45*sin(u),1,0,0),Basis(Vector3.BACK,u))
 			for j in 4:
-				var fork=base+rot.y*h*(.41+j*.116)
+				var fork=base+rot.y*h*(.42+j*.116)
 				var dir=Basis(Vector3.UP,j*2.+h)*Basis(Vector3.BACK,.85)
 				piece(trunks,fork+dir.y*2.55,Vector3(.33*r,5.5,.33*r),Color(hue,0,0,0),dir)
 				var tip=fork+dir.y*5.

@@ -232,7 +232,7 @@ func window(span):
 	bar(self,Vector3(0,-4.08,-7.49),Vector3(span,.23,1.37),"e6ad75")
 	if span<30.: return
 	furnish(half)
-	window_grove(half)
+	if not ("forest" in self): window_grove(half)
 
 func window_grove(half):
 	var grove=preload("res://copse.gd").new()
@@ -301,6 +301,7 @@ func furniture_group(id,first,center):
 				wood.shader=preload("res://wood.gdshader")
 				wood.set_shader_parameter("honey",piece.material_override.albedo_color.lerp(Color("684432"),.49))
 				piece.material_override=wood
+	if id=="Seat": group.scale.y=1.15
 	movable[id]=group
 
 const Soft=preload("res://upholstery.gd")

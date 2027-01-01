@@ -108,17 +108,17 @@ void fragment(){
 	}
 	if(data.z>.5) c=mix(vec3(.51,.61,.085),vec3(.96,.44,.045),data.x);
 
-	c*=.16+.47*sun+1.06*light;
+	c*=.31+.61*sun+1.1*light;
 	c+=vec3(.47,.48,.21)*light*sun*.04;
-	c*=mix(vec3(.085,.15,.37),vec3(1.,.97,.78),day);
+	c*=mix(vec3(.072,.107,.23),vec3(1.,.97,.78),day);
 	c*=mix(vec3(1.),vec3(1.29,.79,.41),gold);
 	if(data.z>.2 && data.z<.5){
 		c=vec3(.98,.81,.16)*(.62+.36*sin(TIME*2.+data.x*37.));
 	}
 	// Air between the observer and the window is clear.
 	float outside=max(0.,length(VERTEX)-max(0.,CAMERA_POSITION_WORLD.z+6.));
-	float f=smoothstep(10.,66.,outside);
-	vec3 mist=mix(vec3(.041,.094,.19),vec3(.186,.296,.311),day);
+	float f=smoothstep(52.,230.,outside);
+	vec3 mist=mix(vec3(.041,.094,.19),vec3(.38,.52,.61),day);
 	c=mix(c,mist,f*(data.z>.2 ? .39 : .83)+rain*.12);
 	float gap=pt.x+pt.y*.56+.18*sin(.77*TIME+pt.z);
 	float shafts=pow(max(0.,sin(.97*gap+sin(gap*.47))),6.);

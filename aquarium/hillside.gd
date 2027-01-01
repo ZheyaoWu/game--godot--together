@@ -1,6 +1,6 @@
 extends RefCounted
 
-const GROVE=[[-23,25],[24,31],[32,35],[-55,48],[60,56],[44,75],[-43,88],[16,55],[-12,79]]
+const GROVE=[[-53,49],[36,58],[68,49],[-82,75],[53,104],[99,126],[-69,117],[19,107],[-114,67]]
 
 # Use the same elevation for the cloth of the hills and every plant root.
 static func height(x,d):
@@ -8,59 +8,72 @@ static func height(x,d):
 	var ridge=sin(x*.051+d*.023)*8.+cos(x*.084-d*.023)*4.+sin(x*.157+d*.063)*2.8
 	var shoulder=1.9*sin(.29*x+.151*d)+.86*cos(.73*x-.121*d)+.43*sin(1.375*x+.44*d)
 	var slopes=smoothstep(9.,77.,d)*(field+5.)+smoothstep(48.,185.,d)*shoulder
-	return -5.4+slopes+smoothstep(90.,315.,d)*(ridge+31.+11.*cos(d*.046+x*.018))
+	return -5.94+slopes+smoothstep(90.,315.,d)*(ridge+31.+11.*cos(d*.046+x*.018))
 
 static func trail(d):
-	return -26.+.25*(75.-d)+4.6*sin((75.-d)*.143)
+	return -32.+.25*(123.-d)+6.8*sin((123.-d)*.078)
 
 static func hill_vertex(st,x,d):
-	var h=height(x,d)
-	var slope=Vector3(h-height(x+1.,d),1.,height(x,d+1.)-h)
+	var h=level(x,-d,false)
+	var slope=Vector3(h-level(x+1.,-d,false),1.,level(x,-d-1.,false)-h)
 	var tint=Color("485e29").lerp(Color("a19d58"),.48+.27*sin(x*.076-d*.058)+.24*sin(d*.133))
 	tint=tint.lerp(Color("2c4934"),smoothstep(64.,138.,d)).lerp(Color("334756"),smoothstep(144.,249.,d))
-	if d<76.:
-		var lane=1.-smoothstep(.65,2.52,absf(x-trail(d)))
+	if d<124.:
+		var lane=1.-smoothstep(1.36,4.25,absf(x-trail(d)))
 		tint=tint.lerp(Color("e4c889"),lane*smoothstep(15.,27.,d))
-	if d<89.:
+	if d<143.:
 		var dark=0.
 		for pair in GROVE:
 			var dist=Vector2(x-pair[0]+1.7,(d-pair[1]+2.2)*.81).length()
 			dark=maxf(dark,1.-smoothstep(2.8,7.64,dist))
-		dark=maxf(dark,1.-smoothstep(2.6,6.,Vector2(x+27.,d-75.).length()))
+		dark=maxf(dark,1.-smoothstep(2.6,6.,Vector2(x+32.,d-123.).length()))
 		tint=tint.lerp(Color("142b1a"),.93*dark)
 	st.set_color(tint.srgb_to_linear())
 	st.set_normal(slope.normalized())
 	st.add_vertex(Vector3(x,h,-d))
 
+# Extend the same surface around the side and rear windows. The raised rim
+# starts beyond the largest gallery, quarantine wing and expanded nursery.
+static func level(x,z,wooded):
+	var rim=maxf(absf(x)-225.,z-124.)
+	if wooded: rim=maxf(rim,-z-88.)
+	var rise=smoothstep(0.,245.,rim)
+	var shoulder=sin(x*.041+z*.033)*13.+cos(z*.029-x*.012)*15.+sin(x*.13)*4.7
+	var distant=rise*(48.+shoulder+19.*sin(x*.016-z*.029)+17.*sin(z*.015+x*.01))
+	var apron=smoothstep(0.,28.,z+8.)*smoothstep(0.,39.,-x-75.)*.72
+	var valley=apron*(sin(x*.074+z*.085)*4.+sin(z*.23+x*.033)*1.48-2.87)
+	return (-5.81 if wooded else height(x,-z))+distant+valley
+
 static func build(s):
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 91:
-		var d=8.+j*1.3+j*j*.031
+	for j in range(-107,118):
+		var d=8.+j*1.3+j*absi(j)*.039
 		for i in 161:
 			var x=(i-80)*1.35
 			hill_vertex(st,x*(1.+absf(x)*.028),d)
-			if i*j>0:
-				var k=j*161+i
+			if i>0 and j> -107:
+				var k=(j+107)*161+i
 				for q in [k-162,k-161,k,k,k-1,k-162]: st.add_index(q)
 	var ground=s.material(preload("res://landscape.gdshader"))
 	ground.set_shader_parameter("terrain",true)
+	s.recess(ground)
 	s.shape(s,st.commit(),Vector3.ZERO,Vector3.ONE,ground)
 	var mat=s.material(preload("res://landscape.gdshader"))
 	var trees=preload("res://copse.gd").new()
 	var sticks=[]
 	var rng=s.rng
 	for i in 154:
-		var x=rng.randf_range(-165.,165.)
-		var d=rng.randf_range(62.,152.)
-		if absf(x+26.)<15.: continue
-		var h=rng.randf_range(3.,10.)
+		var x=rng.randf_range(-227.,227.)
+		var d=rng.randf_range(109.,225.)
+		if absf(x+32.)<36. or absf(x/d+.21)<.26: continue
+		var h=rng.randf_range(8.,29.)
 		var base=Vector3(x,height(x,d),-d)
 		trees.plant(base,h,i%4!=0,true)
 	for pair in GROVE:
 		var x=pair[0]
 		var d=pair[1]
-		trees.plant(Vector3(x,height(x,d),-d),rng.randf_range(8.,13.),true)
+		trees.plant(Vector3(x,height(x,d),-d),rng.randf_range(17.,36.),true)
 		for i in 3:
 			var bx=x+rng.randf_range(-3.,3.)
 			trees.plant(Vector3(bx,height(bx,d),-d),rng.randf_range(1.,2.4),false,i>0)
@@ -69,32 +82,37 @@ static func build(s):
 		var x=rng.randf_range(-240.,240.)
 		var d=rng.randf_range(132.,246.)+12.*cos(.11*x)
 		var p=Vector3(x,height(x,d),-d)
-		var h=rng.randf_range(4.,13.)
+		var h=rng.randf_range(9.,27.)
 		for j in 4:
 			var q=p+Vector3(2.5*cos(j*2.4),.21*h+j*h*.16,2.1*sin(j*2.4))
 			trees.cluster(q,Vector3(.86,.91,.78)*h,Color("253b31").lerp(Color("6b8139"),j*.19),5)
 	var leaf=s.material(preload("res://landscape.gdshader"))
 	leaf.set_shader_parameter("grove",true)
-	trees.bake(s,leaf)
+	trees.bake(s,leaf,true)
 	# Split rail fence, stepping down with the slope towards the mill.
 	for i in range(-24,24):
-		if i in [-8,-7,-6,-5]: continue
-		var x=i*4.
-		var d=52.+sin(x*.09)*6.
+		var x=i*9.
+		var d=86.+sin(x*.048)*7.
 		var foot=Vector3(x,height(x,d)-.12,-d)
 		var wood=Color("966339").srgb_to_linear()
-		s.piece(sticks,foot+Vector3.UP*.86,Vector3(.25,1.8,.25),wood)
-		if i==-9: continue
-		var next_d=52.+sin((x+4.)*.09)*6.
-		var end=Vector3(x+4.,height(x+4.,next_d)-.12,-next_d)
-		for h in [.65,1.39]:
-			s.beam(sticks,foot+Vector3.UP*h,end+Vector3.UP*h,.154,wood)
+		s.piece(sticks,foot+Vector3.UP*3.16,Vector3(.59,6.54,.59),wood)
+		if absf(x+4.5-trail(d))<8.: continue
+		var next_d=86.+sin((x+9.)*.048)*7.
+		var end=Vector3(x+9.,height(x+9.,next_d)-.12,-next_d)
+		for h in [2.28,5.22]:
+			s.beam(sticks,foot+Vector3.UP*h,end+Vector3.UP*h,.35,wood)
 	s.batch(BoxMesh.new(),mat,sticks)
 	var herb=s.material(preload("res://landscape.gdshader"))
 	herb.set_shader_parameter("meadow",true)
 	flowers(s,herb,false)
 	sward(s,herb)
-	mill(s,Vector3(-26.,height(-26.,75.),-75.))
+	var first=s.get_child_count()
+	mill(s,Vector3.ZERO)
+	var mill_root=Node3D.new()
+	s.add_child(mill_root)
+	while s.get_child(first)!=mill_root: s.get_child(first).reparent(mill_root,false)
+	mill_root.position=Vector3(-32.,height(-32.,123.)-.63,-123.)
+	mill_root.scale=Vector3.ONE*3.21
 
 # Fine meadow clumps have their own local rotations and heights.
 static func sward(s,mat):
@@ -104,7 +122,7 @@ static func sward(s,mat):
 	for i in (6300 if s.quiet else 15500):
 		var d=seedling.randf_range(10.,52.)
 		var x=seedling.randf_range(-1.,1.)*(12.+.83*d)
-		if absf(x-trail(d))<1.68: continue
+		if absf(x-trail(d))<3.14: continue
 		var root=Vector3(x,height(x,d)-.065,-d)
 		var patch=sin(x*.81+d*.77)*.15+.63
 		var size=seedling.randf_range(.38,1.08)*patch
@@ -143,7 +161,7 @@ static func flowers(s,mat,forest):
 		var hue=Color(hues[i%hues.size()]).srgb_to_linear()
 		for k in 7:
 			var p=Vector3(x+rng.randf_range(-2.4,2.4),0,-d+rng.randf_range(-1.7,1.7))
-			if not forest and absf(p.x-trail(-p.z))<1.44: continue
+			if not forest and absf(p.x-trail(-p.z))<3.14: continue
 			if forest and absf(p.x-3.*sin(p.z*.18))<2.: continue
 			p.y=-5.82 if forest else height(p.x,-p.z)-.08
 			var size=rng.randf_range(.47,1.16)

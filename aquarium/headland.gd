@@ -1,6 +1,7 @@
 extends Node3D
 # Separate timber from masonry, vegetation and lit windows.
 var batches=[[],[],[],[],[],[],[],[],[]]
+var style=0
 var outcrops=[]
 var shingle=preload("res://shingle.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -149,7 +150,7 @@ func facade(x,start,end,top,doors,door_rise=0.):
 		for j in rows:
 			var cols=maxi(1,roundi(width/5.2))
 			for i in cols:
-				var dye=Color("dfd2bd").darkened(.044*sin(i*12.6+j*2.4+center))
+				var dye=Color(["dfd2bd","f0dfc7","abb7a9","71665e"][style]).darkened(.044*sin(i*12.6+j*2.4+center))
 				fitting(7,Vector3(x-.251,low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
 		for y in [low+.21,bounds.w-.15]:
 			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")
@@ -569,13 +570,14 @@ func prepare_sea(extent,back,wing_end):
 	pools.prepare(self)
 
 func build(a):
-	var dims={"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
+	var dims={"style":int(a.shop.state.finish),"ward_center":a.ward_center,"ward_half":a.ward_half,"ward_top":a.ward_top,"back":a.back,
 		"right_edge":a.right_edge,"length":a.brood.length,"top":11.+a.gallery.taller,
 		"center":a.COURT_CENTER,"half":a.court.DECK*a.UNIT,"lift":a.GATE_RISE}
 	await preload("res://scene_work.gd").run(a,architecture.bind(dims))
 	if sea: pools.bind_room(a.gallery)
 
 func architecture(a):
+	style=a.style
 	rng.seed=631
 	var left=a.ward_center-a.ward_half
 	rear=a.back+40.

@@ -460,6 +460,7 @@ func _ready():
 		state.wards.append_array([1,2])
 		state.bays=state.wards.size()*3-3
 	for i in state.furnishings.size(): state.furnishings[i]=int(state.furnishings[i])
+	preload("res://home_plan.gd").migrate(state)
 	var away=maxi(0,now()-int(state.get("saved_at",now())))
 	state.merge({"climates":{},"thermal_time":state.playtime})
 	state.playtime+=away

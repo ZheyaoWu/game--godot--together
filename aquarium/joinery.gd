@@ -56,6 +56,7 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i==41: scale.y=1.28
 	if i>=41:
 		parlor(i,a,b)
 		return
@@ -81,12 +82,32 @@ func build(i,v,shadows=null):
 	if i>=8:
 		detail(i,w,h,d,a,b)
 		return
+	if i==4:
+		scale.y=1.16
+		for x in [-3.46,3.46]:
+			for z in [-1.53,1.53]:
+				round_part(n,x,.81,z,.17,1.62,"885130",.23)
+				round_part(n,x,.12,z,.18,.19,"c28d54")
+		Soft.soften(part(n,0,1.34,0,7.53,.59,3.8,a),.16,true)
+		Soft.soften(part(n,0,2.74,-1.58,w,2.62,.75,a),.31,true)
+		part(n,0,1.69,0,7.64,.15,3.91,"c28d54")
+		for side in [-1,1]:
+			Soft.soften(part(n,side*3.6,2.,0,.8,1.9,d,a),.28,true)
+			Soft.soften(part(n,side*1.61,2.2,.35,3.16,.54,3.17,"8aac8a"),.21,true)
+			Soft.soften(part(n,side*2.4,3.,-.68,1.26,1.26,.55,b),.25,true).rotation.z=-side*.21
+		return
 	for x in [-1,1]:
 		for z in [-1,1]:
 			part(n,x*(w*.5-.33),h*.5,z*(d*.5-.33),.35,h,.35,b)
 	Soft.soften(part(n,0,h-.16,0,w,.32,d,a),.068)
 	if i in [0,3]:
 		part(n,0,h-.53,0,w-.55,.45,d-.45,b)
+		for side in [-1.,1.]:
+			var face=side*(d*.5-.18)
+			Soft.soften(part(n,0,h-.59,face,w-1.46,.48,.105,a),.034)
+			part(n,0,h-.58,face+side*.083,w*.18,.061,.075,"dbac6c")
+			for x in [-1.,1.]:
+				part(n,x*(w*.5-.33),.25,side*(d*.5-.33),.365,.33,.365,"bf965c")
 		part(n,0,.82,-d*.5+.33,w-.5,.23,.23,b)
 	elif i in [1,2]:
 		part(n,0,h*.5,0,w-.2,h-.76,d-.31,a)
@@ -96,13 +117,6 @@ func build(i,v,shadows=null):
 			for j in 9:
 				part(n,side*(.52+j*(w*.5-.9)/9.),h*.5,d*.5-.01,.042,h-1.45,.02,b if i==1 else "396664")
 			part(n,side*.31,h*.52,d*.5,.1,.84,.11,b)
-	elif i==4:
-		Soft.soften(part(n,0,2.74,-1.58,w,2.62,.75,a),.31,true)
-		part(n,0,1.69,0,7.64,.15,3.91,"c28d54")
-		for side in [-1,1]:
-			Soft.soften(part(n,side*3.6,2.,0,.8,1.9,d,a),.28,true)
-			Soft.soften(part(n,side*1.61,2.2,.35,3.16,.54,3.17,"8aac8a"),.21,true)
-			Soft.soften(part(n,side*2.4,3.,-.68,1.26,1.26,.55,b),.25,true).rotation.z=-side*.21
 	else:
 		part(n,0,h*.5,-.91,w,h,.17,a)
 		for side in [-1,1]: part(n,side*2.41,h*.5,0,.18,h,d,a)

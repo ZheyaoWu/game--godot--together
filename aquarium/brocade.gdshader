@@ -10,6 +10,41 @@ float stroke(vec2 p,vec2 a,vec2 b){
 	vec2 line=b-a;
 	return length((p-a)-line*clamp(dot(p-a,line)/dot(line,line),0.,1.));
 }
+// Water lilies on a horizontal silk panel, with brass-coloured ripples.
+vec3 lily_pool(vec2 p){
+	float weave=sin(81.*p.y+sin(17.*p.x)+.5*sin(49.*p.x));
+	vec3 c=mix(vec3(.22,.52,.55),vec3(.02,.16,.21),p.y);
+	c+=vec3(.17,.12,.068)*smoothstep(.71,.99,weave)*(.57+.37*sin(p.x*12.+p.y*43.));
+	for(int i=0;i<14;i++){
+		float a=float(i)*2.4;
+		vec2 q=p-vec2(.48+.47*sin(a),.54+.38*cos(a*2.3));
+		q*=vec2(1.32,2.31);
+		float radius=.122+.048*sin(a*.78);
+		float theta=atan(q.y,q.x+.00001)+a;
+		float r=length(q);
+		if(r<radius && cos(theta)<.96){
+			vec3 leaf=mix(vec3(.13,.32,.27),vec3(.57,.71,.37),.5+.46*sin(a*3.));
+			c=leaf*(.75+.21*r/radius+.08*cos(theta*12.));
+			if(r>radius-.007) c+=vec3(.19,.16,.08);
+		}
+	}
+	for(int k=0;k<3;k++){
+		vec2 origin=k==0?vec2(.32,.67):(k==1?vec2(.73,.43):vec2(.21,.28));
+		vec2 d=(p-origin)*vec2(1.64,1.)*(1.+.28*float(k));
+		float wave=length(d*vec2(1.,3.));
+		if(abs(wave-.278)<.006 && d.y>0.) c=vec3(.98,.77,.45);
+		for(int j=0;j<11;j++){
+			float angle=float(j)*2.4;
+			vec2 axis=vec2(cos(angle),sin(angle)*.5-.32);
+			vec2 q=d-axis*.105;
+			vec2 u=normalize(axis);
+			float petal=length(vec2(dot(q,u),dot(q,vec2(-u.y,u.x))*2.4));
+			if(petal<.091) c=mix(vec3(.91,.39,.39),vec3(1.,.96,.84),smoothstep(.02,.15,length(d)));
+		}
+		if(length(d*vec2(1.,1.56))<.043) c=vec3(1.,.72,.16);
+	}
+	return c;
+}
 void fragment(){
 	bool silk=panel_index<2.5;
 	vec2 p=sheet;
@@ -40,7 +75,9 @@ void fragment(){
 		float glint=sin(p.y*213.+sin(p.x*38.));
 		c=mix(vec3(.04,.19,.25),vec3(.98,.49,.13),exp(-abs(p.x-.68)*11.)*(.68+.3*glint));
 	}
-	if(panel_index>4.5){
+	if(panel_index>5.5){
+		c=lily_pool(p);
+	}else if(panel_index>4.5){
 		// A pale moon and a forest of kelp cut from indigo paper.
 		c=mix(vec3(.06,.12,.28),vec3(.31,.62,.66),p.y);
 		if(length((p-vec2(.47,.38))*vec2(1.88,1.))<.226) c=vec3(.99,.9,.69);

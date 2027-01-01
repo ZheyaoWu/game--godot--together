@@ -258,6 +258,7 @@ func can_walk(p):
 		return p.x<right_edge+brood.length-5. and p.z<15. and p.z> -5.9+brood.wide
 	if p.z>back+.85:
 		return p.z<back+22. and absf(p.x-ward_center)<ward_half-1.
+	if gallery.corner>0. and right_edge-p.x+back-p.z<gallery.corner+2.1: return false
 	if p.z>back-.85:
 		return absf(p.x-opening)<4.18
 	return p.z>=-6.5 and p.x<=right_edge-.85 and not gallery.editor.obstructs(p,true)

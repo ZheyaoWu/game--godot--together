@@ -94,9 +94,7 @@ func trail():
 	var mat=scene.material(shader)
 	mat.set_shader_parameter("rock",true)
 	scene.shape(scene,rocks.build(),Vector3.ZERO,Vector3.ONE,mat)
-	var ground=PlaneMesh.new()
-	ground.size=Vector2(170,78)
-	scene.shape(scene,ground,Vector3(0,FLOOR,-42),Vector3.ONE,scene.material(shader))
+	# The trail shares the continuous ground built by Valley.
 
 # Pairs of folded leaves on arching shoots, shared by the sub-canopy and shrubs.
 func fronds():
@@ -104,7 +102,7 @@ func fronds():
 
 func build(mat):
 	# Small trees of different ages avoid an empty layer below the high canopy.
-	for i in 34:
+	for i in 13:
 		var z=rng.randf_range(-43.,-17.)
 		var side=1. if i%2 else -1.
 		var x=3.*sin(.18*z)+side*rng.randf_range(4.1,22.)

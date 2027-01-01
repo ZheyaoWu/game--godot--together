@@ -116,7 +116,7 @@ static func advance(s,t,online=true):
 	var left=minf(4800.,t-s.thermal_time)
 	if left<.25: return
 	var now=Time.get_unix_time_from_system()
-	var layout=s.layouts.get(str(int(s.vista)),{})
+	var layout=s.layouts.get(preload("res://home_plan.gd").key(s),{})
 	var target=0.
 	var count=0
 	var breeze=0.

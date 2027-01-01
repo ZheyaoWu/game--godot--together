@@ -8,6 +8,7 @@ uniform float distance_scale=1.;
 uniform bool meadow=false;
 uniform bool grove=false;
 uniform bool terrain=false;
+uniform vec4 deck=vec4(0.);
 uniform bool forest=false;
 varying vec3 tint;
 varying float leaf;
@@ -46,6 +47,7 @@ void fragment(){
 	float patch=smoothstep(.23,.71,shade);
 	vec3 col=tint*(.27+.66*sun+.31*patch);
 	if(terrain){
+		if(all(lessThan(abs(p.xz-deck.xy),deck.zw))) discard;
 		float grass=grain(p.xz*3.2)+.47*grain(p.xz*9.);
 		float light=smoothstep(.23,.72,grain(p.xz*.037));
 		col*=.49+.42*grass+.42*light;
@@ -67,11 +69,11 @@ void fragment(){
 	}else if(meadow || forest){
 		col*=.47+.62*patch;
 	}
-	if(forest) col*=.43+.63*patch;
+	if(forest) col*=.82+.43*patch;
 	col*=mix(vec3(.042,.083,.19),vec3(1.02,.984,.87),day);
 	col*=mix(vec3(1.),vec3(1.38,.76,.47),gold);
 	vec3 mist=mix(vec3(.023,.045,.104),vec3(.465,.61,.74),day);
 	mist=mix(mist,vec3(.91,.474,.24),gold);
-	float haze=1.-exp(-pow(max(0.,dist-8.-max(0.,CAMERA_POSITION_WORLD.z+6.))*(forest?.018:.0051),1.61));
+	float haze=1.-exp(-pow(max(0.,dist-8.-max(0.,CAMERA_POSITION_WORLD.z+6.))*(forest?.0041:.00262),1.61));
 	ALBEDO=mix(col,mist,min(.96,haze+rain*.18+quiet*.027))*(1.-.21*quiet);
 }

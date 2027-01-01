@@ -38,6 +38,7 @@ func block(p,size,color):
 	return shop.get_parent().box(self,p,size,color)
 
 var bases={}
+var corner=0.
 var salon=preload("res://salon.gd").new()
 var hidden_main=[]
 var awake=[]
@@ -62,6 +63,19 @@ func suspend_main():
 		if shown: part.hide()
 	if not main.has_meta("staged"): shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
 	main.sun.show()
+
+func refit():
+	# The saved plan changes the room footprint, windows and connected wings.
+	# Discard only this display instance. Keep the live tank and shop.
+	park()
+	shop.walking=true
+	shop.room_return={}
+	var replacement=get_script().new()
+	replacement.shop=shop
+	replacement.focus=focus
+	shop.gallery_cache=replacement
+	queue_free()
+	get_parent().add_child(replacement)
 
 func resume(selected):
 	walker.dress(int(shop.state.outfit.get("daily",0)))
@@ -147,6 +161,11 @@ func prepare(s):
 		extent+=width+4.
 	deeper=22.+clampf((extent-38.)*.32,0.,32.)
 	taller=6.+(deeper-22.)*.16
+	var extra=preload("res://home_plan.gd").EXTRA[int(shop.state.finish)]
+	corner=preload("res://home_plan.gd").CORNER[int(shop.state.finish)]
+	extent+=extra.x
+	taller+=extra.y
+	deeper+=extra.z
 	annex.shore=preload("res://headland.gd").new()
 
 # Offline hatching can add a column even with no change to the pool capacity.
@@ -378,8 +397,22 @@ func build_room():
 	var w=extent+22
 	var boards=block(Vector3(mid,-5.17,4.+deeper*.5),Vector3(w,.15,24.+deeper),"ba8558")
 	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
+	# Keep the angled rear wall visible from above while placing furniture.
+	if corner>0.:
+		var height=16.1+taller
+		var cut=block(Vector3(extent+11.-corner*.5,height*.5-5.1,back_z()-corner*.5),Vector3(corner*sqrt(2.)+.12,height,.24),"94795d")
+		cut.rotation.y=PI*.25
 	var start_shell=get_child_count()
-	block(Vector3(mid,11+taller,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
+	var ceiling=11.+taller
+	if int(shop.state.finish)==2:
+		# Glazed lantern over the planted gallery, beyond the upper suite.
+		for piece in [Vector4(-11.,-8.,17.,back_z()),Vector4(35.,-8.,extent+11.,back_z()),Vector4(17.,-8.,35.,16.),Vector4(17.,38.,35.,back_z())]:
+			block(Vector3((piece.x+piece.z)*.5,ceiling,(piece.y+piece.w)*.5),Vector3(piece.z-piece.x,.25,piece.w-piece.y),"f1e8cf")
+		var lantern=block(Vector3(26.,ceiling+.38,27.),Vector3(18.24,.12,22.24),"94cbcc42")
+		lantern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lantern.material_override.roughness=.15
+	else:
+		block(Vector3(mid,ceiling,4+deeper*.5),Vector3(w,.25,24.2+deeper),"fcead0")
 	await view_job.finish()
 	var view=window_view
 	if "receivers" in view:
@@ -546,13 +579,15 @@ func overview(capture=true):
 	feet=cam.position
 	feet.y=-5.08+1.55*walker.scale.x
 	if editor.obstructs(feet,true):
-		for z in range(floori(back_z()-1.),-7,-1):
+		var best=INF
+		for z in range(-6,floori(back_z())):
 			for x in range(-9,int(extent)+10):
 				var spot=Vector3(x,feet.y,z)
-				if not editor.obstructs(spot,true):
+				var score=spot.distance_squared_to(cam.position)+absf(x-target.x)*2.
+				if z<target.z+6.: score+=400.
+				if score<best and not editor.obstructs(spot,true):
+					best=score
 					feet=spot
-					break
-			if not editor.obstructs(feet,true): break
 	cam.position=feet
 	cam.look_at(target)
 

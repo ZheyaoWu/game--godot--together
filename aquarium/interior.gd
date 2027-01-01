@@ -1,13 +1,13 @@
 extends Control
 
-# Dimensions are in decimetres. A unit purchased once is available in each vista.
+# Furniture uses 6.8 units per metre, matching the first-person camera. A unit purchased once is available in each vista.
 # name, cost, width, depth, top height, kg, finish, trim
 const ITEMS=[
 	["橡木 · 林下小桌",65,5.,3.,4.6,38,"d4975e","805033"],
 	["奶油 · 藤编边柜",115,7.,3.8,5.7,90,"f3dfba","bb8752"],
 	["墨青 · 黄铜水族柜",240,9.4,5.,6.,210,"245053","d6a14c"],
 	["胡桃 · 铁艺长桌",140,9.,4.6,5.,95,"8c5034","303837"],
-	["苔绿 · 双人沙发",120,8.,4.,2.,0,"668975","eab97e"],
+	["苔绿 · 双人沙发",120,8.,4.,4.62,0,"668975","eab97e"],
 	["海盐 · 藏书架",95,5.,2.,8.2,0,"91b8bf","ffe7bc"],
 	["原木 · 窗前长台",0,29.6,5.6,5.,600,"ce8d51","71412b"],
 	["原木 · 扩展台",0,9.6,5.6,5.,200,"ce8d51","71412b"],
@@ -19,10 +19,10 @@ const ITEMS=[
 	["南风 · 五叶木吊扇",160,9.7,9.7,2.1,0,"ba7644","4d372e"],
 	["星轨 · 三联射灯",95,4.6,1.1,1.67,0,"405154","263942"],
 	["锦绣 · 红梅三折屏",230,9.5,2.1,9.5,0,"814431","be8641"],
-	["落日湖畔 · 油画",85,5.8,.52,3.6,0,"593727","cf9949"],
+	["四季 · 风景画",85,5.8,.52,3.6,0,"593727","cf9949"],
 	["云白 · 壁挂空调",155,7.8,1.9,2.7,0,"dddcd2","9bb6b8"],
 	["雾蓝 · 立式空调",185,2.9,2.9,10.1,0,"cadfd9","547985"],
-	["窗边 · 软垫沙发",0,6.2,7.7,4.9,0],
+	["窗边 · 软垫沙发",0,6.2,7.7,5.66,0],
 	["烛光 · 小茶几",0,3.45,2.2,4.,0],
 	["暖杏 · 落地灯",0,3.1,3.1,7.,0],
 	["暮橙 · 圆毯",0,10.,10.,.07,0],
@@ -44,10 +44,24 @@ const ITEMS=[
 	["垂吊 · 金边吊兰",72,4.,4.,5.8,0,"ecdec1","e6ca91"],
 	["垂吊 · 爱之蔓",88,3.1,3.1,6.7,0,"c5714b","e6ca91"],
 	["垂吊 · 银斑葛",98,3.6,3.6,6.3,0,"68aba0","e6ca91"],
-	["云朵 · 奶油组合沙发",245,11.4,5.2,4.3,0,"e9d6b7","57392f"],
+	["云朵 · 奶油组合沙发",245,11.4,5.2,5.38,0,"e9d6b7","57392f"],
 	["月蚀 · 双圆几",108,6.6,3.9,2.7,0,"473732","c79a61"],
 	["琥珀 · 玻璃壁龛柜",186,6.2,2.6,10.8,0,"563927","c99a62"]
 ]
+# Cabinet load and usable tank footprints retain the aquarium catalog scale.
+# Furniture height, art and walking distances share the player's eye scale.
+const UNITS_PER_M=6.8
+static func cm(length):
+	return roundi(length*100./UNITS_PER_M)
+
+static func dimensions(i):
+	var v=ITEMS[i]
+	if i in RACK:
+		return "层内 %d × %d cm · 架高 %d cm"%[floori((v[2]-.84)*10),floori((v[3]-.78)*10),cm(v[4])]
+	if v[5]:
+		return "适配缸底 %d × %d cm · 高 %d cm"%[roundi(v[2]*10),roundi(v[3]*10),cm(v[4])]
+	return "%d × %d × %d cm"%[cm(v[2]),cm(v[3]),cm(v[4])]
+
 const MASS=[8,30,80,160,390,880,1860]
 var room
 var shop
@@ -144,7 +158,7 @@ static func catalog(host):
 		host.caption(host.put(p,Label.new(),3,4,272,30),v[0],18)
 		var view=host.put(p,preload("res://showroom.gd").new(),5,34,268,132)
 		view.display(i,v)
-		host.caption(host.put(p,Label.new(),3,166,272,43),"%d × %d × %d cm   ·   已购 %d\n%s"%[v[2]*10,v[3]*10,v[4]*10,host.state.furnishings.count(i),caption],14)
+		host.caption(host.put(p,Label.new(),3,166,272,43),"%s\n%s   ·   已购 %d"%[dimensions(i),caption,host.state.furnishings.count(i)],14)
 		host.btn(host.put(p,Button.new(),13,212,252,40),"购买   %d 金币"%v[1],purchase.bind(host,i),true)
 
 static func purchase(host,i):
@@ -168,12 +182,16 @@ func setup(host):
 	hide()
 	room=host
 	shop=room.shop
-	vista=str(int(shop.state.vista))
-	data=shop.state.layouts.get(vista,{}).duplicate(true)
+	vista=preload("res://home_plan.gd").key(shop.state)
+	if shop.state.layouts.has(vista):
+		data=shop.state.layouts[vista].duplicate(true)
+	else:
+		data=preload("res://home_plan.gd").template(shop.state)
 	for id in ["B","X"]:
 		if id=="X" and room.tanks.size()<4: continue
 		kinds[id]=6 if id=="B" else 7
-		data.merge({id:[14. if id=="B" else 34.,0.,0.]})
+		var extra=preload("res://home_plan.gd").WINGS[int(shop.state.finish)]
+		data.merge({id:[14.,0.,0.] if id=="B" else extra.duplicate()})
 	if room.coast:
 		for id in room.coast.movable:
 			var n=room.coast.movable[id]
@@ -185,7 +203,7 @@ func setup(host):
 				data.merge({id:layout[id]})
 	kinds["Frame"]=16
 	if not shop.state.get("movable_views",[]).has(vista):
-		data.merge({"Frame":[room.extent*.5,wall_z(16),180.,1.4]})
+		data.merge({"Frame":[room.extent*.5,wall_z(16),180.,3.4]})
 	for j in shop.state.furnishings.size():
 		kinds["F"+str(j)]=int(shop.state.furnishings[j])
 	# Wall anchors are derived from the room even for pre-expansion saves.
@@ -201,7 +219,10 @@ func setup(host):
 		if k>=4:
 			var stand="D"+str(k)
 			kinds[stand]=22+k
-			data.merge({stand:[room.bases[k],1.2,0.],id:[stand,0]})
+			var style=int(shop.state.finish)
+			var lane=[1.2,4.6,2.25,5.4][style]
+			data.merge({stand:[room.bases[k],lane,0.],id:[stand,0]})
+			data[id][1]=int(data[id][1])
 			continue
 		var index=shop.state.order.filter(func(t):return t<4).find(k)
 		data.merge({id:["B" if index<3 else "X",index%3]})
@@ -257,10 +278,11 @@ func model(id):
 	room.add_child(n)
 	nodes[id]=n
 	if kinds[id]==16:
+		n.print_id=[0,3,2,0][int(shop.state.finish)]
 		for key in kinds:
 			if key==id: break
-			if kinds[key]==16: n.print_id=(n.print_id+1)%3
-	n.build(kinds[id],ITEMS[kinds[id]],room.coast.flecks if vista=="3" else null)
+			if kinds[key]==16: n.print_id=(n.print_id+1)%4
+	n.build(kinds[id],ITEMS[kinds[id]],room.coast.flecks if int(shop.state.vista)==3 else null)
 
 func point(id):
 	return Vector2(data[id][0],data[id][1])
@@ -283,7 +305,7 @@ func bottom(id):
 
 func top(id):
 	var i=kinds[id]
-	return bottom(id)+(4.1 if i==4 else ITEMS[i][4])
+	return bottom(id)+ITEMS[i][4]
 
 func apply():
 	for id in nodes:
@@ -351,6 +373,7 @@ func valid(id):
 	var poly=corners(id)
 	var i=kinds[id]
 	for p in poly:
+		if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.y<room.corner+.64: return "请避开转角墙面"
 		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>room.back_z()-(.09 if i in WALL else .8): return "请留在房间内，避开窗台与墙壁"
 
 	if room.annex.is_inside_tree() and i not in HANG and id!="Rug" and data[id]!=original.get(id):
@@ -502,7 +525,7 @@ func choose(id):
 		for z in range(floori(room.back_z()-1.) if kinds[id]>=29 else 10,-4,-1):
 			for x in range(-8,int(room.extent)+9):
 				var i=kinds[id]
-				data[id]=[float(x),wall_z(i),180.,5.8 if i==17 else 1.] if i in WALL else [float(x),float(z),0.]
+				data[id]=[float(x),wall_z(i),180.,5.8 if i==17 else 3.4] if i in WALL else [float(x),float(z),0.]
 				if not valid(id):
 					apply()
 					describe()
@@ -521,9 +544,13 @@ func describe():
 		var v=ITEMS[kinds[active]]
 		if kinds[active] in WALL:
 			if not dragging: face_wall()
-			info.text="背墙安装   ·   左拖调整高度和左右位置   ·   俯视复位返回全景"
+			if kinds[active]==16:
+				var center=cm(bottom(active)+v[4]*.5+5.08)
+				info.text="画心离地 %d cm   ·   站立视线 155 cm   ·   拖动或方向键微调   ·   俯视复位返回"%center
+			else:
+				info.text="背墙安装   ·   左拖调整高度和左右位置   ·   俯视复位返回全景"
 			return
-		info.text="拖动摆放  ·  Shift + 滚轮旋转  ·  %d × %d cm  ·  %s  ·  %d°"%[v[2]*10,v[3]*10,"承重 %d kg"%v[5] if v[5] else ("悬挂绿植" if kinds[active] in [38,39,40] else "落地绿植" if kinds[active]>=29 and kinds[active]<=40 else "休闲家具"),data[active][2]]
+		info.text="Shift + 滚轮旋转  ·  %s  ·  %s  ·  %d°"%[dimensions(kinds[active]),"承重 %d kg"%v[5] if v[5] else ("悬挂绿植" if kinds[active] in [38,39,40] else "落地绿植" if kinds[active]>=29 and kinds[active]<=40 else "休闲家具"),data[active][2]]
 
 func pack():
 	if remove.disabled: return
@@ -699,6 +726,7 @@ func outline():
 		draw_string(ThemeDB.fallback_font,text_pos+Vector2(-5,6),str(shop.state.order.find(k)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17)
 
 func obstructs(p,walking=false):
+	if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.z<room.corner+2.1: return true
 	for id in kinds:
 		if id not in data or id=="Rug": continue
 		var v=ITEMS[kinds[id]]

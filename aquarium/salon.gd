@@ -1,14 +1,19 @@
 extends RefCounted
 
-const NAMES=["日光原木","法式奶油","蕨影温室","岩石胡桃"]
-const PRICES=[0,360,540,720]
+const Plan=preload("res://home_plan.gd")
+const NAMES=Plan.NAMES
 # boards, walnut, limewash, lining, brass, foliage
 const INKS=[
 	["876750","715143","e1d5c2","859687","deb273","59764b"],
 	["d4aa7c","9c6945","fff0d4","d5d6b9","c49756","6c904c"],
 	["936447","64452c","d4d7bd","275846","d29b5e","33774e"],
 	["665043","422d26","c3afa0","595856","cb9960","42644a"]]
-const DESC=["人字橡木 · 睡莲浮雕","鱼骨浅木 · 香槟线脚","错缝木板 · 圆角灯槽","胡桃人字 · 水纹铜顶"]
+const DESC=["长窗观鱼台 · 窗边茶座","拱廊会客厅 · 云朵双圆几","挑高花房 · 斜向缸台","书房长廊 · 围合屏风"]
+var costs=[]
+var confirm
+var prompt
+var reset_button
+var cards=[]
 var room
 var shop
 var panel=Control.new()
@@ -51,22 +56,40 @@ func setup(host):
 	room.ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	var scrim=ColorRect.new()
+	panel.add_child(scrim)
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color=Color("09252680")
 	var box=Panel.new()
-	shop.put(panel,box,0,0,674,402)
+	shop.put(panel,box,0,0,828,522)
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
-	box.add_theme_stylebox_override("panel",shop.style("fff5df","b99468",21))
-	credit=shop.caption(shop.put(box,Label.new(),20,14,500,42),"",21)
-	shop.btn(shop.put(box,Button.new(),541,15,109,41),"完成",close)
+	box.add_theme_stylebox_override("panel",shop.style("fff7e7","bb9966",21))
+	credit=shop.caption(shop.put(box,Label.new(),22,13,653,42),"",21)
+	credit.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	shop.btn(shop.put(box,Button.new(),696,14,109,41),"完成",close)
 	for i in 4:
-		var y=70+i*78
-		var b=shop.put(box,Panel.new(),20,y,634,69)
-		b.add_theme_stylebox_override("panel",shop.style("f6e9cd","ead7b3",11))
+		var b=shop.put(box,Panel.new(),20,68+i*92,788,83)
+		cards.append(b)
 		for j in 4:
-			var chip=shop.put(b,Panel.new(),16+20*j,16,17,37)
+			var chip=shop.put(b,Panel.new(),14+18*j,17,15,49)
 			chip.add_theme_stylebox_override("panel",shop.style(INKS[i][j],INKS[i][j],5))
-		shop.caption(shop.put(b,Label.new(),101,13,121,43),NAMES[i],18)
-		shop.caption(shop.put(b,Label.new(),211,13,215,43),DESC[i],15)
-		buttons.append(shop.btn(shop.put(b,Button.new(),436,12,182,45),"",choose.bind(i)))
+		shop.caption(shop.put(b,Label.new(),91,6,118,38),NAMES[i],21)
+		shop.caption(shop.put(b,Label.new(),209,6,260,38),DESC[i],16)
+		costs.append(shop.caption(shop.put(b,Label.new(),96,41,483,32),"",15,"78532d"))
+		costs[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		buttons.append(shop.btn(shop.put(b,Button.new(),581,16,189,51),"",choose.bind(i)))
+	shop.caption(shop.put(box,Label.new(),18,439,562,61),"按景观和风格分别保存布置，同款家具自动抵扣。\n切换只重新摆放已有鱼缸，缸内造景和鱼只保留。",16)
+	reset_button=shop.btn(shop.put(box,Button.new(),601,445,203,48),"还原当前风格",ask_reset)
+	confirm=ColorRect.new()
+	box.add_child(confirm)
+	confirm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confirm.color=Color("12352fd1")
+	var card=shop.put(confirm,Panel.new(),129,148,570,226)
+	card.add_theme_stylebox_override("panel",shop.style("fff8e8","b89b6f",18))
+	prompt=shop.caption(shop.put(card,Label.new(),14,14,542,126),"",18)
+	shop.btn(shop.put(card,Button.new(),79,151,186,48),"保留我的布置",cancel_reset)
+	shop.btn(shop.put(card,Button.new(),305,151,186,48),"确认还原",restore,true)
+	confirm.hide()
 	panel.hide()
 	decorated=true
 
@@ -78,44 +101,87 @@ func open():
 	panel.show()
 
 func close():
+	if confirm.visible:
+		cancel_reset()
+		return
 	panel.hide()
 	if prior and not room.orbit: room.follow(true)
 
+func ask_reset():
+	selected=-1
+	update()
+	prompt.text="还原「%s」在当前景观下的初始布局？\n\n本套的自定义摆放将被覆盖，额外家具收回布置菜单。\n其他风格、已购家具和缸内内容都不会改变。"%NAMES[int(shop.state.finish)]
+	confirm.show()
+
+func cancel_reset():
+	confirm.hide()
+	reset_button.grab_focus()
+
+func restore():
+	if confirm.visible:
+		confirm.hide()
+		install_plan(int(shop.state.finish),true)
+
 func update():
 	var s=shop.state
-	credit.text="房间装潢     ·     %d 金币     ·     解锁后可随时换装"%s.coins
+	credit.text="居所装潢     /     %d 金币"%s.coins
 	for i in 4:
 		var installed=int(s.finish)==i
 		var owned=i in s.finishes
+		var extra=Plan.extra_cost(s,i,room.editor.ITEMS)
+		var price=Plan.WORK[i]+extra
 		var btn=buttons[i]
-		btn.disabled=installed or (not owned and s.coins<PRICES[i])
-		btn.text="使用中" if installed else ("换装" if owned else (("确认解锁" if selected==i else "解锁")+" · %d 金"%PRICES[i]))
-		shop.paint(btn,installed or selected==i)
+		var active=installed or selected==i
+		cards[i].add_theme_stylebox_override("panel",shop.style("def1df" if active else "f6ebd4","69a58a" if active else "ead7b3",12))
+		btn.disabled=installed or (not owned and s.coins<price)
+		btn.text="使用中" if installed else ("一键入住" if owned else (("确认购买" if selected==i else "配齐")+" · %d 金"%price))
+		var units=[]
+		for item in Plan.BUNDLES[i]: units.append(room.editor.ITEMS[item[0]][0])
+		btn.tooltip_text="配套家具\n"+"\n".join(units)
+		var custom=("%d/%d"%[int(s.vista),i]) in s.layouts
+		var term=("我的布置" if custom else "初始布局")+"   ·   已配齐" if owned else "装潢 %d  +  家具 %d 金"%[Plan.WORK[i],extra]
+		costs[i].text="%d 件配套家具     ·     %s"%[units.size(),term]
+		shop.paint(btn,active)
 
 func choose(i):
 	var s=shop.state
-	if i==int(s.finish): return
-	var owned=i in s.finishes
-	if not owned and s.coins<PRICES[i]: return
-	if not owned and selected!=i:
-		selected=i
-		update()
+	if room.locked or confirm.visible or i==int(s.finish): return
+	if i not in s.finishes:
+		if s.coins<Plan.WORK[i]+Plan.extra_cost(s,i,room.editor.ITEMS): return
+		if selected!=i:
+			selected=i
+			update()
+			return
+	install_plan(i,false)
+
+func install_plan(i,reset):
+	if room.locked: return
+	var s=shop.state
+	# Stage a single save transaction. Live tank references stay intact.
+	var next=s.duplicate()
+	next.furnishings=s.furnishings.duplicate()
+	next.finishes=s.finishes.duplicate()
+	next.layouts=s.layouts.duplicate()
+	next.movable_views=s.movable_views.duplicate()
+	next.playtime=room.sky_time.playtime
+	next.finish=i
+	if i not in s.finishes:
+		var price=Plan.WORK[i]+Plan.extra_cost(s,i,room.editor.ITEMS)
+		if s.coins<price: return
+		next.coins-=price
+		next.finishes.append(i)
+		Plan.supply(next,i)
+	if reset:
+		next.layouts.erase(Plan.key(next))
+		next.movable_views.erase(Plan.key(next))
+	if not shop.write_state(next):
+		credit.text="保存失败，金币和房间保持原样"
 		return
-	var before=s.finish
-	if not owned:
-		s.coins-=PRICES[i]
-		s.finishes.append(i)
-	s.finish=i
-	if not shop.write_state(s):
-		s.finish=before
-		if not owned:
-			s.coins+=PRICES[i]
-			s.finishes.erase(i)
-		credit.text="保存失败，已退还金币"
-		return
-	selected=-1
-	apply(i)
-	update()
+	for field in ["finish","finishes","furnishings","layouts","movable_views","playtime","coins"]:
+		s[field]=next[field]
+	room.locked=true
+	panel.hide()
+	room.refit.call_deferred()
 
 func apply(i):
 	index=i
@@ -158,7 +224,7 @@ func decorate(a,h,extent,rear,taller):
 		var bottom=-4.1
 		var height=top-bottom
 		var p=Vector3(cx,bottom+height*.5,back-.12)
-		var furniture=Vector3(cx,2.8,p.z)
+		var furniture=Vector3(cx,3.84,p.z)
 		var w=minf(span-.4,16.)
 		box(p,Vector3(w,height,.22),palette[3])
 		if i==1:
@@ -190,11 +256,12 @@ func decorate(a,h,extent,rear,taller):
 						box(Vector3(u,-2.7,back),Vector3(width/panels-.069,3.83,.091),palette[2])
 					box(Vector3(center,-.694,back-.052),Vector3(width,.084,.13),palette[4])
 					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
-			medallion(furniture+Vector3(0,1.25,-.33),2.7,side<0.)
+			medallion(furniture+Vector3(0,1.25,-.33),3.17,(side<0.)!=(i==1 or i==3))
 			console(furniture,w)
 			if i==2:
 				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,height*.5-.48,-.44),j)
-	pendants(Vector3(x-5.,top,rear-5.),3)
+	pendants(Vector3(x-6.,top,rear-8.),3)
+	preload("res://salon_bays.gd").dress(self,x,top,rear)
 	dress_lounge(x,top,back)
 	bake()
 
@@ -479,12 +546,16 @@ func dress_lounge(x,top,back):
 		var edge=x-.22
 		# Paired arched wall panels with cap mouldings and opal sconces.
 		var count=maxi(2,roundi((back-16.)/10.))
-		var step=(back-16.)/count
+		var step=(back-16.-preload("res://home_plan.gd").CORNER[index])/count
 		for j in count:
 			var z=16.+step*(j+.5)
 			var r=step*.39
 			var cap=top-2.1-r
-			preload("res://boiserie.gd").new().build(self,edge,side,z,r,cap)
+			if index==1: preload("res://boiserie.gd").new().build(self,edge,side,z,r,cap)
+			else:
+				box(Vector3(edge,cap*.5,z),Vector3(.135,cap,step-.38),palette[2 if index==0 else 3])
+				for offset in [-.47,.47]:
+					box(Vector3(edge-.13,(top-5.)*.5,z+offset*step),Vector3(.21,top+5.,.175),palette[1])
 			for y in [-4.66,-.27,.03]:
 				box(Vector3(edge,y,z),Vector3(.28,.19,step),(palette[1] if index==3 else palette[2]) if y<0 else palette[4])
 			if j%2==0:
