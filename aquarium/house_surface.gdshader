@@ -1,7 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled;
 varying vec3 local;
-void vertex(){local=VERTEX;}
+void vertex(){
+	local=VERTEX;
+	if(abs(UV.x-5.)<.25){
+		float bend=smoothstep(4.5,13.,local.y);
+		VERTEX.x+=.076*bend*sin(TIME*1.04+local.z*.75);
+		VERTEX.z+=.048*bend*sin(TIME*1.59+local.x*.56);
+	}
+}
 float hash(vec2 a){
 	vec3 r=fract(a.xyx*vec3(.1031,.1193,.1375));
 	r+=dot(r.yzx,r+19.17);
@@ -25,10 +32,17 @@ void fragment(){
 		// Quarter-sawn veneer
 		float t=p.y+.23*noise2(p*.56);
 		float ribbon=noise2(vec2(p.x*.8,t*12.));
-		dye*=.83+.31*ribbon+detail*.09*sin(t*72.+ribbon*3.);
+		float ring=t*63.+ribbon*4.1+1.97*noise2(p*1.38);
+		dye*=.79+.39*ribbon+detail*(.084*sin(ring)+.094*noise2(p*97.));
+		rough=.48+.17*ribbon;
 	}else if(m<1.5){
 		float nap=noise2(p*136.)-.5;
-		dye*=1.+.12*mottling+detail*(nap*.32+.047*sin(326.*p.x)*sin(171.*p.y));
+		float warp=sin(269.*p.x+nap*4.);
+		float weft=sin(189.*p.y+warp);
+		dye*=1.+.131*mottling+detail*(nap*.42+.082*warp*weft);
+		NORMAL=normalize(NORMAL+vec3(warp,weft,.0)*.085*detail);
+		RIM=.15;
+		RIM_TINT=.66;
 		dye+=vec3(.063,.048,.036)*pow(clamp(1.-abs(dot(NORMAL,VIEW)),0.,1.),3.);
 		rough=.86;
 	}else if(m<2.5){
@@ -41,8 +55,11 @@ void fragment(){
 	}else if(m<4.5){
 		glow=dye*1.62;
 	}else if(m<5.5){
-		dye*=.91+.26*mottling;
-		glow=dye*.092;
+		float sun=.5+.5*sin(local.y*2.17+local.x+local.z*1.72);
+		dye*=.86+.31*mottling+.19*sun;
+		glow=dye*(.074+.083*sun);
+		BACKLIGHT=dye*.51;
+		NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 		rough=.63;
 	}else if(m<6.5){
 		vec2 d=p-vec2(.85,.12);

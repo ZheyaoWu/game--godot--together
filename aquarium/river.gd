@@ -2,7 +2,7 @@ extends "res://river_bank.gd"
 
 const Models=preload("res://fish_models.gd")
 const LIGHTS=["溪谷天光","黑水夕照","月下深潭"]
-const TONES=["03757b","865127","134c68"]
+const TONES=["00868e","865127","095980"]
 const BEAMS=["e6ffff","ffd58e","97d5ff"]
 var room
 var shop
@@ -157,34 +157,39 @@ func condition():
 	for j in occupants.size():
 		var f=occupants[j]
 		var e=r.owned[j]
+		f.familiar=clampf(float(e.get("hand_meals",0))/6.,0.,1.)
 		f.comfort=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
 		if not f.model: continue
 		f.model.set_meta("record",e)
 		f.model.pregnancy(clampf(1.-float(e.due-stamp)/maxf(1.,e.span),0.,1.) if e.due>0 else 0.)
 		f.model.comfort_speed=f.comfort
 
+const Grain=preload("res://ration_particle.gd")
+var visitor=false
 func sprinkle(i):
-	var sphere=SphereMesh.new()
-	sphere.radius=.103
-	sphere.height=.16
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(Feed.FOOD[i][3])
-	mat.emission_enabled=true
-	mat.emission=mat.albedo_color*.35
-	sphere.material=mat
-	for j in clampi(total(),16,64):
-		var bit=MeshInstance3D.new()
-		bit.mesh=sphere
-		bit.position=Vector3(randf_range(-11.,11.),WATER+randf_range(-.32,.08),randf_range(2.,7.))
-		bit.scale*=randf_range(.65,1.18)
-		add_child(bit)
-		grains.append(bit)
+	var servings=Feed.portions(total())
+	var amount=ceili((10.+servings*10.)*[1.,.69,1.04,1.19,.76][i])
+	var passes=clampi(1+ceili(servings*.15),2,6)
+	var span=lerpf(7.,14.5,smoothstep(1.,18.,servings))
+	var duration=2.45+.25*servings
+	school.splash_time=school.clock
+	for j in amount:
+		var u=(j+.33)/amount
+		var pass_id=floori(u*passes)
+		var at=pingpong(u*passes,1.)
+		var x=lerpf(-span,span,at)+randf_range(-1.6,1.6)
+		var z=2.72+3.56*sin(pass_id*2.4+at*2.)+randf_range(-2.4,2.4)
+		var p=Vector3(x,WATER,z)
+		grains.append(Grain.new().launch(self,i,p,u*duration,true,j%maxi(1,ceili(amount/44.))==0))
+
+func bed_level(_point):
+	return SAND+.33
 
 func sink(dt):
+	if grains.is_empty(): return
+	var pump=1. if shop.state.river.devices[0] else .13
 	for bit in grains.duplicate():
-		bit.position.y-=dt*1.34
-		bit.position.x+=sin(elapsed*1.7+bit.position.z)*dt*.24
-		if bit.position.y<SAND+.55:
+		if bit.step(minf(.09,dt),elapsed,pump,bed_level):
 			grains.erase(bit)
 			bit.queue_free()
 
@@ -213,7 +218,7 @@ func change_water():
 	flush_time=0.
 
 func care(kind,i=0):
-	if flush_time>=0.: return
+	if flush_time>=0. or (kind=="feed" and not grains.is_empty()): return
 	var msg=Life.care(shop,room.sky_time.playtime,kind,i)
 	if kind=="feed" and msg.begins_with("已投喂"): sprinkle(i)
 	tell(msg)
@@ -232,6 +237,7 @@ func manage_fish(incoming):
 	room.back()
 
 func page(index):
+	if index==1 and section!=1 and grains.is_empty(): school.welcome(Vector3(0,9,11))
 	if flush_time>=0.: return
 	section=index
 	for j in pages.size():
@@ -266,11 +272,12 @@ func refresh_care():
 	var i=food.selected
 	var entry=Feed.FOOD[i]
 	info[4].text=info_text
-	info[5].text="余 %d 份   ·   育苗 / 孕期推进 %d 秒"%[s.food[i],entry[2]]
+	var need=Feed.portions(total())
+	info[5].text="余 %d 份  ·  本餐 %d 份  ·  +%d 秒"%[s.food[i],need,entry[2]]
 	info[6].text="今日 %d 餐  ·  负担 %d%%  ·  下餐 +%d"%[count,r.burden,bill]
 	buy_food.text="购买 %d 份    ·    %d 金币"%[Feed.PORTIONS,entry[1]]
-	serve_food.disabled=not total() or s.food[i]<1 or not grains.is_empty() or bill+r.burden>=100
-	serve_food.text="请先移入鱼只" if not total() else "请先用活性炭" if bill+r.burden>=100 else "鱼群进食中" if grains else "请先购买" if s.food[i]<1 else "投喂一份"
+	serve_food.disabled=not total() or s.food[i]<need or not grains.is_empty() or bill+r.burden>=100
+	serve_food.text="请先移入鱼只" if not total() else "请先用活性炭" if bill+r.burden>=100 else "鱼群进食中" if grains else "还差 %d 份"%(need-s.food[i]) if s.food[i]<need else "投喂 %d 份"%need
 	info[7].text="水质 %.1f   ·   污物 %.1f   ·   余氯 %.1f"%[score,r.waste,r.chlorine]
 	info[8].text="黄水 %.1f%%    负担 %d%%    %d 金币"%[Gear.tint(r,shop.now()),r.burden,s.coins]
 	info[9].text="%.1f°C    /    目标 %d°C"%[r.temp,r.water_goal]
@@ -375,6 +382,12 @@ func _process(dt):
 		if active: refresh_care()
 
 func cruise(dt):
+	var pov=to_local(room.cam.global_position)
+	var gap=(pov-pov.clamp(Vector3(-17.,0.,-11.),Vector3(17.,27.,11.))).length()
+	if not active and gap>11.: visitor=false
+	if not visitor and (gap<7. or active):
+		visitor=true
+		school.welcome(Vector3(0,9,11) if active else pov)
 	if tracking>=0 and school.batches: resolve_neighbours()
 	school.advance(dt,grains,water_top.position.y,occupants[tracking] if tracking>=0 else null)
 
@@ -555,9 +568,9 @@ func build_ui():
 	info.append(words("",10,104,268))
 	info.append(words("",10,231,268))
 	buy_food=action("",15,154,258,func(): care("food",food.selected))
-	serve_food=action("投喂一份",15,278,258,func(): care("feed",food.selected))
+	serve_food=action("投喂",15,278,258,func(): care("feed",food.selected))
 	shop.paint(serve_food,true)
-	words("与普通缸共用鱼食，按缸计算负担",10,325,268,14)
+	words("每 12 尾 1 份，超过 60 尾部分每 24 尾 1 份",5,325,278,13)
 	host_panel=pages[2]
 	info.append(words("",10,0,268,14))
 	info.append(words("",10,32,268,14))

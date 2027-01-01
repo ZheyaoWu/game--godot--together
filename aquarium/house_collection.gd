@@ -92,8 +92,9 @@ func block(p,dims,r,hue,kind=0,rot=Basis.IDENTITY):
 			var start=count
 			var a=half[u]
 			var b=half[v]
-			for y in [-b,r-b,b-r,b]:
-				for x in [-a,r-a,a-r,a]:
+			var grid=8 if r>.1 else 4
+			for y in ([-b,.42*r-b,.73*r-b,r-b,b-r,b-.73*r,b-.42*r,b] if grid==8 else [-b,r-b,b-r,b]):
+				for x in ([-a,.42*r-a,.73*r-a,r-a,a-r,a-.73*r,a-.42*r,a] if grid==8 else [-a,r-a,a-r,a]):
 					var q=Vector3.ZERO
 					q[k]=half[k]*side
 					q[u]=x
@@ -101,10 +102,10 @@ func block(p,dims,r,hue,kind=0,rot=Basis.IDENTITY):
 					var c=q.clamp(-inner,inner)
 					var norm=(q-c).normalized()
 					point(p+rot*(c+norm*r),rot*norm)
-			for j in 3:
-				for i in 3:
-					var t=start+j*4+i
-					quad(t,t+1,t+5,t+4)
+			for j in grid-1:
+				for i in grid-1:
+					var t=start+j*grid+i
+					quad(t,t+1,t+grid+1,t+grid)
 
 # Turn a profile of (radius, height) around the local vertical.
 func turn(p,profile,hue,kind=0,scale=Vector3.ONE,steps=32):
@@ -190,9 +191,13 @@ func crescent(profile,hue,kind,a,b):
 			point(Vector3(0,0,7.6)+dir*q.x+UP*q.y,(dir*tan.y-UP*tan.x).normalized())
 			var m=start+i*stride
 			if i: quad(m+j,m+k,m+k-stride,m+j-stride)
-	for end in [start,start+steps*stride]:
+	for angle in [a,b]:
+		var edge=count
+		var direction=Vector3(sin(angle),0,-cos(angle))
+		var norm=Vector3(cos(angle),0,sin(angle))*(-1. if angle==a else 1.)
+		for q in profile: point(Vector3(0,0,7.6)+direction*q.x+UP*q.y,norm)
 		for j in range(1,stride-1):
-			for index in [end,end+j,end+j+1]: st.add_index(index)
+			for index in [edge,edge+j,edge+j+1]: st.add_index(index)
 
 func divan():
 	crescent([Vector2(6.7,.1),Vector2(11.6,.1),Vector2(11.6,.84),Vector2(6.7,.84)],dark,0,-.81,.81)
@@ -205,11 +210,89 @@ func divan():
 		var angle=(i-2)*.307
 		pillow(Vector3(9.94*sin(angle),3.95,7.6-9.94*cos(angle)),accent if i%2==0 else cloth,-angle,.1*cos(i*4.))
 
+	for y in [1.16,2.32]:
+		for j in 74:
+			var a=-.837+1.674*j/74.
+			var b=a+1.674/74.
+			var r=5.99 if y<2. else 6.08
+			rod(Vector3(r*sin(a),y,7.6-r*cos(a)),Vector3(r*sin(b),y,7.6-r*cos(b)),.033,cloth,1)
+	throw_rug(Vector3(-3.26,2.76,2.48),3.71,.55,true)
+
+func throw_rug(p,length_v,r,curved):
+	var start=count
+	var last=[]
+	for j in 49:
+		var t=j/48.
+		var a=smoothstep(.51,.78,t)*PI*.5
+		for k in 55:
+			var u=k/54.
+			var wave=TAU*(4.15*u+.083*sin(u*9.+t*4.)+.068*sin(14.*u-t*3.1))
+			var fold=.087*sin(wave)+.029*sin(wave*2.+.23)+.039*sin(11.*u)
+			var x=(u-.5)*(2.9-.23*t)+.33*t+.065*sin(t*9.+u)
+			var rise=r+.121+fold
+			var z=sin(a)*rise-r-length_v*maxf(0.,1.-t/.51)
+			if curved: z+=sqrt(maxf(0.,36.-p.x*p.x))-sqrt(maxf(0.,36.-pow(p.x+x,2.)))
+			var fall=cos(a)*rise-r-5.5*maxf(0.,t-.78)
+			var spot=p+Vector3(x,fall,z)
+			var norm=Vector3(-.64*cos(wave)-.27*cos(wave*2.+.23),cos(a),sin(a)).normalized()
+			ink(IVORY if k in [2,4,50,52] or j in [41,43,44] else accent,1)
+			point(spot,norm)
+			if k and j:
+				var b=start+j*55+k
+				quad(b-56,b-55,b,b-1)
+			if j==48: last.append(spot)
+	for j in 55:
+		var a=last[j]
+		var b=a+Vector3(.035*sin(j),-.17-.045*sin(j*3.),.07)
+		rod(a,b,.023,accent if j%4 else IVORY,1)
+
+func leaf(p,d,w,hue):
+	var start=count
+	var across=d.cross(UP).normalized()
+	var bow=d.length()*.18
+	var twist=rng.randf_range(-.92,.92)
+	for k in 9:
+		var t=k/8.
+		var arch=sin(PI*t)
+		var mid=p+d*t+UP*bow*arch+across*w*.32*sin(t*3.8)
+		var tangent=(d+UP*(bow*PI*cos(PI*t))).normalized()
+		var side=across.rotated(tangent,twist*(t+.27))
+		var up=side.cross(tangent).normalized()
+		for j in 5:
+			var v=(j-2)*.5
+			var width=w*pow(maxf(.001,arch),.78)*(1.23-.51*t)
+			var n=(up+side*(v*.64+.09*sin(t*12.))).normalized()
+			var c=Color(hue).lerp(Color("cace60"),(.24 if j==2 else .025)+t*.08).darkened(.23*(1.-t))
+			ink(c,5)
+			point(mid+width*(side*v+up*(.11-.26*v*v)),n)
+			if k and j:
+				var b=start+k*5+j
+				quad(b-6,b-5,b,b-1)
+
+func spray(p,height):
+	for j in 5:
+		var theta=j*2.4
+		var dir=Vector3(cos(theta),0,sin(theta))
+		var tip=p+(UP*(.69+.31*rng.randf())+dir*.52)*height
+		var last=p
+		for k in 8:
+			var t=(k+1)/8.
+			var q=p.lerp(tip,t)-dir*(.19*height*sin(t*PI))
+			rod(last,q,.023,"765432")
+			if k>=2:
+				var d=dir.rotated(UP,k*2.4)*.65+UP*(.36*sin(theta+k)+.19)
+				leaf(q,d,.134,["54693b","748848","497045"][k%3])
+			last=q
+
 func tea():
 	disc(Vector3.ZERO,2.81,1.84,dark,2,.57)
 	disc(UP*1.84,2.93,.09,GOLD,3,.59)
 	disc(UP*1.93,3.46,.39,"243939",6,.619,64)
-	for j in 2: disc(Vector3(-1.+j*.84,2.32,.14),.31,.41,IVORY,2)
+	for j in 2:
+		var p=Vector3(-1.+j*.91,2.32,.14)
+		disc(p,.388,.038,walnut)
+		turn(p+UP*.04,[Vector2(.17,0.),Vector2(.19,.07),Vector2(.31,.22),Vector2(.318,.39),Vector2(.28,.39),Vector2(.27,.25),Vector2(.16,.09),Vector2(0,.09)],IVORY,2)
+		disc(p+UP*.35,.277,.016,"955221",2)
 	disc(Vector3(1.55,2.32,-.27),.53,.54,walnut)
 
 func chaise():
@@ -218,9 +301,7 @@ func chaise():
 	block(Vector3(0,1.95,0),Vector3(11.56,1.59,6.68),.73,cloth,1)
 	block(Vector3(0,3.18,-2.47),Vector3(11.64,3.5,1.61),.72,cloth,1)
 	for j in [-1,1]: pillow(Vector3(j*3.36,3.71,-1.14),accent,-.22*j,-.14*j)
-	block(Vector3(-1.34,2.78,.68),Vector3(2.6,.12,5.48),.054,accent,1)
-	for j in 14: rod(Vector3(-2.56+j*.182,2.75,3.37),Vector3(-2.54+j*.182,1.95+.12*sin(j),3.42),.05,accent,1)
-
+	throw_rug(Vector3(-1.34,2.74,3.34),4.28,.73,false)
 
 func table():
 	for x in [-5.,5.]:
@@ -234,6 +315,7 @@ func table():
 	var timber=cloth in ["d7c5a4","788c63","ae6946"]
 	block(UP*4.87,Vector3(19.8,.56,7.31),.24,walnut if timber else IVORY,0 if timber else 2)
 	vessel(UP*5.15,1.06,accent)
+	spray(UP*6.24,2.68)
 	for side in [-1.,1.]:
 		for x in [-6.,0.,6.]:
 			var p=Vector3(x,0,side*4.95)
@@ -245,7 +327,11 @@ func table():
 			block(p+Vector3(0,4.34,side*1.9),Vector3(2.7,.113,.055),.024,GOLD,3)
 			p=Vector3(x,5.16,side*2.19)
 			disc(p,1.36,.045,dark,1)
-			disc(p+UP*.05,1.08,.14,IVORY,2)
+			turn(p+UP*.046,[Vector2(0,0),Vector2(.68,0),Vector2(.99,.102),Vector2(1.08,.19),Vector2(1.01,.19),Vector2(.76,.11),Vector2(0,.11)],IVORY,2)
+			disc(p+UP*.204,.79,.027,GOLD,3)
+			for k in 3:
+				block(p+Vector3(-1.69,.061+k*.054,.29),Vector3(.51,.058,1.21),.029,accent,1)
+			block(p+Vector3(-1.69,.176,.29),Vector3(.55,.105,.113),.042,GOLD,3)
 			turn(p+UP*.19,[Vector2(0,0),Vector2(.47,0),Vector2(.76,.20),Vector2(.78,.26),Vector2(.703,.26),Vector2(.47,.08),Vector2(0,.08)],accent,2)
 			turn(p+Vector3(-1.39,0,-.79*side),[Vector2(.19,0),Vector2(.26,.06),Vector2(.35,.53),Vector2(.29,.53),Vector2(.22,.12),Vector2(0,.1)],IVORY,2,Vector3.ONE,18)
 			for j in 2:
@@ -267,6 +353,7 @@ func credenza():
 	vessel(Vector3(-4.79,3.73,-.42),2.54,accent)
 	vessel(Vector3(-3.46,3.73,.65),1.37,dark)
 	vessel(Vector3(.44,3.73,-.44),2.16,IVORY)
+	spray(Vector3(.44,5.94,-.44),1.42)
 	for j in 9:
 		var h=1.84+.72*cos(1.4*j)
 		block(Vector3(3.+j*.38,3.73+h*.5,-.12),Vector3(.35,h,1.6),.046,[dark,cloth,accent,walnut][j%4],1)
@@ -294,6 +381,12 @@ func court():
 	for j in 4:
 		var p=Vector3(-3.6+j*2.4,.69,-.14+.8*sin(j*2.4))
 		block(p+UP*.73,Vector3(2.31,1.75,2.1),.77,["595343","92806a"][j%2],2,Basis.from_euler(Vector3(.24,j,.09)))
+	for j in 17:
+		var a=j*2.4
+		var q=Vector3(4.3*cos(a),1.,1.81*sin(a))
+		for k in 8:
+			var u=a+2.4*k
+			leaf(q,Vector3(.84*cos(u),rng.randf_range(.21,1.22),.82*sin(u)),rng.randf_range(.12,.27),["607a30","86a550","38623d"][k%3])
 	for j in 9:
 		var a=2.4*j
 		var p=Vector3(2.8*cos(a),.69,1.1*sin(a))
@@ -311,11 +404,12 @@ func court():
 				var u=tip.lerp(c,.054*l)
 				var v=dir.rotated(UP,l*2.4)*rng.randf_range(.57,1.33)
 				v.y=rng.randf_range(-.93,.36)
-				var w=v.cross(UP).normalized()*.112
-				ink(["8ca041","435f2a","658540"][l%3],5)
-				var start=count
-				point(u,UP)
-				point(u+.4*v+w+UP*.16,(UP+w*4.).normalized())
-				point(u+v,UP)
-				point(u+.4*v-w+UP*.16,(UP-w*4.).normalized())
-				quad(start,start+1,start+2,start+3)
+				leaf(u,v*1.33,rng.randf_range(.095,.17),["8ca041","435f2a","658540"][l%3])
+			if k%2==0:
+				var fork=c.lerp(tip,.57)
+				var sprig=dir.rotated(UP,-.93)*1.52
+				rod(fork,fork+sprig,.022,"67873f",5)
+				for j2 in 7:
+					var d=sprig.rotated(UP,(j2%2*2-1)*.81)*.86
+					d.y=-.43+.41*sin(j2)
+					leaf(fork+sprig*(.22+j2*.13),d,.13,["749443","557535"][j2%2])

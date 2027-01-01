@@ -56,7 +56,7 @@ func advance():
 
 func card(gear):
 	var s=gear.shop.state
-	var text="只在主缸观看时 · 每天 08:00 后\n未投喂才用 1 份溪谷日粮"
+	var text="只在主缸观看时 · 每天 08:00 后\n未投喂才按鱼数投放溪谷日粮"
 	var b=gear.offer("分格自动喂食器",text,PRICE,"",toggle.bind(gear))
 	if s.has("daily_feed"): b.text="暂停自动喂食" if s.daily_feed else "开启自动喂食"
 

@@ -470,6 +470,13 @@ var ceiling := 3.42
 var servicing := false
 var inspect := false
 var intake := Vector3.ZERO
+var boldness=.5
+var food_watch=0.
+var watch_wait=0.
+var visitor_x=0.
+var cooldown=0.
+var peel=0.
+var chase_left=0.
 var meal_target
 var chewing=0.
 var reaction_time := 0.0
@@ -582,6 +589,7 @@ func follow_guppy(dt):
 
 func temperament(id,modifier):
 	nature=id
+	boldness=clampf(fposmod(tag_number*.618034+.217,1.)*.92+[.06,.14,.08,.04,-.05,.11][nature],.02,1.)
 	stride=modifier*[.91,1.16,1.06,.96,.88,1.1][nature]
 	idle_wait=rng.randf_range(2.,11.)
 
@@ -729,8 +737,21 @@ func _process(delta):
 	else: retreat_floor=move_toward(retreat_floor,.8,dt*.38)
 	if activity!="" and not free_to_play(): finish_activity()
 	chewing=maxf(0.,chewing-dt)
+	food_watch=maxf(0.,food_watch-dt)
+	watch_wait=maxf(0.,watch_wait-dt)
+	cooldown=maxf(0.,cooldown-dt)
+	chase_left-=dt
 	if not courting and not servicing and is_instance_valid(meal_target):
 		chase_food(dt)
+	elif cooldown>.4 and peel!=0. and free_to_play() and not spawning and not has_method("gulp"):
+		var turn=peel*2.56*minf(1.,cooldown-.4)
+		heading+=turn*dt
+		steering=turn*.27
+		pitch=lerpf(pitch,-.45 if position.y>1.24 else .26,dt*7.)
+		speed=lerpf(speed,.71,dt*5.)
+		position+=Vector3(cos(heading),pitch,-sin(heading))*speed*dt
+	elif food_watch>0. and watch_wait<=0. and free_to_play() and not spawning and activity=="":
+		investigate(dt)
 	elif activity!="": explore(dt)
 	elif not courting or servicing:
 		swim(dt)
@@ -743,7 +764,10 @@ func _process(delta):
 		effort*=cadence
 		phase+=dt*beat_scale*(2.26 if resting else 3.5+cadence*(3.1+8.2*speed+3.2*absf(steering)))
 	else:
-		phase += dt*beat_scale*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
+		var stroke=smoothstep(.07,.86,speed+.39*absf(steering))
+		cadence=lerpf(cadence,.55+.45*stroke,1.-exp(-dt*8.))
+		effort*=cadence
+		phase+=dt*beat_scale*(1.52+rhythm_offset*.56 if resting else 3.7+cadence*(2.1+8*speed+3.4*absf(steering)))
 	if strain()>=0:
 		if courting: display_sign=lean
 		guppy_flare=lerpf(guppy_flare,display_sign,1.-exp(-dt*16.))
@@ -784,6 +808,35 @@ func _process(delta):
 func mouth():
 	return position+basis*Vector3(.52,.035,0)
 
+func bottom_feeder():
+	var id=int(get_meta("record",{}).get("id",0))
+	return id in [31,32,33,56,61] or id>=62
+
+func familiarity():
+	return clampf(float(get_meta("record",{}).get("hand_meals",0))/6.,0.,1.)
+
+func greet(x,interest):
+	if not free_to_play() or activity!="" or spawning or bottom_feeder() or cooldown>0. or has_method("gulp"): return
+	var trust=familiarity()
+	if boldness<.77-.16*interest-.135*trust: return
+	visitor_x=clampf(x*.51+sin(tag_number*2.4)*1.4,-2.08,2.08)
+	watch_wait=.17+(1.63-.66*trust)*(1.-boldness)+.11*absf(position.x-visitor_x)
+	food_watch=4.8+2.3*boldness+watch_wait
+
+func investigate(dt):
+	var a=time*(1.35+boldness*.71)+rhythm_offset*TAU+tag_number
+	var aim=Vector3(visitor_x+1.03*sin(a),ceiling-.69+.29*cos(a*1.7),.66+.21*sin(.72*a))
+	if not bypass.is_zero_approx(): aim=position+bypass.normalized()
+	var d=aim-position
+	var turn=angle_difference(heading,atan2(-d.z,d.x))
+	turn_velocity=lerpf(turn_velocity,clampf(turn*5.,-4.3,4.3),1.-exp(-dt*9.))
+	heading+=turn_velocity*dt
+	steering=turn_velocity*.23
+	var pace=(.77+.62*maxf(0.,cos(a*2.)))*maxf(.11,cos(turn))
+	speed=lerpf(speed,minf(pace,d.length()*1.87),1.-exp(-dt*5.))
+	pitch=lerpf(pitch,clampf(d.y*.87+.14,-.37,.69),1.-exp(-dt*5.))
+	position+=Vector3(cos(heading),clampf(d.y*1.35,-.65,.68),-sin(heading))*speed*dt
+
 func chase_food(dt):
 	var gap=meal_target.position-position
 	var yaw=angle_difference(heading,atan2(-gap.z,gap.x))
@@ -793,9 +846,14 @@ func chase_food(dt):
 	steering=lerpf(steering,turn_velocity*.22,dt*7.)
 	var reach=Vector2(gap.x,gap.z).length()
 	pitch=lerpf(pitch,clampf(atan2(gap.y,reach),-.82,1.04),dt*6.)
-	speed=lerpf(speed,minf(1.55,gap.length()*2.2),dt*5.)
+	var surge=smoothstep(.24,1.12,reach)
+	var thrust=(1.12+.69*boldness)*comfort_speed*(.88+.12*cos(phase*.53))
+	speed=lerpf(speed,lerpf(.71,thrust,surge),1.-exp(-dt*7.))
 	var aim=meal_target.position-Basis.from_euler(Vector3(0,heading,pitch))*Vector3(.52,.035,0)*scale.x
-	position=position.move_toward(aim,speed*dt*maxf(.22,cos(yaw)))
+	if not bypass.is_zero_approx() and reach>1.: aim=position+bypass.normalized()
+	var heading_dir=Vector3(cos(heading),sin(pitch),-sin(heading)).normalized()
+	var advance=position.direction_to(aim).lerp(heading_dir,.49*surge).normalized()
+	position+=advance*minf(position.distance_to(aim),speed*dt*maxf(.16,cos(yaw)))
 	position.y=minf(position.y,ceiling-.085)
 
 func swim(dt):

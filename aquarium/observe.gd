@@ -129,6 +129,7 @@ func _process(dt):
 		elif not fish.bypass.is_zero_approx() and state!="夜间休息": state="绕行中"
 		elif fish.servicing: state="观察水流" if fish.inspect else "躲避水流"
 		elif is_instance_valid(fish.meal_target): state="抢食中"
+		elif fish.food_watch>0. and fish.watch_wait<=0.: state="等在水面"
 		elif fish.activity=="啄食": state="轻啄" if fish.chewing>.01 else "寻找附着物"
 		elif is_instance_valid(fish.partner) and fish.activity in ["追逐","领跑"]:
 			var slot=shop.previews.find_key(fish.partner)

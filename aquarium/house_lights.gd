@@ -46,6 +46,7 @@ func dress(host,right,top,rear,opening):
 	var edge=stairs.left-1.
 	var start=opening+6.
 	var span=edge-start
+	alcoves(right,rear,opening,stairs)
 	if span>5.:
 		var c=Vector3(start+span*.5,15.24,rear-.68)
 		s.box(c,Vector3(span,.53,1.01),timber)
@@ -107,3 +108,99 @@ func medallion(c,r):
 		var u=(j-13)/15.
 		var h=r*(.29+.13*sin(13.*u)+.24*cos(6.*u)+.24*cos(3.*u))
 		s.box(c+Vector3(-.04,h*.5-r*.31,u*r*.92),Vector3(.19,h,r*.046),gilt)
+
+# The board stops outside the bookcase and tank footprint. Light is directed
+# down the silk and across the mouldings instead of into the viewer's eyes.
+func alcoves(right,rear,opening,stairs):
+	var center=(opening+10.1+right-.12)*.5
+	var low=opening+10.7
+	var z=rear-.43
+	var span=center-10.-low
+	var width=minf(24.,span*.59)
+	if width<11.: return
+	var x=low+span*.36+(2.35 if stairs.has_river else 0.)
+	var p=Vector3(x,7.6,z)
+	var w=width/3.
+	s.box(p,Vector3(width+1.26,12.24,.33),timber)
+	s.box(p+Vector3.FORWARD*.22,Vector3(width+.66,11.6,.18),trim)
+	for j in 3:
+		var pos=p+Vector3((1-j)*w,0,-.36)
+		s.piece(4,pos,Vector3(w-.11,11.14,.23),gilt)
+		var panel=MeshInstance3D.new()
+		panel.mesh=QuadMesh.new()
+		panel.mesh.size=Vector2(w-.31,10.94)
+		panel.rotation.y=PI
+		panel.position=pos+Vector3.FORWARD*.14
+		panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var finish=ShaderMaterial.new()
+		finish.shader=preload("res://silk_inlet.gdshader")
+		finish.set_shader_parameter("dusk",Color(["617676","656866","3f665d","6e5744","15444c","1a385b","214638"][s.index]))
+		finish.set_shader_parameter("bronze",Color(gilt))
+		finish.set_shader_parameter("leaf",float(j))
+		finish.set_shader_parameter("shift",s.index*.43)
+		panel.material_override=finish
+		s.zone.add_child(panel)
+	for sign_x in [-1.,1.]:
+		var side=p+Vector3(sign_x*(width*.5+1.87),0,0)
+		for k in 6:
+			s.box(side+Vector3(sign_x*k*.29,0,-.16),Vector3(.14,13.3,.21),timber)
+		sconce(side+Vector3(.72*sign_x,-.22,-.3))
+	for side in [-1.,1.]:
+		var bar=p+Vector3(0,6.13*side,-.17)
+		s.piece(4,bar,Vector3(width+1.5,.17,.57),gilt)
+		s.box(bar+Vector3(0,-.091*side,-.23),Vector3(width+.93,.064,.1),"ffdb9c",true)
+	var plant_x=.5*(center-9.+x+width*.5+5.)
+	var room_w=center-9.-x-width*.5-6.
+	if room_w>=5.:
+		var garden=preload("res://living_wall.gd").new()
+		garden.build(s,Vector3(plant_x,.52,z),PI,minf(10.7,room_w),12.9,true)
+	var last=stairs.left-1.
+	if last-center>18.:
+		var cx=(last+center+9.)*.5
+		var span_r=last-center-10.
+		s.box(Vector3(cx,6.9,z),Vector3(span_r,14.6,.32),trim)
+		for i in ceili(span_r/.54):
+			var at=float(i)*.54
+			s.box(Vector3(cx+at-.5*span_r,6.9,z-.32),Vector3(.23,14.6,.23),timber)
+		for i in 2:
+			sconce(Vector3(cx+(i-.5)*span_r*.61,6.5,z-.54))
+	if stairs.has_river:
+		# The far alcove is visible through the migration tank. Keep the
+		# contrast low so its silhouette remains behind the living school.
+		for j in 5:
+			var a=stairs.left+4.95+j*9.8
+			var at=Vector3(a,5.,z-.06)
+			s.box(at,Vector3(9.73,17.9,.26),trim if j%2 else timber)
+			for side in [-1.,1.]:
+				s.piece(4,at+Vector3(4.58*side,0,-.21),Vector3(.065,17.86,.064),gilt)
+			if j%2:
+				sconce(at+Vector3(0,1.,-.18))
+			else:
+				for k in 21:
+					var rib=at+Vector3((k-10)*.414,0,-.28)
+					s.box(rib,Vector3(.17,17.87,.22),s.palette[0] if j==2 else trim)
+				s.medallion(at+Vector3(0,2.,-.74),3.41,j==2)
+		for j in 3:
+			var from=Vector3(stairs.left+8.+j*15.,13.25,rear-4.63)
+			s.pool_of_light(from-Vector3.UP*3.72,"ffd099",12.91,4.68)
+			for k in 6: s.vine(from+Vector3(k*.49,.93,2.24),j*13+k)
+		# Suspended garden over the seating under the gallery.
+		for box_id in 3:
+			var a=stairs.left+6.+box_id*15.76
+			s.box(Vector3(a,16.92,stairs.edge-.15),Vector3(11.51,.97,1.42),timber)
+			s.piece(4,Vector3(a,16.51,stairs.edge-.91),Vector3(11.51,.11,.12),gilt)
+			for i in 17:
+				var loc=Vector3(a-5.+.617*i,17.48,stairs.edge-.87)
+				for k in 4:
+					s.piece(8,loc,Vector3(.7,1.52+.49*sin(i),.37),["466740","67884b","96a74f","38624a"][k],Vector3(.64,k*2.4,-1.09+.69*k))
+				if i%3!=0: s.vine(loc,i*3+box_id*11)
+
+func sconce(p):
+	s.box(p,Vector3(1.03,6.1,.45),timber)
+	s.piece(4,p+Vector3.FORWARD*.28,Vector3(.7,5.87,.16),gilt)
+	var glass=p+Vector3.FORWARD*.71
+	s.piece(9,glass,Vector3(.56,4.11,.56),"ffdeb1",Vector3.ZERO,true)
+	for dir in [-1.,1.]:
+		s.piece(9,glass+Vector3.UP*dir*2.14,Vector3(.68,.38,.68),gilt)
+		for k in 3: s.piece(9,glass+Vector3.UP*dir*(1.67+.135*k),Vector3(.61,.045,.61),gilt)
+	s.pool_of_light(glass+Vector3.FORWARD*.5,"ffba72",10.4,3.72)

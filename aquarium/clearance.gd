@@ -102,7 +102,7 @@ func bounds(f):
 	if a.z>b.z:
 		a.z=(a.z+b.z)*.5
 		b.z=a.z
-	if f.has_method("gulp") and (is_instance_valid(f.meal_target) or f.get("station")=="上浮换气" or f.time<f.air_pause):
+	if is_instance_valid(f.meal_target) or (f.has_method("gulp") and (f.get("station")=="上浮换气" or f.time<f.air_pause)):
 		b.y=minf(high.y-.04,high.y-head.y+.048)
 	f.position=f.position.clamp(a,b)
 

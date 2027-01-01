@@ -30,6 +30,22 @@ class Swimmer:
 	var pace:float
 	var comfort=1.
 	var slot=-1
+	var bold=0.
+	var familiar=0.
+	var pursuit
+	var lock_until=0.
+	var next_bite=0.
+	var alertness=0.
+	var cluster=Vector3.ZERO
+	var align=Vector3.ZERO
+	var nearby=0
+	var bank=0.
+	var effort=.42
+	var stroke=0.
+	var pigment:Color
+	var stripe:Color
+	var recoil=Vector3.ZERO
+	var approach=false
 
 var members=[]
 var obstacles=[]
@@ -48,6 +64,9 @@ func setup(owner_tank):
 		f.id=int(e.id)
 		f.tag_number=int(e.uid)
 		f.phase=fposmod(f.tag_number*2.399963,TAU)
+		f.stroke=f.phase
+		f.familiar=clampf(float(e.get("hand_meals",0))/6.,0.,1.)
+		f.bold=clampf(fposmod(f.tag_number*.618034+.217,1.)*.92+[.06,.14,.08,.04,-.05,.11][int(e.nature)],.02,1.)
 		var name_text=shop.STOCK[f.id][0]
 		f.kind=SHOAL
 		if f.id<16: f.kind=SURFACE
@@ -99,8 +118,10 @@ func setup(owner_tank):
 			var stripe=Color(coat[0]).srgb_to_linear()
 			var fin=Color(coat[1]).srgb_to_linear()
 			if e.female and f.id<16: stripe=stripe.lerp(Color(.42,.39,.31),.74)
+			f.stripe=stripe
 			m.set_instance_color(f.slot,stripe)
-			m.set_instance_custom_data(f.slot,Color(fin.r,fin.g,fin.b,float(f.id)+f.phase*.14))
+			f.pigment=Color(fin.r,fin.g,fin.b,float(f.id))
+			m.set_instance_custom_data(f.slot,f.pigment)
 			if form==0:
 				var spec=Models.SHAPE.get(shop.STOCK[f.id][0])
 				if spec: f.scale.y*=clampf(spec[1]/.20,.58,2.55)
@@ -191,11 +212,97 @@ func route(f:Swimmer)->Vector3:
 			y=(19. if f.id==34 else 6.8)+off.y*.52+1.7*cos(q*2.)
 	return Vector3(x,y,z)
 
+var splash_time=-100.
+var visitor_at=-100.
+var pane=Vector3.ZERO
+var tick=0
+var bites=0
+
+func welcome(point):
+	if clock-visitor_at<3.: return
+	visitor_at=clock
+	pane=point.clamp(Vector3(-15.,0.,-9.6),Vector3(15.,26.,9.6))
+
+# Food travels in narrow bands across the long axis. Look in nearby bands
+# first. Reserving a morsel prevents repeated wholesale retargeting.
+func notice(food):
+	var lanes={}
+	var first=clock-splash_time
+	for bit in food:
+		if not bit.landed or bit.claimed or bit.rest>0.: continue
+		var lane=floori(bit.position.x/4.)
+		if not lanes.has(lane): lanes[lane]=[]
+		lanes[lane].append(bit)
+	if lanes.is_empty(): return
+	for f in members:
+		if (f.tag_number+tick)%3!=0 or f.next_bite>clock or is_instance_valid(f.pursuit): continue
+		var ready=(1.-f.bold)*(4.86-.76*f.familiar)+.33
+		if f.approach: ready*=.45-.12*f.familiar
+		if f.kind==AMBUSH: ready+=1.16
+		if first<ready-f.alertness*1.57: continue
+		var score=INF
+		var target=null
+		var lane=floori(f.goal.x/4.)
+		var radius=1 if first<4. else 2 if first<8. else 8
+		for j in range(-radius,radius+1):
+			if not lanes.has(lane+j): continue
+			for bit in lanes[lane+j]:
+				if bit.claimed or (f.kind==BED and bit.position.y>7.6) or (f.kind!=BED and bit.on_bed>0.): continue
+				var d=bit.position-f.goal
+				var cost=d.length_squared()+maxf(0.,-d.dot(f.speed))*.48
+				if cost<score:
+					score=cost
+					target=bit
+		if target==null: continue
+		if first<ready+.065*sqrt(score)-f.alertness*1.57 and not f.approach: continue
+		f.pursuit=target
+		target.claimed=true
+		f.lock_until=clock+1.9+sqrt(score)*.23
+
+func hunt(f,p,food,water):
+	var bit=f.pursuit
+	if is_instance_valid(bit):
+		var gap=bit.position-f.goal
+		var muzzle=Vector3(cos(f.heading)*cos(f.pitch),sin(f.pitch),-sin(f.heading)*cos(f.pitch))*.53*f.scale.x
+		if bit.rest>0. or clock>f.lock_until:
+			bit.claimed=false
+			f.pursuit=null
+			f.next_bite=clock+.27
+		elif (gap-muzzle).length()<.23+.32*f.scale.x:
+			if bit.position.y>water-.27: bit.ripple()
+			food.erase(bit)
+			bit.queue_free()
+			f.pursuit=null
+			bites+=1
+			f.next_bite=clock+1.18+.97*f.bold
+			var side=1. if f.goal.z<2. else -1.
+			f.recoil=Vector3(cos(f.heading)*2.6,-3.1,side*2.9)
+			if f.model: f.model.chewing=.49
+		else:
+			return bit.position-muzzle*.84
+	if f.next_bite-clock>.81: return f.goal+f.recoil
+	var since=clock-visitor_at
+	f.approach=since>.23+(1.-f.bold)*3. and since<6.4+sin(f.phase) and f.bold>.79-.093*f.familiar and f.kind in [SHOAL,SURFACE,STREAM]
+	if f.approach:
+		var a=f.phase+clock*1.48
+		var look=pane+Vector3(5.1*sin(a)+2.5*cos(f.route),0,2.5*cos(a)+sin(f.route))
+		look.x=13.6*sin(a*.71)*.18+look.x*.86
+		look.z*=.86
+		look.y=lerpf(9.5,water-2.8,smoothstep(1.,5.,since))+1.8*cos(a*.81)
+		return look
+	return p
+
 func simulate(food,water,initial):
+	tick+=1
+	if food and not initial: notice(food)
 	var bins={}
 	hash_shift=fposmod(hash_shift+.618,1.)
 	for f in members:
 		f.separation=Vector3.ZERO
+		f.alertness=maxf(0.,f.alertness-.078)
+		f.align=Vector3.ZERO
+		f.cluster=Vector3.ZERO
+		f.nearby=0
 		var point=f.goal
 		var key=Vector3i((point/2.3+Vector3.ONE*hash_shift).floor())
 		if not initial:
@@ -203,22 +310,26 @@ func simulate(food,water,initial):
 			for other in bins[key]:
 				var v=point-other.goal
 				var d=v.length_squared()
-				var span=.68*(f.scale.x+other.scale.x)
+				if food:
+					if is_instance_valid(other.pursuit): f.alertness=1.
+					if is_instance_valid(f.pursuit): other.alertness=1.
+				if f.id==other.id and f.kind in [SHOAL,SURFACE,STREAM]:
+					f.nearby+=1
+					other.nearby+=1
+					f.align+=other.speed
+					other.align+=f.speed
+					f.cluster-=v
+					other.cluster+=v
+				var span=(.76 if food else .64)*(f.scale.x+other.scale.x)
 				if d>.00001 and d<span*span:
-					var push=v*(span/sqrt(d)-1.)*1.56
+					var push=v*(span/sqrt(d)-1.)*(4.9 if food else 2.62)
 					f.separation+=push
 					other.separation-=push
 			bins[key].append(f)
 	for f in members:
 		var p=route(f)
-		var feeding=not food.is_empty() and (f.kind!=BED or food[0].position.y<8.)
-		if feeding:
-			var bit=food[f.tag_number%food.size()]
-			p=bit.position-Vector3.UP*.2
-			if f.goal.distance_to(p)<maxf(.72,f.scale.x*.75):
-				food.erase(bit)
-				bit.queue_free()
-				if f.model: f.model.chewing=.23
+		if not initial: p=hunt(f,p,food,water)
+		var feeding=is_instance_valid(f.pursuit)
 		var margin=1.18*f.scale.x
 		# Steer on approach as well as checking the target across a root.
 		for block in obstacles:
@@ -240,17 +351,29 @@ func simulate(food,water,initial):
 				d=d.normalized()*gap if d.length_squared()>.00001 else Vector2(0.,gap)
 				p.x=block.x+d.x
 				p.z=block.y+d.y
-		var bound=Vector3(17.-margin,water-.7*f.scale.y,11.-margin)
-		var low=Vector3(-bound.x,1.91+.68*f.scale.y,-bound.z)
+		var bound=Vector3(17.-margin,water-(.39*f.scale.x if feeding else .7*f.scale.y),11.-margin)
+		var dip=feeding and f.kind==BED
+		var low=Vector3(-bound.x,1.91+(.38 if dip else .68)*f.scale.y,-bound.z)
 		p=p.clamp(low,bound)
 		if initial:
 			f.goal=p
 			f.position=p
 			f.heading=0. if cos(f.route)>0. else PI
 			continue
-		var cap=(7.4 if feeding else 2.85+f.pace*13.)*f.comfort
-		var desired=((p-f.goal)*2.95+f.separation).limit_length(cap)
-		f.speed=f.speed.lerp(desired,.32)
+		var burst=smoothstep(.17,.88,sin(clock*(3.77+.33*f.bold)+f.phase)+.21*sin(clock*7.+f.route))
+		var cap=(6.2+1.72*f.bold if feeding else 2.85+f.pace*13.)*f.comfort
+		var steer=(p-f.goal)*2.78
+		if f.nearby and not feeding and not f.approach and f.next_bite<=clock:
+			var around=f.align/f.nearby
+			steer=steer.lerp(around,.17+.11*f.response)+f.cluster/f.nearby*.28
+		var desired=(steer.limit_length(cap*(.81+.34*burst))+f.separation).limit_length(cap*1.22)
+		var power=clampf(desired.length()/cap+.3*burst,.13,1.)
+		var turn=clampf(angle_difference(f.heading,atan2(-desired.z,desired.x)),-1.,1.) if desired.length_squared()>.024 else 0.
+		f.bank=lerpf(f.bank,turn,.29)
+		f.effort=lerpf(f.effort,power,.42)
+		f.stroke=fposmod(f.stroke+STEP*(4.1+f.effort*8.8+absf(turn)*2.4+f.bold),TAU)
+		var pickup=desired.length_squared()>f.speed.length_squared()
+		f.speed=f.speed.lerp(desired,.37 if pickup or feeding else .21)
 		f.goal=(f.goal+f.speed*STEP).clamp(low,bound)
 
 func advance(dt,food,water,focus):
@@ -269,7 +392,10 @@ func advance(dt,food,water,focus):
 		if f.speed.length_squared()>.022:
 			turn=angle_difference(f.heading,atan2(-f.speed.z,f.speed.x))
 			f.heading+=clampf(turn,-4.8*dt,4.8*dt)
-		f.pitch=lerpf(f.pitch,clampf(f.speed.y*.136,-.58,.58),blend*.65)
+		var tilt=clampf(f.speed.y*.136,-.58,.58)
+		if f.kind==BED and is_instance_valid(f.pursuit) and f.pursuit.on_bed>0.:
+			tilt=lerpf(tilt,-.41,1.-smoothstep(.6,1.8,f.goal.distance_to(f.pursuit.position)))
+		f.pitch=lerpf(f.pitch,tilt,blend*.65)
 		if f.model:
 			f.model.position=f.position
 			f.model.heading=f.heading
@@ -284,5 +410,10 @@ func advance(dt,food,water,focus):
 		var m=batch[0].multimesh
 		for pair in batch[1]:
 			var f=pair[0]
-			var basis=Basis.from_euler(Vector3(0.,f.heading,f.pitch)).scaled_local(f.scale)
+			var banked=Basis.from_euler(Vector3(0.,f.heading,f.pitch))*Basis(Vector3.RIGHT,f.bank*.31)
+			var basis=banked.scaled_local(f.scale)
+			var pigment=f.pigment
+			pigment.a+=f.stroke/TAU*.985
+			m.set_instance_custom_data(f.slot,pigment)
+			m.set_instance_color(f.slot,Color(f.stripe.r,f.stripe.g,f.stripe.b,.49+.46*f.effort))
 			m.set_instance_transform(f.slot,Transform3D(basis,f.position))

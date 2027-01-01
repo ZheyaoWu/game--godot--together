@@ -108,11 +108,12 @@ static func care(shop,playtime,operation,i=0):
 			message="已补充"+(Feed.FOOD[i][0] if food else Gear.MEDIA[i])
 		"feed":
 			if r.owned.is_empty(): return "请先移入鱼只"
-			if s.food[i]<1: return "鱼食不足，请先购买"
+			var need=Feed.portions(r.owned.size())
+			if s.food[i]<need: return "鱼食不足，本餐需要 %d 份"%need
 			var load_step=cost(r,playtime)
 			if r.burden+load_step>=100: return "负担将满，请先用活性炭"
-			Feed.serve(r,s,i,stamp,day(playtime),load_step,func(): retime(shop,stamp))
-			message="已投喂 %s  ·  负担 +%d"%[Feed.FOOD[i][0],load_step]
+			Feed.serve(r,s,i,stamp,day(playtime),load_step,func(): retime(shop,stamp),need)
+			message="已投喂 %s × %d 份  ·  负担 +%d"%[Feed.FOOD[i][0],need,load_step]
 		"use":
 			if s.media[i]<1: return "请先购入"+Gear.MEDIA[i]
 			Gear.settle_water(r,stamp)

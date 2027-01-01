@@ -11,6 +11,6 @@ void fragment(){
 	float shine=1.-smoothstep(.008,.057+min(.055,fwidth(ripple)),abs(ripple-1.046));
 	float bounce=exp(-reach*.24)*(.45+.36*ripple);
 	float slot=exp(-reach*2.1);
-	ALBEDO=tint*(.15+1.21*shine)+vec3(1.21,.57,.18)*slot;
-	ALPHA=clamp(bounce*(.54+.27*shine)+slot,.0,.92)*(1.-smoothstep(5.,8.,reach));
+	ALBEDO=tint*(.15+1.21*shine)+vec3(1.48,.65,.17)*slot+vec3(.11,.072,.039)*exp(-reach*.49);
+	ALPHA=clamp(bounce*(.61+.31*shine)+slot,.0,.92)*(1.-smoothstep(5.,8.,reach));
 }

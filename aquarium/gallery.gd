@@ -730,6 +730,24 @@ func arrived(dest,group):
 			skin_keys.erase(dest)
 			break
 
+var visiting={}
+var visit_timer=0.
+func greet_tanks(dt):
+	visit_timer-=dt
+	if visit_timer>0.: return
+	visit_timer=.21
+	for k in tanks:
+		var tank=tanks[k]
+		var local=tank.to_local(cam.global_position)
+		var gap=(local-Vector3(clampf(local.x,-4.1,4.1),clampf(local.y,0.,3.65),clampf(local.z,-1.5,1.5)))*tank.scale
+		var distance=gap.length()
+		if distance>8.:
+			visiting.erase(k)
+		elif distance<5.6 and not visiting.has(k):
+			visiting[k]=true
+			for f in tank.water.get_children():
+				if f.has_method("greet"): f.greet(local.x,.68)
+
 func _process(dt):
 	if leaving or not built or locked: return
 	if river and river.active: sky_time.playtime+=dt
@@ -747,6 +765,7 @@ func _process(dt):
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
 		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
+	greet_tanks(dt)
 	hud_time-=dt
 	if hud_time<=0.: direction_buttons()
 	annex.tick(dt,feet)

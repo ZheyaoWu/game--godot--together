@@ -29,7 +29,7 @@ void fragment(){
 		float crest=1.-smoothstep(.014,.052+min(fwidth(w),.08),abs(w-.706));
 		float filigree=1.-smoothstep(.005,.026+min(fwidth(w),.07),abs(w-.786));
 		vec3 sky=mix(water*.46,water*2.17,smoothstep(.46,.98,w));
-		ALBEDO=sky+vec3(.38,.71,.68)*crest+vec3(1.12,.84,.39)*filigree;
+		ALBEDO=sky+vec3(.31,.65,.63)*crest+vec3(1.27,.92,.36)*filigree;
 		ALPHA=(eye.y>0.?.24:.53)+.18*f;
 	}else{
 		// Limit absorption to the shorter of the opaque scene and exit pane.
@@ -40,7 +40,7 @@ void fragment(){
 		vec3 sides=(vec3(17.,12.65,11.)-sign(ray)*p)/max(abs(ray),vec3(.00001));
 		dist=clamp(min(dist,min(sides.x,min(sides.y,sides.z))),0.,41.);
 		float h=clamp(.5+p.y/25.3,0.,1.);
-		float absorb=1.-exp(-dist*(.053+.091*stain.y));
+		float absorb=1.-exp(-dist*(.074+.091*stain.y));
 		// Integrate a sloped, surface-anchored light field through the visible
 		// interval only. Mip filtering keeps the rays soft at grazing angles.
 		float shafts=0.;
@@ -53,9 +53,10 @@ void fragment(){
 			shafts+=beam*smoothstep(-11.,14.,s.y)/9.;
 		}
 		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.087,12.65-p.y));
-		float glow=.26+.87*h*h+1.28*shafts;
+		float glow=.21+.89*h*h+1.47*shafts;
+		float soft=pow(max(.0,shafts),1.85);
 		vec3 col=mix(mix(water,vec3(.34,.185,.035),stain.x),vec3(.225,.238,.185),stain.y*.8)*glow;
-		col+=vec3(.13,.38,.29)*shafts;
+		col+=vec3(.064,.28,.27)*shafts+vec3(.54,.47,.18)*soft;
 		float reflection=.012+.09*f;
 		ALBEDO=col+vec3(.25,.58,.58)*reflection+vec3(.66,.94,.97)*rim;
 		ALPHA=clamp((.022+.83*absorb+.13*f+reflection+.37*rim)*(1.-.65*abs(axis.y)),.035,.93);

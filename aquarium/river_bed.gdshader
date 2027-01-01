@@ -35,7 +35,7 @@ void fragment(){
 			vec2 d=(local.xz-bases[i].xy)/bases[i].z;
 			shadow=min(shadow,smoothstep(.13,1.76,dot(d,d)));
 		}
-		dye*=.17+.83*shadow;
+		dye*=(.16+.84*shadow)*.79;
 	}else if(kind==1){
 		float seams=exp(-abs(broad+.09*grain-.66)*64.);
 		dye*=.37+.68*broad+.51*grain+.38*seams;
@@ -48,8 +48,11 @@ void fragment(){
 		dye=mix(dye,vec3(.116,.293,.023)*(.42+grain),moss*.86);
 	}else if(kind==3){
 		float mid=abs(UV.x-.5);
-		float veins=pow(.5+.5*cos(67.*UV.y-mid*6.),9.);
-		dye*=vec3(1.09,1.47,1.15);
+		float rib=67.*UV.y-mid*6.;
+		float veins=pow(.5+.5*cos(rib),9.)*(1.-smoothstep(.84,3.1,fwidth(rib)));
+		float edge=smoothstep(.365,.5,mid)*(.42+.58*UV.y);
+		dye+=vec3(.08,.116,.01)*edge;
+		dye*=vec3(1.22,1.58,1.12);
 		dye*=.57+.77*UV.y+.32*grain+.19*veins+.51*exp(-mid*32.);
 		rough=.41;
 	}

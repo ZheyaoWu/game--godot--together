@@ -6,6 +6,21 @@ const FOOD=[
 	["锦耀微珠",180,20,"8461bb","精选微粒"],
 	["速鳞拓",165,18,"80539c","雷龙浮棒"]]
 const PORTIONS=60
+const Crumb=preload("res://ration_particle.gd")
+
+# Bulk feeding is cheaper per fish above the largest display tank.
+static func portions(n):
+	return maxi(1,ceili(mini(60,n)/12.)+ceili(maxi(0,n-60)/24.))
+
+func diners():
+	return shop.residents().size()
+
+func dose():
+	return portions(diners())
+
+func interval(i):
+	return (3.15+.43*(dose()-1))/COUNTS[i]
+
 const LOAD_STEP=18
 const DECAY=30
 var shop
@@ -111,7 +126,8 @@ func scheduled_meal():
 	if shop.walking or shop.preview or shop.viewing or shop.page>=0 or shop.elapsed>=0: return
 	if selected>=0 or shop.garden.editing or shop.journal.shade.visible or shop.diary.shade.visible or not shop.visible: return
 	if fmod(s.playtime,1200.)<120. or shop.residents().is_empty(): return
-	if s.food[0]<1 or s.sprinkles.any(func(n): return n>0): return
+	var need=dose()
+	if s.food[0]<need or s.sprinkles.any(func(n): return n>0): return
 	# Go through the same inventory, growth, day limit and save transaction as hand feeding.
 	selected=0
 	finished=false
@@ -119,7 +135,7 @@ func scheduled_meal():
 	selected=-1
 	if today()!=1: return
 	shop.gear.wheel.advance()
-	hud.text="自动喂食 · 溪谷日粮 1 份 · 余 %d 份"%shop.state.food[0]
+	hud.text="自动喂食 · 溪谷日粮 %d 份 · 余 %d 份"%[need,shop.state.food[0]]
 	busy_until=Time.get_ticks_msec()+4000
 
 func _process(_dt):
@@ -145,14 +161,15 @@ func _process(_dt):
 			next_drop-=_dt
 			if next_drop<=0:
 				drop(p)
-				next_drop=2.6/COUNTS[selected]
+				next_drop=interval(selected)
 		var count=int(s.sprinkles[selected])
 		bar.max_value=COUNTS[selected]
 		bar.value=COUNTS[selected]-count if count or finished else 0
-		var detail="点按水面撒食，按住拖动连续撒。首次撒食扣一份，余量可续喂。"
-		if count>0: detail="本份还可撒 %d 次，松开暂停，关闭后保留余量。"%count
-		elif finished: detail="这一份已撒完。再次点击水面可确认下一份。" if s.food[selected]>0 else "本瓶已用完。"
+		var detail="点按水面撒食，按住拖动连续撒。本餐扣 %d 份，余量可续喂。"%dose()
+		if count>0: detail="本餐还可撒 %d 次，松开暂停，关闭后保留余量。"%count
+		elif finished: detail="本餐已撒完。再次点按可确认下一餐。" if s.food[selected]>=dose() else "库存不足下一餐，请先补充。"
 		hint.text="%s    ·    %d / %d    ·    库存 %d 份    ·    今日 %d 次    ·    负担 %d%%\n%s"%[FOOD[selected][0],bar.value,bar.max_value,s.food[selected],today(),s.burden,issue if issue else detail]
+	quiet+=_dt
 	if morsels: drift(minf(.08,_dt))
 
 func recover(stamp):
@@ -180,11 +197,12 @@ func cards(msg):
 		if i==4: preload("res://lid.gd").jar(p)
 		else: shop.caption(shop.put(p,Label.new(),18,44,50,26),"★".repeat(i+1),11,"975424")
 		shop.caption(shop.put(p,Label.new(),74,8,196,32),info[0]+"  ·  "+info[4],17)
-		shop.caption(shop.put(p,Label.new(),74,39,196,56),"成长 / 孕期 +%d 秒\n剩余 %d 次"%[info[2],shop.state.food[i]],16)
+		var cost="本餐 %d 份"%dose() if shop.state.sprinkles[i]<=0 else "续喂免扣"
+		shop.caption(shop.put(p,Label.new(),74,39,196,56),"成长 / 孕期 +%d 秒\n余 %d 份 · %s"%[info[2],shop.state.food[i],cost],16)
 		shop.btn(shop.put(p,Button.new(),10,105,143,43),tr("购买 %d 金币")%info[1],buy.bind(i))
 		var b=shop.btn(shop.put(p,Button.new(),158,105,108,43),"续喂" if shop.state.sprinkles[i]>0 else "投喂",feed.bind(i),true)
-		b.disabled=shop.state.food[i]<1 and shop.state.sprinkles[i]<=0
-	for note in ["每瓶 60 次  ·  全缸投喂\n推进育苗与已有孕期\n每天前两次不增加负担\n之后每次增加 18 点\n活性炭可立即减 30 点","负担  /  成长与繁育减速\n1 – 24     减慢 10%\n25 – 49     减慢 25%\n50 – 74     减慢 50%\n75 以上     减慢 75%"]:
+		b.disabled=shop.state.food[i]<dose() and shop.state.sprinkles[i]<=0
+	for note in ["每瓶 60 份  ·  每 12 尾用 1 份\n推进育苗与已有孕期\n每天前两次不增加负担\n之后每次增加 18 点\n活性炭可立即减 30 点","负担  /  成长与繁育减速\n1 – 24     减慢 10%\n25 – 49     减慢 25%\n50 – 74     减慢 50%\n75 以上     减慢 75%"]:
 		var label=Label.new()
 		label.custom_minimum_size=Vector2(278,161)
 		shop.grid.add_child(label)
@@ -212,12 +230,12 @@ func buy(i):
 	var old=s.duplicate(true)
 	s.coins-=FOOD[i][1]
 	s.food[i]+=PORTIONS
-	if shop.family.persist(old): shop.show_page(5,"已购入 "+FOOD[i][0]+" × 60 次")
+	if shop.family.persist(old): shop.show_page(5,"已购入 "+FOOD[i][0]+" × 60 份")
 	else: shop.notice.text=shop.family.error
 
 func feed(i):
 	var s=shop.state
-	if shop.page!=5 or shop.viewing or shop.elapsed>=0 or (s.food[i]<1 and s.sprinkles[i]<=0): return
+	if shop.page!=5 or shop.viewing or shop.elapsed>=0 or (s.food[i]<dose() and s.sprinkles[i]<=0): return
 	if not s.wet or shop.previews.is_empty() and s.fry.is_empty():
 		shop.notice.text="请先注水并放入小鱼"
 		return
@@ -225,6 +243,7 @@ func feed(i):
 		shop.notice.text="请先降低系统负担"
 		return
 	selected=i
+	invite()
 	finished=false
 	issue=""
 	shop.show_page(-1)
@@ -281,8 +300,9 @@ func confirm_feed():
 static func portions_today(s,day):
 	return int(s.fed_count) if s.fed_day==day else 0
 
-static func serve(s,inventory,i,stamp,day,cost,retime):
-	inventory.food[i]-=1
+static func serve(s,inventory,i,stamp,day,cost,retime,need,by_hand=true):
+	if inventory.food[i]<need or need<1: return false
+	inventory.food[i]-=need
 	s.meal=stamp
 	s.fed_count=portions_today(s,day)+1
 	s.fed_day=day
@@ -294,7 +314,13 @@ static func serve(s,inventory,i,stamp,day,cost,retime):
 		for key in ["sub_at","until"]:
 			if e[key]>stamp: e[key]=maxi(stamp,e[key]-seconds)
 	for e in s.owned:
+		# Personal history travels with the fish, including a change of tank.
+		# Quarantined and partitioned fish don't see the feeding hand.
+		if by_hand and (not is_same(s,inventory) or (e.get("inside",false) and e.uid not in s.get("suite",[]))):
+			e.hand_meals=mini(6,int(e.get("hand_meals",0))+1)
 		if e.due>stamp: e.due=maxi(stamp,e.due-seconds)
+
+	return true
 
 func drop(p,confirmed=false,automatic=false):
 	var i=selected
@@ -306,8 +332,9 @@ func drop(p,confirmed=false,automatic=false):
 		scatter(i,p)
 		flush_in=.4
 		return
-	if s.food[i]<1 or s.burden>=100:
-		issue="没有可用鱼食或负担已满，请先结束投喂。"
+	var need=dose()
+	if s.food[i]<need or s.burden>=100:
+		issue="本餐需要 %d 份，库存不足或负担已满。"%need
 		held=false
 		return
 	var stamp=shop.now()
@@ -317,9 +344,9 @@ func drop(p,confirmed=false,automatic=false):
 	if not confirmed and (finished or fatal):
 		held=false
 		target=p
-		warning.title="污染警报  ·  不可逆" if fatal else "再喂一份？"
+		warning.title="污染警报  ·  不可逆" if fatal else "再喂一餐？"
 		warning.get_ok_button().text="确认承担后果" if fatal else "确认投喂"
-		warning.dialog_text="将使用一份%s，系统负担 +%d。"%[FOOD[i][0],cost]
+		warning.dialog_text="将使用 %d 份%s，系统负担 +%d。"%[need,FOOD[i][0],cost]
 		if fatal: warning.dialog_text+="\n负担将达到 100%%，主缸内 %d 条鱼将永久阵亡。\n建议取消并使用活性炭。"%shop.residents().size()
 		warning.reset_size()
 		warning.popup_centered()
@@ -327,7 +354,9 @@ func drop(p,confirmed=false,automatic=false):
 	var old=s.duplicate(true)
 	if automatic: s.feed_slot=(int(s.get("feed_slot",0))+1)%28
 	s.sprinkles[i]=0 if fatal or automatic else COUNTS[i]-1
-	serve(s,s,i,stamp,shop.game_day(),cost,shop.family.retime)
+	s.merge({"meal_size":[1,1,1,1,1]})
+	s.meal_size[i]=need
+	serve(s,s,i,stamp,shop.game_day(),cost,shop.family.retime,need,not automatic)
 	var lost=[]
 	var keep={}
 	if fatal:
@@ -353,81 +382,91 @@ func drop(p,confirmed=false,automatic=false):
 		leave()
 		surface(lost)
 	elif automatic:
-		for j in 4: scatter(i,p)
+		for j in COUNTS[i]: scatter(i,p,j*interval(i))
 	else: scatter(i,p)
-
-func scatter(i,p):
-	finished=shop.state.sprinkles[i]==0
-	if finished: held=false
-	var n=[6,3,5,7,4][i]
-	var start=randf()*TAU
-	for j in n:
-		var a=start+j*2.4
-		var offset=Vector3(cos(a),0.,sin(a))*.42*sqrt(float(j)/n)
-		make_piece(i,(p+offset).clamp(Vector3(-4.04,surface_y(),-1.36),Vector3(4.04,surface_y(),1.36)),j)
-	assign()
-
-var shapes={}
-func make_piece(i,p,j):
-	var water=shop.get_parent().water
-	var obj=MeshInstance3D.new()
-	var shape
-	if shapes.has(i): shape=shapes[i]
-	elif i==4:
-		shape=CylinderMesh.new()
-		shape.top_radius=.034
-		shape.bottom_radius=.037
-		shape.height=.107
-		shape.radial_segments=12
-	elif i==1:
-		shape=CylinderMesh.new()
-		shape.top_radius=.094
-		shape.bottom_radius=.104
-		shape.height=.037
-		shape.radial_segments=16
-	elif i==2:
-		shape=PrismMesh.new()
-		shape.size=Vector3(.14,.019,.09)
-		shape.left_to_right=randf_range(.13,.87)
-	else:
-		shape=SphereMesh.new()
-		shape.radial_segments=8
-		shape.rings=4
-		shape.radius=.035 if i==0 else .023
-		shape.height=.058 if i==0 else .048
-	shapes[i]=shape
-	obj.mesh=shape
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(["b56527","80a544","f59846","de4121","af742e"][i]).lightened(randf_range(0.,.2))
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.render_priority=5
-	mat.emission_enabled=true
-	mat.emission=mat.albedo_color
-	mat.emission_energy_multiplier=.16
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	obj.material_override=mat
-	water.add_child(obj)
-	obj.rotation.y=randf()*TAU
-	obj.position=p+Vector3.UP*.32
-	morsels.append({"node":obj,"age":-j*.012,"ring":j==0,"float":13. if i==4 else randf_range(2.,8.),"sink":[.39,.51,.21,.33,.14][i],"rest":0.,"i":i,"seed":randf()*TAU})
 
 var morsels=[]
 var timer=0.
-func assign():
-	var crowd={}
-	var residents=shop.residents()
-	for f in residents:
-		if is_instance_valid(f.meal_target): crowd[f.meal_target]=crowd.get(f.meal_target,0)+1
-	for f in residents:
-		if f.spawning or f.courting or f.servicing or f.chewing>0 or is_instance_valid(f.meal_target): continue
+var stream_time=0.
+var meal_time=0.
+var quiet=99.
+
+func invite():
+	for f in shop.residents():
+		f.greet(0.,1.)
+
+func scatter(i,p,delay=0.):
+	finished=shop.state.sprinkles[i]==0
+	if finished: held=false
+	if quiet>3. or morsels.is_empty(): meal_time=0.
+	quiet=0.
+	var need=int(shop.state.get("meal_size",[1,1,1,1,1])[i])
+	var count=[3,2,3,4,2][i]+(need-1)*2
+	if need==1 and diners()<=4: count=1 if i in [0,2,3] else 2
+	var start=randf()*TAU
+	var reach=.47+.36*(need-1)
+	for j in count:
+		var a=start+j*2.4
+		var offset=Vector3(cos(a),0.,sin(a)*.69)*reach*sqrt(float(j)/count)
+		var q=p+offset
+		# Reflect a wide cast at the glass instead of stacking crumbs on its edge.
+		q.x=pingpong(q.x+3.9,7.8)-3.9
+		q.z=pingpong(q.z+1.28,2.56)-1.28
+		var bit=Crumb.new().launch(shop.get_parent().water,i,q,delay+j*.013,false,j==0)
+		morsels.append(bit)
+
+func assign(fish):
+	var leaders=[]
+	var spots=[]
+	var food=[]
+	for bit in morsels:
+		if bit.landed and bit.rest<=0. and not bit.claimed: food.append(bit)
+	for f in fish:
+		if not is_instance_valid(f.meal_target): continue
+		var bit=f.meal_target
+		if bit.rest>0. or f.courting or f.spawning or f.servicing or f.chase_left<=0.:
+			bit.claimed=false
+			f.meal_target=null
+			f.cooldown=.48
+			f.peel=0.
+		else:
+			spots.append(bit.position)
+			leaders.append(f.position)
+	if food.is_empty(): return
+	# Snapshot the leaders first. A new recruit can alert its neighbours only
+	# on a later tick. The first fish to spot a splash gets a head start.
+	fish.shuffle()
+	for f in fish:
+		if not f.free_to_play() or f.spawning or f.chewing>0. or f.cooldown>0. or f.get("latch"): continue
+		if f.activity in ["夜间休息","守石"] and meal_time<3.4: continue
 		var best=INF
-		for food in morsels:
-			if food.rest>0 or food.node.position.y<.82: continue
-			var dist=f.position.distance_squared_to(food.node.position)+crowd.get(food.node,0)*.86
-			if dist<best:
-				best=dist
-				f.meal_target=food.node
-		if is_instance_valid(f.meal_target): crowd[f.meal_target]=crowd.get(f.meal_target,0)+1
+		var chosen=null
+		var bottom=f.bottom_feeder()
+		for bit in food:
+			if bit.claimed or (bottom and bit.position.y>1.59) or (not bottom and bit.on_bed>0.): continue
+			var d=bit.position-f.position
+			var score=d.length_squared()+maxf(0.,-d.dot(f.basis.x.normalized()))*.8
+			if score>=best: continue
+			var occupied=false
+			for other in spots:
+				if other.distance_squared_to(bit.position)<pow(.22+.42*f.scale.x,2.):
+					occupied=true
+					break
+			if occupied: continue
+			best=score
+			chosen=bit
+		if chosen==null: continue
+		var alertness=0.
+		for lead in leaders:
+			alertness=maxf(alertness,1.-smoothstep(.4,2.15,lead.distance_to(f.position)))
+		var delay=.16+2.66*(1.-f.boldness)+.32*sqrt(best)-.85*alertness
+		if f.food_watch>0.: delay*=.44-.14*f.familiarity()
+		if meal_time<delay: continue
+		chosen.claimed=true
+		spots.append(chosen.position)
+		f.meal_target=chosen
+		f.chase_left=3.6+sqrt(best)*.83
+		f.food_watch=0.
 
 func landing(p):
 	var g=shop.garden
@@ -441,76 +480,40 @@ func landing(p):
 			if hit!=null: height=maxf(height,(m.global_transform*hit).y)
 	return minf(surface_y()-.1,height+.022)
 
-func ripple(obj):
-	var ring=MeshInstance3D.new()
-	var torus=TorusMesh.new()
-	torus.inner_radius=.062
-	torus.outer_radius=.072
-	torus.rings=24
-	torus.ring_segments=6
-	ring.mesh=torus
-	var tint=StandardMaterial3D.new()
-	tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	tint.albedo_color=Color(.8,1.,.96,.72)
-	tint.render_priority=5
-	ring.material_override=tint
-	obj.get_parent().add_child(ring)
-	ring.position=Vector3(obj.position.x,surface_y()+.026,obj.position.z)
-	var tween=ring.create_tween()
-	tween.tween_property(ring,"scale",Vector3(4.,1.,4.),.48)
-	tween.parallel().tween_property(tint,"albedo_color:a",0.,.48)
-	tween.tween_callback(ring.queue_free)
-
 func drift(dt):
+	stream_time+=dt
+	meal_time+=dt
 	timer-=dt
-	if timer<=0:
-		timer=.17
-		assign()
 	var fish=shop.residents()
-	for food in morsels.duplicate():
-		var obj=food.node
-		food.age+=dt
-		var u=food.age
-		var wave=sin(u*3.+food.seed)
-		var gone=false
-		if shop.elapsed>=0 or shop.feeding.death_layer.visible: gone=true
-		elif food.rest>0:
-			food.rest+=dt
-			obj.material_override.albedo_color.a=1.-smoothstep(3.,4.,food.rest)
-			gone=food.rest>=4.
-		else:
-			obj.rotation.z=1.45+wave*.23 if food.i==4 else wave*(.54 if food.i==2 else .11)
-			obj.position.x=clampf(obj.position.x+dt*wave*.065,-4.08,4.08)
-			if food.ring and u>=.22 and u-dt<.22: ripple(obj)
-			if u<.22: obj.position.y=3.74-(3.741-surface_y())*pow(maxf(0.,u)/.22,2)
-			elif u<food.float: obj.position.y=surface_y()-.001+.012*wave
-			else:
-				obj.position.y-=dt*food.sink*(1.+.22*wave)
-				if not food.has("floor") or food.check<=u:
-					food.floor=landing(obj.position)
-					food.check=u+.26
-				if obj.position.y<=food.floor:
-					obj.position.y=food.floor
-					food.rest=.001
+	if timer<=0.:
+		timer=.12
+		assign(fish)
+	var pump=1. if shop.state.devices[0] else .13
+	var stop=shop.elapsed>=0 or death_layer.visible
+	for bit in morsels.duplicate():
+		if stop or bit.step(dt,stream_time,pump,landing):
+			morsels.erase(bit)
 			for f in fish:
-				if f.meal_target!=obj: continue
-				if f.courting or f.servicing or obj.position.y<.78:
-					f.meal_target=null
-				elif f.mouth().distance_to(obj.position)<.085+.064*f.scale.x:
-					f.chewing=.68
-					if f.has_method("gulp"):
-						f.gulp(food.i==4)
-						if obj.position.y>surface_y()-.15:
-							preload("res://lid.gd").splash(obj.get_parent(),obj.position)
-							ripple(obj)
-					gone=true
-					break
-		if gone:
-			for f in fish:
-				if f.meal_target==obj: f.meal_target=null
-			morsels.erase(food)
-			obj.queue_free()
+				if f.meal_target==bit: f.meal_target=null
+			bit.queue_free()
+	for f in fish:
+		if not is_instance_valid(f.meal_target): continue
+		var bit=f.meal_target
+		var reach=.072+.098*f.scale.x
+		if bit.on_bed>0. and f.bottom_feeder(): reach+=.3*f.scale.x
+		if not bit.landed or f.mouth().distance_to(bit.position)>reach: continue
+		f.chewing=randf_range(.39,.81)
+		f.cooldown=f.chewing+.44+randf()*.76
+		f.food_watch=0.
+		f.peel=1. if f.position.z<0. else -1.
+		if f.has_method("gulp"):
+			f.gulp(bit.kind==4)
+			if bit.position.y>surface_y()-.15:
+				preload("res://lid.gd").splash(bit.get_parent(),bit.position)
+		if bit.position.y>surface_y()-.096: bit.ripple()
+		f.meal_target=null
+		morsels.erase(bit)
+		bit.queue_free()
 
 func surface(lost):
 	hud.text="污染超限  ·  主缸 %d 条鱼阵亡  ·  请先净化"%lost.size()
