@@ -2,7 +2,7 @@ extends RefCounted
 
 # Local heights share the gallery's 6.8 units/metre. The centre of the wall
 # art is 1.5 m above finished floor. No transverse trim enters the walking zone.
-static func dress(s,right,top,rear):
+static func dress(s,right,top,rear,opening):
 	var style=s.index
 	var p=s.palette
 	var span=right+11.
@@ -27,9 +27,9 @@ static func dress(s,right,top,rear):
 	var lamp=OmniLight3D.new()
 	s.zone.add_child(lamp)
 	lamp.position=Vector3(18,9.2,28)
-	lamp.light_color=Color(["ffedcd","ffe4bd","ffedcc","ffbe79"][style])
+	lamp.light_color=Color(["ffedcd","ffe4bd","ffedcc","ffbe79","ffd79e","ffebcf","ffdc9c"][style])
 	lamp.omni_range=26.
-	lamp.light_energy=[1.92,2.38,1.8,3.24][style]
+	lamp.light_energy=[1.92,2.38,1.8,3.24,3.67,3.51,2.89][style]
 	lamp.light_specular=.27
 	lamp.shadow_enabled=false
 	if style==0:
@@ -56,9 +56,11 @@ static func dress(s,right,top,rear):
 			s.box(Vector3(26.,top+.14,16.+j*22./6.),Vector3(18.,.41,.21),p[1])
 		for j in 3:
 			s.box(Vector3(21.5+j*4.5,top-.04,27.),Vector3(.19,.39,22.),p[1])
-		for j in 13:
-			var x=17.4 if j%2 else 34.68
-			s.vine(Vector3(x,top-.84,17.8+1.53*j),5*j)
+
+	elif style>=5:
+		preload("res://salons_stone.gd").dress(s,right,top,rear,opening)
+	elif style==4:
+		preload("res://loft.gd").dress(s,right,top,rear)
 	else:
 		# A floating walnut canopy with recessed light blades above the lounge.
 		var w=span-9.

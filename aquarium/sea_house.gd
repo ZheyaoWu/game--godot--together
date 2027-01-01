@@ -66,11 +66,11 @@ func build(host,x,start,end,top,bay,main):
 	shell=host
 	wall=x
 	var style=host.style
-	LIME=["f3e4cb","fff4de","d6d9c6","ccad89"][style]
-	WOOD=["ad7046","b38867","966846","714532"][style]
-	OAK=["65422e","825638","493c30","382926"][style]
-	FRAME=["324549","547069","283a37","28272c"][style]
-	COPPER=["cc975a","c79454","a38859","e5b864"][style]
+	LIME=["f3e4cb","fff4de","d6d9c6","ccad89","e2cdae","d4b492","ece7da"][style]
+	WOOD=["ad7046","b38867","966846","714532","935f41","ae7247","375144"][style]
+	OAK=["65422e","825638","493c30","382926","432d25","362926","222b28"][style]
+	FRAME=["324549","547069","283a37","28272c","25333a","293545","213834"][style]
+	COPPER=["cc975a","c79454","a38859","e5b864","c89359","ce9844","c5a264"][style]
 	var length=end-start
 	var mid=(start+end)*.5
 	var center=(bay.x+bay.y)*.5
@@ -92,7 +92,7 @@ func build(host,x,start,end,top,bay,main):
 			part(6,-1.22,4.9,z,.16,19.86,.27,WOOD)
 		host.lantern(x-.5,bay.y+5.3)
 	# A horizontal shadow gap marks the slab. The two wings have different setbacks.
-	var lip=[-6.6,-8.4,-7.7,-9.2][style] if main else [-3.65,-5.6,-6.8,-4.2][style]
+	var lip=[-6.6,-8.4,-7.7,-9.2,-10.3,-8.,-9.][style] if main else [-3.65,-5.6,-6.8,-4.2,-5.3,-4.2,-5.8][style]
 	var deck=top+.74
 	part(6,lip*.5,top-.53,mid,-lip+.2,.26,length+.45,OAK)
 	part(7,lip*.5,top+.04,mid,-lip+.71,1.03,length+.66,LIME)
@@ -100,9 +100,9 @@ func build(host,x,start,end,top,bay,main):
 	part(6,12.+lip*.5,deck-.14,mid,24.-lip,.28,length+.29,WOOD)
 	var a=start+1.22
 	var b=end-1.64
-	var upper=deck+([17.,18.3,19.9,16.8][style] if main else [15.,16.,17.,15.3][style])
+	var upper=deck+([17.,18.3,19.9,16.8,18.,17.,18.][style] if main else [15.,16.,17.,15.3,16.,15.,16.][style])
 	var depth=17.6 if main else 13.31
-	var front=[1.44,2.8,.55,2.3][style] if main else 4.36
+	var front=[1.44,2.8,.55,2.3,1.7,2.8,2.2][style] if main else 4.36
 	var head=upper-1.01
 	var inner_a=a+(.4 if main else 7.8)
 	var inner_b=b-(8.8 if main else .9)
@@ -143,7 +143,7 @@ func build(host,x,start,end,top,bay,main):
 	var width=inner_b-inner_a+4.2
 	var eave=lip-1.34
 	var run=front+depth+2.1-eave
-	var tilt=[-.089,-.026,-.148,0.][style]*(1. if main else .57)
+	var tilt=[-.089,-.026,-.148,0.,-.053,0.,-.026][style]*(1. if main else .57)
 	var roof_mid=upper+.36-tilt*run*.5
 	var angle=Vector3(0,0,tilt)
 	part(6,eave+run*.5,roof_mid-.28,edge_z,run,.4,width,WOOD,angle)
@@ -165,7 +165,7 @@ func terrace_bays(style,lip,deck,upper,a,b,soffit):
 	var mid=(a+b)*.5
 	var span=b-a
 	match style:
-		1:
+		1,6:
 			# Each elliptical arch springs from a stone pier with a brass collar.
 			var count=maxi(2,roundi(span/12.))
 			var pitch=span/count
@@ -184,7 +184,7 @@ func terrace_bays(style,lip,deck,upper,a,b,soffit):
 					part(7,x,p.y,p.x,.76,.63,tip.distance_to(last)+.09,LIME,Vector3(-(tip-last).angle(),0,0))
 					last=tip
 			part(7,x,soffit-.16,mid,.91,.48,span+.98,LIME)
-		2:
+		2,5:
 			# Timber fins shade alternate bays, leaving the centre open.
 			for end in [a,b-4.8]:
 				for i in 6:
@@ -193,7 +193,7 @@ func terrace_bays(style,lip,deck,upper,a,b,soffit):
 			planter(lip+1.12,deck,a+.68,a+6.82)
 			for j in ceili(span/1.23):
 				part(6,x-.89,soffit-.12,a+j*1.23,4.12,.29,.17,WOOD,Vector3(0,0,-.148))
-		3:
+		3,4:
 			part(6,x-1.14,upper-.24,mid,4.47,.99,span+5.2,FRAME)
 			part(2,x-3.38,upper-.54,mid,.065,.087,span+4.91,"ffcb84")
 			for side in [-1.,1.]:

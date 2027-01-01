@@ -150,7 +150,7 @@ func facade(x,start,end,top,doors,door_rise=0.):
 		for j in rows:
 			var cols=maxi(1,roundi(width/5.2))
 			for i in cols:
-				var dye=Color(["dfd2bd","f0dfc7","abb7a9","71665e"][style]).darkened(.044*sin(i*12.6+j*2.4+center))
+				var dye=Color(["dfd2bd","f0dfc7","abb7a9","71665e","ad8b71","7c818a","496459"][style]).darkened(.044*sin(i*12.6+j*2.4+center))
 				fitting(7,Vector3(x-.251,low+rise*(j+.5),bounds.x+(i+.5)*width/cols),Vector3(.062,rise-.027,width/cols-.032),dye)
 		for y in [low+.21,bounds.w-.15]:
 			fitting(6,Vector3(x-.26,y,center),Vector3(.21,.19,width),"937454")

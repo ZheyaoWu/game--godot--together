@@ -228,6 +228,9 @@ func build_nursery():
 		box(Vector3(right_edge,1.79+BROOD_RISE*.5,z+side*4.39),Vector3(.71,13.83+BROOD_RISE,.08),"e3ae69")
 		sign_at(Vector3(right_edge+side*.13,4.49,z-7.98),side*PI*.5,"育苗室" if side<0 else "鱼缸房间")
 	box(Vector3(right_edge,8.59+BROOD_RISE,z),Vector3(.72,.38,9.56),"785033")
+	if gallery.suite:
+		sign_at(Vector3(right_edge-.33,5.49,gallery.suite.first-1.01),-PI*.5,"二层书房")
+		sign_at(Vector3(gallery.suite.left+19.,33.24,gallery.suite.edge+7.55),PI,"观鱼书房")
 	add_child(brood)
 	brood.position=Vector3(right_edge,-5.1,0)
 	brood.build(shop)
@@ -242,6 +245,9 @@ func tick(dt,feet):
 		fish[i].heading=atan2(-.74*cos(t),-1.45*sin(t))
 
 func can_walk(p):
+	if gallery.suite and p.x>LEFT:
+		if not gallery.suite.allowed(p): return false
+		if p.y>5.461 or gallery.suite.on_run(p): return true
 	if p.x<LEFT-.85:
 		if p.z>=29.2 and shore and shore.sea: return shore.allowed(p)
 		var pos=pond.to_local(p)
@@ -253,12 +259,19 @@ func can_walk(p):
 		return Vector2(pos.x/3.05,pos.z/2.16).length()>1.
 	if p.x<LEFT+.85:
 		return absf(p.z-GATE)<3.31 and slide>.73
+	if p.x< -9.28 and p.z>16. and p.z<back and int(shop.state.finish)>=5: return false
+	if int(shop.state.finish)==2 and right_edge-p.x<4. and p.x<right_edge and p.z>16. and p.z<back:
+		var length=back-16.
+		var step=(length-gallery.corner)/maxi(2,roundi(length/10.))
+		if p.z>16.+step-.52 and p.z<16.+step*2.+.52: return false
 	if p.x>right_edge-.85 and p.z<back:
 		if p.x<right_edge+.85: return absf(p.z-brood.DOOR)<3.83
+		if p.x<right_edge+8.47 and p.z>12.06: return false
 		return p.x<right_edge+brood.length-5. and p.z<15. and p.z> -5.9+brood.wide
 	if p.z>back+.85:
+		if p.x>ward_center+ward_half-3.72 and p.z<back+22.: return false
 		return p.z<back+22. and absf(p.x-ward_center)<ward_half-1.
 	if gallery.corner>0. and right_edge-p.x+back-p.z<gallery.corner+2.1: return false
 	if p.z>back-.85:
 		return absf(p.x-opening)<4.18
-	return p.z>=-6.5 and p.x<=right_edge-.85 and not gallery.editor.obstructs(p,true)
+	return p.z>=-5.96 and p.x<=right_edge-.85 and not gallery.editor.obstructs(p,true)

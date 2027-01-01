@@ -23,6 +23,7 @@ static func appliances(s,r,layout):
 		var cfg=controls.get(id,{})
 		var kind=s.furnishings[index]
 		match kind:
+			44,45,46: loads["落地灯"]+=lamp(controls,id,9.)
 			12: loads["吊灯"]+=lamp(controls,id,24.)
 			13:
 				if cfg.get("on",true): loads["木吊扇"]+=[12.,25.,45.][int(cfg.get("speed",1))-1]

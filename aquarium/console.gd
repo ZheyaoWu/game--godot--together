@@ -55,7 +55,7 @@ func refresh():
 				register(id+"b","扇灯 "+title.get_slice(" ",1),"lamp",model)
 			14:
 				for j in 3: register(id+"s"+str(j),title+"  ·  "+["左","中","右"][j],"spot",model.heads[j],(j-1)*18)
-			12,20,21: register(id,"茶几烛光" if k==20 else title,"lamp",model)
+			12,20,21,44,45,46: register(id,"茶几烛光" if k==20 else title,"lamp",model)
 	for tier in shop.state.order:
 		register("L"+str(tier),"#%d · "%(shop.state.order.find(tier)+1)+tr("缸顶照明"),"tank",tier)
 	choose(0)

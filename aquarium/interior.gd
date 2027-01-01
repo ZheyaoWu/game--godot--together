@@ -46,7 +46,14 @@ const ITEMS=[
 	["垂吊 · 银斑葛",98,3.6,3.6,6.3,0,"68aba0","e6ca91"],
 	["云朵 · 奶油组合沙发",245,11.4,5.2,5.38,0,"e9d6b7","57392f"],
 	["月蚀 · 双圆几",108,6.6,3.9,2.7,0,"473732","c79a61"],
-	["琥珀 · 玻璃壁龛柜",186,6.2,2.6,10.8,0,"563927","c99a62"]
+	["琥珀 · 玻璃壁龛柜",186,6.2,2.6,10.8,0,"563927","c99a62"],
+	["枯木生辉 · 石座灯",188,4.9,3.,12.4,0,"593727","daa260"],
+	["露华 · 五珠弧灯",169,5.,3.1,12.2,0,"b68a54","e7d4ae"],
+	["荷影 · 伴读灯几",176,5.5,3.6,11.6,0,"563927","998653"],
+	["蓝调 · 深海绒沙发",318,16.,6.3,5.78,0,"273855","392924"],
+	["澄砚 · 岩板茶台",147,9.,4.8,2.45,0,"473e3a","b88e57"],
+	["翠微 · 碧玉花吧",298,15.5,6.,11.,0,"eadfce","b29159"],
+	["松影 · 丝绒高椅",69,2.9,3.,6.55,0,"204437","b39964"]
 ]
 # Cabinet load and usable tank footprints retain the aquarium catalog scale.
 # Furniture height, art and walking distances share the player's eye scale.
@@ -220,7 +227,7 @@ func setup(host):
 			var stand="D"+str(k)
 			kinds[stand]=22+k
 			var style=int(shop.state.finish)
-			var lane=[1.2,4.6,2.25,5.4][style]
+			var lane=[1.2,4.6,2.25,5.4,2.4,4.,3.][style]
 			data.merge({stand:[room.bases[k],lane,0.],id:[stand,0]})
 			data[id][1]=int(data[id][1])
 			continue
@@ -278,7 +285,7 @@ func model(id):
 	room.add_child(n)
 	nodes[id]=n
 	if kinds[id]==16:
-		n.print_id=[0,3,2,0][int(shop.state.finish)]
+		n.print_id=[0,3,2,0,1,3,1][int(shop.state.finish)]
 		for key in kinds:
 			if key==id: break
 			if kinds[key]==16: n.print_id=(n.print_id+1)%4
@@ -372,6 +379,13 @@ func valid(id):
 	if id.begins_with("T"): return support(id,data[id][0])
 	var poly=corners(id)
 	var i=kinds[id]
+	if int(shop.state.finish)==2 and bottom(id)<10.:
+		var length=room.back_z()-16.
+		var step=(length-room.corner)/maxi(2,roundi(length/10.))
+		var edge=room.extent+7.84
+		var strip=PackedVector2Array([Vector2(edge,16.+step),Vector2(edge+4.,16.+step),Vector2(edge+4.,16.+2.*step),Vector2(edge,16.+2.*step)])
+		if not Geometry2D.intersect_polygons(poly,strip).is_empty(): return "请留出绿墙的种植槽"
+	if room.suite and room.suite.reserved(poly,top(id)>13.): return "请留出楼梯、支柱和书房的空间"
 	for p in poly:
 		if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.y<room.corner+.64: return "请避开转角墙面"
 		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>room.back_z()-(.09 if i in WALL else .8): return "请留在房间内，避开窗台与墙壁"
@@ -708,6 +722,14 @@ func _gui_input(e):
 
 var start_mouse=0.
 func outline():
+	if room.suite:
+		var a=room.suite
+		var high=active in data and top(active)>13.
+		for rect in a.footprints(high):
+			var boundary=PackedVector2Array()
+			for point2 in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]:
+				boundary.append(room.cam.unproject_position(Vector3(point2.x,-5.04,point2.y)))
+			draw_colored_polygon(boundary,Color("bd794963"))
 	if not active in data: return
 	var pts=PackedVector2Array()
 	var id=data[active][0] if active.begins_with("T") else active

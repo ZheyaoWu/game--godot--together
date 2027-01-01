@@ -43,6 +43,17 @@ static func build(view,half):
 		if i%6==1: height*=.49
 		grove.plant(p,height,true,true)
 		if i<36: grove.plant(p+Vector3(3.,-.37,2.),height*.16,false,true)
+	if view.forest:
+		# Stagger the far canopy so there is no straight skyline or central gap.
+		for tier in 4:
+			for j in 23:
+				var angle=-1.24+2.48*(j+rng.randf())/23.
+				var r=89.+tier*24.+rng.randf_range(-6.,6.)
+				var x=sin(angle)*r
+				var z=-cos(angle)*r-14.
+				if z> -43.: continue
+				var h=rng.randf_range(28.,68.) if j%3 else rng.randf_range(12.,29.)
+				grove.plant(Vector3(x,Hills.level(x,z,true)-.63,z),h,true,true)
 	for i in (1900 if view.quiet else 5100):
 		var x=rng.randf_range(west-45.,deck_r+5.)
 		var z=rng.randf_range(32.6,94.)

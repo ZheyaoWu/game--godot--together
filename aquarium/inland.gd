@@ -464,13 +464,14 @@ func woods():
 		for col in range(-8,9):
 			var x=col*10.+rng.randf_range(-4.4,4.4)
 			var z=-26.-row*7.+rng.randf_range(-3.,3.)
-			if rng.randf()<.49 or absf(x-6.*sin(z*.087))<19.-row*.81: continue
-			if row<2 and absf(x)<34.: continue
-			var h=rng.randf_range(26.,69.) if row>0 else rng.randf_range(24.,43.)
-			var r=h*rng.randf_range(.028,.054)
+			if rng.randf()<(.55 if row<4 else .38): continue
+			if row<2 and absf(x)<14.: continue
+			if row<4 and absf(x-3.)<10.: continue
+			var h=rng.randf_range(29.,72.) if row>0 else rng.randf_range(28.,51.)
+			var r=h*rng.randf_range(.024,.046)
 			var spread=rng.randf_range(.95,1.67)
 			var breadth=rng.randf_range(.78,1.29)
-			var base=Vector3(x,-6.,z)
+			var base=Vector3(x,preload("res://hillside.gd").level(x,z,true)-.32,z)
 			var tilt=rng.randf_range(-.14,.14)
 			var rot=Basis(Vector3.BACK,tilt)
 			var hue=rng.randf()
@@ -512,7 +513,7 @@ func woods():
 				else: piece(canopy,b,size,shade)
 	for i in 600:
 		var p=Vector3(rng.randf_range(-38.,38.),-5.45,rng.randf_range(-32.,-9.))
-		if absf(p.x-3.*sin(p.z*.18))<2. or (not quiet and p.z> -17.): continue
+		if not quiet and p.z> -17.: continue
 		var rot=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.BACK,rng.randf_range(.1,1.))
 		piece(blades,p,Vector3(.42,rng.randf_range(.8,2.6),.13),Color(rng.randf(),1,0,0),rot)
 	# Distances, half-width, fireflies, leaves, perspective compensation.

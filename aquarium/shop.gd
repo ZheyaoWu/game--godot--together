@@ -1,23 +1,7 @@
 extends CanvasLayer
 const SalePrice=preload("res://shoal_store.gd")
 const Models=preload("res://fish_models.gd")
-const STOCK = [
-	["橙斑",1,40,0,"218f9e","ff7a19","25293d"],
-	["礼服",1,40,0,"354988","ef472a","a32c25"],
-	["草尾",2,65,1,"54968b","badd57","30482f"],
-	["紫蓝",2,75,1,"5650ad","9462ef","362269"],
-	["玫瑰",3,98,2,"df7793","f481af","ba405d"],
-	["金属蓝",3,120,2,"294ab3","2997ef","152c88"],
-	["白金",4,155,3,"97bcd3","daeefa","729bb8"],
-	["蛇纹",2,70,1,"95834c","f6c647","382717"],
-	["马赛克",3,110,2,"629591","de5933","221f27"],
-	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"],
-	["全红",1,55,0,"cd2222","ff351c","ad131b"],
-	["蓝草尾",1,62,1,"1762ab","4aceff","0b2348"],
-	["黄虎纹",2,86,1,"a87924","ffce29","322331"],
-	["樱花粉",2,94,1,"ed9eaf","ffbad8","d8719b"],
-	["黑礼服",3,128,2,"182233","192135","070c18"],
-	["银河",3,146,2,"065388","ff8038","1b1834"],
+const STOCK = preload("res://guppy.gd").COATS + [
 	["红绿灯",1,22,0,"439ec1","dfd8c6","363d42"],
 	["宝莲灯",2,38,1,"4388b3","dfd8c6","363d42"],
 	["绿莲灯",2,35,1,"58a99a","dfd8c6","363d42"],
@@ -124,7 +108,7 @@ var storage
 var med=preload("res://medicine.gd").new()
 const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
-const COMMON=["strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
@@ -451,7 +435,7 @@ func _ready():
 		entry.merge({"female":false})
 	state.merge({"playtime":0.,"vista":0,"views":[0],"cloud_seed":RandomNumberGenerator.new().randf_range(0.,850.)})
 	for i in state.views.size(): state.views[i]=int(state.views[i])
-	state.merge({"finish":0,"finishes":[0]})
+	state.merge({"finish":0,"finishes":[0],"quiet_view":false})
 	for i in state.finishes.size(): state.finishes[i]=int(state.finishes[i])
 	state.merge({"bays":3,"furnishings":[],"layouts":{}})
 	if not state.has("wards"):
@@ -643,10 +627,10 @@ func spawn(i):
 	var fish = Models.make(STOCK[int(state.owned[i].id)][0])
 	fish.palette = family.palette(state.owned[i])
 	fish.female=state.owned[i].female
-	water.add_child(fish)
 	var entry=state.owned[i]
 	fish.set_meta("record",entry)
 	fish.tag_number=int(entry.uid)
+	water.add_child(fish)
 	fish.temperament(int(entry.nature),entry.stride)
 	fish.scale=fish_scale(fish)
 	var slot=i%25

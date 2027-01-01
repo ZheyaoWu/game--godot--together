@@ -12,197 +12,147 @@ float clay_grain(vec2 coord){
 void fragment(){
 	vec2 p=pigment;
 	float x=p.x,y=p.y;
-	float flank=1.-smoothstep(.08,.25,x);
-	vec3 c=COLOR.rgb;
-	if(pattern>=0){
-		float depth=smoothstep(-.125,.05,y);
-		vec3 low=vec3(.64,.56,.41);
-		if(pattern==10 || pattern==14) low*=.36;
-		c=mix(low,mix(c,vec3(.33,.34,.3),.13),depth);
-	}
-	vec3 pearl=vec3(.87,.91,1.);
-	float streak=1.-smoothstep(.004,.016,abs(y-.026+.037*x));
+	vec2 offset=vec2(individual,individual*.43);
+	float mottled=stipple(p*38.+offset);
+	float noise=stipple(p*16.+offset);
+	float grit=clay_grain(p);
+	float zone=smoothstep(-.48,-.36,x)*(1.-smoothstep(.145,.27,x));
+	float flank=1.-smoothstep(.086,.225,x);
+	float spine=smoothstep(.022,.134,y);
+	float breast=1.-smoothstep(-.121,-.007,y);
+	float shoulder=blot(p,vec2(.114,.026),vec2(.147,.093));
+	float rear=1.-smoothstep(-.097,.006,x+.045*(noise-.5)-.19*y);
+	float mid=smoothstep(-.078,.028,y);
+	vec3 pearl=vec3(.63,.58,.463);
+	vec3 silver=mix(vec3(.228,.233,.183),pearl,breast);
+	vec3 dark=vec3(.004,.007,.013);
+	vec3 c=silver;
+	vec3 face=vec3(.12,.56,.67);
+	vec3 angle=vec3(.16,.21,.8);
+	float mirror=.14*zone;
+	float seam=0.;
 	if(pattern==0){
-		float a=length((p-vec2(-.24,.023))*vec2(1.,1.5));
-		float b=length(p-vec2(.018,-.014));
-		c=mix(c,accent,1.-smoothstep(.056,.065,min(a,b)));
-		c=mix(c,ink,1.-smoothstep(.032,.037,length(p-vec2(-.11,.06))));
-	}else if(pattern==1){
-		c=mix(c,vec3(.015,.022,.09),1.-smoothstep(-.11,-.085,x-.35*y));
-	}else if(pattern==2){
-		c=mix(c,accent,streak*flank);
-		c=mix(c,ink,dots(p*vec2(20.,35.),.15)*flank*.45);
-	}else if(pattern==3){
-		c=mix(c,accent,.84*flank*(.5+.5*cos(10.*x+12.*y)));
-		c+=vec3(.17,.08,.4)*streak;
-	}else if(pattern==4){
-		c=mix(c,accent,.66*flank);
-		c=mix(c,ink,flank*(1.-smoothstep(.09,.26,lace(p*21.))));
-	}else if(pattern==5){
-		c+=vec3(.035,.28,.72)*streak+vec3(.08,.18,.31)*smoothstep(.03,.12,y);
-	}else if(pattern==6){
-		c=mix(c,pearl,.49+.23*streak);
-	}else if(pattern==7){
-		c=mix(c,mix(accent,ink,smoothstep(.41,.63,lace(p*38.))),flank);
+		float fire=max(blot(p,vec2(-.298,.026),vec2(.082,.052)),blot(p,vec2(.028,-.014),vec2(.072,.066)));
+		c=mix(c,vec3(.018,.219,.231),flank*(.25+.6*noise));
+		c=mix(c,accent,smoothstep(.18,.87,fire+.35*(mottled-.5)));
+		c=mix(c,dark,max(blot(p,vec2(-.155,.043),vec2(.038,.042)),blot(p,vec2(-.368,.0),vec2(.032,.035))));
+		mirror=.48*zone*(1.-fire)*noise;
+	}else if(pattern==1||pattern==14){
+		float tux=1.-smoothstep(-.026,.024,x-.24*y+.019*mottled+(pattern==14?-.061:.012));
+		c=mix(c,pattern==14?dark:vec3(.009,.014,.04),tux);
+		face=vec3(.26,.65,.83);
+		mirror=(.21*zone+.32*shoulder)*(1.-.86*tux);
+	}else if(pattern==2||pattern==11){
+		float u=clamp((x+.385)*1.94,0.,1.);
+		float wedge=abs(y-.007+.034*u+.014*(noise-.5));
+		float band=(1.-smoothstep(.028*u,.074*u+.005,wedge))*smoothstep(.0,.14,u)*(1.-smoothstep(.81,1.,u));
+		c=mix(c,vec3(.13,.185,.228),flank);
+		c=mix(c,vec3(.004,.013,.056),band);
+		face=pattern==11?vec3(.035,.47,.94):vec3(.284,.71,.53);
+		mirror=(.53*zone+.24*shoulder)*(.32+.68*mid)*(1.-.6*band);
+	}else if(pattern==3||pattern==5){
+		bool violet=pattern==3;
+		float field=1.-smoothstep(-.119,.175,x+.032*noise);
+		c=mix(c,vec3(.092,.209,.212),shoulder*.69);
+		c=mix(c,violet?vec3(.012,.016,.076):vec3(.008,.033,.123),violet?field:1.-smoothstep(.165,.403,x));
+		face=mix(violet?vec3(.063,.14,.91):vec3(.018,.32,.88),vec3(.036,.72,.62),shoulder);
+		angle=mix(violet?vec3(.213,.056,.64):vec3(.017,.68,.94),vec3(.36,.76,.68),shoulder);
+		mirror=(violet?.77:.86)*zone*(.09+.91*mid)+.18*shoulder;
+	}else if(pattern==4||pattern==13){
+		bool rose=pattern==4;
+		c=mix(c,rose?vec3(.508,.055,.086):vec3(.714,.281,.297),flank*(.46+.5*mid));
+		c=mix(c,pearl,breast*.63);
+		face=rose?vec3(.83,.26,.19):vec3(1.,.68,.634);
+		angle=vec3(.57,.41,.82);
+		mirror=zone*(rose?.253:.43);
+	}else if(pattern==6||pattern==9){
+		c=mix(c,vec3(.61,.637,.59),.68);
+		if(pattern==9){
+			c=mix(c,vec3(.48,.219,.177),.64*blot(p,vec2(.054,-.045),vec2(.119,.092)));
+			c=mix(c,vec3(.253,.36,.395),.58*rear);
+		}
+		face=vec3(.984,.867,.61);
+		angle=vec3(.59,.762,.925);
+		mirror=zone*(pattern==9?.166:.65);
+	}else if(pattern==7||pattern==15){
+		bool galaxy=pattern==15;
+		vec2 q=p*(galaxy?vec2(12.,32.):vec2(21.,25.))+offset;
+		float coils=filigree(q+.34*sin(q.yx*1.94));
+		float neck=galaxy?smoothstep(-.168,.034,x):1.-flank;
+		c=mix(vec3(.013,.021,.014),galaxy?vec3(.444,.53,.197):vec3(.724,.44,.069),coils);
+		c=mix(c,galaxy?vec3(.343,.335,.083):silver,neck);
+		if(galaxy)c=mix(c,dark,neck*zone*smoothstep(.69,.85,mottled));
+		face=galaxy?vec3(.391,.886,.383):vec3(.98,.619,.08);
+		angle=vec3(.047,.455,.398);
+		mirror=zone*(.22*coils+.41*neck);
 	}else if(pattern==8){
-		c=mix(vec3(.57,.49,.34),vec3(.035,.16,.19),flank);
-		c+=vec3(.085,.28,.32)*flank*(.28+.72*streak);
-		c=mix(c,ink,.72*smoothstep(.68,.92,sin(38.*x+sin(33.*y)))*flank*(1.-smoothstep(.025,.09,abs(y))));
-	}else if(pattern==9){
-		c=mix(c,vec3(.64,.84,.88),.53);
-		c=mix(c,vec3(.63,.36,.27),.48*(1.-smoothstep(.04,.16,length(p-vec2(.04,-.09)))));
-		c+=vec3(.12,.22,.21)*streak;
+		c=mix(c,vec3(.014,.101,.164),flank*.87);
+		c=mix(c,dark,smoothstep(.52,.78,noise)*flank);
+		c=mix(c,vec3(.827,.12,.027),smoothstep(.58,.81,mottled)*flank*(1.-mid));
+		mirror=zone*(.17+.42*mid*noise);
 	}else if(pattern==10){
-		c=mix(c,accent,.28+.33*streak);
-	}else if(pattern==11){
-		c=mix(c,vec3(.012,.046,.18),flank*.77);
-		c+=vec3(.01,.44,.78)*streak*flank;
+		c=mix(vec3(.51,.012,.006),vec3(.929,.077,.015),.58*breast+.34*noise);
+		face=vec3(1.,.294,.059);
+		angle=vec3(.965,.169,.124);
+		mirror=.112*zone;
 	}else if(pattern==12){
-		c=mix(c,ink,smoothstep(.36,.68,sin(65.*x+sin(28.*y)))*flank);
-	}else if(pattern==13){
-		c=mix(c,pearl,.45+.23*streak);
-	}else if(pattern==14){
-		c=mix(c,ink,flank);
-		c+=vec3(.11,.13,.16)*streak;
-	}else if(pattern==15){
-		c=mix(c,accent,flank*.48*smoothstep(.6,.88,lace(p*23.)));
-		c+=pearl*.38*dots(p*36.,.16)*flank;
+		float bands=cos(59.*x+24.*y+noise*3.+mottled*.85);
+		c=mix(c,mix(vec3(.811,.42,.033),dark,smoothstep(.13,.63,bands)*(.52+.45*mid)),flank);
+		face=vec3(.973,.59,.091);
+		angle=vec3(.55,.69,.072);
+		mirror=zone*.27;
 	}
-	if(pattern>=0){
-		float head=smoothstep(.11,.41,x+.013*sin(y*93.));
-		float silver=pattern==10 ? .06 : (pattern==14 || pattern==3 ? .22 : .68);
-		c=mix(c,vec3(.39,.34,.235)+.07*streak,head*silver);
-		c=mix(c,vec3(.56,.51,.41),.26*smoothstep(.03,.16,-y));
-		c*=1.-.54*smoothstep(.026,.158,y);
-		float pigment_edge=.5+.5*cos(42.*x+2.3*sin(y*44.));
-		if(pattern==2||pattern==11){
-			float wedge=abs(y+.04-.055*x);
-			c=mix(c,ink,.83*flank*(1.-smoothstep(.002,.021+.044*smoothstep(-.39,-.11,x),wedge)));
-			c+=accent*.48*flank*streak;
-		}
-		if(pattern==15||pattern==0||pattern==8){
-			float fleck=dots(18.*p+.26*sin(40.*p.yx),.185);
-			c=mix(c,vec3(.003,.019,.044),fleck*flank*pigment_edge);
-			c+=vec3(.008,.31,.23)*flank*pow(pigment_edge,5.)*smoothstep(.02,.08,y);
-		}
-		if(pattern==10)c=mix(c,vec3(.81,.009,.003),.58);
-		if(pattern==7)c=mix(c,vec3(.01,.03,.014),flank*.65*smoothstep(.61,.84,lace(p*24.)));
-		if(pattern==14||pattern==1)c*=.22+.78*smoothstep(-.118,-.06,x+.011*sin(y*85.));
-		c+=vec3(.12,.17,.19)*streak*(.32+.46*flank);
-	}
-	float socket=length(p-vec2(.34,.052));
-	c*=.45+.55*smoothstep(.039,.071,socket);
-	c*=.82+.18*smoothstep(-.149,-.045,y);
-	ALBEDO=mix(COLOR.rgb,c,intensity);
-	float gill=length((p-vec2(.224,-.008))*vec2(1.,.76));
-	float blush=(1.-smoothstep(.036,.092,gill))*.23;
-	ALBEDO=mix(ALBEDO,vec3(.66,.22,.135),blush);
-	ALBEDO+=vec3(.065,.12,.15)*(1.-smoothstep(.003,.016,abs(gill-.078)))*smoothstep(-.07,.038,y);
-	float lateral=flank*(1.-smoothstep(.075,.16,abs(y)));
-	// Structural colour follows the strain's pattern, never the warm patches.
-	float mask=0.;
-	vec3 face_tint=vec3(.035,.67,.92);
-	vec3 edge_tint=vec3(.09,.11,.96);
-	float cool=smoothstep(.0,.16,c.b-c.r);
-	float bright=smoothstep(.04,.3,max(c.b,max(c.r,c.g)));
-	float saddle=smoothstep(-.08,.055,y)*(1.-smoothstep(.107,.17,y))*flank;
-	float patch=1.-smoothstep(.039,.094,length((p-vec2(.103,.04))*vec2(1.,1.5)));
-	if(pattern==0){
-		mask=(.36*patch+.48*streak*flank+.16*saddle)*cool;
-		face_tint=vec3(.02,.93,.59);
-	}else if(pattern==1 || pattern==14){
-		mask=.31*(streak+patch)*smoothstep(-.1,.01,x);
-	}else if(pattern==2 || pattern==11){
-		mask=.64*streak*flank+.24*patch+.19*saddle*cool;
-	}else if(pattern==3 || pattern==5){
-		face_tint=pattern==3?vec3(.41,.1,.91):vec3(.006,.53,.94);
-		edge_tint=pattern==3?vec3(.028,.33,.97):vec3(.039,.04,.93);
-		mask=bright*(.5*lateral+.32*saddle+.32*streak);
-	}else if(pattern==6 || pattern==9 || pattern==13){
-		face_tint=pattern==13?vec3(1.,.55,.64):vec3(.99,.91,.72);
-		edge_tint=vec3(.42,.75,1.);
-		mask=(.34*lateral+.26*saddle+.3*streak)*(pattern==9?.43:1.);
-	}else if(pattern==7 || pattern==12){
-		face_tint=vec3(.99,.61,.06);
-		edge_tint=vec3(.41,.91,.27);
-		mask=smoothstep(.1,.56,c.r)*(.43*lateral+.23*saddle);
-	}else if(pattern==15){
-		mask=flank*bright*(.24*cool+.65*dots(p*36.,.16));
-	}else if(pattern==8 || pattern==4){
-		mask=.38*cool*(saddle+streak*flank);
-	}
-	float glints=smoothstep(-.47,-.27,x)*(1.-smoothstep(.14,.32,x));
-	ALBEDO=mix(vec3(dot(ALBEDO,vec3(.21,.72,.07))),ALBEDO,1.26);
+	float snout=smoothstep(.175,.372,x);
+	float gill=blot(p,vec2(.244,-.005),vec2(.086,.095));
+	vec3 forehead=mix(vec3(.58,.414,.309),vec3(.167,.158,.117),smoothstep(.016,.107,y));
+	c=mix(c,forehead,snout*(pattern==10?.18:.86));
+	c=mix(c,vec3(.63,.168,.119),gill*(.23+.41*noise));
+	c*=1.-.52*spine;
+	c=mix(c,root_color*(.45+.58*mid),inherited.x*.72*flank);
+	c=mix(silver,c,intensity);
+	c*=.54+.46*smoothstep(.038,.061,length(p-vec2(.34,.052)));
+	c*=.91+.165*mottled+.447*grit;
+	c=mix(c,vec3(.692,.414,.127),.49*blot(p,vec2(.19,-.023),vec2(.056,.077))*noise);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
-	// The arc follows the same staggered surface coordinates as the mesh.
-	// Fade the fine groove and its bevel together below pixel resolution.
-	float resolved=1.-smoothstep(.21,.85,length(fwidth(UV)));
-	float scutes=glints*resolved;
+	float resolved=1.-smoothstep(.2,1.,length(fwidth(UV)));
 	vec2 cell=UV;
-	cell.x+=.5*mod(floor(cell.y),2.);
-	float across=fract(cell.y)-.5;
-	cell.x+=.2-1.32*across*across;
-	float arc=fract(cell.x);
-	float cover=1.-smoothstep(.30,.5,abs(across));
-	float seam=(1.-smoothstep(.012,.105,min(arc,1.-arc)))*cover;
-	float bevel=(1.-smoothstep(.018,.128,abs(arc-.166)))*cover;
-	float grain=grain_id(floor(cell))-.5;
-	float height=(.24*bevel-.15*seam)*scutes;
-	vec3 pu=dFdx(VERTEX);
-	vec3 pv=dFdy(VERTEX);
-	vec3 u=cross(pv,NORMAL);
-	vec3 v=cross(NORMAL,pu);
-	float area=dot(pu,u);
-	vec3 gradient=u*dFdx(height)+v*dFdy(height);
-	NORMAL=normalize(NORMAL-.0028*sign(area)*gradient/max(abs(area),.00000001));
-	ALBEDO=lacquer(max(ALBEDO,vec3(.002)),p,NORMAL,VIEW,y*5.8,0.)*.89;
-	ALBEDO*=1.+scutes*(.17*grain-.34*seam-.12*abs(across)+.13*bevel);
-	ALBEDO+=vec3(.026,.048,.061)*bevel*scutes*(.74+grain);
+	float row=fract(cell.y)-.5;
+	cell.x+=.5*mod(floor(cell.y),2.)+.2-1.32*row*row;
+	float seed=grain_id(floor(cell)+offset);
+	float fold=fract(cell.x);
+	float feather=1.-smoothstep(.25,.5,abs(row));
+	seam=exp(-min(fold,1.-fold)*16.)*feather;
+	float lip=exp(-abs(fold-.178)*8.)*feather;
+	c*=1.+zone*resolved*(.39*(seed-.5)-.55*seam+.205*lip);
+	// Short overlapping fin rays visible through the thinning caudal socket.
+	float socket=1.-smoothstep(-.528,-.407,x);
+	float axis=atan(y-.022,max(.034,-x-.363));
+	float strands=.5+.5*cos(axis*47.+.41*sin(102.*x));
+	vec3 joint=mix(root_color,accent,.14+.4*strands);
+	if(pattern==3||pattern==5)joint=mix(vec3(.009,.024,.103),vec3(.047,.34,.637),strands);
+	if(pattern==1||pattern==14)joint=dark;
+	c=mix(c,joint,socket*(.36+.32*strands)*intensity);
 	if(adult_dam){
-		vec2 mark=(p-vec2(-.164,-.086))/mix(vec2(.051,.034),vec2(.088,.058),gravid);
-		float patch_edge=length(mark)+.11*sin(119.*p.y)+.1*cos(144.*p.x);
-		ALBEDO=mix(ALBEDO,vec3(.046,.016,.018),(.44+.48*gravid)*(1.-smoothstep(.58,1.25,patch_edge)));
+		vec2 mark=(p-vec2(-.109,-.096))/mix(vec2(.056,.041),vec2(.083,.062),gravid);
+		c=mix(c,vec3(.028,.014,.012),(.55+.41*gravid)*(1.-smoothstep(.46,1.26,length(mark)+.21*mottled)));
 	}
-	EMISSION=pearl_flash(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,mask*intensity*1.12,glints*bright*(pattern==10?.1:.37));
-	if(pattern>=0){
-		float zone=glints*bright;
-		float veil=mask*.47;
-		float points=.24*zone;
-		if(pattern==0){ veil*=cool; points*=cool; }
-		if(pattern==1||pattern==14){
-			float shoulder=smoothstep(-.05,.13,x);
-			veil*=shoulder; points*=shoulder;
-			if(pattern==14) face_tint=vec3(.51,.68,.91);
-		}
-		if(pattern==2||pattern==11){
-			veil+=.15*saddle*cool;
-			edge_tint=pattern==2?vec3(.23,.82,.46):vec3(.17,.09,.97);
-		}
-		if(pattern==3||pattern==5){ veil+=.18*saddle; points*=1.54; }
-		if(pattern==4||pattern==8){
-			face_tint=pattern==4?vec3(1.,.42,.58):vec3(.17,.84,.73);
-			edge_tint=pattern==4?vec3(.63,.31,.81):vec3(.12,.32,.84);
-			veil+=.11*zone; points*=.5+.68*cool;
-		}
-		if(pattern==6) veil+=.17*lateral;
-		if(pattern==7||pattern==12) points*=smoothstep(.08,.38,c.r);
-		if(pattern==9) points*=.36;
-		if(pattern==10){
-			face_tint=vec3(1.,.22,.045); edge_tint=vec3(1.,.39,.13);
-			veil=.052*saddle; points*=.32;
-		}
-		if(pattern==13) edge_tint=vec3(.85,.39,.66);
-		if(pattern==15){ points=zone*(.27+.79*cool); veil+=.16*saddle*cool; }
-		EMISSION*=.78;
-		EMISSION+=scale_satin(p,NORMAL,VIEW,VERTEX,VIEW_MATRIX,face_tint,edge_tint,veil,points,1.)*intensity;
-		float bridge=1.-smoothstep(-.52,-.398,x);
-		ALBEDO=mix(ALBEDO,caudal(p),bridge);
-		ALBEDO/=1.+.32*ALBEDO;
-		NORMAL=normalize(mix(NORMAL,VIEW,.81*bridge));
-		EMISSION*=1.-bridge;
-	}
-	float tooth=clay_grain(p.xy); ALBEDO*=1.+.105*tooth; ROUGHNESS=.59-scutes*(.16*bevel+.095*grain);
-	SPECULAR=.22+.18*scutes;
-	vec3 source_dir=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
-	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,normalize(source_dir+vec3(.00001)),key_rgb*key_light.w*radiance,true,vec2(0.),vec2(34.,48.),16.);
+	ALBEDO=pattern<0?COLOR.rgb:c;
+	ROUGHNESS=.563-.062*mottled-.124*lip*zone;
+	SPECULAR=.196;
+	vec3 src=(VIEW_MATRIX*vec4(key_light.xyz,distant_key?0.:1.)).xyz-(distant_key?vec3(0.):VERTEX);
+	vec3 lamp=normalize(src+vec3(.00001));
+	float gain=key_light.w*radiance/(1.+(distant_key?0.:.021*dot(src,src)));
+	vec3 h=normalize(lamp+VIEW+vec3(.00001));
+	float alignment=clamp(dot(h,NORMAL),0.,1.);
+	float flake=pow(alignment,29.)*(.26+2.11*lip+2.57*seed*seed);
+	float shift=smoothstep(.02,.53,1.-dot(VIEW,NORMAL)+.28*(1.-alignment)+.24*(seed-.5));
+	vec3 hue=mix(mix(face,angle,shift),root_color,inherited.x*.58);
+	float fires=mix(.56,.17+seed*.98+.63*lip, resolved);
+	vec3 iridescence=hue*(.32+.73*pow(alignment,6.))*fires+mix(hue,vec3(.89,.967,1.),.46)*flake;
+	float cheek=1.69*(.55*gill+.28*snout)*smoothstep(.24,.76,mottled)*(pattern==10?.22:1.);
+	vec3 shine=iridescence*mirror*intensity+vec3(.59,.837,.795)*cheek;
+	shine+=hue*socket*strands*.28*intensity;
+	EMISSION=key_rgb*gain*shine*smoothstep(-.35,.59,dot(lamp,NORMAL));
+	EMISSION/=1.+.49*EMISSION;
+	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,lamp,key_rgb*gain,true,vec2(0.),vec2(25.,32.),16.);
 }

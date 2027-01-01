@@ -4,6 +4,8 @@ var nav=preload("res://room_drawer.gd").new()
 var surf=AudioStreamPlayer.new()
 var walker=preload("res://walker.gd").new()
 var feet=Vector3.ZERO
+var suite
+var folio
 var meter=preload("res://power_panel.gd").new()
 var climate=preload("res://console.gd").new()
 var bars={}
@@ -147,6 +149,7 @@ func park():
 var garden_job
 var view_job
 var coast_job
+var drapes=preload("res://drapery.gd").new()
 var window_view
 
 # Compute the footprint from the save. No live room nodes are needed for these jobs.
@@ -166,6 +169,7 @@ func prepare(s):
 	extent+=extra.x
 	taller+=extra.y
 	deeper+=extra.z
+	if int(shop.state.finish)==4: suite=preload("res://loft.gd").new().layout(extent+11.,back_z())
 	annex.shore=preload("res://headland.gd").new()
 
 # Offline hatching can add a column even with no change to the pool capacity.
@@ -216,7 +220,7 @@ func _ready():
 			surf.stream.loop=true
 			surf.volume_db=-65.
 			surf.play()
-	sky_time={"climates":shop.state.climates,"tier":shop.state.tier,"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
+	sky_time={"finish":int(shop.state.finish),"climates":shop.state.climates,"tier":shop.state.tier,"playtime":shop.state.playtime,"devices":shop.state.devices,"vista":shop.state.vista,"cloud_seed":shop.state.cloud_seed,"rain_end":shop.state.rain_end}
 	var x=4.
 	for tier in shop.state.order:
 		var dims=shop.gear.SIZE[tier].split("×")
@@ -311,6 +315,11 @@ func _ready():
 	meter.setup(self)
 	if curtain: curtain.advance("点亮房间",.91)
 	while not salon.decorated: await get_tree().process_frame
+	if suite:
+		folio=preload("res://fish_folio.gd").new()
+		add_child(folio)
+		shell.append(folio)
+		folio.install(self)
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
@@ -396,7 +405,12 @@ func build_room():
 	var mid=extent*.5
 	var w=extent+22
 	var boards=block(Vector3(mid,-5.17,4.+deeper*.5),Vector3(w,.15,24.+deeper),"ba8558")
-	receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
+	if int(shop.state.finish)>=5:
+		var mat=preload("res://mineral.gd").apply(boards,int(shop.state.finish)-5)
+		mat.set_shader_parameter("pavement",true)
+		receivers.append(boards)
+	else:
+		receivers.append(preload("res://floor_finish.gd").finish(boards,.91,"a47859"))
 	# Keep the angled rear wall visible from above while placing furniture.
 	if corner>0.:
 		var height=16.1+taller
@@ -404,7 +418,9 @@ func build_room():
 		cut.rotation.y=PI*.25
 	var start_shell=get_child_count()
 	var ceiling=11.+taller
-	if int(shop.state.finish)==2:
+	if int(shop.state.finish)==4:
+		preload("res://loft.gd").roof(self,ceiling)
+	elif int(shop.state.finish)==2:
 		# Glazed lantern over the planted gallery, beyond the upper suite.
 		for piece in [Vector4(-11.,-8.,17.,back_z()),Vector4(35.,-8.,extent+11.,back_z()),Vector4(17.,-8.,35.,16.),Vector4(17.,38.,35.,back_z())]:
 			block(Vector3((piece.x+piece.z)*.5,ceiling,(piece.y+piece.w)*.5),Vector3(piece.z-piece.x,.25,piece.w-piece.y),"f1e8cf")
@@ -433,6 +449,7 @@ func build_room():
 		plant.position=Vector3(i,-5.08,-5.9)
 		preload("res://sill.gd").clear_walls(plant,extent,back_z(),.92)
 	windows(mid,w)
+	drapes.install(self,mid,w)
 	shell=get_children().slice(start_shell)
 
 func windows(mid,w):
@@ -578,14 +595,14 @@ func overview(capture=true):
 	cam.position=Vector3(target.x,5.5,minf(14.8+deeper,target.z+15.+shop.gear.LENGTH[focus]*.066))
 	feet=cam.position
 	feet.y=-5.08+1.55*walker.scale.x
-	if editor.obstructs(feet,true):
+	if editor.obstructs(feet,true) or (suite and (suite.on_run(feet) or not suite.allowed(feet))):
 		var best=INF
 		for z in range(-6,floori(back_z())):
 			for x in range(-9,int(extent)+10):
 				var spot=Vector3(x,feet.y,z)
 				var score=spot.distance_squared_to(cam.position)+absf(x-target.x)*2.
 				if z<target.z+6.: score+=400.
-				if score<best and not editor.obstructs(spot,true):
+				if score<best and not editor.obstructs(spot,true) and (not suite or (not suite.on_run(spot) and suite.allowed(spot))):
 					best=score
 					feet=spot
 	cam.position=feet
@@ -601,16 +618,18 @@ func toggle():
 
 func frame():
 	cam.position=origin+Vector3(sin(yaw)*cos(tilt),sin(tilt),cos(yaw)*cos(tilt))*radius
-	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-6.5),Vector3(extent+9.6,9.9+taller,back_z()-.7))
+	cam.position=cam.position.clamp(Vector3(-9.6,-3.,-5.97),Vector3(extent+9.6,9.9+taller,back_z()-.7))
 	cam.look_at(origin)
 
 func floor_at(p):
+	if suite and suite.on_run(p): return "stairs"
+	if suite and p.y>15. and p.x> -11.: return "oak"
 	if p.x< -11.:
 		if annex.shore.sea and p.z>30.: return annex.shore.ground(p)
 		return "deck"
 	if p.z>back_z(): return "rock"
 	if editor.data.has("Rug") and editor.point("Rug").distance_squared_to(Vector2(p.x,p.z))<25.: return "rug"
-	return "oak"
+	return "rock" if int(shop.state.finish)>=5 else "oak"
 
 func move_player(v,fast,dt):
 	var start=feet
@@ -621,17 +640,20 @@ func move_player(v,fast,dt):
 			# Limit vertical speed without slowing a sidestep across a landing.
 			var limit=(9.1 if fast else 5.62)*dt
 			motion*=minf(1.,limit/maxf(.00001,absf(motion.z)))
+	if suite and suite.on_run(feet):
+		var limit=(12.1 if fast else 7.8)*dt
+		motion.z=clampf(motion.z,-limit,limit)
 	for axis in [0,2]:
 		var p=feet
 		p[axis]+=motion[axis]
 		if annex.can_walk(p): feet=p
 		else: walker.velocity[axis]=0.
-	feet.y=5.46
+	feet.y=suite.height(feet)+10.54 if suite and feet.x> -11. else 5.46
 	if annex.shore.sea and feet.x< -11. and feet.z>=29.2:
 		feet.y=annex.shore.floor_height(feet)+10.54
 	start.y=feet.y
 	walker.ground=floor_at(feet)
-	walker.flight=annex.shore if walker.ground=="stairs" else null
+	walker.flight=(suite if suite and suite.on_run(feet) else annex.shore) if walker.ground=="stairs" else null
 	var height=walker.pose(dt,feet,cam.rotation.y,feet-start,false,fast)
 	cam.position=feet+Vector3.UP*height+cam.basis.x*walker.sway
 
@@ -644,6 +666,7 @@ func _process(dt):
 	hud_time-=dt
 	if hud_time<=0.: direction_buttons()
 	annex.tick(dt,feet)
+	if folio: folio.tick(dt,not orbit and not editor.visible and feet.y>17. and feet.x>suite.left+21. and feet.z>suite.edge-11.)
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
 	var wind=smoothstep(0.,1.36,hinge.rotation.x)
 	if coast: coast.breeze(wind)
@@ -651,6 +674,7 @@ func _process(dt):
 		var outside=1.-smoothstep(-15.,-8.,cam.position.x)
 		var air=maxf(wind*(1.-smoothstep(-7.,13.,cam.position.z)),annex.slide*(1.-smoothstep(-11.,4.,cam.position.x)))
 		var volume=lerpf(lerpf(-46.,-29.,air),-22.,outside)
+		volume-=drapes.cover*(1.-outside)*13.
 		surf.volume_db=lerpf(surf.volume_db,volume,1.-exp(-dt*2.6))
 	for plant in window_plants:
 		preload("res://sill.gd").breeze(plant,wind)
@@ -669,8 +693,13 @@ func _process(dt):
 	climate.tick()
 	meter.tick()
 	var weather=get_parent().illuminate(sky_time,true)
-	if salon.skylight: salon.skylight.light_energy=.41+weather.y*5.7
-	if coast: coast.tide(weather.x,weather.y,weather.z,weather.w)
+	drapes.advance(dt,weather.y)
+	if coast:
+		coast.tide(weather.x,weather.y,weather.z,weather.w)
+		if int(shop.state.vista)==3 and drapes.cover>0.:
+			coast.flecks.set_shader_parameter("sun",weather.y*(1.-weather.w*.89)*(1.-drapes.cover))
+			get_parent().beams.visible=get_parent().beams.visible and drapes.cover<.998
+			get_parent().beams.material.set_shader_parameter("intensity",weather.y*(1.-weather.w*.88)*(1.-drapes.cover))
 	annex.court.sunlight(weather.y)
 	for tier in bars:
 		var data=tanks[tier].display_data
@@ -738,7 +767,7 @@ func _input(e):
 			if not orbit: follow(true,true)
 			get_viewport().set_input_as_handled()
 			return
-		if (not orbit or e.keycode==KEY_G) and nav.shortcut(e):
+		if (not orbit or e.keycode in [KEY_G,nav.keys[9]]) and nav.shortcut(e):
 			get_viewport().set_input_as_handled()
 			return
 	if nav.menu.visible: return
@@ -800,6 +829,9 @@ func _unhandled_input(e):
 		var near=INF
 		var hit=-1
 		var ray=cam.project_ray_normal(e.position)
+		if folio and not orbit and feet.y>18. and feet.x>suite.left+31. and e.double_click and folio.turn(cam.position,ray):
+			get_viewport().set_input_as_handled()
+			return
 		for k in tanks:
 			var half=tanks[k].scale*Vector3(4.2,1.95,1.5)
 			var pt=AABB(centers[k]-half,2.*half).intersects_ray(centers[k]+editor.fixtures[k].basis.inverse()*(cam.position-centers[k]),editor.fixtures[k].basis.inverse()*ray)

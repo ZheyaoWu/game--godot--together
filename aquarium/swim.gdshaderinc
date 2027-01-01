@@ -3,26 +3,29 @@ uniform int pattern=-1;
 uniform vec3 ink;
 uniform vec3 accent;
 uniform vec3 root_color;
-vec3 caudal(vec2 q){
-	float v=q.y-.025;
-	float angle=atan(v,max(.031,-q.x-.372));
-	float rays=.5+.5*cos(angle*32.+sin(q.x*37.));
-	vec3 tint=mix(root_color,accent,.25+.32*rays);
-	if(pattern==1||pattern==14||pattern==11) tint*=.24;
-	if(pattern==8||pattern==15) tint=mix(tint,vec3(.009,.135,.22),.74);
-	return tint*(.66+.28*rays);
-}
 uniform float intensity=1.;
 varying vec2 pigment;
 float grain_id(vec2 p){
 	return fract(sin(dot(p,vec2(75.31,19.57)))*1245.2);
 }
-float dots(vec2 p,float radius){
-	float h=grain_id(floor(p));
-	return 1.-smoothstep(radius*.44+h*.1,radius+h*.08,length(fract(p)-.5+.21*(h-.5)));
+uniform vec3 inherited=vec3(0.);
+uniform float individual=0.;
+float stipple(vec2 p){
+	vec2 cell=floor(p);
+	vec2 t=fract(p);
+	t=t*t*(3.-2.*t);
+	return mix(mix(grain_id(cell),grain_id(cell+vec2(1,0)),t.x),
+		mix(grain_id(cell+vec2(0,1)),grain_id(cell+1.),t.x),t.y);
 }
-float lace(vec2 p){
-	return abs(sin(p.x*2.+sin(p.y*3.))+cos(p.y*2.+sin(p.x*2.2)));
+// Each cell deforms in fish space and stays on the same scale during motion.
+float filigree(vec2 p){
+	vec2 q=p+.55*vec2(stipple(p*1.48),stipple(p*1.71-21.));
+	float field=stipple(q)+.23*stipple(q*2.4);
+	float w=clamp(.14*length(fwidth(p)),.02,.22);
+	return 1.-smoothstep(.082-w,.082+w,abs(field-.622));
+}
+float blot(vec2 p,vec2 center,vec2 size){
+	return 1.-smoothstep(.59,1.09,length((p-center)/size));
 }
 uniform float gravid=0.;
 uniform float phase;

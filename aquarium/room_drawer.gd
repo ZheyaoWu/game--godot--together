@@ -1,7 +1,7 @@
 extends "res://pond_bar.gd"
 
 const Prefs=preload("res://preferences.gd")
-const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_R,KEY_C,KEY_M,KEY_F10,KEY_B,KEY_H]
+const KEYS=[KEY_F,KEY_G,KEY_J,KEY_N,KEY_L,KEY_R,KEY_C,KEY_M,KEY_F10,KEY_V,KEY_B,KEY_H]
 var keys=[]
 var keys_used=[]
 var key_labels=[]
@@ -36,12 +36,13 @@ func make_page():
 	var power=["power","用电账单",room.meter.tab]
 	var paint=["brush","装潢",room.salon.open]
 	var window=["window","管理鱼池" if context==1 else ("关窗" if room.opened else "开窗"),room.toggle_window]
+	var drape=["drape","开帘" if room.shop.state.quiet_view else "静赏合帘",room.drapes.toggle]
 	var settings=["gear","设置",get_node("/root/Preferences").toggle]
 	var tanks=["选缸观赏"]
 	for tier in shop.state.order:
 		tanks.append(["fish","%d cm"%shop.gear.LENGTH[tier],room.look.bind(tier)])
-	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings],["选择鱼缸",expand])
-	var primary=[{0:tank[1],1:yard[1]},{5:window[1],1:yard[1]},{2:ward[1],0:tank[1]},{3:fry[1],0:tank[1]}]
+	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",drape,["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings,drape],["选择鱼缸",expand])
+	var primary=[{0:tank[1],9:drape[1]},{5:window[1],1:yard[1]},{2:ward[1],0:tank[1]},{3:fry[1],0:tank[1]}]
 	caption_actions(primary[context])
 	install_keys()
 
@@ -78,7 +79,7 @@ func _process(dt):
 	window_fade=move_toward(window_fade,1. if nearby and not hint_off else 0.,dt*3.)
 	near_window.visible=window_fade>0.
 	if near_window.visible:
-		near_window.text=("R   关窗" if room.opened else "R   开窗")+"     ·     "+OS.get_keycode_string(hint_key)+"   隐藏提示"
+		near_window.text=OS.get_keycode_string(keys[5])+("   关窗" if room.opened else "   开窗")+"   ·   "+OS.get_keycode_string(keys[9])+("   开帘" if room.shop.state.quiet_view else "   静赏合帘")+"     ·     "+OS.get_keycode_string(hint_key)+"   隐藏提示"
 		near_window.modulate.a=window_fade*(.76+.24*cos(Time.get_ticks_msec()*.0029))
 	ticker-=dt
 	if ticker<=0.:

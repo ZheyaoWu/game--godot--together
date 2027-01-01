@@ -100,6 +100,7 @@ func render():
 	fish.position=Vector3.ZERO
 	fish.scale=Vector3.ONE*(.86 if "kind" in fish else 1.04)
 	fish.courting=true
+	if palette[0]=="紫蓝" and not female: cam.size=1.47
 	if fish.has_method("filament"):
 		cam.size=2.39 if fish.kind==33 else (1.92 if fish.kind<34 else 1.32)
 		cam.position.x=-.15

@@ -7,8 +7,11 @@ const INKS=[
 	["876750","715143","e1d5c2","859687","deb273","59764b"],
 	["d4aa7c","9c6945","fff0d4","d5d6b9","c49756","6c904c"],
 	["936447","64452c","d4d7bd","275846","d29b5e","33774e"],
-	["665043","422d26","c3afa0","595856","cb9960","42644a"]]
-const DESC=["长窗观鱼台 · 窗边茶座","拱廊会客厅 · 云朵双圆几","挑高花房 · 斜向缸台","书房长廊 · 围合屏风"]
+	["665043","422d26","c3afa0","595856","cb9960","42644a"],
+	["9a7355","53352c","d8c1a5","35404b","d7a155","50755b"],
+	["1c3451","75452b","ceb89e","223140","c89255","365448"],
+	["1e1d20","342823","e6decc","153e31","cba66a","204337"]]
+const DESC=["长窗观鱼台 · 窗边茶座","拱廊会客厅 · 云朵双圆几","挑高花房 · 斜向缸台","书房长廊 · 围合屏风","复式书房 · 星河螺旋吊灯","蓝金石厅 · 对坐沙龙","墨玉花吧 · 弧光穹顶"]
 var costs=[]
 var confirm
 var prompt
@@ -26,6 +29,9 @@ var zone
 var design=Node3D.new()
 var timber=[]
 var walls=[]
+var main_light
+var base_energy=0.
+var diffuser
 var skylight
 var prior=false
 var selected=-1
@@ -37,7 +43,7 @@ func setup(host):
 	shop=room.shop
 	room.shell.append(design)
 	for part in room.receivers:
-		if part.material_override is ShaderMaterial:
+		if part.material_override is ShaderMaterial and part.material_override.shader!=preload("res://mineral.gdshader"):
 			timber.append([part.material_override,part.material_override.get_shader_parameter("honey"),part.material_override.shader==preload("res://joinery.gdshader")])
 	for node in [room.annex,room.annex.brood]:
 		for part in node.get_children():
@@ -61,25 +67,25 @@ func setup(host):
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scrim.color=Color("09252680")
 	var box=Panel.new()
-	shop.put(panel,box,0,0,828,522)
+	shop.put(panel,box,0,0,828,612)
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	box.add_theme_stylebox_override("panel",shop.style("fff7e7","bb9966",21))
 	credit=shop.caption(shop.put(box,Label.new(),22,13,653,42),"",21)
 	credit.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	shop.btn(shop.put(box,Button.new(),696,14,109,41),"完成",close)
-	for i in 4:
-		var b=shop.put(box,Panel.new(),20,68+i*92,788,83)
+	for i in NAMES.size():
+		var b=shop.put(box,Panel.new(),20,60+i*68,788,65)
 		cards.append(b)
 		for j in 4:
-			var chip=shop.put(b,Panel.new(),14+18*j,17,15,49)
+			var chip=shop.put(b,Panel.new(),14+18*j,8,15,49)
 			chip.add_theme_stylebox_override("panel",shop.style(INKS[i][j],INKS[i][j],5))
-		shop.caption(shop.put(b,Label.new(),91,6,118,38),NAMES[i],21)
-		shop.caption(shop.put(b,Label.new(),209,6,260,38),DESC[i],16)
-		costs.append(shop.caption(shop.put(b,Label.new(),96,41,483,32),"",15,"78532d"))
+		shop.caption(shop.put(b,Label.new(),91,1,118,38),NAMES[i],21)
+		shop.caption(shop.put(b,Label.new(),209,1,260,38),DESC[i],16)
+		costs.append(shop.caption(shop.put(b,Label.new(),96,31,483,32),"",15,"78532d"))
 		costs[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		buttons.append(shop.btn(shop.put(b,Button.new(),581,16,189,51),"",choose.bind(i)))
-	shop.caption(shop.put(box,Label.new(),18,439,562,61),"按景观和风格分别保存布置，同款家具自动抵扣。\n切换只重新摆放已有鱼缸，缸内造景和鱼只保留。",16)
-	reset_button=shop.btn(shop.put(box,Button.new(),601,445,203,48),"还原当前风格",ask_reset)
+		buttons.append(shop.btn(shop.put(b,Button.new(),581,7,189,51),"",choose.bind(i)))
+	shop.caption(shop.put(box,Label.new(),18,540,562,61),"按景观和风格分别保存布置，同款家具自动抵扣。\n切换只重新摆放已有鱼缸，缸内造景和鱼只保留。",16)
+	reset_button=shop.btn(shop.put(box,Button.new(),601,549,203,48),"还原当前风格",ask_reset)
 	confirm=ColorRect.new()
 	box.add_child(confirm)
 	confirm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -125,7 +131,7 @@ func restore():
 func update():
 	var s=shop.state
 	credit.text="居所装潢     /     %d 金币"%s.coins
-	for i in 4:
+	for i in NAMES.size():
 		var installed=int(s.finish)==i
 		var owned=i in s.finishes
 		var extra=Plan.extra_cost(s,i,room.editor.ITEMS)
@@ -189,7 +195,7 @@ func apply(i):
 	for piece in design.get_children(): piece.queue_free()
 	for item in timber:
 		var tint=item[1]
-		if item[2]: item[0].set_shader_parameter("cut",[1,2,3,1][i])
+		if item[2]: item[0].set_shader_parameter("cut",[1,2,3,1,3,2,1][i])
 		tint=Color(palette[0 if item[2] else 1]).lerp(tint,.16 if i or item[2] else .48)
 		item[0].set_shader_parameter("honey",tint)
 	for item in walls: item[0].set_shader_parameter("wash",Color(palette[2] if i!=3 else "51463f"))
@@ -213,7 +219,7 @@ func decorate(a,h,extent,rear,taller):
 	start(Vector3.ZERO)
 	var back=rear-.17
 	var top=10.81+taller
-	preload("res://cornice.gd").new().dress(self,Vector3(extent*.5,top,(rear-8.)*.5),extent+22.,rear+8.)
+	preload("res://cornice.gd").new().dress(self,Vector3(extent*.5,top,(rear-8.)*.5),extent+22.,rear+8.,true)
 	for side in [-1.,1.]:
 		var edge=-10.88 if side<0 else x-.12
 		var span=absf(edge-a.opening)-10.1
@@ -258,10 +264,9 @@ func decorate(a,h,extent,rear,taller):
 					box(Vector3(center,-4.76,back-.053),Vector3(width,.37,.124),palette[1])
 			medallion(furniture+Vector3(0,1.25,-.33),3.17,(side<0.)!=(i==1 or i==3))
 			console(furniture,w)
-			if i==2:
-				for j in 7: vine(p+Vector3(-w*.44+j*w*.14,height*.5-.48,-.44),j)
-	pendants(Vector3(x-6.,top,rear-8.),3)
-	preload("res://salon_bays.gd").dress(self,x,top,rear)
+
+	preload("res://atelier.gd").new().light(self,top)
+	preload("res://salon_bays.gd").dress(self,x,top,rear,a.opening)
 	dress_lounge(x,top,back)
 	bake()
 
@@ -303,6 +308,11 @@ func bake():
 				mesh.rings=1
 			6:
 				mesh=folded_linen()
+			9:
+				mesh=CylinderMesh.new()
+				mesh.height=1.
+				mesh.radial_segments=16
+				mesh.rings=1
 			8:
 				mesh=foliage_mesh()
 			7:
@@ -316,7 +326,7 @@ func bake():
 		var mat=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
 		mat.roughness=.61
-		if key==4:
+		if key in [4,9]:
 			mat.roughness=.32
 			mat.metallic=.68
 		if key>=10:
@@ -324,7 +334,9 @@ func bake():
 			opal.shader=preload("res://opal.gdshader")
 			if mesh is ArrayMesh: mesh.surface_set_material(0,opal)
 			else: mesh.material=opal
-		if key>=20:
+		if key in [19,11,13] and diffuser and zone.position==Vector3.ZERO:
+			mesh.material=diffuser
+		elif key>=20:
 			var relief=ShaderMaterial.new()
 			relief.shader=preload("res://plaster.gdshader")
 			mesh.material=relief
@@ -440,10 +452,8 @@ func wing(w,h,d,nursery):
 		if nursery and j:
 			for i in ceili(w/.52):
 				box(Vector3(.24+i*.52,1.91,z),Vector3(.28,3.8,.21),trim)
-			for k in ceili(w/7.9):
-				vine(Vector3((k+.24)*w/ceili(w/7.9),h-2.4,z-.42),k+5)
-			box(Vector3(w*.5,h-2.32,z-.34),Vector3(w,.36,1.05),accent)
-			box(Vector3(w*.5,h-2.54,z-.81),Vector3(w,.08,.12),"ffe7bd",true)
+			var bay=minf(7.2,w*.26)
+			preload("res://living_wall.gd").new().build(self,Vector3(.51+bay*.5,0,z-.42),PI,bay,13.17,true)
 			continue
 		for i in ceili(w/.49):
 			if i%16>=5: continue
@@ -451,32 +461,12 @@ func wing(w,h,d,nursery):
 		for y in [.41,h-.77]:
 			box(Vector3(w*.5,y,z),Vector3(w,.62,.38),trim)
 			box(Vector3(w*.5,y-.27,z),Vector3(w,.041,.42),"ffdf9f",true)
-		var inward=-1. if j else 1.
-		for i in int(w/7.):
-			var x=3.4+7.*i
-			var anchor=Vector3(x,h-1.46,z+inward*.48)
-			box(anchor,Vector3(6.95,.27,.87),accent)
-			for k in 4: vine(anchor+Vector3(1.77*k-2.62,0,inward*.44),i*4+k)
 	if nursery:
 		pendants(Vector3(4.5,h-.15,-3.5),3)
 	else:
+		preload("res://living_wall.gd").new().build(self,Vector3(w-.24,0,12.1),-PI*.5,18.4,14.38)
 		for side in [-1.,1.]:
-			var x=w*.5+side*(w*.5-.32)
-			for j in 5:
-				if side<0.: continue
-				var p=Vector3(x,7.46,3.9+j*4.44)
-				box(p,Vector3(.16,12.9,4.31),accent)
-				box(p+Vector3(0,.0,-2.),Vector3(.41,12.9,.12),brass)
-				box(p+Vector3(-.11*side,1.,.0),Vector3(.19,7.8,.136),"fff1c2",true)
-				vine(p+Vector3(-side*.42,6.16,.8),j+4)
-			pendants(Vector3(x-side*4.6,h-.15,17.),3)
-			for i in 4:
-				var pot=Vector3(x-side*2.12,1.,4.+i*5.)
-				piece(2,pot,Vector3(1.84,2.,1.84),palette[2])
-				for k in 21:
-					var angle=2.4*k
-					var tip=Vector3(cos(angle),0,sin(angle))*(.43+.39*sin(k))
-					piece(8,pot+tip+Vector3.UP*(1.94+.4*cos(k)),Vector3(.42,2.41,.112),[palette[5],"7eab46","347855"][k%3],Vector3(.35,angle,.52+.34*cos(k)))
+			pendants(Vector3(w*.5+side*(w*.5-4.92),h-.15,17.),3)
 	var glow=OmniLight3D.new()
 	zone.add_child(glow)
 	glow.position=Vector3(w*.5,h-3.,z0+d*.62)
@@ -542,7 +532,7 @@ func dress_lounge(x,top,back):
 	var mid=(x-11.)*.5
 	var span=x+11.
 	for side in [-1.,1.]:
-		if side<0.: continue
+		if side<0. or index==4: continue
 		var edge=x-.22
 		# Paired arched wall panels with cap mouldings and opal sconces.
 		var count=maxi(2,roundi((back-16.)/10.))
@@ -558,7 +548,9 @@ func dress_lounge(x,top,back):
 					box(Vector3(edge-.13,(top-5.)*.5,z+offset*step),Vector3(.21,top+5.,.175),palette[1])
 			for y in [-4.66,-.27,.03]:
 				box(Vector3(edge,y,z),Vector3(.28,.19,step),(palette[1] if index==3 else palette[2]) if y<0 else palette[4])
-			if j%2==0:
+			if index==2 and j==1:
+				preload("res://living_wall.gd").new().build(self,Vector3(edge-.34,-5.08,z),-PI*.5,step-.61,14.7,true)
+			elif j%2==0:
 				var p=Vector3(edge-side*.38,6.38,z)
 				piece(4,p+Vector3(side*.18,0,0),Vector3(.14,4.38,.49),palette[1])
 				for s in [-1.,1.]:

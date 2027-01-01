@@ -48,7 +48,6 @@ func tree(base,axis,h,r,hue):
 		var angle=h+j*2.4
 		var p=base+axis*(start+j*1.83)
 		var length=rng.randf_range(1.55,3.44)
-		if absf(p.x+length*cos(angle)-3.*sin(.18*p.z))<1.85: length*=.55
 		bough(p,angle,length,r*.24,hue)
 	# Pockets of epiphytic ferns on one face of the trunk.
 	var t=rng.randf_range(.21,2.93)
@@ -58,43 +57,26 @@ func tree(base,axis,h,r,hue):
 		spray(p,rng.randf_range(.42,.83),rng.randf_range(.53,.97),.52)
 
 func undergrowth(p):
-	if absf(p.x-3.*sin(.18*p.z))<1.93: return
 	if absf(p.x)>34.: return
 	for j in 3:
 		var t=j*2.4+p.x
 		var q=p+Vector3(.48*cos(t),-.74+j*.19,.48*sin(t))
 		spray(q,rng.randf_range(1.04,1.88),rng.randf_range(.14,.72),rng.randf_range(-.46,.46))
 
-func trail():
+func moss_beds():
 	var rocks=preload("res://stone_batch.gd").new()
-	var z=-9.7
-	# Follow the path tangent. Some wider steps split into two smaller flags.
-	while z> -54.:
-		var x=3.*sin(.18*z)
-		var yaw=atan(.54*cos(.18*z))
-		var across=Vector3(cos(yaw),0,-sin(yaw))
-		var center=Vector3(x,FLOOR,z)+across*rng.randf_range(-.22,.22)
-		var split=rng.randf()<.33
-		var length=rng.randf_range(.8,1.28)
-		for side in ([-1.,1.] if split else [0.]):
-			var pt=center+across*side*.45
-			var size=Vector3((.92 if split else 1.78)*rng.randf_range(.88,1.13),rng.randf_range(.19,.27),length)
-			var color=["89846f","817b70","988e77","908774","78796b"][rng.randi_range(0,4)]
-			rocks.add(pt,size,yaw+rng.randf_range(-.15,.15),color,.16)
-		for side in [-1.,1.]:
-			var edge=center+across*side*rng.randf_range(1.39,2.18)
-			if rng.randf()<.32:
-				rocks.add(edge,Vector3(.99,.74,1.31)*rng.randf_range(.59,1.26),yaw,"565d49")
-			for k in rng.randi_range(2,6):
-				var q=edge+Vector3(rng.randf_range(-.31,.31),0,rng.randf_range(-.55,.55))
-				rocks.add(q,Vector3(.34,.16,.26)*rng.randf_range(.37,1.21),rng.randf_range(0.,TAU),"6b6756")
-				spray(q+across*side*.32,rng.randf_range(.27,.86),rng.randf_range(.35,.94),.25)
-		z-=length*.88+.14
+	for i in 24:
+		var p=Vector3(rng.randf_range(-36.,36.),FLOOR,rng.randf_range(-43.,-12.))
+		for j in rng.randi_range(3,7):
+			var a=TAU*rng.randf()
+			var q=p+Vector3(1.72*cos(a),.03,1.05*sin(a))
+			var r=rng.randf_range(.32,1.58)
+			rocks.add(q,Vector3(1.31,.86,1.09)*r,a,"676858",.22)
+			spray(q+Vector3(cos(a),.38,sin(a)),.98*r,.74,.24)
 	var shader=preload("res://forest_floor.gdshader")
 	var mat=scene.material(shader)
 	mat.set_shader_parameter("rock",true)
 	scene.shape(scene,rocks.build(),Vector3.ZERO,Vector3.ONE,mat)
-	# The trail shares the continuous ground built by Valley.
 
 # Pairs of folded leaves on arching shoots, shared by the sub-canopy and shrubs.
 func fronds():
@@ -114,7 +96,7 @@ func build(mat):
 			var tip=bend+Vector3(cos(a),rng.randf_range(.81,2.44),sin(a))
 			limb(bend,tip,.16,.57)
 			bough(tip,a,rng.randf_range(1.32,2.08),.102,.53)
-	trail()
+	moss_beds()
 	var stem=CylinderMesh.new()
 	stem.radial_segments=6
 	stem.height=1.

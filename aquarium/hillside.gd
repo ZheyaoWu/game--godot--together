@@ -8,7 +8,7 @@ static func height(x,d):
 	var ridge=sin(x*.051+d*.023)*8.+cos(x*.084-d*.023)*4.+sin(x*.157+d*.063)*2.8
 	var shoulder=1.9*sin(.29*x+.151*d)+.86*cos(.73*x-.121*d)+.43*sin(1.375*x+.44*d)
 	var slopes=smoothstep(9.,77.,d)*(field+5.)+smoothstep(48.,185.,d)*shoulder
-	return -5.94+slopes+smoothstep(90.,315.,d)*(ridge+31.+11.*cos(d*.046+x*.018))
+	return -5.94+slopes+smoothstep(130.,402.,d)*(.34*ridge+8.+4.*cos(d*.046+x*.018))
 
 static func trail(d):
 	return -32.+.25*(123.-d)+6.8*sin((123.-d)*.078)
@@ -36,13 +36,14 @@ static func hill_vertex(st,x,d):
 # starts beyond the largest gallery, quarantine wing and expanded nursery.
 static func level(x,z,wooded):
 	var rim=maxf(absf(x)-225.,z-124.)
-	if wooded: rim=maxf(rim,-z-88.)
+	if wooded:
+		return -5.81+smoothstep(48.,118.,-z)*(.97*sin(x*.093+z*.074)+1.22*cos(z*.081)-1.4)
 	var rise=smoothstep(0.,245.,rim)
 	var shoulder=sin(x*.041+z*.033)*13.+cos(z*.029-x*.012)*15.+sin(x*.13)*4.7
 	var distant=rise*(48.+shoulder+19.*sin(x*.016-z*.029)+17.*sin(z*.015+x*.01))
 	var apron=smoothstep(0.,28.,z+8.)*smoothstep(0.,39.,-x-75.)*.72
 	var valley=apron*(sin(x*.074+z*.085)*4.+sin(z*.23+x*.033)*1.48-2.87)
-	return (-5.81 if wooded else height(x,-z))+distant+valley
+	return height(x,-z)+.37*distant+valley
 
 static func build(s):
 	var st=SurfaceTool.new()
@@ -67,7 +68,7 @@ static func build(s):
 		var x=rng.randf_range(-227.,227.)
 		var d=rng.randf_range(109.,225.)
 		if absf(x+32.)<36. or absf(x/d+.21)<.26: continue
-		var h=rng.randf_range(8.,29.)
+		var h=rng.randf_range(8.,21.)
 		var base=Vector3(x,height(x,d),-d)
 		trees.plant(base,h,i%4!=0,true)
 	for pair in GROVE:
@@ -77,12 +78,17 @@ static func build(s):
 		for i in 3:
 			var bx=x+rng.randf_range(-3.,3.)
 			trees.plant(Vector3(bx,height(bx,d),-d),rng.randf_range(1.,2.4),false,i>0)
+	# Orchard rows leave a long view through the central pasture.
+	for i in 13:
+		var x=26.+i*5.7
+		var d=131.+sin(i*.38)*6.-i*1.1
+		trees.plant(Vector3(x,height(x,d),-d),9.+3.8*sin(1.91*i),true,true)
 	# Trace broken treelines over two successive ridges.
 	for i in 360:
 		var x=rng.randf_range(-240.,240.)
 		var d=rng.randf_range(132.,246.)+12.*cos(.11*x)
 		var p=Vector3(x,height(x,d),-d)
-		var h=rng.randf_range(9.,27.)
+		var h=rng.randf_range(5.,16.)
 		for j in 4:
 			var q=p+Vector3(2.5*cos(j*2.4),.21*h+j*h*.16,2.1*sin(j*2.4))
 			trees.cluster(q,Vector3(.86,.91,.78)*h,Color("253b31").lerp(Color("6b8139"),j*.19),5)
@@ -162,7 +168,6 @@ static func flowers(s,mat,forest):
 		for k in 7:
 			var p=Vector3(x+rng.randf_range(-2.4,2.4),0,-d+rng.randf_range(-1.7,1.7))
 			if not forest and absf(p.x-trail(-p.z))<3.14: continue
-			if forest and absf(p.x-3.*sin(p.z*.18))<2.: continue
 			p.y=-5.82 if forest else height(p.x,-p.z)-.08
 			var size=rng.randf_range(.47,1.16)
 			var c=Color("21725a" if forest else "43582c").lerp(Color("9b9f54"),rng.randf()).srgb_to_linear()

@@ -10,12 +10,12 @@ var tint
 var gold
 var dark
 
-func dress(s,center,width,depth):
+func dress(s,center,width,depth,main=false):
 	salon=s
 	half_span=Vector2(width,depth)*.5
-	curve=[3.1,3.85,5.7,2.51][s.index]
+	curve=[3.1,3.85,5.7,2.51,3.2,4.,8.1][s.index]
 	dark=s.index==3
-	tint=Color(["e0ccaf","f7e7d1","d5d4be","948476"][s.index])
+	tint=Color(["e0ccaf","f7e7d1","d5d4be","948476","af8761","6f4836","e5d3b8"][s.index])
 	gold=Color(s.palette[4])
 	var shadow=tint.darkened(.36)
 	var line=Color("fff1bd")
@@ -31,7 +31,7 @@ func dress(s,center,width,depth):
 	for j in section.size()-1:
 		band(section[j],section[j+1])
 	var inner=outline(2.19,.02)
-	for i in inner.size():
+	for i in (0 if main and s.index in [2,4] else inner.size()):
 		for pt in [Vector3.DOWN*.02,inner[i-1],inner[i]]:
 			st.set_color(field)
 			st.add_vertex(pt)
@@ -62,7 +62,7 @@ func dress(s,center,width,depth):
 						s.piece(1,p+along*k*.48,Vector3(.16,.08,.16),gold,Vector3.ZERO,2)
 	# Plaster water lily with a fluted brass calyx.
 	var size=minf(half_span.x,half_span.y)
-	rosette(center,minf(4.9,size*.228)*(1.22 if s.index==1 else 1.))
+	if not main and s.index==1: rosette(center,minf(4.9,size*.228)*(1.22 if s.index==1 else 1.))
 
 func spot(p):
 	for layer in 3:

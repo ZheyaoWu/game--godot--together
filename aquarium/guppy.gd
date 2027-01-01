@@ -1,5 +1,25 @@
 extends Node3D
 
+# Stable catalogue colours distinguish inherited mixes from the base coats.
+const COATS=[
+	["橙斑",1,40,0,"218f9e","ff7a19","25293d"],
+	["礼服",1,40,0,"354988","ef472a","a32c25"],
+	["草尾",2,65,1,"54968b","badd57","30482f"],
+	["紫蓝",2,75,1,"5650ad","9462ef","362269"],
+	["玫瑰",3,98,2,"df7793","f481af","ba405d"],
+	["金属蓝",3,120,2,"294ab3","2997ef","152c88"],
+	["白金",4,155,3,"97bcd3","daeefa","729bb8"],
+	["蛇纹",2,70,1,"95834c","f6c647","382717"],
+	["马赛克",3,110,2,"629591","de5933","221f27"],
+	["玻璃种",4,165,3,"8abfc8","a0d2db","467a88"],
+	["全红",1,55,0,"cd2222","ff351c","ad131b"],
+	["蓝草尾",1,62,1,"1762ab","4aceff","0b2348"],
+	["黄虎纹",2,86,1,"a87924","ffce29","322331"],
+	["樱花粉",2,94,1,"ed9eaf","ffbad8","d8719b"],
+	["黑礼服",3,128,2,"182233","192135","070c18"],
+	["银河",3,146,2,"065388","ff8038","1b1834"],
+]
+var inherited=Vector3.ZERO
 # Pattern identifiers match the two fish shaders.
 const STRAINS=["橙斑","礼服","草尾","紫蓝","玫瑰","金属蓝","白金","蛇纹","马赛克","玻璃种","全红","蓝草尾","黄虎纹","樱花粉","黑礼服","银河"]
 func strain():
@@ -166,9 +186,11 @@ func finish(st,parent,flex=0.0):
 			skin.set_shader_parameter("flex",flex)
 		if palette.size() and not self.has_meta("plain_fry"):
 			skin.set_shader_parameter("pattern",strain())
+			skin.set_shader_parameter("inherited",inherited)
+			skin.set_shader_parameter("individual",fposmod(tag_number*.618034,1.)*.86)
 			skin.set_shader_parameter("accent",Color(palette[5]).srgb_to_linear())
 			skin.set_shader_parameter("ink",Color(palette[6]).srgb_to_linear())
-			skin.set_shader_parameter("intensity",(.58 if female else 1.)*(.56 if subadult else 1.))
+			skin.set_shader_parameter("intensity",((.56 if parent==tail or flex>0. else .235) if female else 1.)*(.43 if subadult else 1.))
 		skin.set_shader_parameter("root_color",Color(palette[4]).srgb_to_linear() if palette.size() else Color("278689"))
 		skin.set_shader_parameter("origin", -.47 if parent == tail else 0.0)
 		node.material_override = skin
@@ -177,7 +199,7 @@ func finish(st,parent,flex=0.0):
 func pectoral(side):
 	var pivot := Node3D.new()
 	add_child(pivot)
-	pivot.position = Vector3(.14,-.036,(.115 if female else .088)*side*(.8 if subadult else 1.))
+	pivot.position = Vector3(.163,-.02,(.118 if female else .094)*side*(.8 if subadult else 1.))
 	var fan := SurfaceTool.new()
 	fan.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Swept, cupped pectoral membrane with individual branching rays.
@@ -190,8 +212,8 @@ func pectoral(side):
 				var a=lerpf(-.57,.61,u)
 				var arc=1.-.21*pow(absf(u*2.-1.),3.)+.024*cos(24.*PI*u)*t
 				var z=.054*t+.035*sin(t*PI)+.004*cos(24.*PI*u)*t
-				row.append(Vector3(-.21*cos(a)*arc*t,.16*sin(a)*t,side*z))
-			var color="d8f9ed73" if k==5 else "bfe7ef68" if j%3==0 else "add7e229"
+				row.append(Vector3(-.181*cos(a)*arc*t,.137*sin(a)*t,side*z))
+			var color="d8f9ed42" if k==5 else "bfe7ef4d" if j%3==0 else "add7e21c"
 			tri(fan,row[0],row[1],row[2],color)
 			tri(fan,row[1],row[3],row[2],color)
 	finish(fan,pivot)
@@ -227,9 +249,9 @@ func scaled_body(rings):
 	# Smooth longitudinal sections, keeping the original mouth and peduncle anchors.
 	var sections=[]
 	for i in rings.size()-1:
-		for j in 25: sections.append(profile_at(rings,i,j/25.))
+		for j in 15: sections.append(profile_at(rings,i,j/15.))
 	sections.append(rings[-1])
-	# Five samples along a scale, four across. UV follows the elliptical
+	# Six samples along a scale, four across. UV follows the elliptical
 	# section rather than a plane, including the far flank and belly.
 	var sides=80
 	var last=sections.size()-1
@@ -243,7 +265,7 @@ func scaled_body(rings):
 		var col=base.lightened(.08 if k<100 else .24)
 		if patterned: col=base.lerp(Color("ffe8cc"),(.06 if k<75 else .52) if strain()!=10 else .13)
 		for h in sides+1:
-			var uv=Vector2(k/5.,h/4.)
+			var uv=Vector2(k/6.,h/4.)
 			var row=floori(uv.y)
 			var v=uv.y-row-.5
 			var arc=fposmod(uv.x+.5*(row%2)+.2-1.32*v*v,1.)
@@ -252,14 +274,14 @@ func scaled_body(rings):
 			var angle=h*TAU/sides
 			var c=cos(angle)
 			var s=sin(angle)
-			var radius=r[1]*(1.+.041*weight*(lift-.32))
+			var radius=r[1]*(1.+.023*weight*(lift-.32))
 			var slope=(right[1]-left[1]+(right[2]-left[2])*c)/(right[0]-left[0])
 			var tilt=weight*shoulder*(.13*sin(TAU*(arc-.22))-.085*cos(TAU*arc))
 			var side=weight*v*lift*.38
 			st.set_uv(uv)
 			st.set_normal(Vector3(-slope+tilt,c-side*s,(s+side*c)/.69).normalized())
 			st.set_color(col.lightened(.33 if patterned and c<-.85 else (.12 if patterned and c>.99 else 0.)).srgb_to_linear())
-			st.add_vertex(Vector3(r[0]-(.039*absf(s) if k==0 else 0.),r[2]+radius*c,radius*.69*s))
+			st.add_vertex(Vector3(r[0]-.038*absf(s)*(1.-smoothstep(0.,10.,k)),r[2]+radius*c,radius*.69*s*(.19+.81*smoothstep(0.,11.,k))))
 			if k<last and h<sides:
 				var idx=k*(sides+1)+h
 				for n in [0,1,sides+1,1,sides+2,sides+1]: st.add_index(idx+n)
@@ -270,9 +292,13 @@ func scaled_body(rings):
 		st.add_index(last*(sides+1)+j)
 		st.add_index(last*(sides+1)+j+1)
 		st.add_index(tip)
-	if female:
-		tri(st,Vector3(-.14,-.155,0),Vector3(-.26,-.229,0),Vector3(-.04,-.195,0),"ef992e")
-		for idx in [1,2,3]: st.add_index(tip+idx)
+	# Close the tail socket before the translucent rays begin.
+	var end=tip+1
+	st.set_normal(Vector3.LEFT)
+	st.set_uv(Vector2.ZERO)
+	st.add_vertex(Vector3(-.522,.019,0))
+	for j in sides:
+		for i in [j+1,j,end]: st.add_index(i)
 	# Reuse the same vertices, colours and UV seams at distance. The renderer
 	# selects indices per camera, leaving inspector and macro shots intact.
 	var reduced=PackedInt32Array()
@@ -283,7 +309,7 @@ func scaled_body(rings):
 			reduced.append_array([idx,idx+4,far,idx+4,far+4,far])
 	for j in range(0,sides,4):
 		reduced.append_array([last*(sides+1)+j,last*(sides+1)+j+4,tip])
-	if female: reduced.append_array([tip+1,tip+2,tip+3])
+	for j in range(0,sides,4): reduced.append_array([j+4,j,end])
 	var mesh=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,st.commit_to_arrays(),[],{.007:reduced})
 	if bodies.size()>=48: bodies.erase(bodies.keys()[0])
@@ -297,16 +323,27 @@ func _ready():
 
 func build_fish():
 	scale = Vector3.ONE * .75
-	# 从尾柄到吻部的横截面
-	var rings = [[-.49,.046,.025],[-.28,.081,.02],[-.07,.118,.015],[.16,.14,.009],[.34,.121,.021],[.452,.047,.056]]
+	# Snout, forehead, breast and abdomen are separate stations. A broad
+	# caudal peduncle carries the fin, with a slight hollow behind the belly.
+	var rings=[[-.49,.058,.018],[-.416,.067,.019],[-.305,.074,.031],[-.18,.086,.043],[-.064,.101,.031],[.057,.131,.009],[.16,.142,.003],[.246,.126,.007],[.34,.097,.025],[.414,.061,.042],[.469,.022,.062]]
+	var line=strain()
+	if line>=0:
+		for k in 3:
+			if palette[4+k]!=COATS[line][4+k]: inherited[k]=1.
 	if female:
-		rings[1]=[-.28,.097,.007]
-		rings[2]=[-.07,.182,-.033]
-		rings[3]=[.16,.186,-.025]
+		rings[2]=[-.305,.083,.015]
+		rings[3]=[-.18,.115,-.003]
+		rings[4]=[-.064,.169,-.025]
+		rings[5]=[.057,.192,-.039]
+		rings[6]=[.16,.184,-.029]
+		rings[7]=[.246,.143,-.009]
 		palette=palette.duplicate()
 		palette[4]="98a795"
-		palette[5]=Color(palette[5]).lerp(Color("baa982"),.52).to_html(false)
-		palette[6]="685a46"
+		palette[5]=Color(palette[5]).lerp(Color("baa982"),.3).to_html(false)
+		palette[6]="51493c"
+	elif line>=0:
+		var depth=[.91,1.04,.98,1.045,.965,1.065,1.,.94,1.01,.93,1.075,1.,.94,.98,1.055,.958][line]
+		for j in 8: rings[j][1]*=depth
 	if palette.size()>7 and not subadult: form=palette[7]
 	var profile=YOUNG.get(palette[0],[.075,.86,3,4]) if subadult else []
 	if subadult:
@@ -320,17 +357,23 @@ func build_fish():
 		anal_fin=Node3D.new()
 		add_child(anal_fin)
 		anal_fin.visible=not subadult
-		anal_fin.position=Vector3(-.038,-.067,0)
-		oval(anal_fin,Vector3(-.09,0,0),Vector3(.223,.014,.021),"b7996c")
+		anal_fin.position=Vector3(-.019,-.065,0)
+		for k in 4:
+			var raylet=oval(anal_fin,Vector3(-.092+k*.007,-.012+.005*k,0),Vector3(.197-.009*k,.0054,.008),["7d766a","c5c1ad","686d6c","c8c9bd"][k])
+			raylet.rotation.z=.038-.019*k
+		var veil=oval(anal_fin,Vector3(-.089,-.004,0),Vector3(.176,.036,.014),"8e9eaa63")
+		veil.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		anal_fin.rotation.z=.24
 	finish(scaled_body(rings),self)
+	if form not in FORMS: pelvic_pair()
 	if form not in FORMS or form=="缎带": dorsal_fan()
 	if form in FORMS:
 		if form!="缎带": streamer(1,0.)
 		for side in [-1,1]: streamer(-1,.052*side)
 	# 上位口，前伸的下颌与深色口裂
-	oval(self,Vector3(.464,.051,0),Vector3(.078,.015,.077),"cf996d").rotation.z = .36
-	oval(self,Vector3(.463,.061,0),Vector3(.086,.005,.075),"471f2c").rotation.z = .32
-	oval(self,Vector3(.46,.073,0),Vector3(.076,.012,.072),"dfb68a").rotation.z = .24
+	oval(self,Vector3(.464,.051,0),Vector3(.057,.011,.054),"cf996d").rotation.z = .36
+	oval(self,Vector3(.463,.061,0),Vector3(.059,.003,.052),"471f2c").rotation.z = .32
+	oval(self,Vector3(.46,.073,0),Vector3(.051,.009,.049),"dfb68a").rotation.z = .24
 	for side in [-1,1]:
 		# 两侧鳃盖，深色后缘与金色反光
 		var gill := SurfaceTool.new()
@@ -339,19 +382,19 @@ func build_fish():
 			var points := []
 			for k in [j,j+1]:
 				var u=k/10.-1.
-				var y=rings[3][2]+rings[3][1]*(u*.72-.08)
+				var y=rings[6][2]+rings[6][1]*(u*.64-.04)
 				for dx in [0.,.004,.012]:
 					var x=.16+.058*u*u+dx*(1.-.72*u*u)
-					var section=profile_at(rings,3,(x-.16)/.18)
+					var section=profile_at(rings,6,(x-.16)/.086)
 					var z=.69*sqrt(maxf(0.,section.y*section.y-pow(y-section.z,2.)))
 					points.append(Vector3(x,y,side*(z+.0025+(.002 if dx==.004 else 0.))))
 			for k in 2:
-				var tint = ["67544a","ceb388"][k]
+				var tint = ["775651","d1c59e"][k]
 				tri(gill,points[k],points[k+1],points[k+3],tint)
 				tri(gill,points[k+1],points[k+4],points[k+3],tint)
 		finish(gill,self)
 		get_child(-1).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		glass_eye(Vector3(.34,.052,side*.081),Vector3(.101,.091,.072),-1,"c99e61")
+		glass_eye(Vector3(.34,.052,side*(.061 if not subadult else .052)),Vector3(.089,.085,.054),-1,"c4ac94")
 		pectoral(side)
 	add_child(tail)
 	tail.position = Vector3(-.47,.025,0)
@@ -359,12 +402,12 @@ func build_fish():
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var variant=strain()
 	var area=0.
-	var count=72 if not subadult else 36
-	var spread=profile[0]*9 if subadult else .92
-	var radius=(.39 if female else .67)*(profile[1] if subadult else 1.)
-	if variant>=0:
-		spread*=[.91,1.04,.98,1.09,1.2,.92,.95,.9,1.01,.81,1.13,1.,.95,1.16,1.06,1.08][variant]
-		radius*=[.93,1.,1.,1.05,.93,1.08,1.09,1.,.95,1.,.96,1.,1.07,.99,1.05,1.04][variant]
+	var count=108 if not subadult else 48
+	var spread=profile[0]*9 if subadult else .74
+	var radius=(.354 if female else .598)*(.8 if subadult else 1.)
+	if variant>=0 and not subadult and not female:
+		spread=[.87,.835,.812,1.535,1.205,.969,.901,.763,.823,.885,.917,.81,.766,1.15,.88,.853][variant]
+		radius=[.48,.598,.584,.615,.552,.626,.603,.552,.596,.442,.61,.612,.517,.531,.604,.556][variant]
 	for i in count:
 		var v=ray(i,count,spread,radius)
 		var w=ray(i+1,count,spread,radius)
@@ -376,15 +419,15 @@ func build_fish():
 			for corner in [0,1,3,0,3,2]:
 				var amount=z if corner%2 else r
 				var lane=float(i+(corner>>1))/count
-				var root=Vector3(.058,.066*(lane-.5),0.)
+				var root=Vector3(.032,.091*(lane-.5),0.)
 				var pos=root.lerp(v if corner<2 else w,amount)
 				var rib=TAU*18.*lane
-				pos.z+=amount*(.008*sin(rib)+.019*sin(10.*PI*lane+amount*1.34))
-				pos.y+=.005*amount*amount*cos(rib)*signf(lane-.5)
+				pos.z+=amount*(.009*sin(rib)+.028*sin(10.*PI*lane+amount*1.34)+.014*sin(rib*.39-amount*2.))
+				pos.y+=.003*amount*amount*cos(rib)*signf(lane-.5)
 				tint.a=.96-.21*amount-.43*smoothstep(.935,1.,amount)
 				st.set_uv(Vector2(amount,lane))
 				st.set_color(tint.srgb_to_linear())
-				st.set_normal(Vector3(.07*sin(rib),-.19*cos(rib)*amount-.13*cos(10.*PI*lane+amount*1.34),1.).normalized())
+				st.set_normal(Vector3(.07*sin(rib),-.26*cos(rib)*amount-.19*cos(10.*PI*lane+amount*1.34),1.).normalized())
 				st.add_vertex(pos)
 	finish(st,tail)
 	tail_load=smoothstep(.13,.55,area)
@@ -695,7 +738,7 @@ func _process(delta):
 	bank=lerpf(bank,clampf(steering,-1.,1.)*.28,1.-exp(-dt*9.))
 	rotation.x = lean*.49+bank+.035*effort*sin(phase-.7)
 	if anal_fin!=null:
-		anal_fin.rotation.z=.38+absf(lean)*1.96
+		anal_fin.rotation.z=.23+absf(lean)*1.96
 		anal_fin.rotation.y=lean*(.96+.14*sin(time*15))
 	rotation.z = pitch+.012*sin(time*3)+.14*absf(guppy_flare)
 	if activity=="啄食" and strain()>=0: rotation.z+=signf(destination.y-position.y)*.58*chewing
@@ -796,7 +839,9 @@ func pregnancy(t):
 func ray(i,count,spread,radius):
 	var t=2.*i/count-1.
 	var a=t*spread
-	var length=radius*(1.-.10*pow(abs(t),6)+.011*cos(18.*PI*t))
+	var length=radius*(1.-.061*pow(abs(t),6)+.009*cos(18.*PI*t)+.018*sin(t*12.1)+.008*sin(t*81.2))
+	if strain()==3 and not (female or subadult):
+		return Vector3(-cos(a),sin(a)-.063*cos(a),.061*sin(t*9.))*length
 	match strain():
 		4: length*=1.+.025*cos(17*t)
 		5: length*=1.+.055*t
@@ -809,7 +854,7 @@ func ray(i,count,spread,radius):
 	if id<0 or subadult: return tip
 	var hem=SHOW[id]
 	var cut=hem.x*(.22 if female else 1.)
-	tip.x=lerpf(tip.x,-radius*(.948-.087*pow(t,8.)),cut)
+	tip.x=lerpf(tip.x,-radius*(.943-.053*pow(absf(t),8.)),cut)
 	tip.x-=radius*(hem.y*cos(t*PI*9.)+hem.z*t)
 	tip.z+=radius*hem.y*sin(t*PI*4.5)
 	return tip
@@ -821,21 +866,30 @@ func streamer(side,z):
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev=[]
 	var tint=Color(palette[5]).lightened(.17)
-	var span=spec[0]*(1.12 if dorsal else 1.)
-	var height=spec[1]*(.82 if dorsal else .68)
+	var span=spec[0]*(1.06 if dorsal else .87)*(.78 if female else 1.)
+	var height=spec[1]*(.84 if dorsal else .51)*(.73 if female else 1.)
 	for i in 33:
 		var u=i/32.
 		var row=[]
 		for j in 17:
 			var v=j/16.
-			var width=spec[2]*(1.4 if dorsal else .73)
-			var root=Vector3(.045-v*(.18 if dorsal else .063),(.118-v*.045 if dorsal else (-.176 if female else -.082)),z)
-			var reach=span*(1.-(.28 if dorsal else .31)*v+.043*sin(v*18.)+.1*exp(-v*11.))
-			var tip=Vector3(.045-reach,root.y+side*(.052+.13*(1.-v)+.028*sin(v*16.) if dorsal else .012+.16*v),z*2.1)
-			var b=root+Vector3(-.012,side*height*(1.-.62*v),0)
-			var c=tip+Vector3(.11,side*(height*.23-width*v+.027*sin(v*17.)),z*.4)
+			var width=spec[2]
+			var root=Vector3(.032-.192*v,.116-.045*v,z)
+			var reach=span*(.46+.5*pow(1.-v,1.65)+.12*exp(-v*13.)+.016*cos(v*25.))
+			var tip=Vector3(.031-reach,.113+.14*(1.-v)+width*sin(PI*v)-.068*v,.013*sin(8.*v))
+			var b=root+Vector3(-.047,height*(1.-.65*v),0)
+			var c=tip+Vector3(.15,.098*(1.-v)+width*.44,0)
+			if not dorsal:
+				# The paired ribbons grow from distinct ventral bases, tapering
+				# to a narrow filament. Their leading edges curve independently.
+				var lateral=signf(z)
+				root=Vector3(.098-.055*v,-.165 if female else -.10,z*.68)
+				var ribbon=span*(.66+.4*pow(1.-v,2.)+.053*lateral)
+				tip=Vector3(root.x-ribbon,root.y-.076-.043*lateral-.041*v,z*1.67)
+				b=root+Vector3(-.087,-height*(.74+.39*v),z)
+				c=tip+Vector3(.135,-.023-.071*v-width*.31,z*.46)
 			var p=root.bezier_interpolate(b,c,tip,u)
-			p.z+=.019*sin(v*24.+u*3.)*sin(PI*u)
+			p.z+=(.018 if dorsal else .006)*sin(v*24.+u*3.)*sin(PI*u)
 			row.append(p)
 		if i:
 			for j in 16:
@@ -851,40 +905,60 @@ func streamer(side,z):
 		prev=row
 	finish(st,self,span)
 
+func pelvic_pair():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.,1.,0.]:
+		var median=side==0.
+		if median and not (female or subadult): continue
+		for j in 24:
+			for i in 6:
+				var row=[]
+				for corner in 4:
+					var v=(j+(corner>>1))/24.
+					var t=(i+corner%2)/6.
+					var root=Vector3(-.09-.043*v,-.081,0) if median else Vector3(.096-.035*v,-.174 if female else -.1,.037*side)
+					if subadult: root.y*=.76
+					var flap=Vector3(-.041-.11*v,-.122+.083*v,.048*side) if not median else Vector3(-.098-.025*v,-.105+.11*v,0)
+					if not median: flap.x+=.025*sin(PI*v)
+					var p=root+flap*t*(.83+.17*sin(v*PI)+.083*cos(v*16.*PI))
+					p.y-=.019*sin(t*PI)
+					row.append(p)
+				var color="dfebf691" if j%3==0 else "abbfc149"
+				tri(st,row[0],row[1],row[3],color)
+				tri(st,row[0],row[3],row[2],color)
+	finish(st,self)
+	var m=get_child(-1)
+	m.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func dorsal_fan():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var height=.19
-	var length=.44
-	var id=strain()
-	if id>=0:
-		height*=[.88,1.,1.12,1.21,1.06,.82,.92,1.13,1.2,.72,1.,1.,1.,.79,1.1,1.][id]
-		length*=[.88,1.03,.98,1.15,.91,1.2,1.22,.96,1.05,.8,1.,1.,1.,.87,1.,1.][id]
-	if female or subadult: height*=.78
+	var id=maxi(0,strain())
+	var height=[.147,.188,.18,.286,.206,.221,.184,.155,.205,.133,.209,.201,.165,.189,.21,.166][id]
+	var length=.33+SHOW[id].w
+	if female or subadult:
+		height*=.54
+		length*=.67
 	var tint=Color(palette[5] if palette.size() else "ff992e")
-	var prev=[]
-	for i in 33:
-		var t=i/32.
-		var base=Vector3(.048-.337*t,.114-.05*t,0)
-		var edge=Vector3(.048-length*t,base.y+height*pow(maxf(0.,sin(PI*t)),.65)*(1.16-.32*t),.019*sin(14*t))
-		if id>=0:
-			var sweep=SHOW[id].w*(.58 if female else 1.)
-			edge.x-=sweep*sin(t*PI)*(.45+.32*t)
-			edge.y+=sweep*.17*sin(TAU*t)+.006*cos(26.*PI*t)*sin(PI*t)
-		var row=[]
-		for j in 9:
-			var v=j/8.
-			row.append(base.lerp(edge,v)+Vector3(-.069*v*t,.035*v*t,0))
-		if i:
-			for j in 8:
-				for k in [0,2,3,0,3,1]:
-					var u=t if k>=2 else t-1./32.
-					var v=(j+k%2)/8.
-					var c=tint.lightened(.18*v)
-					c.a=.8-.47*v*v
-					st.set_color(c.srgb_to_linear())
-					st.set_normal(Vector3.BACK)
-					st.set_uv(Vector2(v,u))
-					st.add_vertex((row if k>=2 else prev)[j+k%2])
-		prev=row
+	for i in 64:
+		for j in 12:
+			for k in [0,2,3,0,3,1]:
+				var u=(i+(k>>1))/64.
+				var v=(j+k%2)/12.
+				var rib=TAU*(u*12.+.053*sin(17.*u))
+				var base=Vector3(.011-.209*u,.111-.044*u,0)
+				var arch=pow(maxf(0.,1.-pow(absf(1.79*u-.777),2.)),.59)
+				var edge=Vector3(-length*(.225+.775*sin(u*1.46))-.02*sin(PI*u),.078+height*arch+.006*cos(rib),.023*sin(17.*u))
+				if id==3 and not female and not subadult:
+					edge.x+=.043*u*u-.046*sin(u*PI)
+					edge.y+=.017*sin(u*16.)+.013*sin(u*29.)
+				var p=base.lerp(edge,v)
+				p.y+=.041*sin(PI*v)*(1.-u)
+				p.z+=.009*cos(rib+v)*v
+				st.set_color(Color(tint,.89-.31*v*v).srgb_to_linear())
+				st.set_normal(Vector3(.15*sin(rib)*v,.08,1.).normalized())
+				st.set_uv(Vector2(v,u))
+				st.add_vertex(p)
 	finish(st,self,.26)

@@ -56,6 +56,9 @@ func build(i,v,shadows=null):
 	var h=v[4]
 	var a=v[6]
 	var b=v[7]
+	if i>=44:
+		preload("res://collection.gd").new().build(self,i,a,b)
+		return
 	if i==41: scale.y=1.28
 	if i>=41:
 		parlor(i,a,b)

@@ -32,7 +32,7 @@ void fragment(){
 	float fine=mix(mottling(q*77.),.5,smoothstep(.006,.039,length(fwidth(q))));
 	float dap=mottling(q*.72+vec2(.081*sin(TIME*.62+q.x),.091*cos(TIME*.43+q.y)));
 	float sun=smoothstep(.41,.68,dap+.23*(medium-.5));
-	float radius=abs(q.x-3.*sin(q.y*.18));
+	float radius=1.9*mottling(q*.35);
 	vec3 surface;
 	if(rock){
 		float strata=mottling(vec2(p.x*3.+p.z,p.z*11.+p.y*41.)+medium);
@@ -42,8 +42,8 @@ void fragment(){
 		surface=mix(surface,vec3(.084,.155,.029)*(.36+.76*fine+.49*grain),moss);
 		surface*=.46+.57*max(0.,dot(normalize(n),vec3(.44,.85,.25)));
 	}else{
-		float path=radius+.29*(medium-.5)+.28*(grain-.5)+.32*(dap-.5);
-		surface=mix(vec3(.125,.074,.04),vec3(.094,.167,.041),smoothstep(.87,1.74,path));
+		float moss=mottling(q*.165)+.23*(medium-.5)+.19*(grain-.5);
+		surface=mix(vec3(.13,.079,.034),vec3(.108,.202,.042),smoothstep(.13,.52,moss));
 		surface*=.47+.47*medium+.38*grain+.27*fine;
 	}
 	surface*=.76+.77*sun+.23*dap;
