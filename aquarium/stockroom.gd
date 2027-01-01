@@ -149,6 +149,16 @@ func open(group=Stock.MAIN,draw_now=true):
 	picks.clear()
 	species.select(0)
 	limit.select(0)
+	fill_targets()
+	if draw_now: render(offsets.get(src,0))
+
+func refresh_stock():
+	var prior=target.selected
+	fill_targets()
+	if prior>=0 and prior<target.item_count: target.select(prior)
+	render(list.scroll_vertical)
+
+func fill_targets():
 	target.clear()
 	if src==Stock.STORE:
 		add_target("先送单尾检疫位",Stock.CHECK)
@@ -177,7 +187,6 @@ func open(group=Stock.MAIN,draw_now=true):
 	store_button.visible=src!=Stock.STORE
 	if target.item_count==0: target.text="暂无其他缸"
 	for j in 5: shop.paint(tabs[j],(src in [Stock.POND,Stock.LOTUS]) if j==4 else src==-1-j)
-	if draw_now: render(offsets.get(src,0))
 
 func add_target(text,id):
 	target.add_item(text)

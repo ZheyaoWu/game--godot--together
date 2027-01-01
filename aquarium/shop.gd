@@ -110,13 +110,16 @@ const Climate=preload("res://climate.gd")
 var equip_btn=Button.new()
 const RiverLife=preload("res://river_life.gd")
 var batches
+var alerts
 var batch_button=Button.new()
-const COMMON=["batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["batch_plans","care_log","care_unread","batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
 func share_pools():
-	state.merge({"fry":[],"pools":0,"batch_fish":[],"batch_serial":0})
+	state.merge({"batch_plans":{},"care_log":[],"care_unread":0,"fry":[],"pools":0,"batch_fish":[],"batch_serial":0})
+	for plan in state.batch_plans.values():
+		if plan.has("dest"): plan.dest=int(plan.dest)
 	var known={}
 	for e in state.batch_fish+state.owned+state.fry+state.get("holding",[])+state.get("outdoor",[])+state.get("lotus_pool",[])+state.get("river",{}).get("owned",[]):
 		if e.has("uid"): known[e.uid]=true
@@ -623,6 +626,8 @@ func _ready():
 	add_child(storage)
 	batches=preload("res://batch_pool.gd").new()
 	add_child(batches)
+	alerts=preload("res://fish_alerts.gd").new()
+	add_child(alerts)
 	if staged: await get_tree().process_frame
 	if staged: add_child(soundscape)
 	creek_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
@@ -1227,6 +1232,7 @@ func _process(_dt):
 	hatch.settle(last)
 	if last%15==0: hatch.attempt(last)
 	tick_breeding()
+	if alerts and not walking: alerts.tick()
 	if slots.visible: update_pool()
 	if not state.wet and now()%15==0: save_game()
 	var day = day_key()

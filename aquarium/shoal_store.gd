@@ -154,13 +154,27 @@ func quote_order(id,elite,count,male,female):
 	if s.coins<q.total: q.error="金币不足，还差 %d 金币"%(q.total-s.coins)
 	return q
 
-func buy_order(id,elite,count,male,female):
+func destination_name(dest):
+	var s=shop.state
+	if dest==RIVER: return "洄游巨缸"
+	if dest==POND: return "庭院圆池"
+	if dest==LOTUS: return "听荷池"
+	if dest in s.order: return "%d 号缸"%[s.order.find(dest)+1]
+	return "原目标缸"
+
+func available(dest):
+	var s=shop.state
+	return dest in s.order or (dest==RIVER and has_river(s)) or dest==POND or (dest==LOTUS and s.lotus_open)
+
+func buy_order(id,elite,count,male,female,dest=null,automatic=false):
+	if (automatic or dest!=null) and not available(dest): return "请重新选择目标鱼缸"
 	var q=quote_order(id,elite,count,male,female)
 	if q.error!="": return q.error
 	var s=shop.state
 	var old=s.duplicate(true)
 	for e in q.group: shop.family.register(e,"商店")
 	quarantine(q.group)
+	if dest!=null: s.batch_plans[str(int(s.batch_serial))]={"dest":dest,"automatic":automatic}
 	s.coins-=q.total
 	s.xp+=10*count
 	if not shop.family.persist(old): return shop.family.error
@@ -217,7 +231,7 @@ func destination_problem(src,group,dest):
 	var tank=s if active else s.racks.get(str(dest),{})
 	if not tank.get("wet",false): return "目标缸尚未注水"
 	if tank.get("burden",0)>=100: return "目标缸负担已满"
-	var free=shop.gear.LIMIT[dest]-(shop.previews.size() if active else tank.owned.size())
+	var free=shop.gear.LIMIT[dest]-(records(MAIN).size() if active else tank.owned.size())
 	if matched>free: return "目标缸仅剩 %d 个空位，整批未移动"%free
 	return ""
 
@@ -229,9 +243,35 @@ func move(src,ids,dest):
 	var active={}
 	for i in shop.previews: active[s.owned[i].uid]=shop.previews[i]
 	var selected=records(src).filter(func(e):return ids.has(e.uid))
+	stage(src,ids,selected,dest)
+	if not shop.family.persist(old): return shop.family.error
+	shop.previews={}
+	for i in s.owned.size():
+		var e=s.owned[i]
+		if not e.inside: continue
+		if active.has(e.uid):
+			shop.previews[i]=active[e.uid]
+			active.erase(e.uid)
+		else: shop.spawn(i)
+	for f in active.values(): f.queue_free()
+	shop.refresh()
+	return ""
+
+# Apply validated changes without touching 3D nodes. The caller persists the
+# complete transaction before publishing new residents to either view.
+func stage(src,ids,selected,dest):
+	var s=shop.state
 	var origin=s.owned if src in [MAIN,CHECK] else records(src)
 	if src==BATCH:
 		s.batch_fish=origin.filter(func(e):return not ids.has(e.uid))
+		var affected={}
+		for e in selected: affected[str(int(e.batch_id))]=true
+		for e in s.batch_fish:
+			var key=str(int(e.batch_id))
+			if affected.erase(key):
+				# Splitting a batch manually cancels its whole-batch reservation.
+				s.batch_plans[key]={"automatic":false,"notified":true}
+		for key in affected: s.batch_plans.erase(key)
 	for e in selected:
 		if src==BATCH: e.erase("batch_id")
 		else: origin.erase(e)
@@ -251,20 +291,9 @@ func move(src,ids,dest):
 		elif dest==POND: s.outdoor.append(e)
 		elif dest==LOTUS: s.lotus_pool.append(e)
 		elif dest==CHECK:
+			e.erase("ready_notified")
 			e.until=shop.now()+300
 			s.owned.append(e)
 		elif dest==s.tier: s.owned.append(e)
 		else: s.racks[str(dest)].owned.append(e)
 	if dest==BATCH: quarantine(selected)
-	if not shop.family.persist(old): return shop.family.error
-	shop.previews={}
-	for i in s.owned.size():
-		var e=s.owned[i]
-		if not e.inside: continue
-		if active.has(e.uid):
-			shop.previews[i]=active[e.uid]
-			active.erase(e.uid)
-		else: shop.spawn(i)
-	for f in active.values(): f.queue_free()
-	shop.refresh()
-	return ""

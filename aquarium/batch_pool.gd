@@ -22,6 +22,9 @@ var scroll
 var last=-1
 var selected_dest
 var buy_day
+var auto_button
+var automatic=false
+var history_open=false
 
 func _ready():
 	shop=get_parent()
@@ -59,6 +62,7 @@ func number(n):
 	return n.text.to_int() if n.text.length()<=6 and n.text.is_valid_int() and not n.text.begins_with("-") else -1
 
 func start(title):
+	history_open=false
 	for child in board.get_children():
 		board.remove_child(child)
 		child.queue_free()
@@ -67,7 +71,8 @@ func start(title):
 	var focus=get_viewport().gui_get_focus_owner()
 	if focus: focus.release_focus()
 	label(30,16,295,46,title,26)
-	label(352,16,436,46,"独立检疫池  ·  已用 %d / %d 点"%[Stock.used(shop.state.batch_fish),Stock.BATCH_LIMIT],17,"6d7259")
+	label(352,16,300,46,"独立检疫池  ·  已用 %d / %d 点"%[Stock.used(shop.state.batch_fish),Stock.BATCH_LIMIT],17,"6d7259")
+	if title=="批量检疫": button(657,18,124,"养鱼消息",history)
 	button(792,18,86,"返回",close_panel)
 	detail=label(352,220,528,38,"",18)
 	summary=label(352,264,528,38,"",18)
@@ -91,6 +96,7 @@ func _input(event):
 		get_viewport().set_input_as_handled()
 
 func order(id,royal):
+	automatic=false
 	species=id
 	elite=royal
 	buy_day=shop.state.day
@@ -117,8 +123,12 @@ func order(id,royal):
 	for i in 3:
 		var ratio=[[1,2],[1,0],[0,1]][i]
 		button(630+i*85,142,78,["1∶2","全公","全母"][i],set_ratio.bind(ratio))
+	target_picker(201)
+	detail.position.y=246
+	summary.position.y=279
+	alert.position.y=312
 	primary=button(352,384,526,"确认购买并检疫",purchase,true)
-	receipt.text="每批最多 %d 尾   ·   自动检疫 5 分钟   ·   期满后选缸移入，可继续暂养"%Stock.MAX_ORDER
+	receipt.text="最多 %d 尾   ·   检疫 5 分钟   ·   不预占缸位，放不下会整批暂养并提醒"%Stock.MAX_ORDER
 	update_details()
 
 func quantity(n):
@@ -137,7 +147,7 @@ func purchase():
 		shop.notice.text="每日商店已刷新，请重新选择"
 		return
 	var count=number(amount)
-	var problem=db.buy_order(species,elite,count,number(male),number(female))
+	var problem=db.buy_order(species,elite,count,number(male),number(female),target.get_selected_metadata(),automatic)
 	if problem!="":
 		alert.text=problem
 		return
@@ -175,12 +185,32 @@ func manage(preferred=-1,msg=""):
 		stack.add_child(row)
 		rows[key]=row
 	scroll.set_deferred("scroll_vertical",offset)
-	label(352,82,96,44,"目标鱼缸")
-	target=shop.put(board,OptionButton.new(),453,82,425,44)
+	target_picker(82)
+	label(352,150,96,44,"本次数量")
+	amount=field(453,150,105,1)
+	button(574,151,134,"整批",func(): quantity(groups[chosen].size()))
+	button(722,151,156,"按余量填入",fit_target)
+	primary=button(352,384,526,"整批入缸",transfer,true)
+	select_batch(preferred if groups.has(preferred) else keys[0])
+
+func target_picker(y):
+	target=shop.put(board,OptionButton.new(),352,y,302,44)
+	target.fit_to_longest_item=false
+	target.clip_text=true
+	target.tooltip_text="目标鱼缸 · 点此选择检疫后的去处"
+	target.add_theme_font_size_override("font_size",16)
 	shop.paint(target,false)
 	target.item_selected.connect(func(_i):
 		selected_dest=target.get_selected_metadata()
-		update_details())
+		if selected_dest==Stock.STORE: automatic=false
+		save_choice())
+	auto_button=button(664,y,214,"",toggle_auto)
+	auto_button.add_theme_font_size_override("font_size",16)
+	auto_button.tooltip_text="整批放得下才会移入。空间不足时整批暂养，有空位后再试。"
+	fill_targets()
+
+func fill_targets():
+	target.clear()
 	var s=shop.state
 	if Stock.has_river(s): add_target("洄游巨缸  ·  余 %d 点"%maxi(0,Stock.RIVER_LIMIT-Stock.used(s.river.owned)),Stock.RIVER)
 	for tier in s.order:
@@ -189,13 +219,29 @@ func manage(preferred=-1,msg=""):
 		add_target("%d 号缸  ·  %d cm  ·  %s"%[s.order.find(tier)+1,shop.gear.LENGTH[tier],"余 %d 尾"%free if tank.wet else "未注水"],tier)
 	add_target("庭院圆池  ·  余 %d 尾"%(Stock.LIMIT-s.outdoor.size()),Stock.POND)
 	if s.lotus_open: add_target("听荷池  ·  余 %d 尾"%(Stock.LOTUS_LIMIT-s.lotus_pool.size()),Stock.LOTUS)
-	add_target("仓库鱼池  ·  余 %d 尾  ·  取出需重新检疫"%(db.capacity()-s.holding.size()),Stock.STORE)
-	label(352,150,96,44,"本次数量")
-	amount=field(453,150,105,1)
-	button(574,151,134,"整批",func(): quantity(groups[chosen].size()))
-	button(722,151,156,"按余量填入",fit_target)
-	primary=button(352,384,526,"整批入缸",transfer,true)
-	select_batch(preferred if groups.has(preferred) else keys[0])
+	if species<0: add_target("仓库鱼池  ·  余 %d 尾  ·  需再检疫"%(db.capacity()-s.holding.size()),Stock.STORE)
+
+func toggle_auto():
+	automatic=not automatic
+	save_choice()
+
+func save_choice():
+	if species>=0:
+		update_details()
+		return
+	var plans=shop.state.batch_plans
+	var key=str(chosen)
+	var previous=plans.get(key,{})
+	var dest=target.get_selected_metadata()
+	plans[key]={"dest":dest,"automatic":automatic,"notified":previous.get("notified",false)}
+	if not shop.save_game():
+		if previous: plans[key]=previous
+		else: plans.erase(key)
+		select_batch(chosen)
+		receipt.text="预约保存失败，已保留原设置"
+		return
+	receipt.text="第 %d 批   ·   %s   ·   %s"%[chosen,db.destination_name(dest) if dest!=Stock.STORE else "仓库鱼池","有足够空间时自动整批入缸" if automatic else "手动移入"]
+	update_rows()
 
 func add_target(txt,dest):
 	target.add_item(txt)
@@ -206,6 +252,10 @@ func add_target(txt,dest):
 
 func select_batch(key):
 	chosen=key
+	var plan=shop.state.batch_plans.get(str(key),{})
+	automatic=plan.get("automatic",false)
+	selected_dest=plan.get("dest",selected_dest)
+	fill_targets()
 	amount.text=str(groups[chosen].size())
 	update_rows()
 	for k in rows: shop.paint(rows[k],k==chosen)
@@ -219,11 +269,13 @@ func update_rows():
 		if group.any(func(f):return f.id!=e.id or f.get("elite",false)!=e.get("elite",false)): name_text="混合鱼群"
 		var left=maxi(0,int(e.until)-last)
 		var clock="检疫 %02d:%02d"%[floori(left/60.),left%60] if left else "检疫完成"
+		if shop.state.batch_plans.get(str(key),{}).get("automatic",false):
+			clock=("自动 · "+clock if left else "等待自动入缸")
 		rows[key].text="第 %d 批   ·   %s\n%d 尾   ·   %s"%[key,name_text,group.size(),clock]
 	update_details()
 
 func _process(_dt):
-	if visible and species<0 and not groups.is_empty() and last!=shop.now(): update_rows()
+	if visible and not history_open and species<0 and not groups.is_empty() and last!=shop.now(): update_rows()
 
 func fit_target():
 	var group=groups[chosen]
@@ -237,6 +289,11 @@ func fit_target():
 	quantity(maxi(low,1))
 
 func update_details():
+	auto_button.disabled=target.get_selected_metadata()==Stock.STORE
+	auto_button.text="✓ 自动整批入缸  ·  开" if automatic else "自动整批入缸  ·  关"
+	if auto_button.get_meta("accent",not automatic)!=automatic:
+		auto_button.set_meta("accent",automatic)
+		shop.paint(auto_button,automatic)
 	var n=number(amount)
 	primary.disabled=true
 	if species>=0:
@@ -247,10 +304,9 @@ func update_details():
 		if q.error=="":
 			primary.disabled=false
 			alert.text="付款后剩余 %d 金币"%int(shop.state.coins-q.total)
-			if Stock.has_river(shop.state):
-				var free=Stock.RIVER_LIMIT-Stock.used(shop.state.river.owned)
-				alert.text+="   ·   巨缸余 %d 点"%free
-				if Stock.used(q.group)>free: alert.text+="，需分批或换缸"
+			var problem=db.destination_problem(Stock.BATCH,q.group,target.get_selected_metadata())
+			if problem!="": alert.text=problem+"，可继续暂养"
+			else: alert.text+="    ·    "+("到期自动移入" if automatic else "到期手动移入")+db.destination_name(target.get_selected_metadata())
 		return
 	var group=groups[chosen]
 	var dest=target.get_selected_metadata()
@@ -267,7 +323,13 @@ func update_details():
 	var waiting=group[0].until>shop.now()
 	alert.text=db.destination_problem(Stock.BATCH,part,dest)
 	primary.disabled=waiting or alert.text!=""
-	if alert.text=="": alert.text="检疫完成后即可移入所选鱼缸" if waiting else "检疫完成，目标空间足够"
+	if alert.text=="":
+		if not waiting: alert.text="检疫完成，目标空间足够"
+		elif automatic: alert.text="到期后检查所选鱼缸，整批放得下才会自动入缸"
+		else: alert.text="检疫完成后即可移入所选鱼缸"
+	if automatic:
+		if not waiting and primary.disabled: alert.text+=" · 暂养中，稍后自动重试"
+		if n<group.size(): summary.text+="   ·   分批移入会取消预约"
 	primary.text=("整批移入" if n==group.size() else "移入 %d 尾"%n)+"   ·   "+target.text.get_slice("  ·  ",0)
 
 func transfer():
@@ -282,8 +344,42 @@ func transfer():
 		return
 	var msg="第 %d 批   ·   已移入%s %d 尾"%[chosen,target.text.get_slice("  ·  ",0),count]
 	if shop.storage.shade.visible:
-		shop.storage.render(shop.storage.list.scroll_vertical)
+		shop.storage.refresh_stock()
 	else:
 		shop.notice.text=msg
 		if shop.page==0: shop.update_unlocks()
 	manage(chosen,msg)
+
+func history():
+	groups.clear()
+	rows.clear()
+	species=-1
+	start("养鱼消息")
+	history_open=true
+	var s=shop.state
+	var unread=s.care_unread
+	s.care_unread=0
+	if unread and not shop.save_game(): s.care_unread=unread
+	var list=shop.put(board,ScrollContainer.new(),30,78,846,340)
+	list.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var stack=VBoxContainer.new()
+	list.add_child(stack)
+	stack.add_theme_constant_override("separation",6)
+	for i in range(s.care_log.size()-1,-1,-1):
+		var entry=s.care_log[i]
+		var line=Label.new()
+		line.custom_minimum_size=Vector2(820,48)
+		line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		stack.add_child(line)
+		shop.caption(line,shop.diary.stamp(int(entry.time)).substr(5)+"    "+entry.text,16)
+		line.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		line.add_theme_stylebox_override("normal",shop.style("e4f3ea" if i>=s.care_log.size()-unread else "f4f0e5","dfdfcf",10))
+	if not s.care_log: label(285,211,550,48,"检疫和育苗完成后，消息会保留在这里。")
+	receipt.hide()
+	button(30,444,268,"批量检疫",manage,true)
+	button(316,444,268,"单尾检疫",open_group.bind(Stock.CHECK))
+	button(602,444,272,"育苗管理",open_group.bind(Stock.FRY))
+
+func open_group(src):
+	close_panel()
+	shop.storage.open(src)

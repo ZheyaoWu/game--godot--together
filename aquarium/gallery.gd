@@ -155,6 +155,7 @@ func park():
 			shop.storage.open(shop.storage.Stock.RIVER if destination=="river" else shop.storage.Stock.MAIN)
 		"store": shop.show_page(0)
 		"views": shop.show_page(4)
+		"alerts": shop.alerts.open_log()
 		"ward_list": shop.storage.open(shop.storage.Stock.CHECK)
 		"fry_list": shop.storage.open(shop.storage.Stock.FRY)
 		"warehouse": shop.show_page(2)
@@ -265,12 +266,7 @@ func _ready():
 		# Counteract the aspect correction of the glass on each turning fish.
 		for fish in tank.water.get_children():
 			if not "heading" in fish: continue
-			var visual=Node3D.new()
-			for child in fish.get_children():
-				fish.remove_child(child)
-				visual.add_child(child)
-			fish.add_child(visual)
-			schools.append([fish,visual,Basis.from_scale(Vector3.ONE*tank.scale.x/tank.scale)])
+			wrap_fish(tank,fish)
 		for layer in tank.get_children():
 			if layer is CanvasLayer and "garden" in layer:
 				awake.append(layer.clearance)
@@ -691,10 +687,42 @@ func move_player(v,fast,dt):
 	var height=walker.pose(dt,feet,cam.rotation.y,feet-start,false,fast)
 	cam.position=feet+Vector3.UP*height+cam.basis.x*walker.sway
 
+func wrap_fish(tank,fish):
+	var visual=Node3D.new()
+	for child in fish.get_children():
+		fish.remove_child(child)
+		visual.add_child(child)
+	fish.add_child(visual)
+	schools.append([fish,visual,Basis.from_scale(Vector3.ONE*tank.scale.x/tank.scale)])
+
+func arrived(dest,group):
+	if dest==shop.SalePrice.RIVER:
+		if river:
+			var tracked=river.tracking
+			river.sync_stock()
+			if tracked>=0: river.watch(tracked+1)
+			if river.active: river.refresh_care()
+	elif dest==shop.SalePrice.POND:
+		for e in group: annex.add_resident(e)
+	elif tanks.has(dest):
+		var tank=tanks[dest]
+		for device in displays:
+			var view=device.shop
+			if view.state.tier!=dest: continue
+			for e in group:
+				var i=view.state.owned.size()
+				view.state.owned.append(e.duplicate(true))
+				view.state.book[e.uid]=shop.state.book[e.uid].duplicate(true)
+				view.spawn(i)
+				wrap_fish(tank,view.previews[i])
+			skin_keys.erase(dest)
+			break
+
 func _process(dt):
 	if leaving or not built or locked: return
 	if river and river.active: sky_time.playtime+=dt
 	shop.RiverLife.tick(shop,sky_time.playtime)
+	shop.alerts.tick(self)
 	if salon.panel.visible or (river and river.active): return
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false

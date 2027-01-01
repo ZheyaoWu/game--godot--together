@@ -131,15 +131,17 @@ func build_yard():
 		court.block(p+Vector3.UP*.448,Vector3(.91,.065,1.07),"604c39")
 		for level in [.09,.36]:
 			court.block(p+Vector3.UP*level,Vector3(.88,.04,1.044),"af8a55")
-	for e in shop.state.outdoor:
-		var f=shop.Models.make(shop.STOCK[int(e.id)][0])
-		f.palette=shop.family.palette(e)
-		f.female=e.female
-		f.courting=true
-		pond.add_child(f)
-		f.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(f))
-		f.speed=.35
-		fish.append(f)
+	for e in shop.state.outdoor: add_resident(e)
+
+func add_resident(e):
+	var f=shop.Models.make(shop.STOCK[int(e.id)][0])
+	f.palette=shop.family.palette(e)
+	f.female=e.female
+	f.courting=true
+	pond.add_child(f)
+	f.scale=Vector3.ONE*e.cm/(100.*shop.Models.span(f))
+	f.speed=.35
+	fish.append(f)
 
 func rail_run(a,b,rail):
 	var center=(a+b)*.5

@@ -255,6 +255,7 @@ func caption_actions(titles):
 	update_fold()
 
 var exit_button
+var alert_button
 var confirm_until=0
 
 func request_exit():
@@ -320,7 +321,12 @@ func rebuild(groups,quick,left):
 				b.add_theme_stylebox_override("normal",surface("296056",12,"a1e1bd"))
 			if item[0] in ["mail","tasks","water"] and item[1]!="批量管理": marks.append([item[0],b])
 		y+=68*ceili((group.size()-1)/4.)+6
-	exit_button=shop.btn(shop.put(cells,Button.new(),20,y+4,349,44),"保存进度并退出游戏",request_exit,true)
+	alert_button=shop.btn(shop.put(cells,Button.new(),20,y+4,137,44),"养鱼消息",func():
+		dismiss()
+		if room: room.nav.go("alerts")
+		else: shop.alerts.open_log())
+	alert_button.focus_mode=Control.FOCUS_NONE
+	exit_button=shop.btn(shop.put(cells,Button.new(),165,y+4,204,44),"保存进度并退出游戏",request_exit,true)
 	exit_button.focus_mode=Control.FOCUS_NONE
 	reset_exit()
 	menu.size=Vector2(389,y+62)
@@ -328,6 +334,9 @@ func rebuild(groups,quick,left):
 	refresh_status()
 
 func refresh_status():
+	if is_instance_valid(alert_button):
+		var count=int(shop.state.care_unread)
+		alert_button.text="养鱼消息"+(" · %d"%count if count else "")
 	for b in sources:
 		if sources[b]==shop.upgrade_pool:
 			b.tooltip_text=shop.upgrade_pool.text
