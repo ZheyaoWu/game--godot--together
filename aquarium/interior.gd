@@ -385,7 +385,7 @@ func valid(id):
 		var edge=room.extent+7.84
 		var strip=PackedVector2Array([Vector2(edge,16.+step),Vector2(edge+4.,16.+step),Vector2(edge+4.,16.+2.*step),Vector2(edge,16.+2.*step)])
 		if not Geometry2D.intersect_polygons(poly,strip).is_empty(): return "请留出绿墙的种植槽"
-	if room.suite and room.suite.reserved(poly,top(id)>13.): return "请留出楼梯、支柱和书房的空间"
+	if room.suite and room.suite.reserved(poly,top(id)>13.): return "请留出楼梯、巨缸、支柱和书房的空间"
 	for p in poly:
 		if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.y<room.corner+.64: return "请避开转角墙面"
 		if p.x< -9.5 or p.x>room.extent+10.45 or p.y< -4. or p.y>room.back_z()-(.09 if i in WALL else .8): return "请留在房间内，避开窗台与墙壁"

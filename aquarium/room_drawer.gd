@@ -39,6 +39,7 @@ func make_page():
 	var drape=["drape","开帘" if room.shop.state.quiet_view else "静赏合帘",room.drapes.toggle]
 	var settings=["gear","设置",get_node("/root/Preferences").toggle]
 	var tanks=["选缸观赏"]
+	if room.river: tanks.append(["tank","洄游巨缸",room.river.open])
 	for tier in shop.state.order:
 		tanks.append(["fish","%d cm"%shop.gear.LENGTH[tier],room.look.bind(tier)])
 	rebuild([["空间",tank,yard,ward,fry,window,light,power,paint],["房间",drape,["sofa","布置",room.editor.begin],["eye","全景",room.overview],["orbit","环绕 / 行走",room.toggle],settings],tanks,["主缸快捷入口",home,["bag","商店",go.bind("store")],["box","仓库",go.bind("warehouse")],["map","寻鱼之旅",go.bind("field")]]], [tank,yard,ward,fry,light,window,paint,["map","寻鱼之旅",go.bind("field")],settings,drape],["选择鱼缸",expand])
@@ -64,7 +65,7 @@ func invoke(cb):
 
 func _process(dt):
 	if not room or not room.built: return
-	visible=not room.editor.visible and not room.salon.panel.visible and not room.leaving and not room.locked
+	visible=not (room.river and room.river.active) and not room.editor.visible and not room.salon.panel.visible and not room.leaving and not room.locked
 	if not visible:
 		if menu.visible: dismiss()
 		return
@@ -81,6 +82,10 @@ func _process(dt):
 	if near_window.visible:
 		near_window.text=OS.get_keycode_string(keys[5])+("   关窗" if room.opened else "   开窗")+"   ·   "+OS.get_keycode_string(keys[9])+("   开帘" if room.shop.state.quiet_view else "   静赏合帘")+"     ·     "+OS.get_keycode_string(hint_key)+"   隐藏提示"
 		near_window.modulate.a=window_fade*(.76+.24*cos(Time.get_ticks_msec()*.0029))
+	if room.river and not menu.visible and area()==0 and room.river.hit(room.cam.position,-room.cam.basis.z,38.):
+		near_window.show()
+		near_window.modulate.a=1.
+		near_window.text="双击玻璃    ·    洄游巨缸    /    造景与放鱼"
 	ticker-=dt
 	if ticker<=0.:
 		refresh_status()

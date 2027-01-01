@@ -32,6 +32,15 @@ uniform float phase;
 uniform float power;
 uniform float steering;
 uniform float trail_turn;
+uniform float drift_time;
+float tangent_angle(float d){
+	float drive=smoothstep(0.,.73,d);
+	float drag=smoothstep(.55,1.21,d);
+	float beat=phase-d*5.65+.38*sin(drift_time*1.8-d*3.);
+	float yaw=power*drive*(.49+.25*drag)*sin(beat);
+	yaw-=drive*mix(steering,trail_turn,drag)*(.51+.27*drag);
+	return clamp(yaw+display_bend*drive*(.84*sin(7.6*d)+.18*sin(phase*2.7-4.*d)),-1.19,1.19);
+}
 uniform float origin;
 #ifdef FIN
 uniform float flex;
@@ -51,7 +60,7 @@ void vertex(){
 	float display_amount=abs(display_bend);
 	// Rotate each caudal ray about the peduncle without lengthening it.
 	if(flex==0. && display_amount>0.){
-		float a=atan(fan.y,max(.001,-fan.x))*.31*display_amount*smoothstep(0.,.34,UV.x);
+		float a=atan(fan.y,max(.001,-fan.x))*.081*display_amount*smoothstep(0.,.34,UV.x);
 		VERTEX.xy=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)))*fan;
 	}else if(flex>0. && fan.y>0.){
 		VERTEX.y+=display_amount*UV.x*.087;
@@ -67,24 +76,43 @@ void vertex(){
 	float belly=gravid*(1.-smoothstep(.08,.38,abs(x-.02)))*(1.-smoothstep(-.17,.035,VERTEX.y));
 	VERTEX.y-=.119*belly;
 	VERTEX.z*=1.+.46*belly;
-	float u = clamp((0.12-x)/0.59,0.,1.);
-	float r = max(0.,-x-0.47);
-	float wave = phase-1.32*u-4.28*r;
 #ifdef FIN
 	if(flex==0.){
-		float reach_tail=length(fan);
-		float hem=reach_tail*reach_tail;
-		float flutter=.59*phase-6.7*reach_tail+fan.y*5.2;
-		wave+=fan.y*r*2.8;
-		VERTEX.z+=hem*(.18*sin(flutter)+.065*sin(1.7*flutter+fan.y*8.)-.26*trail_turn);
-		VERTEX.y+=hem*(.102*cos(flutter)-.15*fan.y*abs(trail_turn));
-		VERTEX.x+=hem*.079*sin(flutter+fan.y*6.);
+		float v=UV.y*2.-1.;
+		float t=UV.x;
+		float lag=phase-3.15-3.35*t+.61*v+.46*v*v;
+		float billow=drift_time*2.5+individual*6.-4.1*t;
+		float flap=.55*sin(lag)+.45*sin(billow+v*4.);
+		float gather=clamp(.034+.097*power+.083*abs(trail_turn)+.072*flap-.22*display_amount,.0,.38);
+		// Fold the two outer lobes aft as the centre takes the load.
+		float a=v*gather*smoothstep(.02,.82,t);
+		VERTEX.xy=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*VERTEX.xy;
+		float free_edge=t*t*length(fan);
+		VERTEX.z+=free_edge*(.146*sin(lag+v*3.)+.107*sin(billow+v*6.)+.061*cos(billow*1.7+v*14.)+.16*v*flap-.11*trail_turn);
+		VERTEX.y+=free_edge*(.068*flap+.035*cos(v*8.+billow)-.063*v*abs(sin(lag)));
+		VERTEX.x+=free_edge*(.038*cos(6.*v+billow)+.063*abs(flap));
+	}else{
+		VERTEX.z+=reach*UV.x*(.16*sin(phase-3.9*reach-UV.y*2.)+.072*sin(drift_time*3.7+UV.y*11.-reach*7.));
 	}
 #endif
-	float amp = power*(0.145*u*u+0.34*r);
-	float curve=clamp((.24-x)/.71,0.,1.);
-	VERTEX.z+=display_bend*(.106*sin(curve*5.4)*curve+.37*r+.043*sin(phase*3.6-curve*2.)*(curve+r));
-	VERTEX.z += amp*sin(wave)-mix(steering,trail_turn,smoothstep(.0,.52,r))*(0.075*u*u+0.24*r);
-	VERTEX.x += amp*0.37*sin(wave)*sin(wave);
-	VERTEX.y += r*0.052*sin(wave+VERTEX.y*5.);
+	// Integrate unit tangents backwards from the rigid gill cover.
+	// Identical coordinates across meshes stay welded through a tight turn.
+	float d=max(0.,.15-(VERTEX.x+origin));
+	vec2 curve=vec2(0.);
+	float step_d=d*.16666667;
+	for(int i=0;i<6;i++){
+		float a=tangent_angle((float(i)+.5)*step_d);
+		curve+=vec2(1.-cos(a),sin(a))*step_d;
+	}
+	float a=tangent_angle(d);
+	float twist=.11*smoothstep(.08,.72,d)*sin(phase-5.*d-1.2)*power;
+	vec2 yz=VERTEX.yz-vec2(.024,0.);
+#ifdef FIN
+	if(flex==0.) yz.y+=.025;
+#endif
+	VERTEX.y+=yz.y*(cos(twist)-1.)-yz.x*sin(twist);
+	float z=yz.y*cos(twist)+yz.x*sin(twist);
+	VERTEX.xz=vec2(VERTEX.x,0.)+curve+vec2(sin(a),cos(a))*z;
+	NORMAL.yz=mat2(vec2(cos(twist),sin(twist)),vec2(-sin(twist),cos(twist)))*NORMAL.yz;
+	NORMAL.xz=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)))*NORMAL.xz;
 }

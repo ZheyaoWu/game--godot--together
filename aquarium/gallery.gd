@@ -5,6 +5,7 @@ var surf=AudioStreamPlayer.new()
 var walker=preload("res://walker.gd").new()
 var feet=Vector3.ZERO
 var suite
+var river
 var folio
 var meter=preload("res://power_panel.gd").new()
 var climate=preload("res://console.gd").new()
@@ -320,6 +321,10 @@ func _ready():
 		add_child(folio)
 		shell.append(folio)
 		folio.install(self)
+		river=preload("res://river.gd").new()
+		add_child(river)
+		shell.append(river)
+		river.install(self)
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
@@ -659,7 +664,7 @@ func move_player(v,fast,dt):
 
 func _process(dt):
 	if leaving or not built or locked: return
-	if salon.panel.visible: return
+	if salon.panel.visible or (river and river.active): return
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
 		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
@@ -752,6 +757,11 @@ func _process(dt):
 
 func _input(e):
 	if leaving or not built or locked: return
+	if river and river.active:
+		if e.is_action_pressed("ui_cancel"):
+			river.close(false)
+			get_viewport().set_input_as_handled()
+		return
 	if salon.panel.visible:
 		if e.is_action_pressed("ui_cancel"):
 			salon.close()
@@ -796,6 +806,10 @@ func _input(e):
 func _unhandled_input(e):
 	if nav.menu.visible: return
 	if salon.panel.visible or leaving or not built or locked: return
+	if river and river.active:
+		river.event(e)
+		get_viewport().set_input_as_handled()
+		return
 	if editor.visible:
 		if e.is_action_pressed("ui_cancel"): editor.finish(false)
 		return
@@ -852,6 +866,10 @@ func _unhandled_input(e):
 			back()
 			return
 		if not orbit and (feet.x< -11. or feet.z>back_z()): return
+		if river and e.double_click and river.hit(cam.position,ray,near):
+			river.open()
+			get_viewport().set_input_as_handled()
+			return
 		if hit>=0:
 			look(hit)
 			if e.double_click: manage()

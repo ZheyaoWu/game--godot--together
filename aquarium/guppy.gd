@@ -40,6 +40,7 @@ const SHOW=[
 	Vector4(.46,.018,-.033,.12),Vector4(.19,.023,.005,.08), # 黄虎 樱花
 	Vector4(.91,.006,.012,.22),Vector4(.53,.021,-.019,.17) # 黑礼服 银河
 ]
+var cadence:=0.
 var beat_scale:=1.
 var tail_load:=0.
 var female := false
@@ -253,7 +254,7 @@ func scaled_body(rings):
 	sections.append(rings[-1])
 	# Six samples along a scale, four across. UV follows the elliptical
 	# section rather than a plane, including the far flank and belly.
-	var sides=80
+	var sides=96
 	var last=sections.size()-1
 	var base=Color(palette[4]) if palette.size() else Color("219baf")
 	var patterned=not female and strain()>=10
@@ -281,7 +282,7 @@ func scaled_body(rings):
 			st.set_uv(uv)
 			st.set_normal(Vector3(-slope+tilt,c-side*s,(s+side*c)/.69).normalized())
 			st.set_color(col.lightened(.33 if patterned and c<-.85 else (.12 if patterned and c>.99 else 0.)).srgb_to_linear())
-			st.add_vertex(Vector3(r[0]-.038*absf(s)*(1.-smoothstep(0.,10.,k)),r[2]+radius*c,radius*.69*s*(.19+.81*smoothstep(0.,11.,k))))
+			st.add_vertex(Vector3(r[0]-.064*pow(absf(s),1.27)*(1.-smoothstep(0.,14.,k)),r[2]+radius*c,radius*.69*s*(.043+.957*smoothstep(-.508,-.33,r[0]))))
 			if k<last and h<sides:
 				var idx=k*(sides+1)+h
 				for n in [0,1,sides+1,1,sides+2,sides+1]: st.add_index(idx+n)
@@ -296,7 +297,7 @@ func scaled_body(rings):
 	var end=tip+1
 	st.set_normal(Vector3.LEFT)
 	st.set_uv(Vector2.ZERO)
-	st.add_vertex(Vector3(-.522,.019,0))
+	st.add_vertex(Vector3(-.548,.024,0))
 	for j in sides:
 		for i in [j+1,j,end]: st.add_index(i)
 	# Reuse the same vertices, colours and UV seams at distance. The renderer
@@ -325,7 +326,7 @@ func build_fish():
 	scale = Vector3.ONE * .75
 	# Snout, forehead, breast and abdomen are separate stations. A broad
 	# caudal peduncle carries the fin, with a slight hollow behind the belly.
-	var rings=[[-.49,.058,.018],[-.416,.067,.019],[-.305,.074,.031],[-.18,.086,.043],[-.064,.101,.031],[.057,.131,.009],[.16,.142,.003],[.246,.126,.007],[.34,.097,.025],[.414,.061,.042],[.469,.022,.062]]
+	var rings=[[-.482,.078,.024],[-.412,.066,.023],[-.305,.079,.03],[-.18,.091,.035],[-.064,.101,.031],[.057,.131,.009],[.16,.142,.003],[.246,.126,.007],[.34,.097,.025],[.414,.061,.042],[.469,.022,.062]]
 	var line=strain()
 	if line>=0:
 		for k in 3:
@@ -406,30 +407,38 @@ func build_fish():
 	var spread=profile[0]*9 if subadult else .74
 	var radius=(.354 if female else .598)*(.8 if subadult else 1.)
 	if variant>=0 and not subadult and not female:
-		spread=[.87,.835,.812,1.535,1.205,.969,.901,.763,.823,.885,.917,.81,.766,1.15,.88,.853][variant]
-		radius=[.48,.598,.584,.615,.552,.626,.603,.552,.596,.442,.61,.612,.517,.531,.604,.556][variant]
-	for i in count:
+		spread=[.87,.835,.812,1.566,1.205,.969,.901,.763,.823,.885,.917,.81,.766,1.15,.88,.853][variant]
+		radius=[.48,.598,.584,.556,.552,.626,.603,.552,.596,.442,.61,.612,.517,.531,.604,.556][variant]
+	# Spanwise arc with a fleshy, oval attachment. Pleats fork partway
+	# out along the rays, losing tension independently at the margin.
+	var rows=24 if not subadult else 12
+	for i in count+1:
 		var v=ray(i,count,spread,radius)
-		var w=ray(i+1,count,spread,radius)
-		area+=absf(v.x*w.y-v.y*w.x)*.5
-		for n in 16:
-			var r=n/16.
-			var z=(n+1)/16.
-			var tint=Color(palette[5] if palette.size() else "ff7515")
-			for corner in [0,1,3,0,3,2]:
-				var amount=z if corner%2 else r
-				var lane=float(i+(corner>>1))/count
-				var root=Vector3(.032,.091*(lane-.5),0.)
-				var pos=root.lerp(v if corner<2 else w,amount)
-				var rib=TAU*18.*lane
-				pos.z+=amount*(.009*sin(rib)+.028*sin(10.*PI*lane+amount*1.34)+.014*sin(rib*.39-amount*2.))
-				pos.y+=.003*amount*amount*cos(rib)*signf(lane-.5)
-				tint.a=.96-.21*amount-.43*smoothstep(.935,1.,amount)
-				st.set_uv(Vector2(amount,lane))
-				st.set_color(tint.srgb_to_linear())
-				st.set_normal(Vector3(.07*sin(rib),-.26*cos(rib)*amount-.19*cos(10.*PI*lane+amount*1.34),1.).normalized())
-				st.add_vertex(pos)
+		if i<count:
+			var w=ray(i+1,count,spread,radius)
+			area+=absf(v.x*w.y-v.y*w.x)*.5
+		var lane=float(i)/count
+		var b=lane*2.-1.
+		var root=Vector3(.071-.098*(1.-b*b),rings[0][1]*.74*b+rings[0][2]-.025,0.)
+		var tint=Color(palette[5] if palette.size() else "ff7515")
+		for n in rows+1:
+			var t=float(n)/rows
+			var rib=TAU*(18.*lane+.095*sin(lane*29.+t*2.))
+			var pos=root.lerp(v,t)
+			var curl=sin(t*PI)
+			pos.x-=curl*radius*(.019-.047*pow(absf(b),3))
+			pos.y-=radius*(.012*curl*b+.028*t*t)
+			pos.z+=radius*t*(.016*sin(rib)+.058*sin(8.*PI*lane+t*1.34)+.023*sin(rib*.39-t*2.)+.056*curl*b)
+			pos.y+=.004*t*t*cos(rib)*b
+			st.set_uv(Vector2(t,lane))
+			st.set_color(tint.srgb_to_linear())
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(pos)
+			if n<rows and i<count:
+				var base=i*(rows+1)+n
+				for k in [0,rows+1,1,1,rows+1,rows+2]: st.add_index(base+k)
 	finish(st,tail)
+	tail.get_child(0).extra_cull_margin=.67
 	tail_load=smoothstep(.13,.55,area)
 	if form in FORMS: tail_load+=FORMS[form][0]*.14
 	beat_scale=1.12-.26*tail_load
@@ -728,7 +737,13 @@ func _process(delta):
 	effort = minf(1.23,.32+.76*speed+.29*absf(steering))
 	var resting=(fanning or activity in ["夜间休息","守石"]) and speed<.12
 	if resting: effort=.19+.07*sin(time*2.+rhythm_offset*TAU)
-	phase += dt*beat_scale*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
+	if strain()>=0:
+		var surge=smoothstep(-.61,.95,sin(time*3.47+rhythm_offset*TAU)+.34*sin(time*6.29))
+		cadence=lerpf(cadence,(.69+.36*surge) if not resting else .57,1.-exp(-dt*6.))
+		effort*=cadence
+		phase+=dt*beat_scale*(2.26 if resting else 3.5+cadence*(3.1+8.2*speed+3.2*absf(steering)))
+	else:
+		phase += dt*beat_scale*(1.52+rhythm_offset*.56 if resting else 5.3+8*speed+3.4*absf(steering))
 	if strain()>=0:
 		if courting: display_sign=lean
 		guppy_flare=lerpf(guppy_flare,display_sign,1.-exp(-dt*16.))
@@ -749,6 +764,7 @@ func _process(delta):
 		skin.set_shader_parameter("power",effort)
 		skin.set_shader_parameter("steering",steering)
 		if displaying:
+			skin.set_shader_parameter("drift_time",time+rhythm_offset*4.)
 			skin.set_shader_parameter("trail_turn",trail_turn)
 			skin.set_shader_parameter("display_bend",guppy_flare)
 	for i in 2:
@@ -839,9 +855,9 @@ func pregnancy(t):
 func ray(i,count,spread,radius):
 	var t=2.*i/count-1.
 	var a=t*spread
-	var length=radius*(1.-.061*pow(abs(t),6)+.009*cos(18.*PI*t)+.018*sin(t*12.1)+.008*sin(t*81.2))
+	var length=radius*(1.-.045*pow(abs(t),8)+.014*cos(18.*PI*t+.76*sin(t*9.))+.02*sin(t*12.1)+.012*sin(t*81.2)+.009*cos(149.*t))
 	if strain()==3 and not (female or subadult):
-		return Vector3(-cos(a),sin(a)-.063*cos(a),.061*sin(t*9.))*length
+		return Vector3(-cos(a),sin(a)-.091*cos(a),.032*sin(t*9.))*length
 	match strain():
 		4: length*=1.+.025*cos(17*t)
 		5: length*=1.+.055*t
@@ -853,7 +869,7 @@ func ray(i,count,spread,radius):
 	var id=strain()
 	if id<0 or subadult: return tip
 	var hem=SHOW[id]
-	var cut=hem.x*(.22 if female else 1.)
+	var cut=hem.x*(.22 if female else .69)
 	tip.x=lerpf(tip.x,-radius*(.943-.053*pow(absf(t),8.)),cut)
 	tip.x-=radius*(hem.y*cos(t*PI*9.)+hem.z*t)
 	tip.z+=radius*hem.y*sin(t*PI*4.5)
@@ -925,11 +941,13 @@ func pelvic_pair():
 					p.y-=.019*sin(t*PI)
 					row.append(p)
 				var color="dfebf691" if j%3==0 else "abbfc149"
-				tri(st,row[0],row[1],row[3],color)
-				tri(st,row[0],row[3],row[2],color)
-	finish(st,self)
+				for k in [0,1,3,0,3,2]:
+					st.set_uv(Vector2((i+k%2)/6.,(j+(k>>1))/24.))
+					st.set_normal(Vector3.BACK)
+					st.set_color(Color(color).srgb_to_linear())
+					st.add_vertex(row[k])
+	finish(st,self,.156)
 	var m=get_child(-1)
-	m.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func dorsal_fan():

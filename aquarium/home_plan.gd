@@ -5,7 +5,7 @@ extends RefCounted
 const NAMES=["晴川初晓","香缇花园","林间序曲","琥珀暮色","云栖星河","深蓝回响","翡翠夜曲"]
 const WORK=[0,360,540,720,920,1050,1180]
 const CORNER=[0.,6.,10.,8.,0.,0.,13.]
-const EXTRA=[Vector3.ZERO,Vector3(8,3,8),Vector3(12,6,13),Vector3(16,1,6),Vector3(38,24,40),Vector3(28,12,24),Vector3(22,7,19)]
+const EXTRA=[Vector3.ZERO,Vector3(8,3,8),Vector3(12,6,13),Vector3(16,1,6),Vector3(86,24,40),Vector3(28,12,24),Vector3(22,7,19)]
 # Catalog id, floor centre, yaw. Room-specific structural pieces are separate.
 const BUNDLES=[
 	[[5,-7.,22.,90.],[0,12.,27.,180.],[29,-6.,16.,0.],[31,17.,28.,0.]],

@@ -16,7 +16,7 @@ void fragment(){
 	float mottled=stipple(p*38.+offset);
 	float noise=stipple(p*16.+offset);
 	float grit=clay_grain(p);
-	float zone=smoothstep(-.48,-.36,x)*(1.-smoothstep(.145,.27,x));
+	float zone=smoothstep(-.52,-.395,x)*(1.-smoothstep(.145,.27,x));
 	float flank=1.-smoothstep(.086,.225,x);
 	float spine=smoothstep(.022,.134,y);
 	float breast=1.-smoothstep(-.121,-.007,y);
@@ -53,10 +53,10 @@ void fragment(){
 	}else if(pattern==3||pattern==5){
 		bool violet=pattern==3;
 		float field=1.-smoothstep(-.119,.175,x+.032*noise);
-		c=mix(c,vec3(.092,.209,.212),shoulder*.69);
-		c=mix(c,violet?vec3(.012,.016,.076):vec3(.008,.033,.123),violet?field:1.-smoothstep(.165,.403,x));
-		face=mix(violet?vec3(.063,.14,.91):vec3(.018,.32,.88),vec3(.036,.72,.62),shoulder);
-		angle=mix(violet?vec3(.213,.056,.64):vec3(.017,.68,.94),vec3(.36,.76,.68),shoulder);
+		c=mix(c,vec3(.058,.213,.184),shoulder*.69);
+		c=mix(c,violet?vec3(.004,.008,.043):vec3(.008,.033,.123),violet?field:1.-smoothstep(.165,.403,x));
+		face=mix(violet?vec3(.023,.126,.92):vec3(.018,.32,.88),vec3(.036,.72,.62),shoulder);
+		angle=mix(violet?vec3(.147,.042,.61):vec3(.017,.68,.94),vec3(.36,.76,.68),shoulder);
 		mirror=(violet?.77:.86)*zone*(.09+.91*mid)+.18*shoulder;
 	}else if(pattern==4||pattern==13){
 		bool rose=pattern==4;
@@ -111,7 +111,7 @@ void fragment(){
 	c=mix(c,root_color*(.45+.58*mid),inherited.x*.72*flank);
 	c=mix(silver,c,intensity);
 	c*=.54+.46*smoothstep(.038,.061,length(p-vec2(.34,.052)));
-	c*=.91+.165*mottled+.447*grit;
+	c*=.88+.229*mottled+.64*grit;
 	c=mix(c,vec3(.692,.414,.127),.49*blot(p,vec2(.19,-.023),vec2(.056,.077))*noise);
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	float resolved=1.-smoothstep(.2,1.,length(fwidth(UV)));
@@ -125,13 +125,13 @@ void fragment(){
 	float lip=exp(-abs(fold-.178)*8.)*feather;
 	c*=1.+zone*resolved*(.39*(seed-.5)-.55*seam+.205*lip);
 	// Short overlapping fin rays visible through the thinning caudal socket.
-	float socket=1.-smoothstep(-.528,-.407,x);
+	float socket=1.-smoothstep(-.539,-.386,x+.024*(mottled-.5)+.55*abs(y-.024));
 	float axis=atan(y-.022,max(.034,-x-.363));
-	float strands=.5+.5*cos(axis*47.+.41*sin(102.*x));
+	float strands=.5+.5*cos(axis*57.+1.23*noise+.74*mottled);
 	vec3 joint=mix(root_color,accent,.14+.4*strands);
-	if(pattern==3||pattern==5)joint=mix(vec3(.009,.024,.103),vec3(.047,.34,.637),strands);
+	if(pattern==3||pattern==5)joint=mix(vec3(.009,.024,.103),vec3(.031,.164,.419),strands);
 	if(pattern==1||pattern==14)joint=dark;
-	c=mix(c,joint,socket*(.36+.32*strands)*intensity);
+	c=mix(c,joint,socket*(.29+.58*strands)*intensity);
 	if(adult_dam){
 		vec2 mark=(p-vec2(-.109,-.096))/mix(vec2(.056,.041),vec2(.083,.062),gravid);
 		c=mix(c,vec3(.028,.014,.012),(.55+.41*gravid)*(1.-smoothstep(.46,1.26,length(mark)+.21*mottled)));
@@ -144,15 +144,23 @@ void fragment(){
 	float gain=key_light.w*radiance/(1.+(distant_key?0.:.021*dot(src,src)));
 	vec3 h=normalize(lamp+VIEW+vec3(.00001));
 	float alignment=clamp(dot(h,NORMAL),0.,1.);
-	float flake=pow(alignment,29.)*(.26+2.11*lip+2.57*seed*seed);
+	// Local scale axes vary around the curved lip. Iridescent tiles
+	// enter and leave reflection at slightly different body angles.
+	vec3 axis_u=normalize((VIEW_MATRIX*MODEL_MATRIX*vec4(1.,0.,0.,0.)).xyz);
+	vec3 axis_v=normalize((VIEW_MATRIX*MODEL_MATRIX*vec4(0.,1.,0.,0.)).xyz);
+	float patch=grain_id(floor(cell)+offset+21.37);
+	vec3 platelet=normalize(NORMAL+resolved*(axis_u*(.49*(seed-.5)-.17*lip+.11*grit)+axis_v*(.47*(patch-.5)-.16*row+.13*grit)));
+	alignment=clamp(dot(h,platelet),0.,1.);
+	float glint=pow(alignment,74.)*(.49+4.28*lip+3.6*seed*seed);
+	float flake=glint*(.75+.74*grit)+.62*pow(alignment,15.)*(.37+.89*seed);
 	float shift=smoothstep(.02,.53,1.-dot(VIEW,NORMAL)+.28*(1.-alignment)+.24*(seed-.5));
 	vec3 hue=mix(mix(face,angle,shift),root_color,inherited.x*.58);
 	float fires=mix(.56,.17+seed*.98+.63*lip, resolved);
-	vec3 iridescence=hue*(.32+.73*pow(alignment,6.))*fires+mix(hue,vec3(.89,.967,1.),.46)*flake;
-	float cheek=1.69*(.55*gill+.28*snout)*smoothstep(.24,.76,mottled)*(pattern==10?.22:1.);
+	vec3 iridescence=hue*(.21+.79*pow(alignment,6.))*fires+mix(hue,vec3(.89,.967,1.),.46)*flake;
+	float cheek=1.69*(.74*gill+.19*snout)*smoothstep(.24,.76,mottled)*(pattern==10?.22:1.);
 	vec3 shine=iridescence*mirror*intensity+vec3(.59,.837,.795)*cheek;
-	shine+=hue*socket*strands*.28*intensity;
+	shine+=hue*socket*strands*.094*intensity;
 	EMISSION=key_rgb*gain*shine*smoothstep(-.35,.59,dot(lamp,NORMAL));
-	EMISSION/=1.+.49*EMISSION;
+	EMISSION/=1.+.22*EMISSION;
 	wet_skin(ALBEDO,NORMAL,ROUGHNESS,EMISSION,VIEW,VERTEX,lamp,key_rgb*gain,true,vec2(0.),vec2(25.,32.),16.);
 }

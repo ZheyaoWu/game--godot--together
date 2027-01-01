@@ -107,7 +107,15 @@ func height(p):
 	if on_run(p): return FLOOR+RISE_STEP*clampf((p.z-first)/RUN,0.,STEPS)
 	return LEVEL if p.y>15. and p.z>=edge else FLOOR
 
+func river_center():
+	return Vector3(right-34.,FLOOR,first+15.)
+
+func river_base():
+	var c=river_center()
+	return Rect2(c.x-12.,c.z-18.,24.,36.)
+
 func allowed(p):
+	if river_base().grow(1.).has_point(Vector2(p.x,p.z)): return false
 	var x=p.x-left
 	var z=p.z-edge
 	if on_run(p): return true
@@ -128,7 +136,7 @@ func allowed(p):
 	return true
 
 func footprints(high):
-	var areas=[Rect2(right-13.,first-5.,13.,edge-first+6.)]
+	var areas=[river_base(),Rect2(right-13.,first-5.,13.,edge-first+6.)]
 	if high: areas.append(Rect2(left,edge,WIDTH,DEPTH))
 	for u in [1.,26.,44.8]:
 		areas.append(Rect2(left+u-1.,edge,2.,2.16))
