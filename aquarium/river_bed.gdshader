@@ -13,10 +13,14 @@ void vertex(){
 	local=VERTEX;
 	if(kind==3){
 		vec3 v=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-center;
-		float phase=dot(v.xz,vec2(.33,.24))+.19*v.y;
-		float flex=UV.y*UV.y*(.115+.31*smoothstep(3.,15.,local.y));
-		VERTEX.z+=flex*(.53*sin(TIME*1.17+phase)+.18*cos(phase*2.7+TIME*.81));
-		VERTEX.x+=flex*(sin(TIME*.87+phase)+.23*sin(TIME*1.84+phase*1.3));
+		float phase=dot(v.xz,vec2(.28,.19))+.22*v.y;
+		// Common current for stems and their leaves, plus tip flutter.
+		float flex=UV2.x*(.083+.43*smoothstep(1.,14.,local.y));
+		float flick=UV.y*UV.y*step(UV2.y,5.99)*sin(phase+fract(UV2.y)*6.28+TIME*1.89);
+		vec3 flow=vec3(sin(TIME*.79+phase)+.24*sin(TIME*1.26+phase*1.73),0.,
+			.51*sin(TIME*.98+phase)+.17*cos(phase*2.7+TIME*.81));
+		flow+=vec3(.24,-.073,.16)*flick;
+		VERTEX+=transpose(mat3(MODEL_MATRIX))*flow*flex;
 	}
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-center;
 }
@@ -32,7 +36,12 @@ void fragment(){
 	NORMAL=faceforward(NORMAL,-VIEW,NORMAL);
 	float up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
 	float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.7);
-	float gate=.5+.5*cos(.58*p.z+.18*p.y-.34*p.x+.56*sin(TIME*.37));
+	vec2 spot=vec2(p.z,-p.x)+vec2(.32,-.13)*(26.56-p.y);
+	vec2 uv=spot*vec2(.013,.017);
+	float a=n(uv+TIME*vec2(.004128,.002736));
+	float b=n(uv.yx*.65-vec2(.00504*TIME,0.));
+	float gate=1.-smoothstep(.007,.124,abs(.66*a+.34*b-.553));
+	gate*=.39+.61*exp(-.012*dot(spot,spot));
 	vec3 sun=vec3(0.);
 	vec2 rock=(local.xz+local.y*vec2(.62,.33));
 	float grain=n(rock*1.34);
@@ -62,19 +71,22 @@ void fragment(){
 		rough=.52;
 		dye=mix(dye,vec3(.116,.293,.023)*(.42+grain),moss*.86);
 	}else if(kind==3){
-		float mid=abs(UV.x-.5);
-		float rib=98.*UV.y-mid*11.+sin(6.*UV.y);
-		float veins=pow(.5+.5*cos(rib),9.)*(1.-smoothstep(.84,3.1,fwidth(rib)));
-		float edge=smoothstep(.365,.5,mid)*(.42+.58*UV.y);
-		dye+=vec3(.08,.116,.01)*edge;
-		dye*=vec3(1.24,1.47,1.05);
-		sun=(vec3(.76,.89,.156)*edge+vec3(.24,.34,.052)*rim)*(.26+gate)*(.27+.73*UV.y);
-		dye*=.57+.77*UV.y+.32*grain+.19*veins+.51*exp(-mid*32.);
-		rough=.41;
+		float mid=abs(UV.x-.5)*2.;
+		float strap=1.-step(.5,abs(floor(UV2.y)-3.));
+		float rib=mix(45.*UV.y-8.*mid-3.*mid*mid+sin(5.*UV.y),mid*28.+.62*sin(UV.y*5.),strap);
+		float veins=pow(.5+.5*cos(rib),8.)*(1.-smoothstep(.59,3.,fwidth(rib)));
+		float edge=smoothstep(.77,1.,mid)*smoothstep(.07,.91,UV.y);
+		float core=exp(-22.*mid)*(1.-smoothstep(.05,.44,fwidth(mid)));
+		float young=fract(UV2.y)*.26+UV.y*.74;
+		dye*=vec3(.96,1.25,.94)*(.47+.51*young+.26*grain+.14*veins+.41*core);
+		dye+=vec3(.041,.05,.008)*edge;
+		float back=max(0.,dot(-NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
+		sun=(vec3(.55,.65,.073)*edge+vec3(.16,.24,.02)*rim+dye*back*.84)*(.19+.89*gate)*(.28+.72*young);
+		rough=.52;
 	}
-	float pool=.43+.42*n(q*.42)+.39*gate+lines*(.47+1.13*up);
+	float pool=.47+.38*n(q*.42)+.46*gate+lines*(.24+.77*up)*(.53+.79*gate);
 	float shade=.52+.48*smoothstep(.9,3.72,p.y);
-	if(kind==0) shade=.89;
+	if(kind==0) shade=.72;
 	ALBEDO=dye*.31;
 	EMISSION=(dye*pool*(.31+up*1.21)+sun)*light_dye*shade;
 	ROUGHNESS=rough;

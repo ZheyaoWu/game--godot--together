@@ -24,6 +24,8 @@ class Swimmer:
 	var heading=0.
 	var pitch=0.
 	var phase:float
+	var curiosity:float
+	var watch:float
 	var route:float
 	var response:float
 	var habits=[]
@@ -39,6 +41,14 @@ class Swimmer:
 	var cluster=Vector3.ZERO
 	var align=Vector3.ZERO
 	var nearby=0
+	var density=0.
+	var current=Vector3.ZERO
+	var toward=Vector3.ZERO
+	var confidence=0.
+	var wing=0.
+	var lag=0.
+	var spread=0.
+	var spacing=Vector3.ZERO
 	var bank=0.
 	var effort=.42
 	var stroke=0.
@@ -87,7 +97,11 @@ func setup(owner_tank):
 		var f=Swimmer.new()
 		f.id=int(e.id)
 		f.tag_number=int(e.uid)
+		# Independent rhythms for cruising, noticing a visitor and searching.
+		# The original golden-angle phase coincided with the boldness ranks.
 		f.phase=fposmod(f.tag_number*2.399963,TAU)
+		f.curiosity=fposmod(f.tag_number*.41421356,1.)
+		f.watch=TAU*fposmod(f.tag_number*.73205081,1.)
 		f.stroke=f.phase
 		f.familiar=clampf(float(e.get("hand_meals",0))/6.,0.,1.)
 		f.bold=clampf(fposmod(f.tag_number*.618034+.217,1.)*.92+[.06,.14,.08,.04,-.05,.11][int(e.nature)],.02,1.)
@@ -109,6 +123,10 @@ func setup(owner_tank):
 		var pack=floori(j/float(size))
 		var slot=j%size
 		f.route=fposmod(group*2.71+pack*2.39996,TAU)
+		# Neighbours along the arc peel off in small bands, with the
+		# change in formation rippling from the leaders to the tail.
+		f.wing=sin(floorf(slot/9.)*2.4+f.route*2.)
+		f.lag=(.5-slot/float(size))*1.03+.13*sin(f.phase)
 		var angle=slot*2.4+f.route
 		var width=sqrt((slot+.33)/size)
 		var spread=lerpf(1.51,.91,f.response)
@@ -166,8 +184,10 @@ func hull(form):
 			for idx in [0,1,3,0,3,2]:
 				var p=profile[i+idx%2]
 				var a=(k+floori(idx*.5))*TAU/8.
+				st.set_normal(Vector3((profile[i+1].y-profile[i].y)/(profile[i].x-profile[i+1].x),cos(a),sin(a)/.58).normalized())
 				st.set_uv(Vector2(p.x,0.))
 				st.add_vertex(Vector3(p.x,p.y*cos(a),p.y*.58*sin(a)))
+	st.set_normal(Vector3.BACK)
 	for side in [-1.,1.]:
 		for j in 7:
 			for k in [-1,j,j+1]:
@@ -219,6 +239,16 @@ func route(f:Swimmer)->Vector3:
 	var wave=clock*.78+f.phase
 	var off=f.offset
 	var bend=1.-f.response*.64
+	if f.kind in [SHOAL,STREAM]:
+		var beat=clock*(.446+.043*cos(f.route))+2.*f.route+f.lag
+		var opening=smoothstep(-.41,.84,sin(beat)+.39*sin(beat*1.63+f.route))
+		var crowd=smoothstep(.75,4.6,f.density)
+		f.spread=clampf(.84*opening+.28*crowd+.073*f.bold,0.,1.)
+		var width=lerpf(.62,1.54,f.spread)
+		var branch=f.wing*f.spread*f.spread
+		off.y=off.y*width+branch*1.55
+		off.z=off.z*width+branch*1.63*cos(.33*clock+f.route)
+		off.x*=.74+.33*f.spread
 	# Use the same species-specific excursion and turning data as the small tanks.
 	var q=a+off.x*.074+.13*sin(wave*.61)*bend
 	if f.habits:
@@ -232,13 +262,14 @@ func route(f:Swimmer)->Vector3:
 	match f.kind:
 		SHOAL:
 			if members.size()>44:
-				var progress=f.route+clock*(.187+.006*sin(f.route*4.))+.094*off.x+.072*sin(f.phase+clock*.51)
+				var travel=clock*(.187+.008*sin(f.route*4.))+.109*sin(clock*.53+f.route)
+				var progress=f.route+travel+.086*off.x+.051*sin(f.phase+clock*.51)
 				var u=fposmod(progress+.097*sin(progress*2.+clock*.32),TAU)/TAU
 				var point=circuit.sample_baked(u*circuit.get_baked_length(),true)
-				var wide=.91+.29*sin(progress*3.+clock*.6)
-				point.z+=off.z*wide+.53*sin(wave*.71)+.43*cos(progress+clock*.38)
-				point.y+=off.y*wide+.27*sin(wave)+.74*sin(2.*progress+clock*.47)
-				point.x+=.58*cos(wave*.8)+.57*off.z*sin(progress*3.)
+				var turn=sin(progress*3.+clock*.32)
+				point.z+=off.z+.37*sin(wave*.71)+.49*cos(progress+clock*.38)
+				point.y+=off.y+.18*sin(wave)+.74*sin(2.*progress+clock*.47)
+				point.x+=.34*cos(wave*.8)+.54*off.z*turn
 				return point
 		SURFACE:
 			x+=1.34*sin(wave*.71)
@@ -330,14 +361,19 @@ func hunt(f,p,food,water):
 			return bit.position-muzzle*.84
 	if f.next_bite-clock>.81: return f.goal+f.recoil
 	var since=clock-visitor_at
-	f.approach=since>.23+(1.-f.bold)*3. and since<6.4+sin(f.phase) and f.bold>.79-.093*f.familiar and f.kind in [SHOAL,SURFACE,STREAM]
+	var arrival=.23+(1.-f.bold)*3.+1.27*f.curiosity
+	var leave=4.88+2.31*f.curiosity+.74*cos(f.watch)
+	f.approach=since>arrival and since<leave and f.bold>.79-.093*f.familiar and f.kind in [SHOAL,SURFACE,STREAM]
 	if f.approach:
-		var a=f.phase+clock*1.48
-		var look=pane+Vector3(5.1*sin(a)+2.5*cos(f.route),0,2.5*cos(a)+sin(f.route))
-		look.x=13.6*sin(a*.71)*.18+look.x*.86
-		look.z*=.86
-		look.y=lerpf(9.5,water-2.8,smoothstep(1.,5.,since))+1.8*cos(a*.81)
-		return look
+		var a=f.watch+(since-arrival)*(.86+.49*f.bold)
+		var look=pane+Vector3(4.71*sin(a)+2.8*cos(f.route),0,2.87*cos(a)+1.75*sin(f.route))
+		look.x=2.6*sin(a*.71)+look.x*.78
+		look.z*=.74
+		var rise=smoothstep(.31,3.74,since-arrival)
+		look.y=lerpf(11.+1.81*cos(f.watch),water-1.42-4.6*f.curiosity,rise)+.97*cos(a*.81)
+		var interest=smoothstep(0.,.84,since-arrival)*smoothstep(0.,1.34,leave-since)
+		return p.lerp(look,interest)
+
 	return p
 
 func simulate(food,water,initial):
@@ -375,6 +411,15 @@ func simulate(food,water,initial):
 					other.separation-=push
 			bins[key].append(f)
 	for f in members:
+		# Smooth the local samples across shifting spatial cells. A fish
+		# that loses sight of its neighbours gently resumes its own course.
+		f.density=lerpf(f.density,f.nearby,.092)
+		f.confidence=lerpf(f.confidence,1. if f.nearby else 0.,.21)
+		if f.nearby:
+			f.current=f.current.lerp(f.align/f.nearby,.32)
+			f.toward=f.toward.lerp(f.cluster/f.nearby,.22)
+		f.spacing=f.spacing.lerp(f.separation,.52 if food else .36)
+		f.separation=f.spacing
 		var p=route(f)
 		if not initial: p=hunt(f,p,food,water)
 		var feeding=is_instance_valid(f.pursuit)
@@ -403,6 +448,7 @@ func simulate(food,water,initial):
 		# the swimmer's local cell and let it pass beneath an overhang.
 		var here=p if initial else f.goal
 		var nearby_wood=wood_cells.get(Vector3i((here/4.).floor()))
+		var close_to_wood=false
 		if nearby_wood:
 			var probe=here+f.speed*.23
 			var lift=Vector3.ZERO
@@ -414,6 +460,7 @@ func simulate(food,water,initial):
 				var dir=away.normalized() if d>.00001 else Vector3.BACK
 				var push=dir*(width-sqrt(d))
 				if push.length_squared()>lift.length_squared(): lift=push
+			close_to_wood=lift.length_squared()>.00001
 			p+=lift
 			f.separation+=lift*5.35
 		var bound=Vector3(17.-margin,water-(.39*f.scale.x if feeding else .7*f.scale.y),11.-margin)
@@ -429,9 +476,10 @@ func simulate(food,water,initial):
 		var burst=smoothstep(.17,.88,sin(clock*(3.77+.33*f.bold)+f.phase)+.21*sin(clock*7.+f.route))
 		var cap=(6.2+1.72*f.bold if feeding else 2.85+f.pace*13.)*f.comfort
 		var steer=(p-f.goal)*2.78
-		if f.nearby and not feeding and not f.approach and f.next_bite<=clock:
-			var around=f.align/f.nearby
-			steer=steer.lerp(around,.17+.11*f.response)+f.cluster/f.nearby*.28
+		if f.confidence>.01 and not feeding and not f.approach and f.next_bite<=clock:
+			var weight=f.confidence*(1.-.46*f.spread)
+			var pull=lerpf(.59,.12,smoothstep(1.,4.4,f.density))
+			steer=steer.lerp(f.current,weight*(.26+.14*f.response))+f.toward*weight*pull
 		var desired=(steer.limit_length(cap*(.81+.34*burst))+f.separation).limit_length(cap*1.22)
 		var power=clampf(desired.length()/cap+.3*burst,.13,1.)
 		var turn=clampf(angle_difference(f.heading,atan2(-desired.z,desired.x)),-1.,1.) if desired.length_squared()>.024 else 0.
@@ -440,6 +488,19 @@ func simulate(food,water,initial):
 		f.beat_rate=3.8+f.effort*8.8+absf(turn)*2.4+f.bold
 		var pickup=desired.length_squared()>f.speed.length_squared()
 		f.speed=f.speed.lerp(desired,.37 if pickup or feeding else .21)
+		# On a tight turn inertia can still carry a returning fish through
+		# a fork. Bleed off only the inward speed, leaving it free to slide.
+		if close_to_wood:
+			for stem in nearby_wood:
+				var offset=f.goal-Vector3(stem.x,stem.y,stem.z)
+				var clearance=stem.w+.32*f.scale.x
+				var limit=clearance+cap*.18
+				var d=offset.length_squared()
+				if d>limit*limit or d<.00001: continue
+				var radius=sqrt(d)
+				var normal=offset/radius
+				var minimum=minf((clearance-radius)*8.,cap*.45)
+				f.speed+=normal*maxf(0.,minimum-f.speed.dot(normal))
 		f.previous=f.goal
 		f.goal=(f.goal+f.speed*STEP).clamp(low,bound)
 

@@ -4,6 +4,10 @@ uniform bool blade=false;
 varying vec3 local;
 void vertex(){
 	local=VERTEX;
+	if(blade){
+		float gust=dot(local,vec3(.77,.44,.15))+TIME*.93;
+		VERTEX+=UV2.x*vec3(.043*sin(gust),.022*sin(1.56*gust+UV2.y),.082*cos(gust+UV2.y));
+	}
 }
 float hash(vec2 q){
 	vec3 p=fract(q.xyx*vec3(.1031,.103,.0973));
@@ -24,14 +28,19 @@ void fragment(){
 	vec3 c=COLOR.rgb;
 	if(blade){
 		float u=abs(UV.x);
-		float stem=1.-smoothstep(.012,.092+fwidth(u)*.21,u);
-		float branches=abs(fract((UV.y-.198*u-.043*u*u)*8.+shade*.19)-.5);
-		float veins=(1.-smoothstep(.014,.079,branches))*(1.-smoothstep(.04,.23,fwidth(UV.y)));
-		c*=.51+.52*UV.y+.23*shade+.19*grains-.18*u;
-		c+=vec3(.069,.082,.013)*(stem*(1.-UV.y)+.39*veins);
-		ROUGHNESS=.57+grains*.19;
-		SPECULAR=.155;
-		BACKLIGHT=c*.36;
+		float stem=(1.-smoothstep(.014,.063,u))*(1.-smoothstep(.04,.39,fwidth(u)));
+		float rachis=(UV.y-.139*u-.093*u*u)*7.+shade*.126+UV.x*.16;
+		float branches=abs(fract(rachis)-.5);
+		float veins=(1.-smoothstep(.009,.075,branches))*(1.-smoothstep(.19,.69,fwidth(rachis)));
+		float edge=smoothstep(.78,1.,u);
+		float shine=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+		c*=.49+.49*UV.y+.36*shade+.14*grains-.11*u;
+		c+=vec3(.086,.092,.014)*(stem*(1.-UV.y)+.33*veins*(1.-u*u));
+		c+=vec3(.033,.048,.006)*edge*(.37+shade);
+		ROUGHNESS=.48+grains*.17+u*.105;
+		SPECULAR=.182;
+		BACKLIGHT=c*vec3(.64,.72,.38);
+		EMISSION=c*(.062+.23*shine);
 	}else{
 		c*=.31+.83*shade+.32*grains;
 		c*=.64+.41*smoothstep(.29,.83,local.z);

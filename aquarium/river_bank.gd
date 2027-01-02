@@ -98,7 +98,7 @@ func scaffold():
 	add_child(wash)
 	# Stepped stone toe, recessed light slot and black compression frame.
 	for row in [[.18,35.,.36,23.,"252220"],[.42,34.46,.18,22.46,"ffcd84"],[.78,35.32,.61,23.32,"25231f"],[1.087,35.34,.044,23.34,"b99865"],[1.13,34.74,.17,22.74,"191e20"],[1.26,34.34,.14,22.34,"9bb9ac"]]:
-		box(self,Vector3.UP*row[0],Vector3(row[1],row[2],row[3]),row[4],row[0]==.42)
+		box(self,Vector3.UP*row[0],Vector3(row[1],row[2],row[3]),row[4],row[0]==.42 or row[0]==1.087)
 	var sand=box(self,Vector3.UP*1.47,Vector3(33.98,.54,21.98),"dad2be")
 	sand.material_override=mats[0]
 	for side in [-1.,1.]:
@@ -294,33 +294,44 @@ func tree(st,old):
 		timber(st,[[0,h,0,1.21],[b.x,1.26,b.z,.84],[toe.x,.38,toe.z,.35],[toe.x*1.11,-.26,toe.z*1.1,.04]],old,[1.] if i%3==0 else [])
 # A rosette starts on petioles, fern edges corrugate, ribbon leaves bend
 # along their full length. Reuse each mesh with a different current phase.
-func blade(st,p,d,side,w,color,type,small=false):
-	var steps=6 if small else 21 if type in [3,4] else 14
-	var cols=3 if small else 7
+# Stem samples coincide with the attachment rings on the mesh.
+func stalk(p,d,side,t):
+	return p+d*t+Vector3.UP*d.length()*.081*sin(PI*t)+side*.125*t*sin(5.2*t)
+
+func blade(st,p,d,side,w,color,type,small=false,root_flex=0.):
+	var steps=24 if type==6 else 8 if type==5 else 6 if small else 23 if type in [3,4] else 16
+	var cols=5 if type==5 else 3 if small or type==6 else 7
 	var start=vertices
 	var axis=d.normalized()
 	var dir=side.cross(axis).normalized()
 	var h=d.length()
-	var twist=rng.randf_range(-1.,1.)*(2.27 if type==3 else 1.03)
+	var twist=rng.randf_range(-1.,1.)*(2.43 if type==3 else 1.14)
 	var phase=rng.randf()*TAU
+	var droop=.055+.133*(.5+.5*cos(phase*3.))
 	for j in steps+1:
 		var t=float(j)/steps
-		var u=clampf((t-.23)/.77,0.,1.) if type==2 else t
-		var broad=pow(maxf(.001,sin(PI*u)),.58)*(1.21-.41*u)
-		var width=w*maxf(.044,broad)
-		if type==3: width=w*(1.-.94*pow(t,8.))
-		if type==4: width*=.9+.12*sin(t*38.+phase)
-		var bow=.066 if type==3 else .24 if type in [2,5] else .115
-		var mid=p+d*t+Vector3.UP*h*bow*sin(PI*t)+side*w*.43*sin(t*5.1+phase)*t
-		if type==3: mid+=dir*(.059*h*sin(t*6.+phase)*t)
-		var lateral=side.rotated(axis,twist*(t-.35))
+		var u=clampf((t-.22)/.78,0.,1.) if type==2 else t
+		var broad=pow(maxf(.001,sin(PI*u)),.61)*(1.23-.57*u)
+		var width=w*maxf(.033,broad)
+		if type==3: width=w*(.85+.17*sin(PI*t)-.82*pow(t,4.))
+		if type==4: width*=.92+.096*sin(t*32.+phase)+.045*sin(t*52.)
+		var bow=.061 if type==3 else .21 if type in [2,5] else .122
+		var mid=p+d*t+Vector3.UP*h*(bow*sin(PI*t)-droop*t*t*t)+side*w*.68*sin(t*5.1+phase)*t
+		if type==3: mid+=dir*(.087*h*sin(t*4.9+phase)*t)
+		if type==6:
+			mid=stalk(p,d,side,t)
+			width=w*(1.-.83*t)
+		var lateral=side.rotated(axis,twist*(t-.37)+.23*t*sin(7.*t+phase))
 		var unit=lateral.cross(axis)
+		var flex=lerpf(root_flex,1.,t*t)
 		for m in cols:
 			var v=2.*float(m)/(cols-1)-1.
-			var curl=.31*absf(v)+v*v*.082*sin(t*18.+phase)
+			var curl=.117*absf(v)+v*v*(.19+.14*sin(t*9.+phase+v)+.062*sin(t*21.+phase))
+			var span=v*(1.+.11*v*sin(phase+t*3.))
 			st.set_uv(Vector2(v*.5+.5,t))
+			st.set_uv2(Vector2(flex,type+.85*phase/TAU))
 			st.set_color(color)
-			st.add_vertex(mid+width*(lateral*v+unit*curl))
+			st.add_vertex(mid+width*(lateral*span+unit*curl))
 			if j<steps and m<cols-1: quad(st,start+j*cols+m,cols)
 			vertices+=1
 
@@ -339,21 +350,21 @@ func plant(st,k,anchor=Vector3.ZERO,factor=1.,tuft=false):
 		if k==5:
 			# Alternating paired leaves on upright, red stems.
 			var d=Vector3.UP*h+unit*out*.73
-			blade(st,p,d,side,.048,c,3)
+			blade(st,p,d,side,.038,c,6)
 			for n in 8:
 				for sign_v in [-1.,1.]:
 					var a=unit.rotated(Vector3.UP,n*1.79)*sign_v
-					var t=.19+.102*n
-					var stem=p+d*t+Vector3.UP*(d.length()*.066*sin(PI*t))
+					var t=(5.+n*2.)/24.
+					var stem=stalk(p,d,side,t)
 					var v=a*(.79-.043*n)+Vector3.UP*(.47+.065*n)
-					blade(st,stem,v,a.cross(Vector3.UP),.212,c.lerp(Color(.88,.33,.031),.055*n),5,true)
+					blade(st,stem,v,a.cross(Vector3.UP),.212,c.lerp(Color(.88,.33,.031),.041*n),5,true,t*t)
 			continue
 		var w=[0.,0.,.637,.165,.264][k]*rng.randf_range(.61,1.23)
 		var d=Vector3.UP*h+unit*out
 		if k==2:
 			d+=unit*.56
 			d.y*=.66+.29*sin(i*3.7)
-			w*=.76
+			w*=.65
 		blade(st,p,d*factor,side,w*factor,c,k,tuft)
 
 func moss(st,p,n,along,scale_v):

@@ -8,10 +8,12 @@ uniform bool ripple=false;
 varying vec3 p;
 varying vec3 axis;
 varying vec3 eye;
+varying float level;
 float n(vec2 q){
 	return texture(field,q).r;
 }
 void vertex(){
+	level=length(MODEL_MATRIX[1].xyz);
 	p=VERTEX;
 	axis=NORMAL;
 	eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
@@ -25,43 +27,64 @@ void fragment(){
 	vec3 ray=normalize(p-eye);
 	float f=pow(clamp(1.-abs(dot(ray,axis)),0.,1.),4.);
 	if(ripple){
-		float w=n(q+vec2(t,-t*.7))+.42*n(q.yx*2.1+vec2(-1.4*t,t));
-		float crest=1.-smoothstep(.014,.052+min(fwidth(w),.08),abs(w-.706));
-		float filigree=1.-smoothstep(.005,.026+min(fwidth(w),.07),abs(w-.786));
-		vec3 sky=mix(water*.19,water*1.59,smoothstep(.46,.98,w));
-		ALBEDO=sky+vec3(.25,.78,.76)*crest+vec3(1.72,1.17,.39)*filigree;
-		ALPHA=(eye.y>0.?.24:.53)+.18*f;
+		// The underside has a flipped local Z. Both sides share one wave.
+		q.y*=sign(MODEL_MATRIX[1].y);
+		vec2 fold=vec2(sin(q.y*11.+t*14.),sin(q.x*17.-t*8.));
+		vec2 uv=q*vec2(.82,.66)+.034*fold;
+		float w=n(uv+vec2(t*.61,-t*.53))+.44*n(uv.yx*1.84+vec2(-.69*t,.61*t));
+		float aa=min(.047,fwidth(w)*.66);
+		float crest=1.-smoothstep(.002,.036+aa,abs(w-.737));
+		float filament=1.-smoothstep(.001,.021+aa,abs(w-.808));
+		float gold=smoothstep(.39,.66,n(q*.34+vec2(.14*t,0.)));
+		vec3 sky=mix(water*.24,water*1.97,smoothstep(.46,.96,w));
+		vec3 pearl=mix(vec3(.3,.91,.84),vec3(1.98,1.24,.28),gold);
+		ALBEDO=sky+pearl*(.87*crest+filament*1.42);
+		ALPHA=(eye.y>0.?.075:.275)+.14*f+.18*crest+.16*filament;
 	}else{
 		// Limit absorption to the shorter of the opaque scene and exit pane.
 		float z=textureLod(depth_map,SCREEN_UV,0.).x;
 		vec4 scene=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
 		float dist=max(0.,length(scene.xyz)/max(.000001,scene.w)-length(VERTEX));
-		// Parallel rays have an unbounded exit, including on the optical axis.
+		// Transform the exit length back to world units when draining.
 		vec3 sides=(vec3(17.,12.65,11.)-sign(ray)*p)/max(abs(ray),vec3(.00001));
-		dist=clamp(min(dist,min(sides.x,min(sides.y,sides.z))),0.,41.);
+		float stretch=length(ray*vec3(1.,level,1.));
+		dist=clamp(min(dist,stretch*min(sides.x,min(sides.y,sides.z))),0.,41.);
 		float h=clamp(.5+p.y/25.3,0.,1.);
-		float absorb=1.-exp(-dist*(.098+.091*stain.y));
-		// Integrate a sloped, surface-anchored light field through the visible
-		// interval only. Mip filtering keeps the rays soft at grazing angles.
+		// Short, clear paths should leave fish pigment and wood almost intact.
+		float pure=.004+.0037*dist+.073*smoothstep(11.,30.,dist);
+		float waste=clamp(stain.y,0.,1.);
+		float tannin=clamp(stain.x,0.,1.);
+		float haze=1.-exp(-dist*(waste*.085+tannin*.042));
+		float veil=1.-(1.-pure)*(1.-haze*.91);
+		vec3 medium=mix(water*vec3(.43,.59,.53),vec3(.396,.185,.028),tannin);
+		medium=mix(medium,vec3(.216,.209,.149),waste*.87);
+		// Only the visible column scatters light. The wave is sampled in
+		// tank space, so a passer-by sees the beam slide behind a branch.
 		float shafts=0.;
-		for(int i=0;i<9;i++){
-			vec3 s=p+ray*dist*(float(i)+.5)/9.;
-			vec2 top=(s.xz+vec2(.32,-.17)*(s.y-12.65))*vec2(.025,.019);
-			float a=textureLod(field,top+vec2(t*.21,t*.13),2.).r;
-			float b=textureLod(field,top.yx*.74-vec2(t*.27,0.),2.).r;
-			float beam=1.-smoothstep(.003,.071,abs(.71*a+.29*b-.589));
-			// Broad pools under the strips break the rays into drifting fans.
-			float focus=.5+.5*cos(.48*s.x+.155*s.y-.38*s.z+.5*sin(TIME*.42));
-			beam*=.13+1.43*focus*focus;
-			shafts+=beam*smoothstep(-11.,14.,s.y)/9.;
+		float spark=0.;
+		for(int i=0;i<10;i++){
+			vec3 s=p+ray*(dist/stretch)*(float(i)+.5)*.1;
+			float drop=(12.65-s.y)*level;
+			vec2 spot=s.xz+vec2(.32,-.13)*drop;
+			vec2 uv=spot*vec2(.013,.017);
+			float a=textureLod(field,uv+vec2(t*.172,t*.114),2.8).r;
+			float b=textureLod(field,uv.yx*.65-vec2(t*.21,.0),3.1).r;
+			float fan=1.-smoothstep(.003,.065,abs(.66*a+.34*b-.553));
+			float core=1.-smoothstep(.0,.019,abs(a-.517));
+			vec2 d=spot-vec2(2.6,-1.9);
+			float pool=exp(-dot(d,d)*.016)+.65*exp(-.037*dot(spot+vec2(10.,-5.),spot+vec2(10.,-5.)));
+			float falloff=(.086+pool)*exp(-.081*drop);
+			shafts+=(fan+.37*core)*falloff;
+			spark+=core*core*falloff;
 		}
-		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.087,12.65-p.y));
-		float glow=.095+.41*h*h+1.23*shafts;
-		float soft=pow(max(.0,shafts),1.85);
-		vec3 col=mix(mix(water,vec3(.34,.185,.035),stain.x),vec3(.225,.238,.185),stain.y*.8)*glow;
-		col+=vec3(.009,.129,.142)*shafts+vec3(.66,.57,.18)*soft;
-		float reflection=.005+.072*f;
-		ALBEDO=col+vec3(.25,.58,.58)*reflection+vec3(.66,.94,.97)*rim;
-		ALPHA=clamp((.012+.58*absorb+.49*smoothstep(13.,26.,dist)+.13*f+reflection+.37*rim)*(1.-.65*abs(axis.y)),.022,.975);
+		float reach=(1.-exp(-dist*.105))*(1.-.63*waste);
+		vec3 beam=mix(vec3(.22,.56,.47),vec3(.91,.54,.24),clamp(water.r*2.+tannin,0.,1.));
+		vec3 light=(beam*shafts*.106+vec3(.73,.59,.25)*spark*.111)*reach;
+		float rim=(1.-abs(axis.y))*(1.-smoothstep(.0,.068,12.65-p.y));
+		float reflection=.025*f;
+		float alpha=clamp(veil*(1.-.62*abs(axis.y))+reflection+.31*rim,.009,.96);
+		// Decouple highlights from the amount of blue in the column.
+		ALBEDO=medium*(.43+.57*h)+(light+vec3(.82,.97,.83)*(.22*rim+reflection))/alpha;
+		ALPHA=alpha;
 	}
 }

@@ -2,6 +2,7 @@ extends RefCounted
 
 # The local +Z axis faces out of the wet wall. Keep the backing, plant pockets
 # and catch basin in one frame so that roots always meet the growing medium.
+var leaf_count=0
 var leaves=SurfaceTool.new()
 var moss=SurfaceTool.new()
 var rng=RandomNumberGenerator.new()
@@ -22,6 +23,7 @@ func build(host,origin,angle,width,h,small=false):
 	rng.seed=30677 if small else 64932
 	half=width*.5
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	leaf_count=0
 	moss.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var trim=s.palette[1]
 	var rock="343a34" if not small else trim
@@ -97,6 +99,7 @@ func build(host,origin,angle,width,h,small=false):
 func spilling(host,at,angle,width,depth,number,label):
 	rng.seed=1117+label*71
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	leaf_count=0
 	for i in number:
 		var x=((i+.5)/number-.5)*width
 		var start=Vector3(x,-.062,0)
@@ -125,6 +128,9 @@ func spilling(host,at,angle,width,depth,number,label):
 					leaves.set_normal(n)
 					leaves.set_color(Color("42562a").srgb_to_linear())
 					leaves.set_uv(Vector2(.91,.57))
+					leaves.set_uv2(Vector2.ZERO)
+					leaves.add_index(leaf_count)
+					leaf_count+=1
 					leaves.add_vertex((p if h<2 else q)+n*.022*(1.07-.49*t))
 			var side=-1. if (j+i)%2 else 1.
 			var scale_v=(1.-.51*maxf(0.,t))*rng.randf_range(.69,1.31)
@@ -159,33 +165,42 @@ func hummock(p,r,dye):
 
 func blade(p,delta,width,dye,curve,heart=false):
 	var cross_axis=Vector3(-delta.y,delta.x,0).normalized()
-	var normal=cross_axis.cross(delta).normalized()
-	if normal.z<0.: normal=-normal
-	var roll=rng.randf_range(-.58,.58)
-	var rows=8 if width>.14 else 4
-	var prev=[]
+	var roll=rng.randf_range(-.73,.73)
+	var show_detail=heart or width>.14
+	var rows=12 if show_detail else 4
+	var cols=7 if show_detail else 3
+	var base=leaf_count
 	var tint=dye.srgb_to_linear()
+	var phase=p.x*1.36+p.y*.81+roll
+	var stem=width<.03
 	for j in rows+1:
 		var t=float(j)/rows
 		var mid=p+delta*t+curve*sin(PI*t)
 		var tangent=(delta+curve*PI*cos(PI*t)).normalized()
-		var side=cross_axis.rotated(tangent,roll*(2.*t-.65))
-		var w=width*pow(maxf(.0,sin(PI*t)),.73)*((1.59-1.25*t) if heart else 1.)
-		var strip=[]
-		for col in [-1.,0.,1.]:
-			var b=mid+side*w*col
-			if heart: b-=delta*absf(col)*.166*exp(-pow((t-.2)*6.,2.))
-			b+=normal*w*absf(col)*(.31+.18*sin(t*7.+roll))
-			strip.append([b,Vector2(col,t),(normal-.41*col*side+.21*tangent*cos(PI*t)).normalized()])
-		if j>0:
-			for n in 2:
-				for corner in [0,1,3,0,3,2]:
-					var cell=(strip if corner>=2 else prev)[n+corner%2]
-					leaves.set_color(tint)
-					leaves.set_uv(cell[1])
-					leaves.set_normal(cell[2])
-					leaves.add_vertex(cell[0])
-		prev=strip
+		var side=(cross_axis-tangent*cross_axis.dot(tangent)).normalized().rotated(tangent,roll*(1.62*t-.48))
+		var normal=tangent.cross(side).normalized()
+		if normal.z<0.: normal=-normal
+		var w=width*pow(maxf(.0,sin(PI*t)),.64)*((1.51-1.22*t) if heart else 1.13-.32*t)
+		if stem: w=width*(1.-.4*t)
+		var lobe=sin(PI*minf(1.,t/.51)) if heart else 0.
+		for k in cols:
+			var v=2.*k/(cols-1.)-1.
+			var u=absf(v)
+			var roll_at=.19+.12*sin(t*8.+phase+v)+.076*sin(t*17.+2.*v)
+			var b=mid+side*w*v*(1.+.135*v*sin(phase+3.*t))
+			b-=delta*(u*.207*lobe)
+			b+=normal*w*(.138*u+v*v*roll_at)
+			var slope=signf(v)*.138+2.*v*roll_at
+			leaves.set_color(tint)
+			leaves.set_uv(Vector2(v,t))
+			leaves.set_uv2(Vector2(0. if stem else width*t*(t+.38*u),roll))
+			leaves.set_normal((normal-slope*side).normalized())
+			leaves.add_vertex(b)
+			leaf_count+=1
+			if k>0 and j>0:
+				var idx=base+(j-1)*cols+k-1
+				for offset in [0,1,cols+1,0,cols+1,cols]:
+					leaves.add_index(idx+offset)
 
 func crown(p,scale_v,ground):
 	for i in 10:

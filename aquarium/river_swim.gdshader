@@ -22,15 +22,15 @@ void fragment(){
 	float y=local.y;
 	if(UV.y>.5){
 		c=fin*(.68+.32*cos(UV.x*58.))+.035;
-		if(breed>=16. && breed<=18.) c=mix(vec3(.056,.166,.21),vec3(.24,.42,.44),.5+.5*cos(UV.x*49.));
+		if(breed>=16. && breed<=18.) c=mix(vec3(.016,.056,.065),vec3(.082,.23,.25),.5+.5*cos(UV.x*49.));
 		if(breed==19.) c=mix(vec3(.02),vec3(.8),step(.0,cos(UV.x*13.)));
 	}else{
 		float shine=exp(-55.*abs(y-.056));
 		if(breed>=16. && breed<=21.){
-			c=mix(vec3(.062,.092,.117),coat,.32);
+			c=mix(vec3(.029,.056,.072),coat,.18);
 			if(breed<19.){
-				if(y<.016 && (breed==17. || x<.035)) c=vec3(2.24,.026,.004);
-				if(abs(y-.037)<.052) c=breed==18.?vec3(.03,.92,.64):vec3(.002,.91,2.35);
+				if(y<.016 && (breed==17. || x<.035)) c=vec3(1.87,.006,.002);
+				if(abs(y-.037)<.052) c=breed==18.?vec3(.03,.92,.64):vec3(.002,.79,2.56);
 				if(y>.09) c*=vec3(.28,.42,.51);
 			}else if(breed==19. && x>.19) c=vec3(.9,.035,.018);
 			else if(breed==20. && abs(y)<.058) c=vec3(.025);
@@ -44,6 +44,13 @@ void fragment(){
 		if(eye<.046) c=vec3(.013);
 		if(distance(local.xy,vec2(.399,.046))<.014) c=vec3(.85,.93,.97);
 	}
-	float glint=pow(max(0.,sin(3.4*(MODEL_MATRIX[3].x+MODEL_MATRIX[3].y)+TIME*1.12)),6.);
+	vec3 pos=MODEL_MATRIX[3].xyz;
+	float angle=abs(dot(VIEW,NORMAL));
+	float band=sin(dot(pos,vec3(.34,.27,.48))+.83*TIME);
+	float glint=pow(max(.0,band*.64+.36*angle),5.);
+	if(breed>=16. && breed<=18. && UV.y<.5){
+		float flash=exp(-36.*abs(y-.05))*smoothstep(.27,.86,angle);
+		c=c*(.74+.27*angle)+vec3(.19,.72,.94)*flash*(.26+glint);
+	}
 	ALBEDO=c*(1.09+.26*glint)+vec3(.09,.25,.29)*glint*smoothstep(.01,.18,y);
 }
