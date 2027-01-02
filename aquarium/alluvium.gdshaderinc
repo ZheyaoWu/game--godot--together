@@ -105,3 +105,38 @@ vec3 grain_normal(vec3 v,vec3 n,float h){
 	vec3 slope=sign(det)*(dFdx(h)*a+dFdy(h)*b)/max(1e-10,abs(det));
 	return normalize(n-slope/(1.+length(slope)*1.65));
 }
+
+// A continuous warped shoreline plus a discrete scatter of mineral grains.
+// Offset toward higher neighbours so coarse grains spill down a slope.
+vec2 wash_shift(vec2 mm, vec2 downhill){
+	vec2 p=mm*.054;
+	float scale=max(length(dFdx(mm)),length(dFdy(mm)));
+	vec2 grain_cell=floor(mm*.62+.38*vec2(silt(p),silt(p.yx)));
+	vec2 seed=sediment_hash(grain_cell)-.5;
+	vec2 drift=vec2(silt(p*.41),silt(p.yx*.46+8.))-.5;
+	vec2 grit=vec2(silt(p*2.1),silt(p.yx*2.4+3.))-.5;
+	float coarse=1.-smoothstep(1.3,5.2,scale);
+	// Outliers travel farther in small pockets, leaving the centre of
+	// even a one-cell path legible. Keep broad clusters at a distance.
+	vec2 pocket=sediment_hash(floor(mm*.155+drift))-.5;
+	float tail=smoothstep(.31,.5,max(abs(seed.x),abs(seed.y)));
+	float toss=(.45+.75*tail)*coarse+.08;
+	return drift*.64+grit*.39+pocket*.22+seed*toss-downhill*(.41+.62*seed.x);
+}
+int shoreline(sampler2D field_map,vec2 size,vec2 coord,vec2 delta,int fallback){
+	vec2 corner=floor(coord+delta);
+	vec2 uv=fract(coord+delta);
+	float votes[6]=float[6](0.,0.,0.,0.,0.,0.);
+	float best=0.;
+	int winner=fallback;
+	for(int i=0;i<4;i++){
+		vec2 off=vec2(float(i%2),float(i/2));
+		ivec2 pixel=ivec2(clamp(corner+off,vec2(0.),size-1.));
+		int id=int(texelFetch(field_map,pixel,0).r*255.+.5)-1;
+		if(id<0 || id>5) continue;
+		vec2 a=1.-abs(off-uv);
+		votes[id]+=a.x*a.y;
+		if(votes[id]>best){winner=id;best=votes[id];}
+	}
+	return winner;
+}

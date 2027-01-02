@@ -61,46 +61,31 @@ void fragment(){
 	}
 	float t=TIME*.52;
 	float grit=sand(p*97.);
-	float mottling=sand(p*4.)-.5;
-	// Scatter grains either side of a rounded seam without moving the planting surface.
+	vec2 transport=wash_shift(mm,(mat3(INV_VIEW_MATRIX)*NORMAL).xz);
 	if(cuts==0 && face_axis==0){
 		vec2 size=vec2(textureSize(cells,0));
 		vec2 coord=(pos.xz/vec2(8.28,2.934)+.5)*size-.5;
-		vec2 jitter=sediment_hash(floor(pos.xz*millimeters*.63))-.5;
-		coord+=(vec2(mottling,sand(p.yx*4.9)-.5)*.24+jitter*.16);
-		vec2 corner=floor(coord);
-		vec2 u=fract(coord);
-		float votes[6]=float[6](0.,0.,0.,0.,0.,0.);
-		float key=0.;
-		for(int j=0;j<4;j++){
-			vec2 off=vec2(float(j%2),float(j/2));
-			int id=int(texture(cells,(corner+off+.5)/size).r*255.+.5)-1;
-			if(id>=0 && id<6){
-				vec2 weight=1.-abs(off-u);
-				float g=weight.x*weight.y;
-				votes[id]+=g;
-				if(votes[id]>key){
-					key=votes[id];
-					kind=id;
-				}
-			}
-		}
+		kind=shoreline(cells,size,coord,transport,kind);
 	}
 	float cover=origin<.5?1.:0.;
 	for(int i=0;i<cuts;i++){
 		if(float(i+1)<origin-.5) continue;
 		float side;
+		vec2 boundary=pos.xz+transport*min(vec2(.07),vec2(8.28,2.934)/vec2(textureSize(cells,0)));
 		if(settings[i].w>.5){
-			vec2 uv=clamp(pos.xz/vec2(8.4,3.)+.5,vec2(.002),vec2(.998));
+			vec2 uv=clamp(boundary/vec2(8.4,3.)+.5,vec2(.002),vec2(.998));
 			side=.5+settings[i].y*(texture(masks,vec2(uv.x,(uv.y+float(i))/8.)).r-.5);
 		}else{
-		vec2 v=pos.xz-axes[i].xy, d=axes[i].zw;
+		vec2 v=boundary-axes[i].xy, d=axes[i].zw;
 		float u=clamp(dot(v,d)/dot(d,d),0.,1.);
 		float gap=(dot(v,normalize(vec2(d.y,-d.x)))-4.*settings[i].x*u*(1.-u))*settings[i].y;
 		float w=max(.009,fwidth(gap));
 		side=smoothstep(-w,w,gap+.008*(grit-.5));
 		}
-		cover=max(cover,side);
+		if(origin>.5 && settings[i].w>.5){
+			vec2 fixed_uv=clamp(pos.xz/vec2(8.4,3.)+.5,vec2(.002),vec2(.998));
+			cover=max(cover,.5+settings[i].y*(texture(masks,vec2(fixed_uv.x,(fixed_uv.y+float(i))/8.)).r-.5));
+		}else cover=max(cover,side);
 		if(side>.5) kind=int(settings[i].z+.5);
 	}
 	if(cover<.5) discard;

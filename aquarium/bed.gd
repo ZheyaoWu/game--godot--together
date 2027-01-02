@@ -33,6 +33,8 @@ func sync(g):
 		if a.size()>8:
 			for key in a[8]: origins[key]=i+1
 	peak=.15
+	var deposits=preload("res://deposition.gd")
+	var heaps=deposits.ordinary(g)
 	var edge_limit=.15+.56*minf(dx,dz)
 	var edge_caps=PackedFloat32Array()
 	edge_caps.resize(centers.size())
@@ -43,6 +45,7 @@ func sync(g):
 		if x>=width or z>=rows: continue
 		var layers=g.shop.state.strata.get(key,[]).size()+1
 		var h=.275+.09*(layers-1)
+		h+=heaps[x+z*width]+.023*deposits.ripple(x*dx*3.,z*dz*3.)
 		peak=maxf(peak,h+.03)
 		# Preserve existing slopes while giving taller banks a rising shoulder.
 		edge_caps[x+width*z]=edge_limit+.035*maxi(0,layers-6)

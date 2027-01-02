@@ -16,7 +16,7 @@ var orbit_side=0
 func composition(index):
 	var rocks=[
 		[[12,-5.1,-.71,.95,-13],[0,9.34,-1.35,.69,171],[13,-9.46,2.01,1.1,3],[13,8.3,-3.1,.84,163],[6,-9.86,-2.7,.79,-31],[6,7.84,2.3,.64,163],[7,-6.,-.6,.67,131],[7,6.6,-1.8,.63,28],[7,1.,2.5,.42,42],[3,4.,-4.,.81,0],[3,-5.,3.,.74,49],[3,-8.,-3.,.93,4]],
-		[[7,-4.8,-1.,1.47,-17],[7,-8.6,.6,.98,146],[7,-3.1,2.8,.69,-51],[7,-1.,-3.,.72,54],[7,6.4,1.,1.12,167],[7,9.8,-.9,.73,35],[7,4.3,-2.3,.58,116],[7,8.,3.8,.46,132],[7,-11.,-2.8,.46,-35],[3,6.1,.5,.8,0]],
+		[[7,-4.8,-1.,1.47,-17],[14,-8.6,.6,1.33,-21,1],[17,-3.1,2.8,.89,-12,2],[15,-1.,-3.,.91,32,0],[7,6.4,1.,1.12,167],[14,9.8,-.9,1.04,152,0],[17,4.3,-2.3,1.06,155,1],[15,8.,3.8,.73,170,2],[14,-11.,-2.8,.68,12,2],[3,6.1,.5,.8,0]],
 		[[6,-6.,0.,1.13,-22],[6,1.,.4,.76,159],[7,1.7,-1.,.61,36],[7,-5.7,1.,.53,14],[7,-2.,-1.6,.81,161],[3,-2.,-.5,1.23,57],[3,1.6,1.,.8,-15],[3,-5.5,-1.5,.95,126],[5,-1.,2.9,1.16,0],[5,2.,-3.,1.14,37]]
 	]
 	var out=rocks[index].duplicate(true)
@@ -36,8 +36,10 @@ func composition(index):
 			out.append([mid,x,z*.61,size,j*51.])
 			out.append([8,x+.56,z,rng_s.randf_range(.55,1.02),j*85.])
 			if index==2 or absf(x)>3.6:
-				out.append([9,x-.77,z+side*2.13,rng_s.randf_range(.74,1.28),-j*32.])
+				var ledge=index==1 and absf(x)<7.
+				out.append([9,x+(.51*side if ledge else -.77),z+side*(3.45 if ledge else 2.13),rng_s.randf_range(.74,1.28),-j*32.])
 				out.append([10,x+1.,z+side*1.9,rng_s.randf_range(.46,.82),j*77.])
+			elif index==1: out.append([15,x*1.67,z*1.19,.48,j*62.,2])
 			else: out.append([1,x*.75,z*1.11,.49,j*62.])
 		for j in 4:
 			out.append([[4,8,9,10][j],side*(11.+.76*j),-3.5+2.*j,.68,j*96.])
@@ -46,8 +48,10 @@ func composition(index):
 			out.append([11,side*9.4,-side*3.,.91,55.])
 			out.append([8,side*8.7,side*4.8,1.12,98.])
 		if index==1:
-			out.append([1,side*3.7,side*5.33,.61,43.])
-			out.append([7,side*5.,side*4.53,.35,142. if side>0 else -28.])
+			out.append([17,side*3.49,side*5.95,.38,166. if side>0 else -15.,2])
+			out.append([14,side*5.93,side*6.36,.4,157. if side>0 else -6.,2])
+			out.append([1,side*2.64,side*6.47,.32,43.])
+			out.append([18,side*5.,side*4.53,.72,142. if side>0 else -28.,0])
 	return out
 
 func preview_bed(index):
@@ -84,7 +88,8 @@ func invoice():
 		held[i]=have+extra
 		total_cost+=extra*COST[i]
 		if extra: lines.append("%s × %d   ·   %d 金币"%[TYPES[i],extra,extra*COST[i]])
-	return [total_cost,held,"\n".join(lines)]
+	var sand_bill=banks.bill(lines)
+	return [total_cost+sand_bill[0],held,"\n".join(lines),sand_bill[1]]
 
 func turn_view():
 	orbit_side=(orbit_side+1)%4
@@ -167,7 +172,7 @@ func draft():
 	var r=shop.state.river
 	var ids=r.get("wood_ids",[])
 	if ids.size()!=r.bed.size(): ids=wood_ids(r.bed)
-	return {"banks":r.get("banks",[]).duplicate(),"bed":r.bed.duplicate(true),"light":int(r.light),"wood_ids":ids.duplicate()}
+	return {"layers":r.get("layers",{}).duplicate(),"banks":r.get("banks",[]).duplicate(),"bed":r.bed.duplicate(true),"light":int(r.light),"wood_ids":ids.duplicate()}
 
 func timber_stock():
 	var r=shop.state.river
@@ -467,9 +472,9 @@ func adjust(item):
 	item[0]=int(item[0])
 	var k=item[0]
 	prepare_form(k)
-	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39,1.55,1.91,1.76,1.87,1.87,1.,1.31][k])
+	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39,1.55,1.91,1.76,1.87,1.87,1.,1.31,1.89,1.92,1.82,1.88,2.,1.99,1.85][k])
 	var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
-	var box_bounds=forms[k].get_aabb()
+	var box_bounds=mesh_for(item).get_aabb()
 	if k in foliage: box_bounds=box_bounds.merge(foliage[k].get_aabb())
 	var bounds=Transform3D(rot,Vector3.ZERO)*box_bounds
 	s=minf(s,(WATER-SAND-.19)/bounds.end.y)
@@ -477,10 +482,23 @@ func adjust(item):
 	item[3]=s
 	item[1]=clampf(item[1],-16.71-s*bounds.position.x,16.71-s*bounds.end.x)
 	item[2]=clampf(item[2],-10.73-s*bounds.position.z,10.73-s*bounds.end.z)
-	var y=banks.height(Vector3(item[1],0,item[2]))
+	var pivot=Vector3(item[1],0,item[2])
+	var y=banks.height(pivot)
+	# Sink a flat foundation into the downhill shoulder on steep slopes.
+	if k>=14:
+		var foot=RADIUS[k]*s
+		for d in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+			var edge=banks.height(pivot+d*foot*.72)
+			y=minf(y,edge+.035)
+		y-=.06*s
 	s=minf(s,(WATER-SAND-y-.19)/bounds.end.y)
 	item[3]=s
 	return Transform3D(rot.scaled(Vector3.ONE*s),Vector3(item[1],SAND-.06+y,item[2]))
+
+func mesh_for(item):
+	var k=int(item[0])
+	if k>=14: return quarried(k,int(item[5]) if item.size()>5 else 0)
+	return forms[k]
 
 var fitted=[]
 
@@ -497,8 +515,9 @@ func rebuild():
 		part.transform=adjust(placed)
 		fitted.append(placed)
 		var k=placed[0]
-		part.mesh=forms[k]
-		part.material_override=mats[2 if k in TIMBER else 4 if k in [7,8] else 1 if k==1 else 3]
+		part.mesh=mesh_for(placed)
+		if k>=14: part.set_instance_shader_parameter("quarry",float(k-13))
+		part.material_override=mats[2 if k in TIMBER else 4 if k in [7,8] or k>=14 else 1 if k==1 else 3]
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		garden.add_child(part)
 		if k in foliage:
@@ -514,10 +533,18 @@ func rebuild():
 	cruise(.0)
 
 func shade_bed():
+	if banks.fit_stones(fitted):
+		for i in fitted.size():
+			var item=layout.bed[i].duplicate()
+			garden.get_child(i).transform=adjust(item)
+			fitted[i]=item
 	school.bed(fitted,spines)
 	var shades=PackedVector3Array()
 	for item in fitted:
-		shades.append(Vector3(item[1],item[2],RADIUS[item[0]]*item[3]))
+		var k=int(item[0])
+		# Negative radius marks a solid base with a deeper contact shadow.
+		var weight=-1. if k in [1,7,8] or k>=14 else 1.
+		shades.append(Vector3(item[1],item[2],weight*RADIUS[k]*item[3]))
 	shades.resize(CAP)
 	mats[0].set_shader_parameter("bases",shades)
 	mats[0].set_shader_parameter("count",layout.bed.size())
@@ -612,6 +639,7 @@ func close(save):
 		next.coins-=bill[0]
 		next.river=shop.state.river.duplicate()
 		next.river.materials=bill[1]
+		next.river.bank_stock=bill[3]
 		next.river.timber_stock=settle_wood(room.sky_time.playtime)
 		next.river.merge(layout.duplicate(true),true)
 		next.saved_at=shop.now()
@@ -797,10 +825,10 @@ func build_ui():
 	action("原景",192,166,84,restore)
 	lighting=action("",12,209,176,cycle)
 	action("换面",193,209,83,turn_view)
-	estimate=words("",8,252,272)
+	estimate=words("",8,246,272)
 	estimate.mouse_filter=Control.MOUSE_FILTER_STOP
 	estimate.add_theme_color_override("font_color",Color("ffe1a7"))
-	words("保存时补差 · 悬停金额看明细",10,284,268,14)
+
 	banks.setup(self)
 	host_panel=panel
 	action("取消",15,552,60,close.bind(false)).tooltip_text="放弃未保存的造景和光色"
@@ -862,6 +890,7 @@ func restore():
 	banks.stop()
 	record()
 	layout.banks=[]
+	layout.layers={}
 	layout.bed=RIVER.duplicate(true)
 	layout.wood_ids=wood_ids(layout.bed)
 	selected=-1
@@ -916,7 +945,9 @@ func event(e):
 			record()
 			selected=layout.bed.size()
 			layout.wood_ids.append(spare_slot(tool))
-			layout.bed.append([tool,pos.x,pos.z,1.,0.])
+			var addition=[tool,pos.x,pos.z,1.,0.]
+			if tool>=14: addition.append(quantities(layout.bed)[tool]%3)
+			layout.bed.append(addition)
 			tool=-1
 			rebuild()
 		else:

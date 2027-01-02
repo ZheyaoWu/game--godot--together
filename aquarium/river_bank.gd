@@ -1,8 +1,8 @@
 extends Node3D
-const TYPES=["老树根","溪石","水榕","苦草","铁皇冠","红草","枝桠","青峰","苔丘","圆叶毯","牛毛毡","绿宫廷","榕林","横卧沉木"]
-const COST=[135,18,42,32,40,48,63,83,49,38,33,30,198,115]
+const TYPES=["老树根","溪石","水榕","苦草","铁皇冠","红草","枝桠","青峰","苔丘","圆叶毯","牛毛毡","绿宫廷","榕林","横卧沉木","青龙石","玄武片岩","黄蜡石","雪脉山岩","叠岸台岩","黄龙石","火山岩"]
+const COST=[135,18,42,32,40,48,63,83,49,38,33,30,198,115,72,53,45,78,58,69,49]
 const CROWNS={0:true,6:false,7:7,8:8,12:12,13:13}
-const RADIUS=[4.4,2.8,2.,1.52,1.6,1.74,3.6,3.56,3.2,2.31,2.,1.7,4.21,3.34]
+const RADIUS=[4.4,2.8,2.,1.52,1.6,1.74,3.6,3.56,3.2,2.31,2.,1.7,4.21,3.34,2.82,2.74,2.52,2.91,3.39,2.61,2.67]
 const CAP=72
 const SAND=1.74
 const WATER=26.56
@@ -155,11 +155,20 @@ func scaffold():
 	for k in 7: prepare_form(k)
 
 # Keep cold-start cost independent of the size of the palette.
+const QUARRY=[4.8,4.3,4.4,4.7,4.,4.45,4.51]
+var stone_meshes={}
+func quarried(k,variant):
+	var key=Vector2i(k,variant)
+	if not stone_meshes.has(key):
+		var slab=preload("res://rock_form.gd").new()
+		stone_meshes[key]=slab.rock(k-13,variant,SEED+337*k+variant*43,QUARRY[k-14])
+	return stone_meshes[key]
+
 var foliage={}
 func prepare_form(k):
 	if forms.has(k): return
 	rng.seed=SEED+37*k
-	forms[k]=make_form(k)
+	forms[k]=quarried(k,0) if k>=14 else make_form(k)
 	if CROWNS.has(k):
 		rng.seed=SEED+93+k
 		foliage[k]=epiphytes(CROWNS[k])
@@ -516,16 +525,16 @@ func trail(st,p,normal):
 		blade(st,pt,dir*(.36-.12*t)+.047*Vector3.UP,dir.cross(Vector3.UP),.084,Color("92ad31").srgb_to_linear(),2,true,.6*t*t)
 
 func stone(st):
-	for j in 15:
-		var angle=(j/14.-.5)*PI
-		for i in 25:
-			var r=i/24.*TAU
+	for j in 27:
+		var angle=(j/26.-.5)*PI
+		for i in 43:
+			var r=i/42.*TAU
 			var p=Vector3(2.78*cos(r)*cos(angle),2.15*sin(angle),2.24*sin(r)*cos(angle))
 			var f=.92+.11*cos(2.1*p.x+p.y)+.057*sin(2.*p.z-p.y)+.033*sin(p.x*6.+p.z)
 			st.set_color(Color("827867").srgb_to_linear().darkened(.31-.18*sin(p.y)))
-			st.set_uv(Vector2(i/24.,j/14.))
+			st.set_uv(Vector2(i/42.,j/26.))
 			st.add_vertex(p*f+Vector3.UP*.53)
-			if i<24 and j<14: quad(st,j*25+i,25)
+			if i<42 and j<26: quad(st,j*43+i,43)
 
 # Anchor the crown and its fine aerial roots to the same branching curves.
 func banyan(st):
@@ -573,8 +582,8 @@ func outcrop(st,k):
 		var foot=Vector3(cos(phi),0,sin(phi))*minf(2.42,l*.73)
 		var h=(2.09 if hill else 14.21)*pow(.814,l)
 		var w=(2.48 if hill else 2.12)*pow(.864,l)
-		var sides=23
-		var rows=17
+		var sides=36
+		var rows=25
 		var start=vertices
 		var seed_v=rng.randf()*5.
 		for j in rows+1:
@@ -585,6 +594,9 @@ func outcrop(st,k):
 				var a=m*TAU/sides
 				var v=Vector3(cos(a),0,sin(a))
 				var r=profile*(1.+.16*sin(a*3.+seed_v+t)+.11*cos(a*7.-t)+.053*sin(11.*a+t*16.))
+				var cleavage=absf(.72*v.x+.66*v.z+.16*sin(t*8.+seed_v))
+				var fold=.7*sin(a*4.+seed_v)+.18*sin(a*9.+t*5.1)
+				r*=1.-.27*(1.-smoothstep(0.,.18,cleavage))+.08*fold
 				var p=foot+Vector3(w*v.x*r,h*t-.39+ledge,.78*w*v.z*r)
 				p.x+=h*(.22*t+.064*sin(4.*t))
 				p.y+=w*r*(.22*v.x+.092*sin(3.*a+t))
@@ -594,7 +606,7 @@ func outcrop(st,k):
 				st.add_vertex(p)
 				if j<rows and m<sides: quad(st,start+j*(sides+1)+m,sides+1)
 				vertices+=1
-				if j>4 and j<rows and m<sides and (j*17+m*7+l)% (31 if hill else 61)==0:
+				if j>6 and j<rows and m<sides and (j*17+m*7+l)% (73 if hill else 137)==0:
 					pockets[k].append([p,(v+Vector3.UP*t).normalized(),v.cross(Vector3.UP),.52+.53*t])
 		pockets[k].append([foot+Vector3(.172*h,h-.41,0.),Vector3.UP,Vector3.RIGHT,1.])
 

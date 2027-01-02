@@ -9,7 +9,6 @@ static func price(k,id,factor):
 	return roundi(TYPES[k][id][1]*factor*factor)
 
 var smooth_normals={}
-var pebble=false
 var st=SurfaceTool.new()
 var capsules=[]
 var swim_caps=[]
@@ -21,6 +20,7 @@ var lines=[]
 var bole_tint=Color.WHITE
 var thickest=0.
 static var specimens={}
+static var rocks={}
 
 var form=0
 var variation=Vector3.ZERO
@@ -30,7 +30,7 @@ func build(obj,k,id,variant=0,specimen=0):
 	form=variant
 	timber=k==3
 	rng.seed=981+id+form*527+specimen*37
-	if timber or id==0:
+	if timber or id==0 or specimen!=0:
 		variation=Vector3(rng.randf(),rng.randf(),rng.randf())
 		var warm=rng.randf_range(-.15,.15)
 		var brightness=rng.randf_range(.78,1.21)
@@ -47,9 +47,21 @@ func build(obj,k,id,variant=0,specimen=0):
 		capsules=data[2]
 		swim_caps=data[3]
 	elif timber: wood(id)
-	else: stone(id)
-	if not timber: node.mesh=st.commit()
-	elif not node.mesh:
+	elif id==0:
+		stone()
+		node.mesh=st.commit()
+	else:
+		if not rocks.has(key):
+			var block=preload("res://rock_form.gd").new()
+			var mesh=block.rock(id,form,rng.seed)
+			if rocks.size()>=32: rocks.erase(rocks.keys()[0])
+			rocks[key]=[mesh,block.points,block.caps,block.swim]
+		var rock=rocks[key]
+		node.mesh=rock[0]
+		bounds=rock[1]
+		capsules=rock[2]
+		swim_caps=rock[3]
+	if timber and not node.mesh:
 		var bole=preload("res://bole.gd").new()
 		node.mesh=bole.build(lines,bole_tint,variation.x*TAU,fine)
 		bounds=Array(bole.verts)
@@ -101,69 +113,40 @@ func strip(last,row,center,col,layer):
 		var b=last[j]
 		var c=row[j]
 		var d=row[j-1]
-		var f=rng.randf_range(-.07,.07)
-		if timber: f=.025*sin(TAU*j*.25+layer*.18)
-		if pebble: f=0.
-		var tint=col.lightened(f) if f>0 else col.darkened(-f)
 		var uv=Vector2(j,layer)/Vector2(20,16)
 		var x=Vector2(.05,0)
 		var y=Vector2(0,.0625)
-		face(a,b,c,center,tint,uv-x-y,uv-y,uv)
-		face(c,d,a,center,tint if timber or pebble else tint.darkened(.022),uv,uv-x,uv-x-y)
+		face(a,b,c,center,col,uv-x-y,uv-y,uv)
+		face(c,d,a,center,col,uv,uv-x,uv-x-y)
 
-func stone(id):
-	var profiles=[
-		[[0,0,.46,.43,.33,.03],[.41,.09,.24,.26,.21,.04],[-.33,.21,.17,.18,.15,0]],
-		[[-.17,0,.4,1.38,.32,.31],[.27,.07,.29,.84,.26,.16],[-.48,.04,.19,.63,.2,.13]],
-		[[-.45,0,.29,1.15,.17,.99],[-.23,.22,.22,.72,.12,.68],[-.56,-.17,.17,.6,.1,.53],[.06,-.02,.32,.29,.21,.13]],
-		[[-.22,0,.39,.88,.36,.21],[.31,0,.35,.58,.31,-.06],[.02,.31,.29,.37,.21,.07]],
-		[[-.26,0,.47,1.07,.35,.31],[.29,-.03,.34,.79,.29,.04],[.24,.27,.24,.51,.18,-.1],[-.48,.24,.18,.35,.14,0]],
-		[[0,0,.82,.29,.57,.02]],
-		[[-.23,0,.32,1.21,.31,.37],[.24,.08,.23,.89,.28,.32],[-.52,.08,.17,.74,.17,.28],[.08,.29,.2,.46,.18,.23]],
-		[[0,0,.53,.72,.43,.06],[-.45,.12,.28,.43,.28,.07],[.4,.18,.22,.34,.2,-.05]]]
-	var col=Color(["788586","487676","3d434f","aa8052","59616a","625a52","bc884b","533934"][id])
-	pebble=id==0
-	var pieces=profiles[id]
-	if pebble:
-		pieces=[[[0,0,.375,.294,.251,.024],[0,0,.354,.48,.33,-.072],[0,0,.582,.248,.29,.09]][form]]
-		var profile=pieces[0]
-		profile[2]*=rng.randf_range(.84,1.12)
-		profile[3]*=rng.randf_range(.76,1.12)
-		profile[4]*=rng.randf_range(.82,1.14)
-		profile[5]=rng.randf_range(-.082,.082)
-		col=Color(["80786b","636f71","958374","685e55","8d9083","575b60"][rng.randi_range(0,5)])
-	if not pebble and form==1: pieces.append([-.24,-.28,.26,.46,.22,-.14])
-	if not pebble and form==2: pieces.append([.34,.18,.31,.33,.23,.17])
+func stone():
+	var pieces=[[[0,0,.375,.294,.251,.024],[0,0,.354,.48,.33,-.072],[0,0,.582,.248,.29,.09]][form]]
+	var profile=pieces[0]
+	profile[2]*=rng.randf_range(.84,1.12)
+	profile[3]*=rng.randf_range(.76,1.12)
+	profile[4]*=rng.randf_range(.82,1.14)
+	profile[5]=rng.randf_range(-.082,.082)
+	var col=Color(["80786b","636f71","958374","685e55","8d9083","575b60"][rng.randi_range(0,5)])
 	for part in pieces:
-		if form and not pebble:
-			part[3]*=1.23 if form==1 else .71
-			part[5]=part[5]*-.66 if form==1 else part[5]+.17
-			part[0]*=.84 if form==1 else 1.14
 		var base=Vector3(part[0],0,part[1])
 		var up=Vector3(part[5],part[3],0)
 		var last=[]
 		var prev=base
-		var steps=18 if id==0 else 8
-		var sides=32 if id==0 else 13
+		var steps=18
+		var sides=32
 		for i in steps+1:
 			var t=i/float(steps)
-			var center=base+up*(.5-.5*cos(PI*t) if pebble else t)
-			if pebble: center.y=maxf(0.,center.y-.018)
-			var r=cos(PI*(t-.5)) if pebble else pow(1.-t,.59 if id in [1,2] else .31)
-			if id==5: r=1.-.15*t
+			var center=base+up*(.5-.5*cos(PI*t))
+			center.y=maxf(0.,center.y-.018)
+			var r=cos(PI*(t-.5))
 			var row=[]
 			for j in sides:
 				var a=TAU*j/sides
-				var noise=.03 if id==0 else (.08 if id==5 else .21)
-				var radial=r*(1.+noise*(sin(j*17.3)+rng.randf_range(-.84,.84)))
-				var p=center+Vector3(part[2]*cos(a),0,part[4]*sin(a))*radial
-				if pebble:
-					var phi=PI*(t-.5)
-					var bulge=cos(phi)*(1.+.087*sin(a*3.+variation.x*TAU)+.068*cos(2.*a+phi+variation.y*TAU)+.031*sin(5.*a+variation.z*TAU))
-					p=base+up*(.5+.5*sin(phi))+Vector3(part[2]*cos(a),0,part[4]*sin(a))*bulge
-					p.y=maxf(0.,p.y+bulge*.016*sin(a+variation.z*TAU))
-					smooth_normals[p]=Vector3(cos(a)*cos(phi)/part[2],2.*sin(phi)/part[3],sin(a)*cos(phi)/part[4]).normalized()
-				elif i and i<steps: p.y+=noise*part[3]*(.25*sin(a+.4*i)+rng.randf_range(-.22,.22))
+				var phi=PI*(t-.5)
+				var bulge=cos(phi)*(1.+.087*sin(a*3.+variation.x*TAU)+.068*cos(2.*a+phi+variation.y*TAU)+.031*sin(5.*a+variation.z*TAU))
+				var p=base+up*(.5+.5*sin(phi))+Vector3(part[2]*cos(a),0,part[4]*sin(a))*bulge
+				p.y=maxf(0.,p.y+bulge*.016*sin(a+variation.z*TAU))
+				smooth_normals[p]=Vector3(cos(a)*cos(phi)/part[2],2.*sin(phi)/part[3],sin(a)*cos(phi)/part[4]).normalized()
 				row.append(p)
 				bounds.append(p)
 			if i==0 or i==steps:
@@ -174,8 +157,7 @@ func stone(id):
 			if i:
 				segment(prev,center,row,last)
 				var tint=col.darkened(.23*(1-t))
-				if i in [3,6] and id==4: tint=col.lightened(.38)
-				strip(last,row,base+up*.5 if pebble else (center+prev)*.5,tint,i)
+				strip(last,row,base+up*.5,tint,i)
 			if i%2==0 and i:
 				var radius=maxf(part[2],part[4])*maxf(.2,r+.18)
 				capsules.append([center-up*2./steps,center,radius])

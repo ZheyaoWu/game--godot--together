@@ -496,6 +496,7 @@ func rebuild(staged=false):
 	for n in models: n.queue_free()
 	models.clear()
 	terrain.sync(self)
+	if not beds.is_empty(): queue_ground()
 	var planting_start=Time.get_ticks_usec()
 	for e in shop.state.decor:
 		if staged and Time.get_ticks_usec()-planting_start>4500:
@@ -1234,14 +1235,11 @@ var form=0
 var specimen=0
 var picks=RandomNumberGenerator.new()
 
-func choose_piece(id):
-	if kind==3 or id==0:
-		var previous=specimen
-		while specimen==previous: specimen=picks.randi_range(1,2147483646)
-		form=picks.randi_range(0,2)
-	else:
-		specimen=0
-		form=(form+1)%3
+func choose_piece(_id):
+	var previous=specimen
+	while specimen==previous: specimen=picks.randi_range(1,2147483646)
+	form=picks.randi_range(0,2)
+
 var change=Button.new()
 var factor=HSlider.new()
 var quote=Label.new()
@@ -1279,8 +1277,7 @@ func setup_shape():
 	shop.paint(menu,false)
 	menu.item_selected.connect(func(id):
 		remember()
-		if kind==3 or id==0: choose_piece(id)
-		else: specimen=0
+		choose_piece(id)
 		replace_shape(id))
 	shop.put(bar,angle,203,43,178,25)
 	angle.step=.001
@@ -1346,7 +1343,7 @@ func open_shape(k,index=-1,model=0):
 	menu.select(int(e.get("model",model)))
 	gathered_key=e.get("sample","")
 	specimen=int(e.get("specimen",0))
-	if index<0 and (kind==3 or model==0): choose_piece(model)
+	if index<0: choose_piece(model)
 	change.disabled=false
 	if index>=0: models[index].hide()
 	bar.show()
@@ -1364,7 +1361,7 @@ func replace_shape(id):
 	ghost=Node3D.new()
 	root.add_child(ghost)
 	ghost.position=pos
-	change.text="换一块" if kind==3 or id==0 else "换形 "+["Ⅰ","Ⅱ","Ⅲ"][form]
+	change.text="换一块"
 	change.tooltip_text="可反复换形，撤销可找回上一块"
 	Hard.new().build(ghost,kind,id,form,specimen)
 	if kind==3:
@@ -1607,7 +1604,7 @@ func catalog(k,page=0):
 		for i in GROUPS.size():
 			shop.btn(shop.put(box,Button.new(),17+i*156,486,148,40),["莫斯与附生","前景与草坪","茎草与浮草"][i],catalog.bind(4,i),page==i)
 		shop.caption(shop.put(box,Label.new(),488,488,205,36),"悬停看习性 · 优先用幼苗",14)
-	else: shop.caption(shop.put(box,Label.new(),10,492,690,26),"沉木和卵石可反复换一块，撤销可回到上一块，确认时按尺寸计价。",15)
+	else: shop.caption(shop.put(box,Label.new(),10,492,690,26),"沉木和石景可反复换一块，撤销可回到上一块，确认时按尺寸计价。",15)
 
 func pick(k,id):
 	shade.hide()

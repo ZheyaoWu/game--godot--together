@@ -240,8 +240,8 @@ func bed(items,spines={}):
 				var c=Vector2(item[1],item[2])+axis*level*.75*item[3]
 				obstacles.append(Vector4(c.x,c.y,1.71+raise+(4.+3.35*level)*item[3],(2.71-.54*level)*item[3]))
 			continue
-		var h=[21.,2.8,3.,11.8,4.,5.,13.,14.,1.74,.54,1.12,6.9,21.,6.][k]*item[3]+2.2+raise
-		var reach=[3.83,2.27,1.35,1.38,1.4,1.41,2.75,2.21,2.47,1.92,1.48,1.18,4.21,3.34][k]*item[3]
+		var h=[21.,2.8,3.,11.8,4.,5.,13.,14.,1.74,.54,1.12,6.9,21.,6.,8.4,6.5,5.1,6.42,2.3,6.86,4.3][k]*item[3]+2.2+raise
+		var reach=[3.83,2.27,1.35,1.38,1.4,1.41,2.75,2.21,2.47,1.92,1.48,1.18,4.21,3.34,2.82,2.74,2.52,2.91,3.39,2.61,2.67][k]*item[3]
 		obstacles.append(Vector4(item[1],item[2],h,reach))
 
 func route(f:Swimmer)->Vector3:

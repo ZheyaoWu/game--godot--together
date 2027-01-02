@@ -74,7 +74,6 @@ func substrate(g):
 				s.strata[key]=base
 	beds=s.sand
 	terrain.sync(self)
-	terrain.draw(self)
 
 func reuse(k,id,amount):
 	var pick=-1
@@ -181,6 +180,9 @@ func arrange(g):
 		[[3,4,-1.31,-.18,1.16,-8.,4],[2,4,1.7,-.19,1.06,172.],[2,7,-2.43,.24,.85,-23.],[2,0,.93,.61,.77,21.],[2,0,-.59,.84,.67,2.]]
 	]
 	for row in rocks[style]: structure(row)
+	# Compute the sand drape after the shoulders and anchors are known.
+	terrain.sync(self)
+	terrain.draw(self)
 	var banks=[
 		[[27,10,27,10,27],[26,29,25,26,29],[24,23,24,23,23]],
 		[[10,27,10,27,10],[29,26,29,24,26],[23,24,23,23,24]],

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://rock_skin.gdshaderinc"
 uniform bool timber;
 instance uniform float wood_age=1.;
 uniform vec2 film=vec2(0.);
@@ -28,6 +29,8 @@ void fragment(){
 	float stone=grain(p*13.)*.56+grain(p*39.)*.3+grain(p*147.)*.14;
 	float cavity=smoothstep(0.0,.4,local_pos.y);
 	float ridge;
+	float rock_gloss=.84;
+	vec4 surface=vec4(0.);
 	if(timber){
 		// A single warped volume across the stump, buttress and runners.
 		vec3 q=local_pos+variation*4.;
@@ -44,19 +47,9 @@ void fragment(){
 		ridge=.59*fibre+.34*lines+.26*grain(depth)+.21*knot-.26-.47*scar;
 		ridge=clamp(ridge,.025,1.15);
 	}else{
-		ridge=stone;
-		float seam=abs(fract(p.y*5.1-p.x*2.6+stone*.56)-.5);
-		ridge+=.24*(1.-smoothstep(.0,.035,seam));
-		if(species==6 || species==7){
-			vec2 cell=species==6?vec2(p.x*16.-p.y*6.,p.y*6.):p*35.;
-			float pits=grain(cell);
-			ridge*=.2+.87*smoothstep(.23,.44,pits);
-			ridge+=.26*(1.-smoothstep(.0,.052,abs(pits-.43)));
-		}
-		if(species==0){
-			float vein=sin((5.+variation.z*9.)*p.y+(variation.y-.5)*19.*p.x+.42*grain(p*5.)+.46*sin(3.*p.x));
-			ridge=.29+.23*stone+.14*grain(p*2.)+(.035+.17*variation.x)*smoothstep(.968+.025*variation.y,1.,vein);
-		}
+		surface=stone_skin(local_pos+variation*7.,species,COLOR.rgb,rock_gloss);
+		ridge=surface.a;
+		NORMAL=stone_normal(VERTEX,NORMAL,.018*ridge*length(MODEL_MATRIX[0].xyz));
 	}
 	float roughness_detail=grain(p*210.);
 	ALBEDO=COLOR.rgb*tint_shift.rgb*(.36+ridge*1.05+.21*roughness_detail)*mix(.65,1.,cavity);
@@ -80,6 +73,7 @@ void fragment(){
 		ALBEDO=pigment*(.11+.37*wear+1.19*ridge*ridge+.24*roughness_detail)*mix(.61,1.,cavity);
 		ALBEDO*=mix(vec3(1.),tint_shift.rgb,.44)*(wood_age<0.?1.42:1.);
 	}
+	if(!timber) ALBEDO=surface.rgb*tint_shift.rgb*mix(.65,1.,cavity);
 	if(film.x+film.y>.01){
 		float coat=smoothstep(.22,.79,stone+.24*roughness_detail)*clamp(film.x+film.y,0.,1.)*.64;
 		for(int i=0;i<bite_count;i++){
@@ -89,5 +83,6 @@ void fragment(){
 		vec3 hue=mix(vec3(.245,.102,.028),vec3(.151,.244,.037),film.y/(film.x+film.y));
 		ALBEDO=mix(ALBEDO,hue*(.45+ridge),coat);
 	}
-	SPECULAR=timber?.094:.115; ROUGHNESS=timber && wood_age>=0.?.72-.15*ridge:.84+.11*roughness_detail;
+	SPECULAR=timber?.094:.23;
+	ROUGHNESS=timber?(wood_age>=0.?.72-.15*ridge:.84+.11*roughness_detail):rock_gloss;
 }
