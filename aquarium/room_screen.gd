@@ -1,7 +1,9 @@
 extends "res://house_collection.gd"
 
 # Positions in room coordinates. Only the two jambs occupy the floor at the tank.
-const GATE=Rect2(101.8,21.5,2.4,60.)
+# The arch frames the centre of the river tank. The rear screen meets the wall.
+const AXIS=57.
+const GATE=Rect2(101.8,27.,2.4,73.)
 const OPEN=20.
 static func panels(home):
 	match home:
@@ -11,8 +13,8 @@ static func panels(home):
 
 static func bases(rect):
 	if rect!=GATE: return [rect]
-	var wing=Vector2(rect.size.x,rect.size.y*.5-OPEN)
-	return [Rect2(rect.position,wing),Rect2(rect.end-wing,wing)]
+	return [Rect2(rect.position,Vector2(rect.size.x,AXIS-OPEN-rect.position.y)),
+		Rect2(rect.position.x,AXIS+OPEN,rect.size.x,rect.end.y-AXIS-OPEN)]
 
 func install(parent,site_rect,palette,h):
 	var center=site_rect.get_center()
@@ -23,6 +25,7 @@ func install(parent,site_rect,palette,h):
 	st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if site_rect==GATE:
+		center.y=AXIS
 		portal(h)
 	elif length_v==19.:
 		moon_screen(h,length_v,Color(palette[2]).lerp(Color("d2bfaa"),.43))
@@ -109,8 +112,12 @@ func lattice(x,span,h,thin=false):
 func portal(h):
 	var spring=13.6
 	var beam=spring+OPEN+1.84
-	for side in [-1.,1.]:
-		lattice(26.*side,8.,h)
+	for base in bases(GATE):
+		var side=signf(base.get_center().y-AXIS)
+		var bays=2 if side>0. else 1
+		var width=(base.size.y-2.)/bays
+		for j in bays:
+			lattice((OPEN+2.+(j+.5)*width)*side,width,h)
 		block(Vector3(21.*side,h*.5,0),Vector3(1.94,h,2.02),.13,walnut,9)
 		block(Vector3(21.*side,.64,0),Vector3(2.,1.28,2.39),.07,"51453a",8)
 		block(Vector3(21.*side,1.38,0),Vector3(2.,.18,2.17),.023,accent,3)

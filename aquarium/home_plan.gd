@@ -91,7 +91,7 @@ static func suite(i,h):
 	var dining=[[62.,35.,0.],[71.,36.,0.],[76.,42.,0.]][h]
 	var turn=[0.,-5.,5.,-4.,3.,0.,-4.][i]
 	rows.append([54,dining[0],dining[1],turn])
-	var garden=[[85.,33.,90.],[95.,34.,90.],[114.,30.,0.]][h]
+	var garden=[[85.,33.,90.],[95.,34.,90.],[108.6,31.,90.]][h]
 	rows.append([53,garden[0],garden[1],garden[2]])
 	rows.append([55,[58.,68.,81.][h],[67.,79.,94.][h],180.])
 	var anchor=[23.,26.,29.][h]
@@ -109,7 +109,7 @@ static func suite(i,h):
 		rows.append([35 if i in [1,2,4] else 44,cx+(-13.65 if h==1 else 13.65),cz-1.2,-12.])
 		rows.append([57,112. if h==1 else 136.,75. if h==1 else 91.,180.])
 	if h==2:
-		rows.append([56,110.,94.,180.])
+		rows.append([56,114.,94.,180.])
 		rows.append([53,55.,73.,-90.])
 		rows.append([55,159.,92.,180.])
 		rows.append([46,123.,23.,0.])

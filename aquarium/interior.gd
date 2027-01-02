@@ -263,6 +263,11 @@ static func plan(s,sizes):
 		var old=Plan.OLD_TABLES[style] if id=="B" else Plan.OLD_WINGS[style]
 		var straight=Plan.TABLES[style] if id=="B" else Plan.WINGS[style]
 		if d[id]==old and clear_site(s,d,id,straight): d[id]=straight.duplicate()
+	# Make room for the wall return only at the previous factory hearth position.
+	if int(s.home)==2 and key in s.layouts and key not in s.old_shells and s.get("room_screens",{}).get(key,true):
+		for id in d:
+			if d[id]==[110.,94.,180.] and stand_kind(s,id)==56 and clear_site(s,d,id,[114.,94.,180.]):
+				d[id]=[114.,94.,180.]
 	# Existing tanks must remain usable when visiting a different home or
 	# migrating an old layout. This fallback never runs for a prospective sale.
 	var tiers=s.order.duplicate()
