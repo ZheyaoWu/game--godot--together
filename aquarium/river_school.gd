@@ -213,10 +213,10 @@ func bed(items,spines={}):
 	obstacles.clear()
 	for item in items:
 		var k=int(item[0])
-		if k in [0,6] and spines:
+		if k in [0,6,12] and spines:
 			var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
 			var base=Vector3(item[1],1.68,item[2])
-			for v in spines[k==0]:
+			for v in spines[12 if k==12 else k==0]:
 				var point=base+rot*Vector3(v.x,v.y,v.z)*item[3]
 				var radius=v.w*1.16*item[3]
 				var span=Vector3.ONE*(radius+2.6)
@@ -230,8 +230,15 @@ func bed(items,spines={}):
 							wood_cells[cell].append(Vector4(point.x,point.y,point.z,radius))
 			obstacles.append(Vector4(base.x,base.z,1.8+2.7*item[3],3.32*item[3]))
 			continue
-		var h=[21.,2.8,3.,11.8,4.,5.,13.][k]*item[3]+2.2
-		var reach=[3.83,2.27,1.35,1.38,1.4,1.41,2.75][k]*item[3]
+		if k==7:
+			# Model the lean, leaving the water above shorter companion rocks open.
+			var axis=Vector2.RIGHT.rotated(-deg_to_rad(item[4]))
+			for level in 4:
+				var c=Vector2(item[1],item[2])+axis*level*.75*item[3]
+				obstacles.append(Vector4(c.x,c.y,1.71+(4.+3.35*level)*item[3],(2.71-.54*level)*item[3]))
+			continue
+		var h=[21.,2.8,3.,11.8,4.,5.,13.,14.,1.74,.54,1.12,6.9][k]*item[3]+2.2
+		var reach=[3.83,2.27,1.35,1.38,1.4,1.41,2.75,2.21,2.47,1.92,1.48,1.18][k]*item[3]
 		obstacles.append(Vector4(item[1],item[2],h,reach))
 
 func route(f:Swimmer)->Vector3:

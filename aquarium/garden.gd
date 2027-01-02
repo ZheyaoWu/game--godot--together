@@ -1,4 +1,5 @@
 extends Node
+var book=preload("res://scape_book.gd").new()
 var studio=preload("res://studio.gd").new()
 var shop
 var tank
@@ -168,6 +169,9 @@ func _ready():
 		toolbar.get_child(i).name="T"+str([0,1,2,3,4,5,10,6,7,8,9][i])
 		toolbar.get_child(i).add_theme_font_size_override("font_size",15)
 	for j in [5,10]: toolbar.get_node("T"+str(j)).hide()
+	var recipes=shop.btn(Button.new(),"预设",book.show_style.bind(self,0),true)
+	recipes.add_theme_font_size_override("font_size",15)
+	toolbar.add_child(recipes)
 	var basket=shop.btn(Button.new(),"野采篮",field_bag,true)
 	toolbar.add_child(basket)
 	basket.add_theme_font_size_override("font_size",15)
@@ -202,11 +206,11 @@ func _ready():
 	planted.emit()
 
 func sync():
-	root.visible=not shop.viewing
+	root.visible=not shop.viewing and not is_instance_valid(book.ground)
 	open.visible=not editing and not shop.viewing and shop.page<0 and shop.elapsed<0
 	care.visible=open.visible
-	toolbar.visible=editing and studio.mount<0
-	info.visible=editing
+	toolbar.visible=editing and studio.mount<0 and not is_instance_valid(book.ground)
+	info.visible=editing and not is_instance_valid(book.ground)
 	backstep.visible=editing
 	if editing:
 		shop.hud.hide()
@@ -215,6 +219,9 @@ func sync():
 
 
 func toggle():
+	if is_instance_valid(book.ground): book.dismiss(self)
+	book.old.clear()
+	book.applied.clear()
 	clear_sprig()
 	moving=-1
 	transactions.clear()
@@ -525,6 +532,8 @@ func apply(p):
 	commit(before,tool>=2,tool==7 and idx>=0 and int(before.decor[idx].kind) in [2,3])
 
 func commit(before,full=true,wood_edit=false):
+	book.old.clear()
+	book.applied.clear()
 	if not shop.save_game():
 		full=true
 		shop.state=before
@@ -683,6 +692,11 @@ func _unhandled_input(event):
 
 func _input(event):
 	if not editing: return
+	if is_instance_valid(book.ground):
+		if event.is_action_pressed("ui_cancel"):
+			book.dismiss(self)
+			get_viewport().set_input_as_handled()
+		return
 	if divider.visible:
 		if event is InputEventMouseButton and not event.pressed: divider.release()
 		elif event is InputEventMouseMotion and divider.drag>=0:
@@ -812,7 +826,7 @@ func update_growth():
 				leaf.material_override.set_shader_parameter("flow",current if s.wet else -0.36)
 		if e.get("mount",0): grow_mount(obj,k,progress)
 		elif k in Flora.GUIDE:
-			Flora.stage(obj,k,progress,unit)
+			Flora.stage(obj,k,progress,e.get("patch",unit))
 			obj.scale.y=minf(obj.scale.y,maxf(.02,waterline()-obj.position.y)/obj.get_meta("crown"))
 			if obj.has_meta("mat"):
 				# Shoots stay fixed in tank space while the mother tuft regrows.
@@ -853,6 +867,7 @@ func update_growth():
 
 func dialog(title,h):
 	rows.clear()
+	shade.color=Color("10282188")
 	for n in shade.get_children():
 		shade.remove_child(n)
 		n.queue_free()
@@ -1136,6 +1151,8 @@ func open_shape(k,index=-1,model=0):
 	for item in Hard.TYPES[k]: menu.add_item("%s · %d 金币"%item)
 	menu.disabled=index>=0
 	var e=shop.state.decor[index] if index>=0 else {}
+	factor.max_value=maxf(165.,ceilf(e.get("limit",1.)*100.))
+	factor.min_value=minf(50.,floorf(e.get("factor",1.)*100.))
 	angle.set_value_no_signal(fposmod(rad_to_deg(e.get("rot",0)),360))
 	factor.set_value_no_signal(e.get("factor",minf(1.,1./unit) if index<0 else 1.)*100)
 	depth.set_value_no_signal(e.get("burial",0.))
@@ -1174,6 +1191,7 @@ func price():
 	return maxi(0,cost-Hard.price(kind,menu.selected,e.get("limit",e.get("factor",1.))))
 
 func adjust(_v):
+	if not ghost: return
 	ghost.rotation.y=deg_to_rad(angle.value)
 	update_preview()
 

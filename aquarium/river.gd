@@ -6,7 +6,90 @@ const TONES=["00868e","865127","095980"]
 const BEAMS=["e6ffff","ffd58e","97d5ff"]
 var room
 var shop
+const STYLES=["林间天窗","青峰峡谷","绯红草甸"]
 var layout
+var palette=OptionButton.new()
+var estimate
+var orbit_side=0
+
+func composition(index):
+	var rocks=[
+		[[12,-2.,.4,1.,-19],[6,4.5,-2.,.97,125],[6,-9.,1.,.8,-14],[6,6.,1.8,.63,-129],[7,-6.,-.6,.67,131],[7,6.6,-1.8,.63,28],[7,1.,2.5,.42,42],[3,4.,-4.,.81,0],[3,-5.,3.,.74,49],[3,-8.,-3.,.93,4]],
+		[[7,-4.8,-1.,1.47,-17],[7,-8.6,.6,.98,146],[7,-3.1,2.8,.69,-51],[7,-1.,-3.,.72,54],[7,6.4,1.,1.12,167],[7,9.8,-.9,.73,35],[7,4.3,-2.3,.58,116],[7,8.,3.8,.46,132],[7,-11.,-2.8,.46,-35],[3,6.1,.5,.8,0]],
+		[[6,-6.,0.,1.13,-22],[6,1.,.4,.76,159],[7,1.7,-1.,.61,36],[7,-5.7,1.,.53,14],[7,-2.,-1.6,.81,161],[3,-2.,-.5,1.23,57],[3,1.6,1.,.8,-15],[3,-5.5,-1.5,.95,126],[5,-1.,2.9,1.16,0],[5,2.,-3.,1.14,37]]
+	]
+	var out=rocks[index].duplicate(true)
+	var rng_s=RandomNumberGenerator.new()
+	rng_s.seed=2841+index
+	# A low skirt on both banks. Cut sight lines across the saddle and
+	# offset the back shore so the channels turn in plan as well as in profile.
+	for side in [-1.,1.]:
+		for j in 6:
+			var x=-11.7+j*4.51+side*.75
+			if index==1 and j==(3 if side<0 else 2): continue
+			var z=side*(3.86+1.54*sin(j*2.+side))
+			var mid=[[11,4,2,11,5,11],[10,4,11,2,11,10],[5,11,11,5,11,5]][index][j if side>0 else 5-j]
+			var size=rng_s.randf_range(.62,1.21)
+			if index==0 and mid==11: size*=.77
+			if index==1: size*=.68
+			out.append([mid,x,z*.61,size,j*51.])
+			out.append([8,x+.56,z,rng_s.randf_range(.55,1.02),j*85.])
+			if index==2 or absf(x)>3.6:
+				out.append([9,x-.77,z+side*2.13,rng_s.randf_range(.74,1.28),-j*32.])
+				out.append([10,x+1.,z+side*1.9,rng_s.randf_range(.46,.82),j*77.])
+			else: out.append([1,x*.75,z*1.11,.49,j*62.])
+		for j in 4:
+			out.append([[4,8,9,10][j],side*(11.+.76*j),-3.5+2.*j,.68,j*96.])
+		if index==0:
+			out.append([0,side*8.2,side*1.44,.73,161. if side>0 else -13.])
+			out.append([11,side*7.,-side*3.,1.36,55.])
+			out.append([8,side*8.7,side*4.8,1.12,98.])
+		if index==1:
+			out.append([1,side*3.7,side*5.33,.61,43.])
+			out.append([7,side*5.,side*4.53,.35,142. if side>0 else -28.])
+	return out
+
+func preview_bed(index):
+	record()
+	layout.bed=composition(index)
+	selected=-1
+	tool=-1
+	drag=false
+	rebuild()
+	view(0)
+
+# The original display is supplied with the house. Other purchases are
+# reusable quantities, including pieces set aside when switching layouts.
+func quantities(items):
+	var counts=[]
+	counts.resize(TYPES.size())
+	counts.fill(0)
+	for piece in items: counts[int(piece[0])]+=1
+	return counts
+
+func invoice():
+	var r=shop.state.river
+	var held=quantities(RIVER)
+	var saved=quantities(r.bed)
+	var want=quantities(layout.bed)
+	var lines=[]
+	var total_cost=0
+	for i in TYPES.size():
+		var stock=r.get("materials",[])
+		var have=maxi(maxi(held[i],saved[i]),int(stock[i]) if i<stock.size() else 0)
+		var extra=maxi(0,want[i]-have)
+		held[i]=have+extra
+		total_cost+=extra*COST[i]
+		if extra: lines.append("%s × %d   ·   %d 金币"%[TYPES[i],extra,extra*COST[i]])
+	return [total_cost,held,"\n".join(lines)]
+
+func turn_view():
+	orbit_side=(orbit_side+1)%4
+	view(0)
+
+func choose_material(i):
+	pick(i-1)
+
 var occupants=[]
 var elapsed=0.
 var active=false
@@ -316,10 +399,11 @@ func install(host):
 func adjust(item):
 	item[0]=int(item[0])
 	var k=item[0]
-	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39][k])
+	prepare_form(k)
+	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39,1.55,1.91,1.76,1.87,1.87,1.][k])
 	var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
 	var box_bounds=forms[k].get_aabb()
-	if k in [0,6]: box_bounds=box_bounds.merge(forms[7 if k==0 else 8].get_aabb())
+	if k in foliage: box_bounds=box_bounds.merge(foliage[k].get_aabb())
 	var bounds=Transform3D(rot,Vector3.ZERO)*box_bounds
 	s=minf(s,(WATER-SAND-.19)/bounds.end.y)
 	s=minf(s,minf(33./bounds.size.x,21./bounds.size.z))
@@ -341,13 +425,14 @@ func rebuild():
 		var placed=item.duplicate()
 		part.transform=adjust(placed)
 		fitted.append(placed)
-		part.mesh=forms[item[0]]
-		part.material_override=mats[2 if item[0] in [0,6] else 1 if item[0]==1 else 3]
+		var k=placed[0]
+		part.mesh=forms[k]
+		part.material_override=mats[2 if k in [0,6,12] else 4 if k in [7,8] else 1 if k==1 else 3]
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		garden.add_child(part)
-		if item[0] in [0,6]:
+		if k in foliage:
 			var fern=MeshInstance3D.new()
-			fern.mesh=forms[7 if item[0]==0 else 8]
+			fern.mesh=foliage[k]
 			fern.material_override=mats[3]
 			fern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.add_child(fern)
@@ -360,8 +445,8 @@ func shade_bed():
 	school.bed(fitted,spines)
 	var shades=PackedVector3Array()
 	for item in fitted:
-		shades.append(Vector3(item[1],item[2],[4.4,2.8,2.,1.52,1.6,1.74,3.6][item[0]]*item[3]))
-	shades.resize(40)
+		shades.append(Vector3(item[1],item[2],RADIUS[item[0]]*item[3]))
+	shades.resize(CAP)
 	mats[0].set_shader_parameter("bases",shades)
 	mats[0].set_shader_parameter("count",layout.bed.size())
 
@@ -421,6 +506,7 @@ func open():
 	history.clear()
 	selected=-1
 	tool=-1
+	orbit_side=0
 	page(0)
 	view(0)
 	update_panel()
@@ -429,14 +515,25 @@ func close(save):
 	if not active: return
 	if flush_time>=0.: return
 	if save:
+		var bill=invoice()
+		if bill[0]>0 and section!=3:
+			page(3)
+			tell("请在造景页核对材料费后保存")
+			return
+		if bill[0]>shop.state.coins:
+			tell("还差 %d 金币，可撤销或取消"%(bill[0]-shop.state.coins))
+			return
 		var next=shop.state.duplicate()
+		next.coins-=bill[0]
 		next.river=shop.state.river.duplicate()
+		next.river.materials=bill[1]
 		next.river.merge(layout.duplicate(true),true)
 		next.saved_at=shop.now()
 		next.playtime=room.sky_time.playtime
 		if not shop.write_state(next):
 			tell("保存失败，请重试或取消")
 			return
+		shop.state.coins=next.coins
 		shop.state.river=next.river
 		shop.state.saved_at=next.saved_at
 		shop.state.playtime=next.playtime
@@ -513,9 +610,10 @@ func view(i):
 	var aspect=get_viewport().get_visible_rect().size.aspect()
 	var off=.5*panel.size.x*panel.scale.x/get_viewport().get_visible_rect().size.y
 	var aim=Vector3(0,13.55,0)
-	var eye=[Vector3(0,13.,43.),Vector3(-27.,11.,43.),Vector3(.0,40.,.001)][i]
+	var eye=[Vector3(0,13.55,43.),Vector3(-27.,11.,43.),Vector3(.0,40.,.001)][i]
+	if i==0: eye=eye.rotated(Vector3.UP,orbit_side*PI*.5)
 	if i==2: aim=Vector3(0,SAND,0)
-	cam.near=[14.,14.,12.][i]
+	cam.near=(24. if orbit_side%2 else 30.) if i==0 else 14. if i==1 else 12.
 	cam.position=to_global(eye)
 	cam.look_at(to_global(aim))
 	cam.fov=clampf(maxf([56.,55.,39.][i],rad_to_deg(2.*atan([19.,23.,19.][i]/((aspect-2.*off)*[32.,32.,38.][i])))),35.,99.)
@@ -594,16 +692,29 @@ func build_ui():
 	flush_button=action("换水",15,313,258,change_water)
 	shop.paint(flush_button,true)
 	host_panel=pages[3]
-	current=words("",12,4,264)
-	for i in 8:
-		controls.append(action((TYPES+["选择"])[i],15+66*(i%4),50+41*floori(i/4.),60,pick.bind(i if i<7 else -1)))
+	current=words("",12,0,264)
+	for i in 3:
+		action(STYLES[i],12+89*i,36,85,preview_bed.bind(i)).tooltip_text="预览整缸 · 保存才扣除缺少的材料费"
+	shop.put(host_panel,palette,12,80,180,35)
+	palette.fit_to_longest_item=false
+	palette.add_theme_font_size_override("font_size",15)
+	shop.paint(palette,false)
+	palette.add_item("＋ 添加木石或水草")
+	for i in TYPES.size(): palette.add_item("%s   ·   %d 金 / 件"%[TYPES[i],COST[i]])
+	palette.item_selected.connect(choose_material)
+	action("选择",199,80,77,pick.bind(-1))
 	for i in 4:
-		action(["左转","右转","缩小","放大"][i],15+66*i,145,60,modify.bind(i))
-	action("移除",15,189,82,modify.bind(4))
-	action("撤销",103,189,82,undo)
-	action("原景",191,189,82,restore)
-	lighting=action("",15,255,258,cycle)
-	words("取消只撤回未保存的造景和光色",10,313,268,14)
+		action(["左转","右转","缩小","放大"][i],12+67*i,124,63,modify.bind(i))
+	action("移除",12,166,84,modify.bind(4))
+	action("撤销",102,166,84,undo)
+	action("原景",192,166,84,restore)
+	lighting=action("",12,209,176,cycle)
+	action("换面",193,209,83,turn_view)
+	estimate=words("",8,252,272)
+	estimate.mouse_filter=Control.MOUSE_FILTER_STOP
+	estimate.add_theme_color_override("font_color",Color("ffe1a7"))
+	words("保存时补差 · 悬停金额看明细",10,284,268,14)
+	words("原有材料可复用，取消不扣款",10,315,268,14)
 	host_panel=panel
 	action("取消",15,552,60,close.bind(false)).tooltip_text="放弃未保存的造景和光色"
 	action("保存返回",81,552,82,close.bind(true))
@@ -627,7 +738,11 @@ func resize_editor():
 	if active and tracking<0: view(mode)
 
 func update_panel():
-	for i in controls.size(): shop.paint(controls[i],i==mode if i<3 else i==3+(tool if tool>=0 else 7))
+	for i in controls.size(): shop.paint(controls[i],i==mode)
+	palette.select(tool+1)
+	var bill=invoice()
+	estimate.text="材料 %d 金    /    持有 %d 金"%[bill[0],shop.state.coins]
+	estimate.tooltip_text=bill[2] if bill[0] else "已有材料足够"
 	lighting.text="光色     ·     "+LIGHTS[int(layout.light)]+"     ›"
 	refresh_care()
 	cursor_ring.visible=section==3 and selected>=0
@@ -636,7 +751,7 @@ func update_panel():
 		cursor_ring.position=Vector3(item[1],SAND+.45,item[2])
 		cursor_ring.scale=Vector3.ONE*(1.32*item[3])
 		current.text="%s    ·    %d%%    ·    %d°"%[TYPES[int(item[0])],item[3]*100.,item[4]]
-	else: current.text="河床造景     %d / 40"%layout.bed.size()
+	else: current.text="河床造景     %d / 72"%layout.bed.size()
 
 func pick(index):
 	selected=-1
@@ -699,7 +814,7 @@ func event(e):
 	if pos==null or absf(pos.x)>17. or absf(pos.z)>11.: return
 	if e is InputEventMouseButton:
 		if tool>=0:
-			if layout.bed.size()>=40:
+			if layout.bed.size()>=CAP:
 				status.text="造景已满，请先移除一件"
 				return
 			record()

@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D field : repeat_enable,filter_linear_mipmap;
 uniform int kind=0;
-uniform vec3 bases[40];
+uniform vec3 bases[72];
 uniform int count;
 uniform vec3 light_dye : source_color=vec3(.87,.97,1.);
 uniform vec3 center;
@@ -58,6 +58,16 @@ void fragment(){
 		float seams=exp(-abs(broad+.09*grain-.66)*64.);
 		dye*=.37+.68*broad+.51*grain+.38*seams;
 		dye=mix(dye,vec3(.105,.24,.039)*(.52+grain),smoothstep(.45,.64,broad*.59+grain*.15+local.y*.14));
+	}else if(kind==4){
+		vec2 slate=vec2(local.x+.47*local.z,local.y-.45*local.x+.17*local.z);
+		float slip=n(slate*vec2(.09,.63)+.06*broad);
+		float seam=1.-smoothstep(.004,.041+fwidth(slip),abs(slip-.47));
+		float mica=pow(smoothstep(.51,.79,grain),3.);
+		dye*=.29+.85*slip+.36*grain+.62*mica;
+		dye+=vec3(.11,.136,.119)*seam*grain;
+		float patina=smoothstep(.46,.76,.38*broad+.49*grain+.26*up);
+		dye=mix(dye,vec3(.065,.213,.018)*(.19+grain),patina);
+		rough=.68;
 	}else if(kind==2){
 		vec2 bark=vec2(UV.x*3.2,UV.y*.57);
 		float ridges=n(bark+vec2(.06*n(bark*2.4),0.));
@@ -85,8 +95,10 @@ void fragment(){
 		rough=.52;
 	}
 	float pool=.47+.38*n(q*.42)+.46*gate+lines*(.24+.77*up)*(.53+.79*gate);
-	float shade=.52+.48*smoothstep(.9,3.72,p.y);
-	if(kind==0) shade=.72;
+	float shade=.41+.59*smoothstep(1.2,5.25,p.y);
+	float canopy=n(spot*.069+vec2(.001,-.003)*TIME);
+	shade*=.59+.48*smoothstep(.26,.63,canopy)+.19*gate;
+	if(kind==0) shade=.53+.27*gate;
 	ALBEDO=dye*.31;
 	EMISSION=(dye*pool*(.31+up*1.21)+sun)*light_dye*shade;
 	ROUGHNESS=rough;

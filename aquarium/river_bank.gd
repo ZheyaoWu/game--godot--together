@@ -1,5 +1,9 @@
 extends Node3D
-const TYPES=["老树根","溪石","水榕","苦草","铁皇冠","红草","枝桠"]
+const TYPES=["老树根","溪石","水榕","苦草","铁皇冠","红草","枝桠","青峰","苔丘","圆叶毯","牛毛毡","绿宫廷","榕林"]
+const COST=[135,18,42,32,40,48,63,83,49,38,33,30,198]
+const CROWNS={0:true,6:false,7:7,8:8,12:12}
+const RADIUS=[4.4,2.8,2.,1.52,1.6,1.74,3.6,3.56,3.2,2.31,2.,1.7,4.21]
+const CAP=72
 const SAND=1.74
 const WATER=26.56
 const SEED=14527
@@ -79,7 +83,7 @@ func scaffold():
 	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise_map.noise=noise
 	noise_map.seamless=true
-	for i in 4:
+	for i in 5:
 		var m=ShaderMaterial.new()
 		m.shader=preload("res://river_bed.gdshader")
 		m.set_shader_parameter("field",noise_map)
@@ -142,12 +146,17 @@ func scaffold():
 	water_top.add_child(underside)
 	underside.position=Vector3.ZERO
 	gravel()
-	for k in TYPES.size():
-		rng.seed=SEED+37*k
-		forms[k]=make_form(k)
-	rng.seed=SEED+93
-	forms[7]=epiphytes(true)
-	forms[8]=epiphytes(false)
+	for k in 7: prepare_form(k)
+
+# Keep cold-start cost independent of the size of the palette.
+var foliage={}
+func prepare_form(k):
+	if forms.has(k): return
+	rng.seed=SEED+37*k
+	forms[k]=make_form(k)
+	if CROWNS.has(k):
+		rng.seed=SEED+93+k
+		foliage[k]=epiphytes(CROWNS[k])
 
 func gravel():
 	# Batch the river bed into two draws. Leave the winding central channel bare.
@@ -186,8 +195,8 @@ func quad(st,index,stride):
 
 # Sweep a fluted cross section along a hand-placed spine. The frame is
 # parallel transported, so grain follows bends without flipping at a fork.
-var spines={true:[],false:[]}
-var pockets={true:[],false:[]}
+var spines={true:[],false:[],12:[]}
+var pockets={true:[],false:[],7:[],8:[],12:[]}
 func timber(st,path,old,patches=[],split=false):
 	var rings=[]
 	var count=8 if path[0][3]>.62 else 5
@@ -336,7 +345,7 @@ func blade(st,p,d,side,w,color,type,small=false,root_flex=0.):
 			vertices+=1
 
 func plant(st,k,anchor=Vector3.ZERO,factor=1.,tuft=false):
-	var colors=[[],[],["436916","649825","88b428","396717","a7c93e"],["2c6729","66a228","3c8225","8ebd32"],["306823","547a17","7c9925","2f701c"],["c24e21","df873a","8d3720","b93718"]]
+	var colors=[[],[],["436916","649825","88b428","396717","a7c93e"],["2c6729","66a228","3c8225","8ebd32"],["306823","547a17","7c9925","2f701c"],["bc2040","fc6536","821c36","a6252a"]]
 	var total=12 if tuft else [0,0,33,47,41,14][k]
 	for i in total:
 		var theta=i*2.4
@@ -357,7 +366,7 @@ func plant(st,k,anchor=Vector3.ZERO,factor=1.,tuft=false):
 					var t=(5.+n*2.)/24.
 					var stem=stalk(p,d,side,t)
 					var v=a*(.79-.043*n)+Vector3.UP*(.47+.065*n)
-					blade(st,stem,v,a.cross(Vector3.UP),.212,c.lerp(Color(.88,.33,.031),.041*n),5,true,t*t)
+					blade(st,stem,v,a.cross(Vector3.UP),.212,c.lerp(Color(.94,.11,.045),.037*n),5,true,t*t)
 			continue
 		var w=[0.,0.,.637,.165,.264][k]*rng.randf_range(.61,1.23)
 		var d=Vector3.UP*h+unit*out
@@ -390,6 +399,94 @@ func stone(st):
 			st.add_vertex(p*f+Vector3.UP*.53)
 			if i<24 and j<14: quad(st,j*25+i,25)
 
+# Anchor the crown and its fine aerial roots to the same branching curves.
+func banyan(st):
+	timber(st,[[0,-.6,0,3.12],[-1.31,4.9,.41,2.34],[-.92,8.7,-.37,1.92],[1.14,13.,-.82,1.42],[1.9,16.1,-.34,1.15],[.56,19.3,.37,.86],[1.5,21.1,1.6,.31]],12,[1.,1.75,2.,2.25,3.,3.5,4.,4.75,5.25],true)
+	for i in 9:
+		var a=i*2.4
+		var v=Vector3(cos(a),0,sin(a))
+		var side=v.cross(Vector3.UP)
+		var tip=v*(5.2+1.1*sin(3.*a))
+		var arc=tip*.54+side*1.44
+		timber(st,[[-1.,4.4+i%3*1.6,.35,1.25],[arc.x*.55,2.47,arc.z*.55,.87],[arc.x,.95,arc.z,.61],[tip.x,-.28,tip.z,.066]],12,[1.25,1.875])
+		if i==8: continue
+		var joint=Vector3(1.9,16.1,-.34) if i%3==0 else Vector3(.56,19.3,.37) if i%3==1 else Vector3(1.14,13.,-.82)
+		var reach=(10.8+1.72*cos(a*3.))*(1.-.46*absf(v.z))
+		var b=joint+v*reach*.39+Vector3.UP*2.1+side*.74
+		var c=joint+v*reach*.77+Vector3.UP*(1.33+cos(a))-.53*side
+		var d=c+v*2.67+Vector3.UP*(.8+1.12*sin(a*3.))
+		timber(st,[[joint.x,joint.y,joint.z,1.04],[b.x,b.y,b.z,.81],[c.x,c.y,c.z,.53],[d.x,d.y,d.z,.06]],12,[.75,1.,1.25,1.5,1.75,2.,2.25])
+		var q=c+side*2.37+Vector3.UP*.87
+		var fork=b+side*2.12+v*.86+Vector3.UP*(.92*sin(a))
+		var end=fork+side*1.26+v*1.91+Vector3.UP*1.64
+		timber(st,[[b.x,b.y,b.z,.52],[fork.x,fork.y,fork.z,.33],[end.x,end.y,end.z,.035]],12,[.4,.8,1.,1.2,1.4])
+		timber(st,[[c.x,c.y,c.z,.34],[q.x,q.y,q.z,.14],[q.x+v.x,q.y+1.,q.z+v.z,.02]],12,[1.])
+		for n in 4:
+			var t=n*.18
+			var f=c.cubic_interpolate(b,d,joint,t)+side*.13*sin(n*3.)
+			var length_v=rng.randf_range(1.9,6.6)
+			timber(st,[[f.x,f.y+.12,f.z,.122],[f.x+.31,f.y-1.,f.z,.081],[f.x-.26,f.y-.72*length_v,f.z+.27,.051],[f.x+.07,f.y-length_v,f.z+.35,.013]],12)
+
+# Several steep fissured ribs share a bedding direction. Each planting site
+# is sampled on the actual shoulder rather than on an enclosing box.
+func outcrop(st,k):
+	var hill=k==8
+	var col=Color("374740" if hill else "45494b").srgb_to_linear()
+	for l in (5 if hill else 8):
+		var phi=2.4*l
+		var foot=Vector3(cos(phi),0,sin(phi))*minf(2.42,l*.73)
+		var h=(2.09 if hill else 14.21)*pow(.814,l)
+		var w=(2.48 if hill else 2.12)*pow(.864,l)
+		var sides=23
+		var rows=17
+		var start=vertices
+		var seed_v=rng.randf()*5.
+		for j in rows+1:
+			var t=j/float(rows)
+			var profile=pow(maxf(.000001,1.-t*t),.32)*(.91-.33*t+.085*sin(t*21.+seed_v))
+			var ledge=.091*sin(t*43.+seed_v)+.076*sin(t*18.)
+			for m in sides+1:
+				var a=m*TAU/sides
+				var v=Vector3(cos(a),0,sin(a))
+				var r=profile*(1.+.16*sin(a*3.+seed_v+t)+.11*cos(a*7.-t)+.053*sin(11.*a+t*16.))
+				var p=foot+Vector3(w*v.x*r,h*t-.39+ledge,.78*w*v.z*r)
+				p.x+=h*(.22*t+.064*sin(4.*t))
+				p.y+=w*r*(.22*v.x+.092*sin(3.*a+t))
+				if j==rows: p=foot+Vector3(.172*h,h-.31,0.)
+				st.set_uv(Vector2(m/float(sides),t))
+				st.set_color(col*(.71+.28*sin(a*5.+seed_v)+.24*t))
+				st.add_vertex(p)
+				if j<rows and m<sides: quad(st,start+j*(sides+1)+m,sides+1)
+				vertices+=1
+				if j>4 and j<rows and m<sides and (j*17+m*7+l)% (31 if hill else 61)==0:
+					pockets[k].append([p,(v+Vector3.UP*t).normalized(),v.cross(Vector3.UP),.52+.53*t])
+		pockets[k].append([foot+Vector3(.172*h,h-.41,0.),Vector3.UP,Vector3.RIGHT,1.])
+
+func meadow(st,k):
+	for i in (19 if k==11 else 91):
+		var a=i*2.4
+		var dir=Vector3(cos(a),0,sin(a))
+		var radius=sqrt((i+.3)/(19. if k==11 else 91.))
+		var p=dir*radius*(1.23 if k==11 else 2.87+.32*cos(5.*a))
+		p.y=.029
+		var c=Color("126336").lerp(Color("a8dc39"),rng.randf()).srgb_to_linear()
+		if k==11:
+			var d=Vector3.UP*rng.randf_range(6.3,9.4)*(1.-radius*.32)+dir*radius*1.17
+			var side=dir.cross(Vector3.UP)
+			blade(st,p,d,side,.041,c,6)
+			for j in range(4,25,2):
+				var t=j/24.
+				var joint=stalk(p,d,side,t)
+				for sign_v in [-1.,1.]:
+					var v=dir.rotated(Vector3.UP,j*.87)*sign_v
+					blade(st,joint,v*(.81-.42*t)+Vector3.UP*(.23+.32*t),v.cross(Vector3.UP),.108,c.lerp(Color(.47,.71,.05),t*.39),5,true,t*t)
+		else:
+			var size=rng.randf_range(.66,1.2)*(1.17-.45*radius)
+			for j in 7:
+				var v=dir.rotated(Vector3.UP,j*2.4)
+				var d=(v*.48+Vector3.UP*(.33+.18*sin(j+a))) if k==9 else (v*(.19+.48*radius)+Vector3.UP*rng.randf_range(.69,2.39))
+				blade(st,p,d*size,v.cross(Vector3.UP),(.193 if k==9 else .021)*size,c,2 if k==9 else 3,true)
+
 func epiphytes(old):
 	vertices=0
 	var st=surface()
@@ -397,6 +494,18 @@ func epiphytes(old):
 		var data=pockets[old][i]
 		var p=data[0]
 		moss(st,p,data[1],data[2],data[3])
+		if old in [7,8,12]:
+			var count=38 if old==12 else 9
+			for j in count:
+				var a=j*2.4
+				var axis=Vector3(cos(a),0,sin(a))
+				var size=(maxf(.82,data[3]) if old==12 else data[3]) *rng.randf_range(.51,1.15)
+				var dir=(axis*(1.81 if old==12 else .77)+Vector3.UP*rng.randf_range(.14,1.29)+.26*data[1])*size
+				var leaf=Color("0c4928").lerp(Color("a5ce37"),rng.randf()*.87).srgb_to_linear()
+				blade(st,p,dir,axis.cross(Vector3.UP),.23*size,leaf,2,true)
+			if old==12:
+				moss(st,p,data[1],data[2],.87)
+			if i%5!=0: continue
 		if i%3==0:
 			plant(st,2,p,.33*data[3],true)
 			plant(st,4,p,.49*data[3],true)
@@ -411,6 +520,9 @@ func make_form(k):
 	match k:
 		0,6: tree(st,k==0)
 		1: stone(st)
+		7,8: outcrop(st,k)
+		9,10,11: meadow(st,k)
+		12: banyan(st)
 		_: plant(st,k)
 	st.generate_normals()
 	return st.commit()
