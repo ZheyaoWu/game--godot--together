@@ -19,6 +19,25 @@ float noise2(vec2 v){
 	f=f*f*(3.-2.*f);
 	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
 }
+// Mineral washes on silk. All three leaves use the same local ink coordinates.
+vec3 landscape(vec2 uv,vec3 paper,float fibre){
+	float sun=length(uv-vec2(4.88,13.59));
+	vec3 sky=mix(paper,vec3(.74,.28,.084),1.-smoothstep(1.27,1.31,sun));
+	vec3 deep=vec3(.016,.054,.056);
+	float broken=noise2(uv*4.6)*.13+noise2(uv*1.65)*.21;
+	for(int layer=0;layer<5;layer++){
+		float i=float(layer);
+		float x=uv.x+12.33*i;
+		float fold=noise2(vec2(x*.33,1.4))+.28*noise2(vec2(x*1.06,.41));
+		float ridge=9.16-1.28*i+2.72*sin(.36*x+1.6)*.57+fold*2.58+broken;
+		float y=ridge-uv.y;
+		float mist=smoothstep(.0,3.76,y);
+		float stroke=noise2(vec2(x*3.3+.49*y,.3*uv.y));
+		float density=(.28+i*.155)*(.88+.16*stroke-.57*mist);
+		sky=mix(sky,mix(paper,deep,density),smoothstep(-.038,.038,y));
+	}
+	return sky*(.97+.07*noise2(uv*19.)+fibre*.068);
+}
 void fragment(){
 	vec2 p=local.xz+local.y*vec2(.37,.81);
 	float m=UV.x;
@@ -52,9 +71,12 @@ void fragment(){
 		dye+=vec3(.063,.048,.036)*pow(clamp(1.-abs(dot(NORMAL,VIEW)),0.,1.),3.);
 		rough=.86;
 	}else if(m<2.5){
-		float seam=abs(noise2(p*.64+.24*mottling)-.52);
+		float trace=noise2(p*vec2(.33,.66)+.19*mottling)+.066*noise2(p*5.3);
+		float seam=abs(trace-.52);
 		dye*=.93+.22*mottling+.24*detail*(noise2(p*47.)-.5);
-		dye+=vec3(.10,.075,.05)*(1.-smoothstep(.004,.055,seam));
+		float edge=min(.042,fwidth(trace));
+		float calcite=(1.-smoothstep(.001,.009+edge,seam))*(1.-edge*16.);
+		dye+=vec3(.11,.091,.069)*calcite+vec3(.021,.017,.014)*(1.-smoothstep(.006,.048,seam));
 		rough=.38+.15*noise2(p*7.);
 	}else if(m<3.5){
 		rough=.28+.11*noise2(vec2(local.x+local.z,local.y*57.))*detail;metal=.73;
@@ -80,13 +102,21 @@ void fragment(){
 		dye+=vec3(.033,.052,.049)*pow(.5+.5*ring,3.);
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX*MODEL_MATRIX)*vec3(d.x,0.,d.y)*ring*.067);
 		rough=.31;
+	}else if(m>9.5){
+		vec2 uv=local.xy;
+		float thread=detail*sin(uv.y*135.)*cos(uv.x*141.);
+		dye=landscape(uv,dye,thread);
+		float cove=exp(-max(0.,16.45-uv.y)*.82);
+		glow=dye*(.18+.99*cove)*vec3(1.,.84,.62);
+		rough=.74;
 	}else if(m>8.5){
 		// Rift-cut oak on vertical fins, with softer distant highlights.
 		float s=local.x+local.z*.78;
 		float curl=noise2(vec2(s*1.6,local.y*.31));
 		float band=noise2(vec2(s*16.+curl*1.64,local.y*.57));
 		float pore=noise2(vec2(77.*s,local.y*7.1));
-		dye*=.67+.51*band+.15*curl+detail*(pore-.5)*.31;
+		float broad=noise2(vec2(s*2.72+curl,local.y*.126));
+		dye*=.55+.34*band+.12*curl+.47*broad+detail*(pore-.5)*.31;
 		rough=.44+.18*band;
 	}else if(m>7.5){
 		// Honed limestone. The bedding continues around both reveals.

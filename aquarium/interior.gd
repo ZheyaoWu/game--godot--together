@@ -353,11 +353,19 @@ func setup(host):
 	for k in room.tanks:
 		data["T"+str(k)][1]=int(data["T"+str(k)][1])
 	plan_walls()
+	# Build detached pieces in one job, keeping scene ownership on this thread.
+	var jobs=[]
 	for id in kinds:
 		if id in data and not nodes.has(id):
 			var part=make_part(id)
-			await preload("res://scene_work.gd").run(room,build_part(part,kinds[id]))
-			room.add_child(part)
+			jobs.append([part,build_part(part,kinds[id])])
+	await preload("res://scene_work.gd").run(room,assemble_suite.bind(jobs))
+	var deadline=Time.get_ticks_usec()+3300
+	for job in jobs:
+		room.add_child(job[0])
+		if Time.get_ticks_usec()>=deadline:
+			await room.get_tree().process_frame
+			deadline=Time.get_ticks_usec()+3300
 	apply()
 	room.ui.add_child(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -397,6 +405,9 @@ func setup(host):
 	var guide=shop.caption(shop.put(self,Label.new(),249,69,654,33),"方向键微调 · Shift 加速 · Ctrl Z / Y 撤销重做 · 右拖环绕 · 中键平移 · 滚轮缩放",15,"fff3d9")
 	guide.mouse_filter=MOUSE_FILTER_IGNORE
 	guide.add_theme_stylebox_override("normal",shop.style("173e3bcf","74af96"))
+
+static func assemble_suite(jobs):
+	for job in jobs: job[1].call()
 
 func make_part(id):
 	var n=preload("res://joinery.gd").new()

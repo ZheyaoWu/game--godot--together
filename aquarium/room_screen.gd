@@ -40,21 +40,69 @@ func install(parent,site_rect,palette,h):
 		var span=maxf(base.size.x,base.size.y)
 		shadow(m,(base.get_center()-center).length()*signf(base.get_center().y-center.y),span)
 
-func lattice(x,span,h,thin=false):
-	var depth=1.16 if thin else 1.52
-	for y in [.32,h-.32]:
-		block(Vector3(x,y,0),Vector3(span,.68,depth),.047,dark,9)
-		for side in [-1.,1.]:
-			block(Vector3(x,y,side*depth*.5),Vector3(span-.24,.065,.028),.011,accent,3)
-	for side in [-1.,1.]:
-		block(Vector3(x+side*(span-.58)*.5,h*.5,0),Vector3(.57,h,depth),.05,walnut,9)
-	var n=roundi((span-1.2)/1.08)
+# Mortised post-and-rail bays. Both elevations are finished; keep the
+# lattice and its hardware within the existing collision envelope.
+func bay(x,w,base,top,depth):
+	var mid=(base+top)*.5
+	var rise=top-base
+	var pitch=w/roundi(w/1.85)
+	var n=roundi(w/pitch)
 	for i in n:
-		var u=(i+.5)/n
-		var angle=lerpf(-.34,.34,smoothstep(.12,.88,u))
-		block(Vector3(x+(u-.5)*(span-1.16),h*.5,0),Vector3(.38,h-1.1,depth*.68),.046,walnut,9,Basis(UP,angle))
-	for y in [h*.62,h*.62+.65]:
-		block(Vector3(x,y,0),Vector3(span,.14,depth*.83),.02,walnut)
+		var u=x+(i+.5-n*.5)*pitch
+		block(Vector3(u,mid,0),Vector3(.59,rise,depth*.74),.061,walnut,9)
+		for face in [-1.,1.]:
+			block(Vector3(u,mid,face*depth*.38),Vector3(.29,rise,.11),.026,dark,9)
+	# Interlocking shoulders below the lintel, repeated above the sill.
+	for side in [-1.,1.]:
+		var y=mid+side*(rise*.5-minf(2.35,rise*.25))
+		block(Vector3(x,y,0),Vector3(w,.35,depth*.88),.04,walnut)
+		for i in range(1,n,2):
+			var u=x+(i-n*.5)*pitch
+			var v=side*minf(1.46,rise*.14)
+			block(Vector3(u,y+v*.5,0),Vector3(.24,absf(v),depth*.51),.03,walnut,9)
+			block(Vector3(u,y+v,0),Vector3(pitch,.22,depth*.52),.024,walnut)
+
+func rail(x,width,y,t,d):
+	block(Vector3(x,y,0),Vector3(width,t,d),.063,dark)
+	for face in [-1.,1.]:
+		block(Vector3(x,y,face*d*.5),Vector3(width-.1,t*.58,.064),.026,walnut)
+		block(Vector3(x,y+t*.16,face*(d*.5+.04)),Vector3(width-.19,.053,.022),.01,accent,3)
+
+func lattice(x,span,h,thin=false):
+	var depth=1.13 if thin else 1.46
+	var sill=4.45
+	var painted=span>20.
+	var upper=16.7 if painted else h*.67
+	var frame=.84
+	var clear=span-frame*2.
+	for side in [-1.,1.]:
+		var post=x+side*(span-frame)*.5
+		block(Vector3(post,h*.5,0),Vector3(frame,h,depth),.072,walnut,9)
+		for face in [-1.,1.]:
+			block(Vector3(post,h*.5,face*.5*depth),Vector3(.28,h-.45,.072),.019,dark,9)
+	block(Vector3(x,.51,0),Vector3(span,1.,depth),.065,"47443b",8)
+	block(Vector3(x,2.7,0),Vector3(clear,3.6,depth*.58),.052,dark,9)
+	var n=roundi(clear/4.25)
+	for j in n:
+		block(Vector3(x+clear*((j+.5)/n-.5),2.7,0),Vector3(clear/n-.27,2.87,depth*.76),.09,walnut)
+	for y in [1.11,sill,upper,h-.51]:
+		rail(x,clear,y,1.04 if y==h-.51 else .65,depth)
+	if painted:
+		# A continuous landscape across three recessed silk leaves.
+		var width=17.4
+		block(Vector3(x,(sill+upper)*.5,0),Vector3(width,upper-sill,.46),.03,"dbc7a1",10)
+		for sign_x in [-1.,1.]:
+			var post=x+sign_x*width*.5
+			block(Vector3(post,(sill+upper)*.5,0),Vector3(.47,upper-sill,1.17),.042,walnut,9)
+			block(Vector3(x+sign_x*width/6.,(sill+upper)*.5,0),Vector3(.095,upper-sill,.58),.019,dark,9)
+			for face in [-1.,1.]:
+				block(Vector3(post-.28*sign_x,(sill+upper)*.5,.279*face),Vector3(.11,upper-sill,.12),.02,accent,3)
+			bay(x+sign_x*(clear+width)*.25,(clear-width)*.5,sill,upper,depth)
+	else:
+		bay(x,clear,sill,upper,depth)
+	bay(x,clear,upper,h-.95,depth)
+	for face in [-1.,1.]:
+		block(Vector3(x,upper-.36,.48*face),Vector3(clear-.24,.091,.12),.018,"ffc680",4)
 
 # A continuous timber arch. The concave reveal, brass fillet and raised outer
 # bead are swept from one stone foot to the other, with no sill across the floor.
@@ -90,18 +138,18 @@ func portal(h):
 		var x=j*1.61
 		var low=spring+sqrt(21.72*21.72-x*x)
 		if beam-low>.18:
-			block(Vector3(x,(beam+low)*.5,0),Vector3(.23,beam-low,.61),.028,walnut,9)
+			block(Vector3(x,(beam+low)*.5,0),Vector3(.43,beam-low,1.13),.028,walnut,9)
 	for j in range(-5,6):
 		var x=j*3.95
 		var rise=h-beam-1.39
-		block(Vector3(x,beam+.69+rise*.5,0),Vector3(.28,rise+.1,.64),.033,walnut,9)
+		block(Vector3(x,beam+.69+rise*.5,0),Vector3(.48,rise+.1,1.12),.033,walnut,9)
 		for sign_x in [-1.,1.]:
 			var y=beam+.65
 			var start=x+sign_x*1.02
-			block(Vector3(start,y+rise*.31,0),Vector3(.2,rise*.62,.55),.025,walnut,9)
-			block(Vector3(start+sign_x*.93,y+rise*.62,0),Vector3(2.05,.21,.55),.025,walnut)
-			block(Vector3(start+sign_x*.93,y+rise*.81,0),Vector3(.2,rise*.38,.55),.025,walnut,9)
-			block(Vector3(x+sign_x*.5,y+rise*.41,0),Vector3(1.09,.2,.55),.025,walnut)
+			block(Vector3(start,y+rise*.31,0),Vector3(.32,rise*.62,.89),.025,walnut,9)
+			block(Vector3(start+sign_x*.93,y+rise*.62,0),Vector3(2.05,.32,.89),.025,walnut)
+			block(Vector3(start+sign_x*.93,y+rise*.81,0),Vector3(.32,rise*.38,.89),.025,walnut,9)
+			block(Vector3(x+sign_x*.5,y+rise*.41,0),Vector3(1.09,.32,.89),.025,walnut)
 
 func moon_screen(h,length_v,stone):
 	block(UP*.27,Vector3(length_v-.46,.54,1.64),.08,dark)
@@ -112,12 +160,11 @@ func moon_screen(h,length_v,stone):
 	for side in [-1.,1.]:
 		block(Vector3(side*9.21,(h+1.24)*.5,0),Vector3(.48,h-1.24,1.81),.055,walnut,9)
 	block(UP*19.45,Vector3(length_v,.38,1.79),.035,walnut)
-	block(UP*(h-.26),Vector3(length_v+.28,.56,2.04),.045,dark)
 	for face in [-1.,1.]:
 		block(Vector3(0,19.44,.905*face),Vector3(length_v-.12,.062,.035),.012,accent,3)
 		block(Vector3(0,h-.46,1.03*face),Vector3(length_v,.073,.025),.011,"ffde9c",4)
-	for j in range(-7,8):
-		block(Vector3(j*1.19,(h+19.06)*.5,0),Vector3(.25,h-20.02,.74),.032,walnut,9)
+	rail(0.,18.02,h-.51,1.04,1.79)
+	bay(0.,18.02,19.6,h-.97,1.76)
 
 func shadow(m,x,length_v):
 	# Grounding shadow under the recessed plinth.

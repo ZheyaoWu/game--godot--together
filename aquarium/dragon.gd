@@ -198,7 +198,7 @@ func sheet(parent,part,m,n):
 	obj.material_override=mat
 	parent.add_child(obj)
 
-func _ready():
+func build_fish():
 	rng.randomize()
 	phase=rng.randf()*TAU
 	rhythm=phase

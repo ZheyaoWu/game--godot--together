@@ -41,6 +41,7 @@ func bake(item,style):
 					welt(Vector3(x,2.24,.48),Vector2(2.24,2.535),.43,"6b8194")
 				accent="ae8459"
 				throw_rug(Vector3(-3.85,2.825,3.03),3.49,.43,false)
+			48: inkstone()
 			51: divan()
 			52: tea()
 			53: court()
@@ -67,8 +68,8 @@ func build(n,item,style):
 		rug.mesh.size=Vector2(20.2,16.) if item==51 else Vector2(22.,15.6) if item==54 else Vector2(13.2,8.36)
 		rug.position=Vector3(0,.006,2.82 if item==51 else 0.)
 		if item==47:
-			rug.mesh.size=Vector2(19.6,12.8)
-			rug.position.z=2.51
+			rug.mesh.size=Vector2(20.2,14.9)
+			rug.position.z=3.68
 		rug.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var weave=ShaderMaterial.new()
 		weave.shader=preload("res://kilim.gdshader")
@@ -78,10 +79,10 @@ func build(n,item,style):
 		weave.set_shader_parameter("dining",item==54)
 		if item==47:
 			weave.set_shader_parameter("wool",Color("bba894"))
-			weave.set_shader_parameter("border",Color("434855"))
+			weave.set_shader_parameter("border",Color("38514b"))
 		rug.material_override=weave
 		n.add_child(rug)
-	if item==47: return
+	if item in [47,48]: return
 	var light=OmniLight3D.new()
 	n.add_child(light)
 	light.position=[Vector3(0,10.9,2.),Vector3(0,5.,0),Vector3(1.,12.,1.),Vector3(0,11.,0),Vector3(0,8.1,3.),Vector3(0,3.4,2.65),Vector3(0,9.3,1.6)][item-51]
@@ -263,7 +264,7 @@ func throw_rug(p,length_v,r,curved):
 			var wave=TAU*(4.15*u+.083*sin(u*9.+t*4.)+.068*sin(14.*u-t*3.1))
 			var fold=.087*sin(wave)+.029*sin(wave*2.+.23)+.039*sin(11.*u)
 			var x=(u-.5)*(2.9-.23*t)+.33*t+.065*sin(t*9.+u)
-			var rise=r+.121+fold
+			var rise=r+.121+fold if curved else r+.167+fold*.76
 			var z=sin(a)*rise-r-length_v*maxf(0.,1.-t/.51)
 			if curved: z+=sqrt(maxf(0.,36.-p.x*p.x))-sqrt(maxf(0.,36.-pow(p.x+x,2.)))
 			var fall=cos(a)*rise-r-5.5*maxf(0.,t-.78)
@@ -319,16 +320,46 @@ func spray(p,height):
 				leaf(q,d,.134,["54693b","748848","497045"][k%3])
 			last=q
 
+func inkstone():
+	# Recessed walnut frame, fluted apron and a floating honed stone slab.
+	var frame="482c20"
+	block(UP*.31,Vector3(6.56,.62,3.23),.08,"241b1a")
+	block(UP*1.19,Vector3(7.63,1.38,3.65),.098,frame)
+	for face in [-1.,1.]:
+		for i in 30:
+			block(Vector3((i-14.5)*.245,1.17,face*1.83),Vector3(.156,1.23,.16),.03,"69422b",9)
+	for y in [.55,1.81]:
+		block(UP*y,Vector3(7.95,.11,3.96),.04,GOLD,3)
+	block(UP*1.926,Vector3(8.63,.14,4.37),.048,"30231d")
+	block(UP*2.221,Vector3(9.,.458,4.8),.162,"404441",2)
+	block(UP*2.511,Vector3(5.15,.122,2.12),.05,"3d261e")
+	for sign_z in [-1.,1.]:
+		block(Vector3(0,2.592,sign_z*.984),Vector3(5.14,.074,.087),.027,GOLD,3)
+	accent="86442a"
+	walnut="5a2a19"
+	tea_service(2.572,"a7c9bb")
+	var p=Vector3(-3.39,2.45,-.66)
+	vessel(p,1.18,"95ab9c")
+	for i in 3:
+		var start=p+UP*1.28
+		var tip=p+Vector3(.38*i-.33,2.31+.54*sin(i*3.81),.28*i-.22)
+		rod(start,tip,.022,"5e512d")
+		for k in 4:
+			leaf(start.lerp(tip,.39+k*.18),Vector3(.48*cos(k*3.+i),.24,.4*sin(k*3.+i)),.108,"576737")
+
 func tea():
 	disc(Vector3.ZERO,2.81,1.84,dark,2,.57)
 	disc(UP*1.84,2.93,.09,GOLD,3,.59)
 	disc(UP*1.93,3.46,.39,"243939",6,.619,64)
+	tea_service(2.32,IVORY)
+
+func tea_service(level,glaze):
 	for j in 2:
-		var p=Vector3(-1.+j*.91,2.32,.14)
+		var p=Vector3(-1.+j*.91,level,.14)
 		disc(p,.388,.038,walnut)
-		turn(p+UP*.04,[Vector2(.17,0.),Vector2(.19,.07),Vector2(.31,.22),Vector2(.318,.39),Vector2(.28,.39),Vector2(.27,.25),Vector2(.16,.09),Vector2(0,.09)],IVORY,2)
+		turn(p+UP*.04,[Vector2(.17,0.),Vector2(.19,.07),Vector2(.31,.22),Vector2(.318,.39),Vector2(.28,.39),Vector2(.27,.25),Vector2(.16,.09),Vector2(0,.09)],glaze,2)
 		disc(p+UP*.35,.277,.016,"955221",2)
-	var pot=Vector3(1.39,2.32,-.23)
+	var pot=Vector3(1.39,level,-.23)
 	turn(pot,[Vector2(0,0),Vector2(.37,0),Vector2(.56,.18),Vector2(.62,.41),Vector2(.58,.63),Vector2(.42,.76),Vector2(.34,.81),Vector2(.29,.81),Vector2(.27,.73)],accent,2)
 	disc(pot+UP*.794,.365,.073,GOLD,3)
 	disc(pot+UP*.864,.149,.113,dark)

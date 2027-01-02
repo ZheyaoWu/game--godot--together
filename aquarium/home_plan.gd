@@ -9,11 +9,11 @@ const EXTRA=[Vector3.ZERO,Vector3(8,3,8),Vector3(12,6,13),Vector3(16,1,6),Vector
 # Catalog id, floor centre, yaw. Room-specific structural pieces are separate.
 const BUNDLES=[
 	[[5,-7.,22.,90.],[0,12.,27.,180.],[29,-6.,16.,0.],[31,17.,28.,0.]],
-	[[41,15.,32.,180.],[42,15.,25.,0.],[1,-7.,24.,90.],[12,35.,27.,0.],[30,24.,32.,0.],[39,-6.,16.,0.]],
-	[[35,-5.,23.,0.],[36,26.,36.,0.],[33,17.,36.,0.],[38,12.,21.,0.],[4,9.,35.,180.],[0,9.,29.,0.],[40,-6.,15.,0.]],
+	[[41,15.,32.,180.],[42,15.,26.2,0.],[1,-7.,24.,90.],[12,35.,27.,0.],[30,23.4,32.,0.],[39,-6.,16.,0.]],
+	[[35,-5.,23.,0.],[36,18.1,34.,0.],[33,2.,35.,0.],[38,12.,21.,0.],[4,9.,35.,180.],[0,9.,29.,0.],[40,-6.,15.,0.]],
 	[[43,-7.,28.,90.],[8,-7.,20.,90.],[3,13.,32.,180.],[15,26.,29.,-55.],[14,13.,22.,0.],[4,13.,23.,0.],[37,1.,32.,0.]],
-	[[47,24.,41.,180.],[48,24.,32.,0.],[44,12.,41.,180.],[45,36.,41.,0.],[46,0.,26.,0.],[35,36.,24.,0.],[43,-7.,35.,90.],[42,4.,32.,0.]],
-	[[41,5.,34.,90.],[47,35.,34.,-90.],[48,20.,34.,0.],[45,5.,44.,0.],[43,-7.,34.,90.],[36,36.,46.,0.]],
+	[[47,24.,41.,180.],[48,24.,33.6,0.],[44,12.8,41.,180.],[45,35.2,41.,0.],[46,1.,35.,0.],[35,35.2,34.,0.],[43,-7.,35.,90.],[42,1.,29.4,0.]],
+	[[41,12.,34.,90.],[47,28.,34.,-90.],[48,20.,34.,90.],[45,12.,42.2,0.],[43,-7.,34.,90.],[36,32.,45.5,0.]],
 	[[49,19.,30.,0.],[50,14.,24.,0.],[50,19.,24.,0.],[50,24.,24.,0.],[43,-7.8,33.,90.],[41,35.,35.,-90.],[46,35.,44.,0.],[33,-6.,23.,0.]]
 ]
 const OLD_TABLES=[[14.,0.,0.],[15.,4.,0.],[13.,3.,-11.],[16.,5.,14.],[15.,4.,-9.],[20.,2.,0.],[13.,5.,16.]]
@@ -84,6 +84,8 @@ static func suite(i,h):
 		# the spawn aisle and towards the centre as the room grows.
 		if row[1]>0.: row[1]+=h*3.
 		row[2]+=5.+h*3.
+		# Pull the tea setting back against the silk panel as one group.
+		if h==2 and i==4 and row[0] in [47,48,44,45,35]: row[2]+=5.35
 	# Each plan has its own dining axis and garden. Keep the full inventory
 	# available to the editor even when a piece is stored by default.
 	var dining=[[62.,35.,0.],[71.,36.,0.],[76.,42.,0.]][h]
@@ -96,7 +98,7 @@ static func suite(i,h):
 	var rear=[63.,74.,88.][h]
 	var detail=[44,52,35,8,52,52,46][i]
 	var along=detail in [44,35,8,46]
-	rows.append([detail,anchor+13.2 if along else anchor,rear-2.8 if along else rear-8.2,180. if along else 0.])
+	rows.append([detail,anchor+(13.2 if i==3 else 12. if i==0 else 10.2) if along else anchor,rear-1.6 if along else rear-8.2,180. if along else 0.])
 	rows.append([[56,51,57,56,51,51,57][i],anchor,rear,180.])
 	if h>=1:
 		# A sofa facing the courtyard, backed by the display cabinet.
@@ -104,7 +106,7 @@ static func suite(i,h):
 		var cz=70. if h==1 else 83.
 		rows.append([51,cx,cz,180.])
 		rows.append([52,cx,cz-9.,0.])
-		rows.append([35 if i in [1,2,4] else 44,cx+(16. if h==2 else 19.5),cz-10.,-12.])
+		rows.append([35 if i in [1,2,4] else 44,cx+(-13.65 if h==1 else 13.65),cz-1.2,-12.])
 		rows.append([57,112. if h==1 else 136.,75. if h==1 else 91.,180.])
 	if h==2:
 		rows.append([56,110.,94.,180.])

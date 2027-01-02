@@ -49,13 +49,24 @@ func plant():
 	grove.material_override.shader=preload("res://grove.gdshader")
 	add_child(grove)
 
+static func make_school(batch):
+	for f in batch: f.build_fish()
+
 func stock():
+	var batch=[]
 	for n in 15:
-		await get_tree().process_frame
 		var data=preload("res://fish_models.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
 		var f=preload("res://fish_models.gd").make(data[0])
 		f.palette=data
-		await preload("res://scene_work.gd").run(self,f.build_fish)
+		batch.append(f)
+	# First occurrences of each shader family need separate render frames
+	# on cold starts. Group only the remaining, already primed models.
+	for group in [batch.slice(0,1),batch.slice(1,3),batch.slice(3,4),batch.slice(4)]:
+		await preload("res://scene_work.gd").run(self,make_school.bind(group))
+		await RenderingServer.frame_post_draw
+	for n in batch.size():
+		if n%4==0: await get_tree().process_frame
+		var f=batch[n]
 		f.model_built=true
 		add_child(f)
 		f.scale=Vector3.ONE*(.59 if n in [0,8] else rng.randf_range(.31,.44))

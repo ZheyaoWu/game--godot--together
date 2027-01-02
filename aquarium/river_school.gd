@@ -63,8 +63,6 @@ class Swimmer:
 	var lean:=0.
 	var angular:=0.
 	var power:=.42
-	var pigment:Color
-	var stripe:Color
 	var recoil:=Vector3.ZERO
 	var approach:=false
 
@@ -168,6 +166,8 @@ func setup(owner_tank):
 		m.mesh=hull(form)
 		m.instance_count=lod[form].size()
 		m.custom_aabb=AABB(Vector3(-19,0,-13),Vector3(38,28,26))
+		var data:=PackedFloat32Array()
+		data.resize(m.instance_count*20)
 		for row in lod[form]:
 			var f=row[0]
 			var e=row[1]
@@ -175,10 +175,13 @@ func setup(owner_tank):
 			var stripe=Color(coat[0]).srgb_to_linear()
 			var fin=Color(coat[1]).srgb_to_linear()
 			if e.female and f.id<16: stripe=stripe.lerp(Color(.42,.39,.31),.74)
-			f.stripe=stripe
-			m.set_instance_color(f.slot,stripe)
-			f.pigment=Color(fin.r,fin.g,fin.b,float(f.id))
-			m.set_instance_custom_data(f.slot,f.pigment)
+			var at:int=f.slot*20
+			data[at+12]=stripe.r
+			data[at+13]=stripe.g
+			data[at+14]=stripe.b
+			data[at+16]=fin.r
+			data[at+17]=fin.g
+			data[at+18]=fin.b
 			if form==0:
 				var spec=Models.SHAPE.get(shop.STOCK[f.id][0])
 				if spec: f.scale.y*=clampf(spec[1]/.20,.58,2.55)
@@ -186,7 +189,7 @@ func setup(owner_tank):
 		node.multimesh=m
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		owner_tank.add_child(node)
-		batches.append([node,lod[form]])
+		batches.append([node,lod[form],data])
 
 # Ring sections and membranes for the distant school. Every fish still has a
 # transform, its own pigment, and a full-resolution model when followed.
@@ -333,6 +336,7 @@ var tick=0
 var bites=0
 
 func welcome(point):
+	finish_plan()
 	if clock-visitor_at<3.: return
 	visitor_at=clock
 	pane=point.clamp(Vector3(-15.,0.,-9.6),Vector3(15.,26.,9.6))
@@ -418,7 +422,10 @@ func prepare(food,initial:bool):
 	tick+=1
 	if food and not initial: notice(food)
 	pursuing=false
-	var bins={}
+	var bins:Dictionary[Vector3i,int]={}
+	var links:=PackedInt32Array()
+	links.resize(members.size())
+	var index:=0
 	hash_shift=fposmod(hash_shift+.618,1.)
 	for f in members:
 		if is_instance_valid(f.pursuit): pursuing=true
@@ -430,9 +437,14 @@ func prepare(food,initial:bool):
 		var point:=f.goal
 		var key:=Vector3i((point/2.3+Vector3.ONE*hash_shift).floor())
 		if not initial:
-			if not bins.has(key): bins[key]=[]
-			var neighbours:Array=bins[key]
-			for other:Swimmer in neighbours:
+			# A single integer chain per spatial cell, no per-cell Array allocation.
+			var previous:int=bins.get(key,-1)
+			links[index]=previous
+			bins[key]=index
+			index+=1
+			while previous>=0:
+				var other:=members[previous]
+				previous=links[previous]
 				var v:=point-other.goal
 				var d:=v.length_squared()
 				if food:
@@ -450,7 +462,6 @@ func prepare(food,initial:bool):
 					var push:=v*(span/sqrt(d)-1.)*(4.9 if food else 2.62)
 					f.separation+=push
 					other.separation-=push
-			neighbours.append(f)
 
 func plan(food,water:float,initial:bool,first:int,last:int):
 	for index in range(first,last):
@@ -559,6 +570,24 @@ func plan(food,water:float,initial:bool,first:int,last:int):
 # over its render frames. Publish all new endpoints together to avoid seams
 # through the school. Keep food arbitration on a single tick.
 var cursor:=-1
+var next_plan:=-1
+
+# While walking, overlap the next quiet tick with drawing this frame.
+# Workers own only simulation data. Always join before a change of state.
+func preplan(water:float):
+	if cursor!=-1 or pursuing or members.size()<200 or not initialized: return
+	cursor=members.size()
+	next_plan=WorkerThreadPool.add_task(quiet_tick.bind(water))
+
+func quiet_tick(water:float):
+	prepare([],false)
+	plan([],water,false,0,members.size())
+
+func finish_plan():
+	if next_plan!=-1:
+		WorkerThreadPool.wait_for_task_completion(next_plan)
+		next_plan=-1
+
 
 # prepare() finishes all pair interactions first. Each range then owns its
 # swimmers and only reads the baked curve, obstacle bins and height map.
@@ -572,7 +601,8 @@ func steer_range(food,water:float,first:int,last:int):
 	plan(food,water,false,mid,last)
 	WorkerThreadPool.wait_for_task_completion(task)
 
-func advance(dt:float,food,water:float,focus):
+func advance(dt:float,food,water:float,focus,walking=false):
+	finish_plan()
 	if not initialized:
 		prepare(food,true)
 		plan(food,water,true,0,members.size())
@@ -581,12 +611,15 @@ func advance(dt:float,food,water:float,focus):
 	while accumulator>0.:
 		var due:=accumulator>=STEP
 		if cursor<0:
-			if not due and (accumulator<.007 or members.size()<80): break
+			if not due:
+				if accumulator<.007 or members.size()<80: break
+				if walking and members.size()>=200 and not pursuing and food.is_empty(): break
 			prepare(food,false)
 			cursor=0
 		var stop:=members.size() if due else floori(members.size()*maxf(0.,(accumulator/STEP-.105)/.895))
-		steer_range(food,water,cursor,stop)
-		cursor=stop
+		if stop>cursor:
+			steer_range(food,water,cursor,stop)
+			cursor=stop
 		if not due: break
 		for f in members:
 			f.previous=f.goal
@@ -599,6 +632,36 @@ func advance(dt:float,food,water:float,focus):
 	var alpha:=clampf(accumulator/STEP,0.,1.)
 	var blend:=1.-exp(-dt*12.)
 	var turn_blend:=1.-exp(-dt*19.)
+	poses(dt,alpha,blend,turn_blend)
+	for batch in batches:
+		batch[0].visible=focus==null
+		if focus: continue
+		var m:MultiMesh=batch[0].multimesh
+		# MultiMesh 3D buffer = 3 transform rows, stripe RGBA, fin RGBA.
+		# RGB is immutable. Submit the whole form once per rendered frame.
+		var data:PackedFloat32Array=batch[2]
+		for pair in batch[1]:
+			var f:Swimmer=pair[0]
+			var banked:=Basis.from_euler(Vector3(0.,f.heading,f.pitch))*Basis(Vector3.RIGHT,f.lean*.32)
+			var b:=banked.scaled_local(f.scale)
+			var k:=f.slot*20
+			data[k]=b.x.x
+			data[k+1]=b.y.x
+			data[k+2]=b.z.x
+			data[k+3]=f.position.x
+			data[k+4]=b.x.y
+			data[k+5]=b.y.y
+			data[k+6]=b.z.y
+			data[k+7]=f.position.y
+			data[k+8]=b.x.z
+			data[k+9]=b.y.z
+			data[k+10]=b.z.z
+			data[k+11]=f.position.z
+			data[k+15]=.28+.67*f.power
+			data[k+19]=float(f.id)+f.stroke/TAU*.985
+		m.buffer=data
+
+func poses(dt:float,alpha:float,blend:float,turn_blend:float):
 	for f in members:
 		f.position=f.previous.lerp(f.goal,alpha)
 		f.glide=f.glide.lerp(f.speed,blend)
@@ -621,18 +684,3 @@ func advance(dt:float,food,water:float,focus):
 			f.model.pitch=f.pitch
 			f.model.steering=clampf(turn,-.84,.84)
 			f.model.speed=clampf(.08+f.speed.length()*.131,.08,1.)
-	for batch in batches:
-		# The follow lens uses a shallow focus group of detailed models only.
-		# Keep simulating all swimmers, ready to resume the full view instantly.
-		batch[0].visible=focus==null
-		if focus: continue
-		var m:MultiMesh=batch[0].multimesh
-		for pair in batch[1]:
-			var f:Swimmer=pair[0]
-			var banked:=Basis.from_euler(Vector3(0.,f.heading,f.pitch))*Basis(Vector3.RIGHT,f.lean*.32)
-			var basis:=banked.scaled_local(f.scale)
-			var pigment:=f.pigment
-			pigment.a+=f.stroke/TAU*.985
-			m.set_instance_custom_data(f.slot,pigment)
-			m.set_instance_color(f.slot,Color(f.stripe.r,f.stripe.g,f.stripe.b,.28+.67*f.power))
-			m.set_instance_transform(f.slot,Transform3D(basis,f.position))

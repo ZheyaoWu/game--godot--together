@@ -250,6 +250,7 @@ func populate():
 		if f.slot<0: detail(f,e)
 
 func sync_stock():
+	school.finish_plan()
 	clear_focus()
 	if current_ids!=shop.state.river.owned.map(func(e):return e.uid):
 		for f in occupants:
@@ -309,6 +310,7 @@ func clear_focus():
 	tracking=-1
 
 func condition():
+	school.finish_plan()
 	var r=shop.state.river
 	var speeds={}
 	var stamp=shop.now()
@@ -328,6 +330,7 @@ func condition():
 const Grain=preload("res://ration_particle.gd")
 var visitor=false
 func sprinkle(i):
+	school.finish_plan()
 	var servings=Feed.portions(total())
 	var amount=ceili((10.+servings*10.)*[1.,.69,1.04,1.19,.76][i])
 	var passes=clampi(1+ceili(servings*.15),2,6)
@@ -512,6 +515,7 @@ func mesh_for(item):
 var fitted=[]
 
 func rebuild():
+	school.finish_plan()
 	banks.reload()
 	fitted.clear()
 	for node in garden.get_children():
@@ -579,20 +583,26 @@ func _input(e):
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active: banks.end()
 
+func _exit_tree():
+	school.finish_plan()
+
 func _process(dt):
+	school.finish_plan()
 	if not room or not room.built: return
 	if active: banks.update()
 	elapsed+=minf(.08,dt)
 	if flush_time>=0.: flush(dt)
 	sink(dt)
-	if active or not grains.is_empty() or room.cam.position.distance_squared_to(position)<82.*82.:
-		cruise(dt)
+	var nearby=room.cam.position.distance_squared_to(position)<82.*82.
+	if active or not grains.is_empty() or nearby: cruise(dt)
 	if active and tracking>=0: follow_fish()
 	if last_stamp!=shop.now():
 		last_stamp=shop.now()
 		color_wood()
 		condition()
 		if active: refresh_care()
+	if not active and grains.is_empty() and nearby:
+		school.preplan(water_top.position.y)
 
 func cruise(dt):
 	var pov=to_local(room.cam.global_position)
@@ -602,7 +612,7 @@ func cruise(dt):
 		visitor=true
 		school.welcome(Vector3(0,9,11) if active else pov)
 	if tracking>=0 and school.batches: resolve_neighbours()
-	school.advance(dt,grains,water_top.position.y,occupants[tracking] if tracking>=0 else null)
+	school.advance(dt,grains,water_top.position.y,occupants[tracking] if tracking>=0 else null,not active)
 
 func hit(p,ray,distance):
 	if not room.orbit and (room.feet.z>room.back_z() or room.in_nursery() or room.feet.x< -11.): return false
@@ -610,6 +620,7 @@ func hit(p,ray,distance):
 	return point!=null and point.distance_to(to_local(p))<distance
 
 func open():
+	school.finish_plan()
 	if active or room.locked or room.editor.visible: return
 	resume=room.following or room.alt_return
 	room.alt_return=false

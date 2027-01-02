@@ -148,9 +148,19 @@ func prepare_room():
 	prompt.queue_free()
 	get_viewport().disable_3d=true
 	await RenderingServer.frame_post_draw
+	# The script graph loads on its own thread. Use idle frames here for
+	# shared shader creation, so the first tank doesn't request all at once.
+	var common=["water_view","tank_back","shimmer","rays","sediment","daywear",
+		"wood","house_surface","kilim","contact","garden_leaves","garden_water"]
+	var warm:Array[ShaderMaterial]=[]
 	var status=loader.start(func(): return load(MAIN))
+	page.advance("准备房间与光影",.1)
 	while loader.is_alive():
-		page.advance("准备房间与光影",.1)
+		if warm.size()<common.size():
+			var surface=ShaderMaterial.new()
+			surface.shader=load("res://%s.gdshader"%common[warm.size()])
+			surface.get_rid()
+			warm.append(surface)
 		await get_tree().process_frame
 	var room_scene=loader.wait_to_finish() if status==OK else load(MAIN)
 	if not room_scene:

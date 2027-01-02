@@ -440,7 +440,10 @@ func _ready():
 			continue
 		var fish=prepare_fish(i)
 		school[i]=fish
-		if bake_fish and fish.get_script() not in [preload("res://dragon.gd"),preload("res://riffle.gd")]:
+		if bake_fish and fish.get_script()!=preload("res://riffle.gd"):
+			# The arowana fills defaults in its plumage. Keep the worker off
+			# the live family record while building the 192-section body.
+			if fish.get_script()==preload("res://dragon.gd"): fish.palette=fish.palette.duplicate(true)
 			batch.append(fish)
 		if staged and Time.get_ticks_usec()-spawn_start>4000:
 			await get_tree().process_frame
@@ -524,16 +527,20 @@ func _ready():
 		pending_room.prepare_view()
 	add_child(gear)
 	if staged: await gear.built
+	# A display tank has no live menus. Still set up every device and hook,
+	# but share a frame for inexpensive attachments within the same budget.
 	if staged: await get_tree().process_frame
+	var due=Time.get_ticks_usec()+3400
 	add_child(med)
-	if staged: await get_tree().process_frame
+	if staged and (not preview or Time.get_ticks_usec()>=due):
+		await get_tree().process_frame
+		due=Time.get_ticks_usec()+3400
 	if not staged or preview: get_parent().illuminate(state)
-	if staged: await get_tree().process_frame
-	add_child(guide)
-	if staged: await get_tree().process_frame
-	add_child(feeding)
-	if staged: await get_tree().process_frame
-	add_child(hatch)
+	for system in [guide,feeding,hatch]:
+		if staged and (not preview or Time.get_ticks_usec()>=due):
+			await get_tree().process_frame
+			due=Time.get_ticks_usec()+3400
+		add_child(system)
 	if preview: soundscape.free()
 	elif not staged: add_child(soundscape)
 	day_clock=preload("res://dayclock.gd").new()

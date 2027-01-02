@@ -225,7 +225,7 @@ func prepare(s):
 		var slot=int(id.substr(1))
 		if slot>=shop.state.furnishings.size(): continue
 		var kind=int(shop.state.furnishings[slot])
-		if (kind>=51 or kind==47) and kind not in kinds: kinds.append(kind)
+		if (kind>=51 or kind in [47,48]) and kind not in kinds: kinds.append(kind)
 	furnishings_job=preload("res://scene_work.gd").start(shop,preload("res://house_collection.gd").prepare.bind(kinds,int(shop.state.finish)))
 
 # Offline hatching can add a column even with no change to the pool capacity.

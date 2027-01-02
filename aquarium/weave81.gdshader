@@ -27,13 +27,23 @@ void fragment(){
 	float thread=1.-smoothstep(.0,.019+blur,abs(hem));
 	float edge=1.-smoothstep(.014,.064+blur,abs(hem));
 	float folds=(COLOR.b-.5)*.15;
+	float angle=1.-abs(dot(NORMAL,VIEW));
+	float pile=grain(UV*vec2(2.1,4.3));
 	float floss=.84+.103*COLOR.g+folds+.10*nap+.088*aa*yarn;
 	ALBEDO=dye.rgb*floss*(.735+.265*smoothstep(-.58,.38,local.y))*(1.-.52*edge+.35*thread);
+	if(!flax && !throw_rug){
+		ALBEDO*=.924+.14*pile;
+		ALBEDO+=vec3(.061,.058,.052)*pow(clamp(angle,0.,1.),2.8);
+	}
 	if(flax){
 		float x=abs(local.x);
 		float stripe=1.-smoothstep(.014,.027,abs(x-.58));
 		stripe+=1.-smoothstep(.008,.017,abs(x-.51));
-		ALBEDO=mix(ALBEDO,vec3(.61,.48,.31)*floss,.47*stripe);
+		vec2 d=abs(local.xy);
+		float key=max(abs(d.x-.81),abs(d.y-.81));
+		float piping=1.-smoothstep(.018,.043+blur,abs(key-.187));
+		float motif=1.-smoothstep(.018,.04+blur,abs(d.x+d.y-.59));
+		ALBEDO=mix(ALBEDO,vec3(.72,.54,.31)*floss,.67*max(motif,max(piping,.29*stripe)));
 	}
 	if(throw_rug){
 		vec2 fibre=UV*vec2(417.,731.);

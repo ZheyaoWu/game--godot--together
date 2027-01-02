@@ -17,12 +17,7 @@ func build(host,i,a,b):
 		45,46: reading(i==46)
 		47: sofa(a,b)
 		48:
-			n.contact(0,0,7.9,3.9)
-			Soft.soften(n.part(n,0,.9,0,7.9,1.8,3.9,"392924"),.28)
-			Soft.soften(n.part(n,0,1.83,0,8.6,.09,4.33,b),.046)
-			var slab=Soft.soften(n.part(n,0,2.17,0,9.,.55,4.8,a),.15)
-			preload("res://mineral.gd").apply(slab,1)
-			tray(.0,2.45,.0)
+			preload("res://house_collection.gd").new().build(n,48,n.finish_index)
 		49: bar(a,b)
 		50: stool(a,b)
 	if i in [44,45,46]:
@@ -122,6 +117,7 @@ func reading(leaf):
 	shade.material_override.backlight=Color("e9bb6c")
 
 func sofa(a,b):
+	if n.finish_index==4: a="244447"
 	preload("res://house_collection.gd").new().build(n,47,n.finish_index)
 	Soft.soften(n.part(n,0,.43,0,15.,.82,5.6,b),.27)
 	Soft.soften(n.part(n,0,1.26,0,15.92,1.23,6.16,a),.46,true)

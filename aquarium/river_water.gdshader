@@ -62,10 +62,16 @@ void fragment(){
 		// tank space, so a passer-by sees the beam slide behind a branch.
 		float shafts=0.;
 		float spark=0.;
+		// Project an equidistant ray step once. Preserve all ten integration
+		// samples, including the same wave frequencies and mip levels.
+		vec3 step_ray=ray*(dist/stretch*.1);
+		float drop=(12.65-p.y-.5*step_ray.y)*level;
+		vec2 spot0=p.xz+step_ray.xz*.5+vec2(.32,-.13)*drop;
+		vec2 stride=step_ray.xz-vec2(.32,-.13)*step_ray.y*level;
+		float decay=exp(-.081*drop);
+		float ratio=exp(.081*step_ray.y*level);
 		for(int i=0;i<10;i++){
-			vec3 s=p+ray*(dist/stretch)*(float(i)+.5)*.1;
-			float drop=(12.65-s.y)*level;
-			vec2 spot=s.xz+vec2(.32,-.13)*drop;
+			vec2 spot=spot0+stride*float(i);
 			vec2 uv=spot*vec2(.013,.017);
 			float a=textureLod(field,uv+vec2(t*.172,t*.114),2.8).r;
 			float b=textureLod(field,uv.yx*.65-vec2(t*.21,.0),3.1).r;
@@ -73,7 +79,8 @@ void fragment(){
 			float core=1.-smoothstep(.0,.019,abs(a-.517));
 			vec2 d=spot-vec2(2.6,-1.9);
 			float pool=exp(-dot(d,d)*.016)+.65*exp(-.037*dot(spot+vec2(10.,-5.),spot+vec2(10.,-5.)));
-			float falloff=(.086+pool)*exp(-.081*drop);
+			float falloff=(.086+pool)*decay;
+			decay*=ratio;
 			shafts+=(fan+.37*core)*falloff;
 			spark+=core*core*falloff;
 		}
