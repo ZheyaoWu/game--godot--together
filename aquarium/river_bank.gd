@@ -580,10 +580,10 @@ func outcrop(st,k):
 	for l in (5 if hill else 8):
 		var phi=2.4*l
 		var foot=Vector3(cos(phi),0,sin(phi))*minf(2.42,l*.73)
-		var h=(2.09 if hill else 14.21)*pow(.814,l)
-		var w=(2.48 if hill else 2.12)*pow(.864,l)
-		var sides=36
-		var rows=25
+		var h=2.09*pow(.814,l) if hill else [14.21,11.36,7.1,9.15,5.9,3.28,4.31,2.48][l]
+		var w=(2.48 if hill else 2.36)*pow(.864,l)
+		var sides=36 if hill else 48
+		var rows=25 if hill else 39
 		var start=vertices
 		var seed_v=rng.randf()*5.
 		for j in rows+1:
@@ -597,16 +597,26 @@ func outcrop(st,k):
 				var cleavage=absf(.72*v.x+.66*v.z+.16*sin(t*8.+seed_v))
 				var fold=.7*sin(a*4.+seed_v)+.18*sin(a*9.+t*5.1)
 				r*=1.-.27*(1.-smoothstep(0.,.18,cleavage))+.08*fold
+				var split=0.
+				if not hill:
+					var d=v.rotated(Vector3.UP,seed_v)
+					var face=maxf(maxf(absf(d.x),absf(d.z)),absf(.76*d.x+.71*d.z))
+					var sheet=t*h*.58-.39*v.x+.17*v.z+.044*fold
+					split=1.-smoothstep(.01,.115,absf(fposmod(sheet,1.)-.5))
+					var plate=1.-.4*maxf(t,.0)-.19*smoothstep(.72,.99,t)
+					r=plate*(.94+.11*fold-.14*split-.24*(1.-smoothstep(.01,.124,cleavage)))/face
+					r+=.031*sin(11.*a+17.*t+seed_v)
 				var p=foot+Vector3(w*v.x*r,h*t-.39+ledge,.78*w*v.z*r)
 				p.x+=h*(.22*t+.064*sin(4.*t))
 				p.y+=w*r*(.22*v.x+.092*sin(3.*a+t))
+				if not hill: p.y+=w*r*(.46*v.x+.34*v.z)*t
 				if j==rows: p=foot+Vector3(.172*h,h-.31,0.)
 				st.set_uv(Vector2(m/float(sides),t))
-				st.set_color(col*(.71+.28*sin(a*5.+seed_v)+.24*t))
+				st.set_color(col*(.74+.21*sin(a*5.+seed_v)+.21*t-.31*split))
 				st.add_vertex(p)
 				if j<rows and m<sides: quad(st,start+j*(sides+1)+m,sides+1)
 				vertices+=1
-				if j>6 and j<rows and m<sides and (j*17+m*7+l)% (73 if hill else 137)==0:
+				if j>6 and j<rows and m<sides and (j*17+m*7+l)% (73 if hill else 281)==0:
 					pockets[k].append([p,(v+Vector3.UP*t).normalized(),v.cross(Vector3.UP),.52+.53*t])
 		pockets[k].append([foot+Vector3(.172*h,h-.41,0.),Vector3.UP,Vector3.RIGHT,1.])
 

@@ -49,7 +49,7 @@ void fragment(){
 	}else{
 		surface=stone_skin(local_pos+variation*7.,species,COLOR.rgb,rock_gloss);
 		ridge=surface.a;
-		NORMAL=stone_normal(VERTEX,NORMAL,.018*ridge*length(MODEL_MATRIX[0].xyz));
+		NORMAL=stone_normal(VERTEX,fracture_face(VERTEX,NORMAL,species),.024*ridge*length(MODEL_MATRIX[0].xyz));
 	}
 	float roughness_detail=grain(p*210.);
 	ALBEDO=COLOR.rgb*tint_shift.rgb*(.36+ridge*1.05+.21*roughness_detail)*mix(.65,1.,cavity);
@@ -83,6 +83,6 @@ void fragment(){
 		vec3 hue=mix(vec3(.245,.102,.028),vec3(.151,.244,.037),film.y/(film.x+film.y));
 		ALBEDO=mix(ALBEDO,hue*(.45+ridge),coat);
 	}
-	SPECULAR=timber?.094:.23;
+	SPECULAR=timber?.094:.31;
 	ROUGHNESS=timber?(wood_age>=0.?.72-.15*ridge:.84+.11*roughness_detail):rock_gloss;
 }

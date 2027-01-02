@@ -36,6 +36,7 @@ func setup(river):
 	pebble.rings=3
 	scree.transform_format=MultiMesh.TRANSFORM_3D
 	scree.use_colors=true
+	scree.use_custom_data=true
 	scree.mesh=pebble
 	scree.instance_count=r.CAP*48
 	scree.visible_instance_count=0
@@ -177,12 +178,14 @@ func scatter(a,radius,offset):
 	var k=int(a[0])
 	gravel_rng.seed=k*397+17+(int(a[5])*109 if a.size()>5 else 0)
 	var warm=k in [1,16,19]
+	var angular=k not in [1,16]
+	var slab=k in [15,18]
 	var colors=["604f3e","a2886a","cfb792","8a7056"] if warm else ["34383a","616568","8a8c86","525657"]
 	var origin=Vector2(a[1],a[2])
 	var turn=-deg_to_rad(a[4])
 	for cluster in 4:
 		var angle=cluster*1.58+gravel_rng.randf_range(-.58,.58)
-		var reach=gravel_rng.randf_range(.76,1.16)
+		var reach=gravel_rng.randf_range(.84,1.32)
 		for j in 12:
 			var t=gravel_rng.randf()
 			var radial=Vector2.from_angle(angle+gravel_rng.randfn(0.,.11+.23*t))
@@ -191,10 +194,14 @@ func scatter(a,radius,offset):
 			var w=(.075+.39*pow(1.-t,2.))*clampf(radius*.62,.54,1.22)
 			var orient=Basis(Vector3.UP,gravel_rng.randf()*TAU)
 			var scale_v=Vector3(w,w*gravel_rng.randf_range(.47,.86),w*gravel_rng.randf_range(.47,.89))
+			if angular:
+				orient=Basis(Vector3.UP,-turn+gravel_rng.randfn(0.,.37))
+				scale_v*=Vector3(1.3,.54,.87) if slab else Vector3(1.09,1.11,.91)
 			var hue=Color(colors[gravel_rng.randi()%4]).srgb_to_linear()
-			if absf(pt.x)+w*.64>16.96 or absf(pt.y)+w*.64>10.96: continue
+			if absf(pt.x)+w*.92>16.96 or absf(pt.y)+w*.92>10.96: continue
 			scree.set_instance_transform(offset,Transform3D(orient.scaled_local(scale_v),Vector3(pt.x,r.SAND-.013*w,pt.y)))
 			scree.set_instance_color(offset,hue)
+			scree.set_instance_custom_data(offset,Color(float(angular),float(slab),0.,0.))
 			offset+=1
 	return offset
 

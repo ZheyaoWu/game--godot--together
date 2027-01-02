@@ -11,6 +11,7 @@ uniform sampler2D coats:filter_nearest,repeat_disable;
 uniform vec4 minerals[6];
 varying flat int wall;
 varying flat int bed_kind;
+varying flat float shard;
 uniform sampler2D contact_map:filter_linear_mipmap,repeat_disable;
 float raise_bed(vec2 uv){
 	return textureLod(bank_map,uv,0.).r;
@@ -26,6 +27,7 @@ varying vec3 local;
 void vertex(){
 	wall=abs(NORMAL.y)<.5?1:0;
 	bed_kind=0;
+	shard=0.;
 	if(kind==0 && VERTEX.y>0.){
 		vec2 uv=VERTEX.xz/vec2(33.98,21.98)+.5;
 		VERTEX.y+=raise_bed(uv);
@@ -37,12 +39,19 @@ void vertex(){
 	if(shingle){
 		vec3 c=MODEL_MATRIX[3].xyz-center;
 		float phase=float(INSTANCE_ID)*2.4;
+		shard=INSTANCE_CUSTOM.r;
+		if(shard>.5){
+			vec3 axes=abs(VERTEX);
+			float cut=max(max(axes.x,axes.z),abs(VERTEX.y+.23*VERTEX.x));
+			VERTEX*=.46/max(.31,cut);
+			VERTEX.y+=.31*VERTEX.x+.11*VERTEX.z;
+		}
 		VERTEX*=1.+.16*sin(phase+VERTEX.x*6.+VERTEX.z*3.)+.09*cos(VERTEX.y*11.+phase);
 		VERTEX.x+=VERTEX.y*.23*sin(phase);
 		NORMAL=normalize(NORMAL+.17*sin(phase+VERTEX.yzx*7.));
 		vec2 site=vec2(c.z,-c.x)/vec2(33.98,21.98)+.5;
 		bed_kind=int(textureLod(coats,vec2(site.x,site.y/19.),0.).r*255.+.5)-1;
-		if(bed_kind==4 || bed_kind==5 || bed_kind==3) VERTEX*=.48;
+		if(bed_kind==4 || bed_kind==5 || bed_kind==3) VERTEX*=mix(.48,.79,shard);
 		VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(0.,raise_bed(site),0.);
 	}
 	local=VERTEX;
@@ -114,7 +123,12 @@ void fragment(){
 	}else if(kind==1){
 		if(shingle){
 			dye*=.68+.39*broad+.32*grain;
-			if(bed_kind>0) dye=mix(dye,minerals[bed_kind].rgb*(.53+.58*broad),bed_kind==3 || bed_kind==5?.88:.49);
+			if(bed_kind>0) dye=mix(dye,minerals[bed_kind].rgb*(.53+.58*broad),(bed_kind==3 || bed_kind==5?.88:.49)*(1.-.83*shard));
+			if(shard>.5){
+				NORMAL=fracture_face(VERTEX,NORMAL,1);
+				up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
+				dye*=.43+.68*grain+.54*up;
+			}
 		}else{
 			vec4 skin=stone_skin(local*.19,0,dye,rough);
 			dye=skin.rgb;
@@ -122,15 +136,17 @@ void fragment(){
 		}
 	}else if(kind==4){
 		float scale=quarry<0.?.39:.224;
-		int id=quarry<0.?1:int(quarry);
-		vec4 skin=stone_skin(local*scale,id,dye,rough);
-		float relief_strength=.019*length(MODEL_MATRIX[0].xyz)/scale;
-		NORMAL=stone_normal(VERTEX,NORMAL,relief_strength*skin.w);
+		int id=quarry<0.?8:int(quarry);
+		vec4 skin=stone_skin(local*scale+vec3(UV2.y,UV2.y*.71,UV2.y*.31),id,dye,rough);
+		float relief_strength=.026*length(MODEL_MATRIX[0].xyz)/scale;
+		NORMAL=stone_normal(VERTEX,fracture_face(VERTEX,NORMAL,id),relief_strength*skin.w);
 		up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
 		dye=skin.rgb;
 		float patina=smoothstep(.59,.78,.36*broad+.27*grain+.37*up);
-		dye=mix(dye,vec3(.071,.159,.018)*(.37+grain),patina*(quarry<0.?.87:.34));
-		dye*=mix(.57,1.,smoothstep(-.13,.93,local.y));
+		dye=mix(dye,vec3(.071,.159,.018)*(.37+grain),patina*(quarry<0.?.56:.24));
+		dye*=mix(.4,1.,smoothstep(-.13,.93,local.y));
+		float sheen=.18*pow(max(0.,dot(reflect(-VIEW,NORMAL),mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32)))),24.);
+		sun=vec3(.77,.92,1.)*(sheen+.066*rim)*max(0.,1.-rough)*(.31+gate);
 	}else if(kind==2){
 		// The sweep transports U around each trunk. Use integer repeats at
 		// the UV seam, with narrow fibres carried by longer eroded ridges.
