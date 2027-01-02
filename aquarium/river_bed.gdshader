@@ -1,7 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://alluvium.gdshaderinc"
 uniform sampler2D field : repeat_enable,filter_linear_mipmap;
 uniform int kind=0;
+uniform sampler2D bank_map:filter_linear,repeat_disable;
+uniform bool shingle=false;
+uniform sampler2D contact_map:filter_linear_mipmap,repeat_disable;
+float raise_bed(vec2 uv){
+	return textureLod(bank_map,uv,0.).r;
+}
 instance uniform float wood_age=1.;
 uniform vec3 bases[72];
 uniform int count;
@@ -11,6 +18,22 @@ varying vec3 p;
 varying vec3 local;
 
 void vertex(){
+	if(kind==0 && VERTEX.y>0.){
+		vec2 uv=VERTEX.xz/vec2(33.98,21.98)+.5;
+		VERTEX.y+=raise_bed(uv);
+		if(NORMAL.y>.5){
+			vec3 d=vec3(1./85.,1./55.,0.);
+			NORMAL=normalize(vec3(raise_bed(uv-d.xz)-raise_bed(uv+d.xz),.8,raise_bed(uv-d.zy)-raise_bed(uv+d.zy)));
+		}
+	}
+	if(shingle){
+		vec3 c=MODEL_MATRIX[3].xyz-center;
+		float phase=float(INSTANCE_ID)*2.4;
+		VERTEX*=1.+.16*sin(phase+VERTEX.x*6.+VERTEX.z*3.)+.09*cos(VERTEX.y*11.+phase);
+		VERTEX.x+=VERTEX.y*.23*sin(phase);
+		NORMAL=normalize(NORMAL+.17*sin(phase+VERTEX.yzx*7.));
+		VERTEX+=inverse(mat3(MODEL_MATRIX))*vec3(0.,raise_bed(vec2(c.z,-c.x)/vec2(33.98,21.98)+.5),0.);
+	}
 	local=VERTEX;
 	if(kind==3){
 		vec3 v=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-center;
@@ -48,17 +71,26 @@ void fragment(){
 	float grain=n(rock*1.34);
 	float broad=n(rock*.26);
 	if(kind==0){
-		dye=vec3(.59,.48,.31)*(.56+.69*broad+.33*grain+.32*(n(p.xz*5.2)-.5));
+		vec2 plane=local.xz;
+		vec3 axis=abs(mat3(INV_VIEW_MATRIX)*NORMAL);
+		if(axis.y<.4) plane=axis.z>axis.x?local.zy:local.xy;
+		vec4 grains=sediment(plane*105.,0,vec3(.69,.58,.42),rough);
+		NORMAL=grain_normal(VERTEX,NORMAL,grains.a/105.);
+		up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
+		dye=grains.rgb*vec3(1.02,1.04,.97)*(.78+.32*broad+.14*grain);
 		float shadow=1.;
 		for(int i=0;i<count;i++){
 			vec2 d=(local.xz-bases[i].xy)/bases[i].z;
 			shadow=min(shadow,smoothstep(.13,1.76,dot(d,d)));
 		}
-		dye*=(.16+.84*shadow)*.79;
+		float contact=texture(contact_map,local.xz/vec2(34.,22.)+.5).r;
+		dye*=(.16+.84*shadow)*(.73-.48*contact);
+		if(axis.y<.35) dye=mix(dye,vec3(.25,.173,.106),.37)*.72;
 	}else if(kind==1){
 		float seams=exp(-abs(broad+.09*grain-.66)*64.);
 		dye*=.37+.68*broad+.51*grain+.38*seams;
-		dye=mix(dye,vec3(.105,.24,.039)*(.52+grain),smoothstep(.45,.64,broad*.59+grain*.15+local.y*.14));
+		if(shingle) dye*=.78+.19*smoothstep(-.26,.27,local.y);
+		else dye=mix(dye,vec3(.105,.24,.039)*(.52+grain),smoothstep(.45,.64,broad*.59+grain*.15+local.y*.14));
 	}else if(kind==4){
 		vec2 slate=vec2(local.x+.47*local.z,local.y-.45*local.x+.17*local.z);
 		float slip=n(slate*vec2(.09,.63)+.06*broad);

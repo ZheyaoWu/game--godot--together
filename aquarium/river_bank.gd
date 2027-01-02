@@ -45,6 +45,7 @@ const RIVER=[
 	[2,-1.69,-1.53,.56,67.],[2,.6,-4.,.76,4.],[2,5.36,1.51,.57,92.],
 	[2,8.64,3.28,.87,19.],[2,13.3,5.83,.68,69.]]
 var mats=[]
+var shingle:ShaderMaterial
 var noise_map=NoiseTexture2D.new()
 var volume
 var canopy=Node3D.new()
@@ -104,7 +105,12 @@ func scaffold():
 	for row in [[.18,35.,.36,23.,"252220"],[.42,34.46,.18,22.46,"ffcd84"],[.78,35.32,.61,23.32,"25231f"],[1.087,35.34,.044,23.34,"b99865"],[1.13,34.74,.17,22.74,"191e20"],[1.26,34.34,.14,22.34,"9bb9ac"]]:
 		box(self,Vector3.UP*row[0],Vector3(row[1],row[2],row[3]),row[4],row[0]==.42 or row[0]==1.087)
 	var sand=box(self,Vector3.UP*1.47,Vector3(33.98,.54,21.98),"dad2be")
+	sand.mesh.subdivide_width=84
+	sand.mesh.subdivide_depth=54
+	sand.extra_cull_margin=2.
 	sand.material_override=mats[0]
+	shingle=mats[1].duplicate()
+	shingle.set_shader_parameter("shingle",true)
 	for side in [-1.,1.]:
 		for z in [-1.,1.]:
 			box(self,Vector3(side*17.,14.02,z*11.),Vector3(.095,25.62,.095),"234749")
@@ -159,31 +165,52 @@ func prepare_form(k):
 		foliage[k]=epiphytes(CROWNS[k])
 
 func gravel():
-	# Batch the river bed into two draws. Leave the winding central channel bare.
+	# Loose washes leave the channel open, with fine scree caught in
+	# pockets around larger cobbles. Footprints move with the same bed.
 	rng.seed=SEED
-	for big in [false,true]:
+	var contact=Image.create(510,330,true,Image.FORMAT_L8)
+	var anchors=[]
+	for large in [true,false]:
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
 		var pebble=SphereMesh.new()
-		pebble.radial_segments=12 if big else 7
-		pebble.rings=6 if big else 3
+		pebble.radial_segments=12 if large else 6
+		pebble.rings=6 if large else 2
 		mm.mesh=pebble
-		mm.instance_count=210 if big else 2300
+		mm.instance_count=136 if large else 4180
 		for j in mm.instance_count:
-			var x=rng.randf_range(-15.55,15.55)
-			var z=rng.randf_range(-9.84,9.84)
-			var side=smoothstep(1.,10.,absf(x+sin(z*.34)*3.))
-			var w=rng.randf_range(.45,1.82)*(.18+side*.8) if big else rng.randf_range(.041,.44)*(.46+.63*side)
-			var orient=Basis(Vector3.UP,rng.randf_range(-PI,PI))*Basis(Vector3.RIGHT,rng.randf_range(-.28,.28))
-			var scale_v=Vector3(w,w*rng.randf_range(.39,.84),w*rng.randf_range(.64,.97))
-			mm.set_instance_transform(j,Transform3D(orient.scaled_local(scale_v),Vector3(x,SAND+w*.065,z)))
-			mm.set_instance_color(j,Color(["746e5d","a39883","e2d2b6","7c7664","383e36","a89b84","44463e","cabda2"][rng.randi()%8]).srgb_to_linear())
+			var pt=Vector2(rng.randf_range(-16.25,16.25),rng.randf_range(-10.32,10.32))
+			if not large and j%4!=0:
+				var nest=anchors[j%anchors.size()]
+				var spread=nest.z*.48+pow(rng.randf(),1.73)*1.88
+				pt=Vector2(nest.x,nest.y)+Vector2.from_angle(rng.randf()*TAU)*spread
+				pt.x=clampf(pt.x,-16.79,16.79)
+				pt.y=clampf(pt.y,-10.79,10.79)
+			var side=smoothstep(.83,9.,absf(pt.x+sin(pt.y*.34)*3.))
+			var w=(.32+1.04*pow(rng.randf(),1.64))*(.23+side*.73) if large else (.044+.318*pow(rng.randf(),2.4))*(.58+.5*side)
+			if large: anchors.append(Vector3(pt.x,pt.y,w))
+			var orient=Basis(Vector3.UP,rng.randf_range(-PI,PI))*Basis(Vector3.RIGHT,rng.randf_range(-.38,.38))
+			var scale_v=Vector3(w,w*rng.randf_range(.29,.7),w*rng.randf_range(.51,.94))
+			mm.set_instance_transform(j,Transform3D(orient.scaled_local(scale_v),Vector3(pt.x,SAND-.024*w,pt.y)))
+			mm.set_instance_color(j,Color(["88715b","b39874","ecdbbc","756652","45403c","aa9077","6b6356","cfbfa9"][rng.randi()%8]).srgb_to_linear())
+			var pixel=(pt+Vector2(17,11))*15.
+			var radius=maxf(.94,w*10.1)
+			var a=Vector2i((pixel-Vector2.ONE*radius).floor()).max(Vector2i.ZERO)
+			var b=Vector2i((pixel+Vector2.ONE*radius).ceil()).min(contact.get_size())
+			for y in range(a.y,b.y):
+				for x in range(a.x,b.x):
+					var d=Vector2(x+.5,y+.5).distance_squared_to(pixel)/(radius*radius)
+					var ao=(1.-smoothstep(.04,1.,d))*minf(1.,w*8.)
+					if ao>contact.get_pixel(x,y).r: contact.set_pixel(x,y,Color(ao,0,0))
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=mm
-		node.material_override=mats[1]
+		node.material_override=shingle
+		node.extra_cull_margin=2.
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
+	contact.generate_mipmaps()
+	mats[0].set_shader_parameter("contact_map",ImageTexture.create_from_image(contact))
 
 func surface():
 	var st=SurfaceTool.new()

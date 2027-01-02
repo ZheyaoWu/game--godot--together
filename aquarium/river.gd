@@ -7,6 +7,7 @@ const BEAMS=["e6ffff","ffd58e","97d5ff"]
 var room
 var shop
 const STYLES=["林间天窗","青峰峡谷","绯红草甸"]
+var banks=preload("res://river_sand.gd").new()
 var layout
 var palette=OptionButton.new()
 var estimate
@@ -50,6 +51,7 @@ func composition(index):
 	return out
 
 func preview_bed(index):
+	banks.stop()
 	record()
 	layout.bed=composition(index)
 	layout.wood_ids=wood_ids(layout.bed)
@@ -165,7 +167,7 @@ func draft():
 	var r=shop.state.river
 	var ids=r.get("wood_ids",[])
 	if ids.size()!=r.bed.size(): ids=wood_ids(r.bed)
-	return {"bed":r.bed.duplicate(true),"light":int(r.light),"wood_ids":ids.duplicate()}
+	return {"banks":r.get("banks",[]).duplicate(),"bed":r.bed.duplicate(true),"light":int(r.light),"wood_ids":ids.duplicate()}
 
 func timber_stock():
 	var r=shop.state.river
@@ -329,8 +331,8 @@ func sprinkle(i):
 		var p=Vector3(x,WATER,z)
 		grains.append(Grain.new().launch(self,i,p,u*duration,true,j%maxi(1,ceili(amount/44.))==0))
 
-func bed_level(_point):
-	return SAND+.33
+func bed_level(point):
+	return SAND+.33+banks.height(point)
 
 func sink(dt):
 	if grains.is_empty(): return
@@ -386,6 +388,7 @@ func manage_fish(incoming):
 func page(index):
 	if index==1 and section!=1 and grains.is_empty(): school.welcome(Vector3(0,9,11))
 	if flush_time>=0.: return
+	banks.stop()
 	section=index
 	for j in pages.size():
 		pages[j].visible=j==index
@@ -474,11 +477,15 @@ func adjust(item):
 	item[3]=s
 	item[1]=clampf(item[1],-16.71-s*bounds.position.x,16.71-s*bounds.end.x)
 	item[2]=clampf(item[2],-10.73-s*bounds.position.z,10.73-s*bounds.end.z)
-	return Transform3D(rot.scaled(Vector3.ONE*s),Vector3(item[1],SAND-.06,item[2]))
+	var y=banks.height(Vector3(item[1],0,item[2]))
+	s=minf(s,(WATER-SAND-y-.19)/bounds.end.y)
+	item[3]=s
+	return Transform3D(rot.scaled(Vector3.ONE*s),Vector3(item[1],SAND-.06+y,item[2]))
 
 var fitted=[]
 
 func rebuild():
+	banks.reload()
 	fitted.clear()
 	for node in garden.get_children():
 		garden.remove_child(node)
@@ -520,6 +527,7 @@ func set_light():
 	var dye=Color(BEAMS[k])
 	wash.material_override.set_shader_parameter("tint",Color(TONES[k]))
 	for part in [volume,water_top]: part.material_override.set_shader_parameter("water",Color(TONES[k]))
+	shingle.set_shader_parameter("light_dye",dye)
 	for m in mats: m.set_shader_parameter("light_dye",dye)
 	for lamp in lamps:
 		lamp.light_color=dye
@@ -527,8 +535,17 @@ func set_light():
 	for f in occupants:
 		if f.model: Models.light_skin(f.model,Vector4(-.47,.9,.31,.87),1.,dye,true)
 
+func _input(e):
+	if active and e is InputEventMouse: banks.pen.pointer=e.position
+	if active and e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		banks.end()
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active: banks.end()
+
 func _process(dt):
 	if not room or not room.built: return
+	if active: banks.update()
 	elapsed+=minf(.08,dt)
 	if flush_time>=0.: flush(dt)
 	sink(dt)
@@ -566,6 +583,7 @@ func open():
 	saved_near=room.cam.near
 	saved_projection=room.cam.projection
 	active=true
+	banks.pen.pointer=null
 	room.follow(false)
 	room.ui.hide()
 	layer.show()
@@ -580,6 +598,7 @@ func open():
 func close(save):
 	if not active: return
 	if flush_time>=0.: return
+	banks.stop()
 	if save:
 		var bill=invoice()
 		if bill[0]>0 and section!=3:
@@ -668,6 +687,7 @@ func watch(index):
 	tell("第 %d 代  ·  %s  ·  %.1f cm"%[profile.gen,e.fin,e.cm])
 
 func view(i):
+	if i!=2: banks.stop()
 	clear_focus()
 	observe.select(0)
 	mode=i
@@ -685,7 +705,7 @@ func view(i):
 	cam.look_at(to_global(aim))
 	cam.fov=clampf(maxf([56.,55.,39.][i],rad_to_deg(2.*atan([19.,23.,19.][i]/((aspect-2.*off)*[32.,32.,38.][i])))),35.,99.)
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL if i==2 else Camera3D.PROJECTION_PERSPECTIVE
-	cam.size=maxf(25.,36./(aspect-2.*off))
+	cam.size=maxf(28. if banks.pen.visible else 25.,36./(aspect-2.*off))
 	cam.h_offset=cam.size*off if i==2 else 2.*tan(deg_to_rad(cam.fov*.5))*eye.distance_to(aim)*off
 	update_panel()
 
@@ -781,7 +801,7 @@ func build_ui():
 	estimate.mouse_filter=Control.MOUSE_FILTER_STOP
 	estimate.add_theme_color_override("font_color",Color("ffe1a7"))
 	words("保存时补差 · 悬停金额看明细",10,284,268,14)
-	words("原有材料可复用，取消不扣款",10,315,268,14)
+	banks.setup(self)
 	host_panel=panel
 	action("取消",15,552,60,close.bind(false)).tooltip_text="放弃未保存的造景和光色"
 	action("保存返回",81,552,82,close.bind(true))
@@ -819,8 +839,10 @@ func update_panel():
 		cursor_ring.scale=Vector3.ONE*(1.32*item[3])
 		current.text="%s    ·    %d%%    ·    %d°"%[TYPES[int(item[0])],item[3]*100.,item[4]]
 	else: current.text="河床造景     %d / 72"%layout.bed.size()
+	banks.sync_panel()
 
 func pick(index):
+	banks.stop()
 	selected=-1
 	tool=index
 	view(2)
@@ -837,7 +859,9 @@ func undo():
 	rebuild()
 
 func restore():
+	banks.stop()
 	record()
+	layout.banks=[]
 	layout.bed=RIVER.duplicate(true)
 	layout.wood_ids=wood_ids(layout.bed)
 	selected=-1
@@ -872,6 +896,9 @@ func modify(i):
 func event(e):
 	if e is InputEventMouseButton and not e.pressed: drag=false
 	if mode!=2 or section!=3: return
+	if banks.pen.visible:
+		banks.event(e)
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			modify(3 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 2)

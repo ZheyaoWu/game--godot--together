@@ -103,6 +103,7 @@ func setup_grid(s):
 	dx=8.28/cols
 	dz=2.934/rows_z
 	unit=40./shop.gear.LENGTH[tier]
+	if pen.is_inside_tree(): pen.configure(cols,rows_z,dx,dz,layer_limit())
 	if not s.has("grid_version"):
 		var old=s.sand
 		s.sand={}
@@ -135,6 +136,8 @@ func _ready():
 	setup_grid(shop.state)
 	tank.add_child(root)
 	root.add_child(ground)
+	root.add_child(relief)
+	relief.hide()
 	tank.add_child(overhead)
 	overhead.projection=Camera3D.PROJECTION_ORTHOGONAL
 	overhead.keep_aspect=Camera3D.KEEP_WIDTH
@@ -190,6 +193,13 @@ func _ready():
 	info.offset_bottom=-87
 	info.add_theme_stylebox_override("normal",shop.style("22443ef5","86ac85"))
 	shop.caption(info,"",16,"fff6dd")
+	pen.setup(shop,shop,overhead,root,height_at,cols,rows_z,dx,dz,layer_limit())
+	pen.rail.size.x+=104
+	pen.rail.position.x-=52
+	fill_sand=shop.btn(shop.put(pen.rail,Button.new(),748,7,102,38),"铺满空地",fill_gaps,true)
+	fill_sand.add_theme_font_size_override("font_size",15)
+	fill_sand.focus_mode=Control.FOCUS_NONE
+	fill_sand.tooltip_text="按当前层数填满空格，保留已有砂层。可整笔撤销。"
 	shop.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color=Color("10282188")
@@ -219,6 +229,9 @@ func sync():
 
 
 func toggle():
+	pen.pointer=null
+	finish_soil()
+	pen.hide()
 	if is_instance_valid(book.ground): book.dismiss(self)
 	book.old.clear()
 	book.applied.clear()
@@ -243,6 +256,8 @@ func toggle():
 	sync()
 
 func select(i,chosen=false):
+	finish_soil()
+	pen.hide()
 	clear_sprig()
 	moving=-1
 	close_shape()
@@ -271,7 +286,179 @@ func select(i,chosen=false):
 var ground=Node3D.new()
 var ground_dirty=false
 var terrain=preload("res://bed.gd").new()
-var stroke={}
+var pen=preload("res://sand_brush.gd").new()
+var prior={}
+var fill_sand
+var protected_cells={}
+var soil_changed=false
+var refresh_soil=false
+var relief=MeshInstance3D.new()
+var wet_map:Image
+var draft_tex:ImageTexture
+var plot_changed=false
+
+func soil_texel(pt,key):
+	var state=shop.state
+	var kind=state.sand.get(key,-1)
+	var h=.15 if kind<0 else .275+.09*state.strata.get(key,[]).size()
+	var origin=0 if state.strata.has(key) else terrain.origins.get(key,0)
+	wet_map.set_pixelv(pt,Color((kind+1.)/255.,h/3.,origin/255.))
+
+func init_relief():
+	if wet_map==null or wet_map.get_size()!=Vector2i(cols,rows_z):
+		wet_map=Image.create(cols,rows_z,false,Image.FORMAT_RGBA8)
+		var plane=PlaneMesh.new()
+		plane.size=Vector2(8.28,2.934)
+		plane.subdivide_width=cols*2-1
+		plane.subdivide_depth=rows_z*2-1
+		relief.mesh=plane
+		relief.material_override=terrain.material
+		relief.extra_cull_margin=3.
+		relief.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		draft_tex=ImageTexture.create_from_image(wet_map)
+		plot_changed=true
+	if plot_changed:
+		wet_map.fill(Color(0,.05,0))
+		for key in beds:
+			var parts=key.split(",")
+			soil_texel(Vector2i(int(parts[0]),int(parts[1])),key)
+		plot_changed=false
+
+
+func sand_active():
+	return editing and tool in [0,1] and not (divider.visible or shade.visible or bar.visible or is_instance_valid(book.ground) or studio.mount>=0)
+
+func capture_soil():
+	var s=shop.state
+	var poses=[]
+	for piece in s.decor: poses.append([piece.get("height"),piece.get("attached_y")])
+	return {"sand":s.sand.duplicate(),"strata":s.strata.duplicate(true),"dividers":s.dividers.duplicate(true),"poses":poses}
+
+func restore_soil(data):
+	var s=shop.state
+	for field in ["sand","strata","dividers"]: s[field]=data[field]
+	for i in mini(s.decor.size(),data.poses.size()):
+		for j in 2:
+			var field=["height","attached_y"][j]
+			var value=data.poses[i][j]
+			if value==null: s.decor[i].erase(field)
+			else: s.decor[i][field]=value
+	beds.clear()
+	for key in s.sand: beds[key]=true
+	queue_ground()
+	rebuild()
+
+func fill_gaps():
+	if not sand_active() or tool!=0 or pen.down: return
+	begin_soil()
+	for z in rows_z:
+		for x in cols:
+			if not beds.has("%d,%d"%[x,z]):
+				write_soil(Vector2i(x,z),int(pen.depth.value))
+	finish_soil()
+
+func begin_soil():
+	finish_soil()
+	pen.begin()
+	prior=capture_soil()
+	protected_cells.clear()
+	for e in shop.state.decor:
+		if not e.get("mount",0) and int(e.kind) in ROOTED:
+			protected_cells[cell(Vector3(e.x,0,e.z))]=true
+	init_relief()
+
+func soil_point(screen):
+	return studio.floor_hit(screen,terrain)
+
+func write_soil(pt,amount):
+	var key="%d,%d"%[pt.x,pt.y]
+	var state=shop.state
+	var stack=state.strata.get(key,[])
+	var layers=stack.size()+int(beds.has(key))
+	if tool==0:
+		var count=mini(amount,layer_limit()-layers)
+		if count<=0: return
+		if layers>0: stack.append(state.sand[key])
+		for j in count-1: stack.append(brush)
+		if not stack.is_empty(): state.strata[key]=stack
+		state.sand[key]=brush
+		beds[key]=true
+	else:
+		var count=mini(amount,layers-int(protected_cells.has(key)))
+		if count<=0: return
+		if count==layers:
+			state.sand.erase(key)
+			beds.erase(key)
+			for a in state.dividers:
+				if a.size()>8: a[8].erase(key)
+		else:
+			state.sand[key]=stack[layers-count-1]
+			stack.resize(layers-count-1)
+		if count==layers or stack.is_empty(): state.strata.erase(key)
+	soil_texel(pt,key)
+	soil_changed=true
+	refresh_soil=true
+
+func preview_soil():
+	if not refresh_soil: return
+	refresh_soil=false
+	# Until release keep the collision surface stable. Re-sample the
+	# tiny elevation texture on the GPU instead of rebuilding each cell.
+	draft_tex.update(wet_map)
+	terrain.material.set_shader_parameter("cells",draft_tex)
+	terrain.material.set_shader_parameter("live",true)
+	ground.hide()
+	relief.show()
+
+func finish_soil():
+	if not pen.down: return
+	pen.finish()
+	if not soil_changed:
+		prior={}
+		tell("已达层数上限" if tool==0 else "没有可擦除的砂层，扎根草下保留一层")
+		return
+	soil_changed=false
+	refresh_soil=false
+	terrain.material.set_shader_parameter("live",false)
+	ground.show()
+	relief.hide()
+	terrain.sync(self)
+	queue_ground()
+	plot_changed=false
+	pen.queue_redraw()
+	if tool==1: settle_beds()
+	if shop.save_game():
+		book.old.clear()
+		book.applied.clear()
+		transactions.append(prior)
+		if transactions.size()>20: transactions.pop_front()
+		for i in models.size():
+			var e=shop.state.decor[i]
+			if not models[i].has_meta("points") and not e.has("attached_y") and e.kind not in [15,16]:
+				models[i].position.y=height_at(models[i].position)
+	else:
+		restore_soil(prior)
+		tell("保存失败，已还原这笔底砂")
+	prior={}
+
+func soil_hover(screen):
+	var c=pen.cell(soil_point(screen))
+	pen.hover(c,tool==1)
+	c=pen.anchor
+	var key="%d,%d"%[c.x,c.y]
+	var here=shop.state.strata.get(key,[]).size()+int(beds.has(key))
+	var keep=0
+	if tool==1 and here:
+		for e in shop.state.decor:
+			if not e.get("mount",0) and int(e.kind) in ROOTED and cell(Vector3(e.x,0,e.z))==key:
+				keep=1
+				break
+	var after=mini(layer_limit(),here+int(pen.depth.value)) if tool==0 else maxi(keep,here-int(pen.depth.value))
+	var label=("当前 %d"%here if pen.down else "%d → %d"%[here,after])+" / %d 层"%layer_limit() if pen.valid(c) else "左键拖动"
+	var hint="%s    ·    %s    ·    Shift 滚轮调范围    ·    Ctrl 滚轮调层数    ·    Ctrl Z 撤销"%[SANDS[brush][0] if tool==0 else "擦除",label]
+	info.text=message if Time.get_ticks_msec()<until else hint
+
+
 var divider=preload("res://divider.gd").new()
 
 const LAYERS=[12,12,14,16,18,20,22]
@@ -287,6 +474,7 @@ func sand(key):
 	queue_ground()
 
 func queue_ground():
+	plot_changed=true
 	if ground_dirty: return
 	ground_dirty=true
 	rebuild_ground.call_deferred()
@@ -298,6 +486,7 @@ func rebuild_ground():
 	if beds.is_empty(): return
 	if not terrain.width: terrain.sync(self)
 	terrain.draw(self)
+	if relief.visible: terrain.material.set_shader_parameter("cells",draft_tex)
 
 func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
@@ -430,40 +619,16 @@ func placement_issue(p,k):
 
 func apply(p):
 	if tool in [2,3] or bar.visible: return
+	if tool<2:
+		begin_soil()
+		pen.sweep(pen.cell(p),write_soil)
+		finish_soil()
+		return
 	var state=shop.state
-	var key=cell(p)
 	var idx=picked if picked>=0 else nearest(p)
 	picked=-1
-	if tool==1 and not beds.has(key): return
-	if tool<2:
-		if stroke.has(key): return
-		stroke[key]=true
-		if tool==0 and state.strata.get(key,[]).size()+1>=layer_limit():
-			tell("这里已堆满 %d 层"%layer_limit())
-			return
 	var before=state.duplicate(true)
-	if tool<2:
-		if tool==1 and not state.strata.has(key) and protected_bed(key): return
-		transactions.clear()
-		if tool==0:
-			if state.sand.has(key):
-				if not state.strata.has(key): state.strata[key]=[]
-				state.strata[key].append(state.sand[key])
-			state.sand[key]=brush
-			sand(key)
-		else:
-			queue_ground()
-			if state.strata.has(key):
-				state.sand[key]=state.strata[key].pop_back()
-				if not state.strata[key]: state.strata.erase(key)
-			else:
-				beds.erase(key)
-				for a in state.dividers:
-					if a.size()>8: a[8].erase(key)
-				state.sand.erase(key)
-		terrain.sync(self)
-		if tool==1: settle_beds()
-	elif tool==7:
+	if tool==7:
 		if idx<0: return
 		if studio.holds(idx):
 			tell("请先移开附生草或上方木石")
@@ -529,7 +694,7 @@ func apply(p):
 				state.decor[planting].ready=shop.now()+TIME[k]
 			state.decor[planting].supports=[base.anchor_id]
 			state.decor[planting].attached_y=p.y
-	commit(before,tool>=2,tool==7 and idx>=0 and int(before.decor[idx].kind) in [2,3])
+	commit(before,true,tool==7 and idx>=0 and int(before.decor[idx].kind) in [2,3])
 
 func commit(before,full=true,wood_edit=false):
 	book.old.clear()
@@ -555,6 +720,10 @@ func commit(before,full=true,wood_edit=false):
 	sync()
 
 func _process(_dt):
+	pen.visible=sand_active()
+	fill_sand.disabled=tool!=0 or pen.down or beds.size()>=cols*rows_z
+	if pen.down and not pen.visible: finish_soil()
+	preview_soil()
 	for i in models.size():
 		var e=shop.state.decor[i]
 		if e.kind in [15,16]:
@@ -586,6 +755,10 @@ func _process(_dt):
 		info.text=message if Time.get_ticks_msec()<until else studio.reason+"   /   左拖移动 · 右拖旋转 · Shift 右拖侧倾 · Alt 右拖环绕 · 滚轮调大小"
 		return
 
+	if pen.visible:
+		cursor.hide()
+		soil_hover(pen.screen())
+		return
 	var p=studio.floor_hit(overhead.get_viewport().get_mouse_position())
 	cursor.visible=abs(p.x)<4.14 and abs(p.z)<1.47
 	if sprig:
@@ -607,9 +780,7 @@ func _process(_dt):
 	cursor.rotation.y=yaw
 	var idx=nearest(p)
 	var tip="点木石编辑   ·   右拖环绕   ·   滚轮缩放   ·   R 旋转   ·   移除返还半价"
-	if tool==0: tip=SANDS[brush][0]+"   ·   左拖叠砂，每笔一层   ·   当前 %d / %d 层"%[shop.state.strata.get(cell(p),[]).size()+int(beds.has(cell(p))),layer_limit()]
-	elif tool==1: tip="左拖逐层擦除底砂   ·   打开「底砂」可整缸清砂"
-	elif sprig and moving<0 and species not in [15,16]:
+	if sprig and moving<0 and species not in [15,16]:
 		tip=PLANTS[species]+"  ·  "+["原植 · "+habitat(species),"育苗杯 · 可裸缸放置","莫斯片 · G 换墙 · 点墙铺设 · %s"%["后壁","左壁","右壁"][wall_side]][mount_type]+"  ·  V 切换"+("原植 / 杯 / 墙" if species in Flora.MOSS else "杯栽")+"  ·  Esc 取消"
 	elif sprig: tip=PLANTS[species]+"   ·   "+habitat(species)+"   ·   右拖旋转   ·   Esc 取消"
 	elif tool in PLANTS: tip=PLANTS[tool]+"   ·   点击种植，优先使用幼苗   ·   右拖旋转   ·   Esc 取消"
@@ -656,6 +827,20 @@ func _unhandled_input(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and not event.alt_pressed:
 			twisting=true
 			return
+	if sand_active():
+		if pen.wheel(event): return
+		if event is InputEventKey and event.pressed and event.ctrl_pressed and event.keycode==KEY_Z:
+			if not pen.down: undo()
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			var c=pen.cell(soil_point(event.position))
+			if pen.valid(c):
+				begin_soil()
+				pen.sweep(c,write_soil)
+			return
+		if event is InputEventMouseMotion and pen.down and event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+			pen.sweep(pen.cell(soil_point(event.position)),write_soil)
+			return
 	if studio.unhandled(event): return
 	if bar.visible:
 		if event.is_action_pressed("ui_cancel"):
@@ -672,9 +857,7 @@ func _unhandled_input(event):
 	if event is InputEventKey and event.pressed and event.keycode==KEY_R: yaw+=PI/4
 
 	var click=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
-	var drag=tool<2 and event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
-	if click or drag:
-		if click: stroke.clear()
+	if click:
 		var p=studio.floor_hit(event.position)
 		if sprig and click:
 			apply(plant_at(event.position))
@@ -692,6 +875,8 @@ func _unhandled_input(event):
 
 func _input(event):
 	if not editing: return
+	if event is InputEventMouse: pen.pointer=event.position
+	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT: finish_soil()
 	if is_instance_valid(book.ground):
 		if event.is_action_pressed("ui_cancel"):
 			book.dismiss(self)
@@ -885,18 +1070,15 @@ func dialog(title,h):
 func sand_menu(confirm=false):
 	var box=dialog("底砂工坊",377)
 	shop.btn(shop.put(box,Button.new(),22,310,661,44),"曲线铺砂   ·   画线选一侧，空地铺砂、已有砂面换色",divider.start,true).disabled=confirm
-	shop.caption(shop.put(box,Label.new(),12,53,686,32),"每笔一层，本缸最多 %d 层。逐层擦除，水草泥加速扎根草生长 15%%。"%layer_limit(),16)
+	shop.caption(shop.put(box,Label.new(),12,53,686,32),"选砂后可调直径与层数，最高 %d 层。水草泥加速扎根草生长 15%%。"%layer_limit(),16)
 	for i in SANDS.size():
 		var data=SANDS[i]
 		var x=18+i*113
-		var swatch=shop.put(box,Panel.new(),x,96,106,68)
-		swatch.add_theme_stylebox_override("panel",shop.style(data[2],"fffefa"))
-		for j in 32:
-			var dot=shop.put(swatch,Panel.new(),8+(j*31)%87,7+(j*17)%49,9,7)
-			var st=StyleBoxFlat.new()
-			st.bg_color=Color(data[3+j%3])
-			st.set_corner_radius_all(4)
-			dot.add_theme_stylebox_override("panel",st)
+		var swatch=shop.put(box,ColorRect.new(),x,96,106,68)
+		swatch.material=ShaderMaterial.new()
+		swatch.material.shader=preload("res://sand_sample.gdshader")
+		swatch.material.set_shader_parameter("kind",i)
+		swatch.material.set_shader_parameter("tint",Color(data[2]).srgb_to_linear())
 		shop.caption(shop.put(box,Label.new(),x,164,106,32),data[0])
 		var owned=i in shop.state.sands
 		var b=shop.btn(shop.put(box,Button.new(),x,198,106,44),"使用" if owned else "%d 金币"%data[1],choose.bind(i),owned)
@@ -1306,6 +1488,16 @@ func undo():
 		return
 	if transactions.is_empty(): return
 	var action=transactions.back()
+	if action is Dictionary:
+		var current=capture_soil()
+		restore_soil(action)
+		if not shop.save_game():
+			restore_soil(current)
+			tell("保存失败，未撤销")
+			return
+		transactions.pop_back()
+		tell("已撤销上一笔底砂")
+		return
 	var s=shop.state
 	if s.coins+action[1]<0:
 		tell("金币不足，无法退回移除款项")
@@ -1502,7 +1694,7 @@ func settle_beds():
 	for i in models.size():
 		var e=shop.state.decor[i]
 		if e.kind>=4 or e.get("supports",[]): continue
-		var drop=.85
+		var drop=3.
 		var obj=models[i]
 		for v in obj.get_meta("points"):
 			var p=obj.transform*v
@@ -1517,9 +1709,9 @@ func settle_beds():
 			var group=[i]
 			for j in models.size():
 				if shop.state.decor[j].get("anchor_id","") in refs: group.append(j)
-			var amount=1.
-			for j in group: amount=minf(amount,drops.get(j,1.))
-			if amount>=1.: continue
+			var amount=4.
+			for j in group: amount=minf(amount,drops.get(j,4.))
+			if amount>=4.: continue
 			for j in group:
 				if drops.get(j,1.)!=amount:
 					drops[j]=amount
@@ -1534,6 +1726,7 @@ func settle_beds():
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		finish_soil()
 		held=-1
 		twisting=false
 		rotating=false

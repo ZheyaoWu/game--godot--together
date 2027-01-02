@@ -57,13 +57,17 @@ func sync(g):
 		if (x>0 and centers[i-1]<.2) or (x+1<width and centers[i+1]<.2) or (i>=width and centers[i-width]<.2) or (i+width<centers.size() and centers[i+width]<.2):
 			exposed[i]=1
 	for iteration in 8:
+		var altered=false
 		for z in rows:
 			for x in width:
 				var i=x+z*width
 				if centers[i]<.2: continue
-				if exposed[i]: centers[i]=minf(centers[i],edge_caps[i])
-				if x+1<width: relax(i,i+1,dx)
-				if z+1<rows: relax(i,i+width,dz)
+				if exposed[i] and centers[i]>edge_caps[i]:
+					centers[i]=edge_caps[i]
+					altered=true
+				if x+1<width and relax(i,i+1,dx): altered=true
+				if z+1<rows and relax(i,i+width,dz): altered=true
+		if not altered: break
 	for i in centers.size():
 		if centers[i]<.2: continue
 		var h=centers[i]
@@ -87,11 +91,13 @@ func sync(g):
 		centers[i]=lerpf(centers[i],avg,.64)
 
 func relax(a,b,span):
-	if centers[b]<.2: return
+	if centers[b]<.2: return false
 	var diff=centers[a]-centers[b]
-	var shift=signf(diff)*maxf(0.,absf(diff)-span*.38)*.5
+	if absf(diff)<=span*.38+.00001: return false
+	var shift=signf(diff)*(absf(diff)-span*.38)*.5
 	centers[a]-=shift
 	centers[b]+=shift
+	return true
 
 const STEPS=8
 const W=1024
@@ -164,20 +170,23 @@ func tint(g,paths):
 	var dirty=false
 	var axes=PackedVector4Array()
 	var settings=PackedVector4Array()
-	var shades=PackedVector4Array()
+	var pigments=PackedColorArray()
+	for row in g.SANDS: pigments.append(Color(row[2]).srgb_to_linear())
+	material.set_shader_parameter("pigments",pigments)
+	material.set_shader_parameter("millimeters",400./g.unit)
 	axes.resize(8)
 	settings.resize(8)
-	shades.resize(8)
+
 	for i in paths.size():
 		var a=paths[i]
-		var c=Color(g.SANDS[int(a[6])][2]).srgb_to_linear()
+
 		axes[i]=Vector4(a[0],a[1],a[2]-a[0],a[3]-a[1])
-		settings[i]=Vector4(a[4],a[5],float(a[6]==5),float(a.size()>7))
+		settings[i]=Vector4(a[4],a[5],float(a[6]),float(a.size()>7))
 		if a.size()>7 and cached.get(i)!=a[7]:
 			raster(a,i)
 			cached[i]=a[7].duplicate()
 			dirty=true
-		shades[i]=Vector4(c.r,c.g,c.b,1.)
+
 	if dirty:
 		if atlas==null:
 			atlas=ImageTexture.create_from_image(masks)
@@ -185,7 +194,7 @@ func tint(g,paths):
 		else: atlas.update(masks)
 	material.set_shader_parameter("axes",axes)
 	material.set_shader_parameter("settings",settings)
-	material.set_shader_parameter("shades",shades)
+
 	material.set_shader_parameter("cuts",paths.size())
 
 func kind_at(g,p):
@@ -226,9 +235,6 @@ func draw(g):
 	var st=SurfaceTool.new()
 	# A palette index for the visible top layer. Keep divider masks and holes exact.
 	var cells=Image.create(width,rows,false,Image.FORMAT_R8)
-	var pigments=PackedColorArray()
-	for row in g.SANDS: pigments.append(Color(row[2]).srgb_to_linear())
-	material.set_shader_parameter("pigments",pigments)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	for key in g.beds:
@@ -239,8 +245,7 @@ func draw(g):
 		var kind=int(g.shop.state.sand[key])
 		cells.set_pixel(x,z,Color((kind+1.)/255.,0.,0.))
 		st.set_uv2(Vector2(0. if g.shop.state.strata.has(key) else origins.get(key,0),0.))
-		var colors=g.SANDS[kind]
-		var col=Color(colors[2]).srgb_to_linear()
+
 		var k=x+z*(width+1)
 		var a=Vector3((x-width*.5)*dx,0.,(z-rows*.5)*dz)
 		var mid=a+Vector3(dx*.5,centers[x+width*z],dz*.5)
@@ -248,12 +253,10 @@ func draw(g):
 		for j in 4:
 			var p=v[j]
 			var q=v[(j+1)%4]
-			st.set_uv(Vector2(float(kind==5),1.))
-			st.set_color(col)
+			st.set_uv(Vector2(kind,1.))
 			for point in [mid,p,q]: st.add_vertex(point)
 			if g.beds.has("%d,%d"%[x+DIR[j].x,z+DIR[j].y]): continue
-			st.set_uv(Vector2(float(kind==5),.63))
-			st.set_color(col*.63)
+			st.set_uv(Vector2(kind,.63))
 			var b=Vector3(p.x,.145,p.z)
 			var c=Vector3(q.x,.145,q.z)
 			for point in [p,b,c,p,c,q]: st.add_vertex(point)

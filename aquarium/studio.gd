@@ -78,6 +78,7 @@ func preset(i):
 	g.set_view([31.,90.,20.][i])
 
 func camera():
+	g.pen.queue_redraw()
 	diagram.queue_redraw()
 	var cam=g.overhead
 	cam.rotation=Vector3(-deg_to_rad(g.elevation),azimuth,0)
@@ -88,16 +89,19 @@ func ray(point,y=.15):
 	var cam=g.overhead
 	return Plane(Vector3.UP,y).intersects_ray(cam.project_ray_origin(point),cam.project_ray_normal(point))
 
-func floor_hit(screen):
+func floor_hit(screen,surface=null):
 	var p=ray(screen)
-	if shop.state.strata.is_empty(): return p
+	if surface==null:
+		if shop.state.strata.is_empty(): return p
+		surface=g.terrain
+	if surface.peak<.2: return p
 	# Find the first surface facing the editor camera, including steep banks.
-	var top=maxf(.79,g.terrain.peak)
+	var top=maxf(.31,surface.peak)
 	var step=ray(screen,top)-p
 	var samples=ceili((top-.15)/.02)
 	for i in range(samples,-1,-1):
 		var q=p+step*(float(i)/samples)
-		if absf(q.x)<=4.14 and absf(q.z)<=1.467 and q.y<=g.height_at(q)+.001: return q
+		if absf(q.x)<=4.14 and absf(q.z)<=1.467 and q.y<=surface.height(q)+.001: return q
 	return p
 
 func snap(p):
@@ -261,7 +265,7 @@ func unhandled(e):
 			return true
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			var old=ray(e.position)
-			g.overhead.size=clampf(g.overhead.size*(.86 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.86),3.,16.)
+			g.overhead.size=clampf(g.overhead.size*(.86 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.86),1.3 if g.sand_active() else 3.,16.)
 			focus=(focus+old-ray(e.position)).clamp(Vector3(-4,0,-2),Vector3(4,0,2))
 			camera()
 			return true
