@@ -28,7 +28,7 @@ func step(r,base,v,dt):
 	var wet=.63*smoothstep(.01,.58,depth)+.37*smoothstep(.58,1.48,depth)
 	var speed=lerpf(4.8 if r.fast else 2.15,2.82 if r.fast else 1.29,wet)
 	if r.world.submerged: speed=(2.23 if r.fast else 1.37)*(1.+.1*r.dive.wear[2])
-	var rate=3.45 if r.world.submerged else lerpf(16. if v.is_zero_approx() else 10.5,5.1,wet)
+	var rate=3.45 if r.world.submerged else lerpf(27. if v.is_zero_approx() else 23. if velocity.dot(v)<0. else 15. if r.fast else 18.,5.1,wet)
 	var stroke=1.+.071*sin(time*5.4) if r.world.submerged else 1.
 	var target=v*speed*stroke
 	var drift=(velocity-target)*(1.-exp(-rate*dt))

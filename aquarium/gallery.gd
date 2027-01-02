@@ -606,10 +606,10 @@ func enter_yard():
 		annex.slide=1.
 
 const MouseLook=preload("res://mouse_look.gd")
-var pending_look=Vector2.ZERO
+var view_input=MouseLook.new()
 
 func follow(on,arm=false):
-	pending_look=Vector2.ZERO
+	view_input.clear()
 	following=MouseLook.set_look(self,on,arm)
 
 func _exit_tree():
@@ -685,11 +685,18 @@ func move_player(v,fast,dt):
 	if suite and suite.on_run(feet):
 		var limit=(12.1 if fast else 7.8)*dt
 		motion.z=clampf(motion.z,-limit,limit)
-	for axis in [0,2]:
-		var p=feet
-		p[axis]+=motion[axis]
-		if annex.can_walk(p): feet=p
-		else: walker.velocity[axis]=0.
+	# Keep diagonal sliding stable at doorways even on a slow frame.
+	var steps=maxi(1,ceili(motion.length()/.32))
+	var stride=motion/steps
+	for step in steps:
+		for axis in [0,2]:
+			if stride[axis]==0.: continue
+			var p=feet
+			p[axis]+=stride[axis]
+			if annex.can_walk(p): feet=p
+			else:
+				walker.velocity[axis]=0.
+				stride[axis]=0.
 	feet.y=suite.height(feet)+10.54 if suite and feet.x> -11. else 5.46
 	if annex.shore.sea and feet.x< -11. and feet.z>=29.2:
 		feet.y=annex.shore.floor_height(feet)+10.54
@@ -756,12 +763,16 @@ func _process(dt):
 	if salon.panel.visible or (river and river.active): return
 	# Accumulate raw screen pixels, independent of render scale and mouse
 	# polling rate. Integrate once before calculating player movement.
-	if following and not orbit and pending_look!=Vector2.ZERO:
-		var turn=pending_look*(1.-exp(-dt*82.))
-		if pending_look.length_squared()<.00000004: turn=pending_look
-		pending_look-=turn
-		cam.rotation.y-=turn.x
-		cam.rotation.x=clampf(cam.rotation.x-turn.y,-1.52,1.52)
+	if nav.menu.visible or editor.visible or climate.visible or meter.visible:
+		view_input.clear()
+	elif orbit:
+		var drag=view_input.consume(dt)
+		if drag!=Vector2.ZERO:
+			yaw-=drag.x
+			tilt=clampf(tilt+drag.y,-.28,1.52)
+			frame()
+	else:
+		view_input.turn_camera(cam,dt,1.52)
 	if alt_return and not Input.is_key_pressed(KEY_ALT):
 		alt_return=false
 		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
@@ -894,7 +905,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if following and e is InputEventMouseMotion:
-			pending_look+=e.screen_relative*.003*cam.fov/65.
+			view_input.sample(e.screen_relative*.003*cam.fov/65.)
 			get_viewport().set_input_as_handled()
 			return
 	if not editor.visible and e is InputEventKey and e.keycode==preload("res://preferences.gd").keys.get(KEY_SPACE,KEY_SPACE):
@@ -921,13 +932,7 @@ func _unhandled_input(e):
 		return
 	if not orbit and (climate.visible or meter.visible):return
 	if e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
-		if orbit:
-			yaw-=e.relative.x*.007
-			tilt=clampf(tilt+e.relative.y*.007,-.28,1.52)
-			frame()
-		else:
-			cam.rotation.y-=e.relative.x*.005
-			cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.005,-1.52,1.52)
+		view_input.sample(e.screen_relative*(.007 if orbit else .005))
 	if not e is InputEventMouseButton or not e.pressed: return
 	if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		cam.fov=clampf(cam.fov+(4 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -4),15.,70.)

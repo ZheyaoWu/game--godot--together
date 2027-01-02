@@ -449,10 +449,10 @@ func travel(input,heading,fast,dt):
 	var target=input.normalized()
 	target.x*=.87
 	if target.z>0.: target.z*=.77
-	target=target.rotated(Vector3.UP,heading)*lerpf(15. if fast else 7.8,3.8,crouch)
-	var rate=9.8 if fast else 11.
-	if target.is_zero_approx(): rate=16.
-	elif velocity.dot(target)<0.: rate=14.
+	target=target.rotated(Vector3.UP,heading)*lerpf(16.4 if fast else 8.6,3.8,crouch)
+	var rate=15. if fast else 18.
+	if target.is_zero_approx(): rate=27.
+	elif velocity.dot(target)<0.: rate=23.
 	if rise>0.: rate=3.8
 	var delta=velocity-target
 	var k=1.-exp(-rate*dt)
@@ -636,12 +636,13 @@ func pose(dt,eye,heading,motion,wet,fast):
 	bob-=landing*.045*sin(minf(PI,settling*13.))*exp(-settling*5.)
 	bob-=.013*contact_weight
 	bob*=1.-.39*climbing
-	sway=(.012-.005*climbing)*sin(beat)*weight*unit if not wet and rise==0. else 0.
+	var head=preload("res://mouse_look.gd").head_motion
+	sway=head*(.012-.005*climbing)*sin(beat)*weight*unit if not wet and rise==0. else 0.
 	var target=1. if not preview_walk and not wet and not down and rise==0. and preload("res://preferences.gd").held(KEY_CTRL) else 0.
 	crouch=lerpf(crouch,target,1.-exp(-dt*13.))
 	var bend=1.28*crouch
 	var drop=.751*(1.-cos(bend)) if not wet else 0.
-	offset=(rise+bob-drop-.047*climbing)*unit
+	offset=(rise+bob*head-drop-.047*climbing)*unit
 	position=eye+Vector3.UP*(rise-drop-1.55)*unit
 	rotation.y=heading
 	show()

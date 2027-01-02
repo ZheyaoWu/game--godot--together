@@ -41,6 +41,7 @@ func setup_title():
 	stage.stretch=true
 	stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	inside.own_world_3d=true
+	inside.use_taa=get_viewport().use_taa
 	inside.msaa_3d=get_viewport().msaa_3d
 	inside.screen_space_aa=get_viewport().screen_space_aa
 	inside.scaling_3d_scale=get_viewport().scaling_3d_scale

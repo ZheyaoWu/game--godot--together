@@ -207,7 +207,7 @@ func frame_default():
 
 func begin():
 	prior_attributes=cam.attributes
-	macro_enabled=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
+	macro_enabled=get_viewport().get_meta("lighting_quality",get_viewport().msaa_3d!=Viewport.MSAA_DISABLED)
 	active=true
 	shop.hide()
 	lens.hide()

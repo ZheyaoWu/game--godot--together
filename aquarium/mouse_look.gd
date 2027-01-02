@@ -3,6 +3,48 @@ extends RefCounted
 # The first gameplay handoff or an explicit Tab can arm mouse look.
 # A temporary menu may suspend it, but focus loss revokes the request.
 static var player_id=0
+static var sensitivity:=1.
+static var damping:=1
+static var head_motion:=.35
+static var generation:=0
+
+var epoch:=-1
+var pending:=Vector2.ZERO
+var tail:=Vector2.ZERO
+
+func clear():
+	epoch=generation
+	pending=Vector2.ZERO
+	tail=Vector2.ZERO
+
+func sample(angle:Vector2):
+	if epoch!=generation: clear()
+	pending+=angle*sensitivity
+
+# Integrate a constant angular velocity over this frame, including the
+# unfinished part of earlier frames. Mouse deltas already measure distance.
+func consume(dt:float)->Vector2:
+	if epoch!=generation: clear()
+	var total:=pending+tail
+	if dt<=0. or (pending==Vector2.ZERO and tail==Vector2.ZERO): return Vector2.ZERO
+	if damping==0:
+		clear()
+		return total
+	for axis in 2:
+		var tau:float=(.013 if damping==1 else .032)*(1.21 if axis else 1.)
+		var decay:=exp(-dt/tau)
+		tail[axis]=tail[axis]*decay+pending[axis]*(1.-decay)*tau/dt
+		if absf(tail[axis])<.000004: tail[axis]=0.
+	pending=Vector2.ZERO
+	return total-tail
+
+func turn_camera(cam:Camera3D,dt:float,limit:float):
+	var angle:=consume(dt)
+	if angle==Vector2.ZERO: return
+	var rot:=cam.rotation
+	rot.y-=angle.x
+	rot.x=clampf(rot.x-angle.y,-limit,limit)
+	cam.rotation=rot
 
 static func preview():
 	var args=OS.get_cmdline_args()
@@ -12,6 +54,7 @@ static func toggle_key(e):
 	return e is InputEventKey and e.keycode==KEY_TAB and e.pressed and not e.echo and not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed)
 
 static func release():
+	generation+=1
 	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 

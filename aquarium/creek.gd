@@ -57,6 +57,7 @@ var landed
 var marked
 var reach=1.8
 const MouseLook=preload("res://mouse_look.gd")
+var view_input=MouseLook.new()
 const SWING=2.08
 const HIT=.44
 
@@ -131,6 +132,7 @@ func water_step(surface,quick):
 	preload("res://lid.gd").splash(motion,point,.92 if quick else .54)
 
 func capture(on,by_tab=false):
+	view_input.clear()
 	if not MouseLook.set_look(self,on,by_tab):
 		dip.charging=false
 		highlight(null)
@@ -771,6 +773,8 @@ func _process(delta):
 			say("精英咬钩！左键提竿",1.9)
 		return
 	time+=dt
+	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: view_input.turn_camera(cam,dt,1.44)
+	else: view_input.clear()
 	if not taking:
 		dip.track(self)
 		walk(dt)
@@ -836,8 +840,7 @@ func _input(e):
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		fishing.turn(e.relative)
-		cam.rotation.y-=e.relative.x*.003*cam.fov/70.
-		cam.rotation.x=clampf(cam.rotation.x-e.relative.y*.003*cam.fov/70.,-1.44,1.44)
+		view_input.sample(e.screen_relative*.003*cam.fov/70.)
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseButton and fishing.mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and (e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] or fishing.phase=="fight"):

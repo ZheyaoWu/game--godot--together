@@ -1,5 +1,20 @@
 extends RefCounted
 const ROWS="""
+镜头与画面|鏡頭與畫面|Camera & display|カメラと映像|카메라 및 화면|Cámara y pantalla
+抗锯齿|抗鋸齒|Anti-aliasing|アンチエイリアス|안티앨리어싱|Antialiasing
+自动|自動|Auto|自動|자동|Automático
+时域 · TAA|時域 · TAA|Temporal · TAA|時間軸 · TAA|시간축 · TAA|Temporal · TAA
+清晰 · 2× MSAA + FXAA|清晰 · 2× MSAA + FXAA|Crisp · 2× MSAA + FXAA|鮮明 · 2× MSAA + FXAA|선명하게 · 2× MSAA + FXAA|Nítido · 2× MSAA + FXAA
+轻量 · FXAA|輕量 · FXAA|Light · FXAA|軽量 · FXAA|가볍게 · FXAA|Ligero · FXAA
+自动随画质切换，流畅使用 FXAA，其余使用 TAA。|自動隨畫質切換，流暢使用 FXAA，其餘使用 TAA。|Auto uses FXAA on the lowest quality setting and TAA on the others.|自動では最低画質に FXAA、その他に TAA を使います。|자동은 최저 화질에 FXAA, 나머지에 TAA를 적용합니다.|Auto usa FXAA en la calidad más baja y TAA en el resto.
+转动时细线闪烁可选时域，游鱼有拖影可换清晰。|轉動時細線閃爍可選時域，游魚有殘影可換清晰。|Try Temporal for shimmer when turning, or Crisp if fish leave trails.|旋回時のちらつきには時間軸、魚の残像には鮮明をお試しください。|회전 시 깜빡이면 시간축, 물고기 잔상이 보이면 선명하게를 선택하세요.|Prueba Temporal si hay parpadeos al girar o Nítido si los peces dejan estelas.
+转向平滑|轉向平滑|Look smoothing|視点の滑らかさ|시점 보정|Suavizado de giro
+直接响应|直接回應|Direct|即時|즉시|Directo
+轻柔|輕柔|Light|軽め|약하게|Suave
+舒缓|舒緩|Smooth|なめらか|부드럽게|Gradual
+转向灵敏度|轉向靈敏度|Look sensitivity|視点の感度|시점 감도|Sensibilidad de giro
+步行晃动|步行晃動|Head bob|歩行時の揺れ|걸을 때 흔들림|Balanceo al andar
+将晃动调至 0% 可保持视线平稳。|將晃動調至 0% 可保持視線平穩。|Set head bob to 0% for a steady view.|揺れを 0% にすると歩行時の視点が安定します。|흔들림을 0%로 설정하면 걸을 때 시점이 고정됩니다.|Ajusta el balanceo al 0% para estabilizar la vista.
 水族之家|水族之家|Aquarium room|アクアリウム|수족관|Sala de acuarios
 草缸手册|草缸手冊|Tank guide|水槽ガイド|수조 안내|Guía del acuario
 日常养护|日常養護|Daily care|お世話|일상 관리|Cuidados

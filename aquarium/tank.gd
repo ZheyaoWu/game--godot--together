@@ -336,7 +336,7 @@ func illuminate(s,in_gallery=false):
 
 	if sediment: sediment.set_shader_parameter("sun",maxf(light*.8,brightness))
 	# The window faces -Z. Use the full room depth for the shadow cascade.
-	var quality=get_viewport().msaa_3d!=Viewport.MSAA_DISABLED
+	var quality=get_viewport().get_meta("lighting_quality",get_viewport().msaa_3d!=Viewport.MSAA_DISABLED)
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure=1.01 if in_gallery else .97
 	env.tonemap_white=5.

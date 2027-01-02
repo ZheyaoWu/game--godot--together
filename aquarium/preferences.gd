@@ -18,6 +18,9 @@ var resolution
 var step_bus
 var volume
 var percentage
+var camera_panel=Panel.new()
+var menu=Panel.new()
+var aa_mode:=0
 
 static func held(k):
 	return Input.is_key_pressed(keys.get(k,k))
@@ -81,13 +84,15 @@ func _ready():
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color=Color("071f29aa")
 	shade.hide()
-	var panel=Panel.new()
+	var panel=menu
 	shade.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.size=Vector2(816,518)
 	panel.position=(shade.size-panel.size)*.5
 	panel.add_theme_stylebox_override("panel",box("f9efd9",23))
-	label(panel,"设置",34,20,530,28)
+	label(panel,"设置",34,20,134,28)
+	add_button(panel,"镜头与画面",172,19,205,show_camera.bind(true))
+	aa_mode=clampi(int(option("aa",0)),0,3)
 	add_button(panel,"关闭",648,19,132,close)
 	label(panel,"语言",35,84,144)
 	language=options(panel,84,["简体中文","繁體中文","English","日本語","한국어","Español"],option("language",0),set_language)
@@ -129,6 +134,69 @@ func _ready():
 	steps.value_changed.connect(set_steps.bind(value))
 	add_button(panel,"恢复默认按键",35,456,211,reset_keys)
 	label(panel,"F10  ·  Esc",263,456,145,15)
+
+	setup_camera()
+
+func show_camera(on):
+	bind_key(0)
+	menu.visible=not on
+	camera_panel.visible=on
+
+func setup_camera():
+	var p=camera_panel
+	shade.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	p.size=menu.size
+	p.position=menu.position
+	p.add_theme_stylebox_override("panel",box("f9efd9",23))
+	p.hide()
+	label(p,"镜头与画面",36,20,560,26)
+	add_button(p,"返回",648,19,132,show_camera.bind(false))
+	label(p,"抗锯齿",36,89,215)
+	var aa=options(p,89,["自动","时域 · TAA","清晰 · 2× MSAA + FXAA","轻量 · FXAA"],aa_mode,set_aa)
+	aa.position.x=263
+	aa.size.x=508
+	label(p,"自动随画质切换，流畅使用 FXAA，其余使用 TAA。",36,136,746,16)
+	label(p,"转动时细线闪烁可选时域，游鱼有拖影可换清晰。",36,167,746,16)
+	label(p,"转向平滑",36,236,215)
+	MouseLook.damping=clampi(int(option("damping",1)),0,2)
+	var smooth=options(p,236,["直接响应","轻柔","舒缓"],MouseLook.damping,func(i):
+		MouseLook.damping=i
+		save("damping",i))
+	smooth.position.x=263
+	smooth.size.x=508
+	MouseLook.sensitivity=camera_slider("转向灵敏度","sensitivity",310,25,200,100)
+	MouseLook.head_motion=camera_slider("步行晃动","head_motion",384,0,100,35)
+	label(p,"将晃动调至 0% 可保持视线平稳。",36,451,736,16)
+
+func camera_slider(title,key,y,low,high,default_value):
+	label(camera_panel,title,36,y,215)
+	var slider=place(camera_panel,HSlider.new(),263,y,408)
+	var value=label(camera_panel,"",694,y,90)
+	slider.min_value=low
+	slider.max_value=high
+	slider.step=1
+	slider.value=option(key,default_value)
+	value.text="%d%%"%slider.value
+	slider.value_changed.connect(func(v):
+		value.text="%d%%"%v
+		if key=="sensitivity": MouseLook.sensitivity=v*.01
+		else: MouseLook.head_motion=v*.01
+		save(key,v))
+	return slider.value*.01
+
+func set_aa(index):
+	aa_mode=index
+	apply_aa(quality.selected)
+	save("aa",index)
+
+func apply_aa(i):
+	var viewport=get_viewport()
+	var mode=aa_mode if aa_mode!=0 else (3 if i==0 else 1)
+	viewport.set_meta("lighting_quality",i>0)
+	viewport.use_taa=mode==1
+	viewport.msaa_3d=Viewport.MSAA_2X if mode==2 else Viewport.MSAA_DISABLED
+	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED if mode==1 else Viewport.SCREEN_SPACE_AA_FXAA
 
 func set_steps(amount,value,persist=true):
 	value.text="%d%%"%roundi(amount)
@@ -190,9 +258,8 @@ func set_volume(v,persist=true):
 func set_quality(i,persist=true):
 	var viewport=get_viewport()
 	viewport.use_occlusion_culling=true
-	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
+	apply_aa(i)
 	viewport.use_debanding=i>=2
-	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_2X][i]
 	if not get_window().size_changed.is_connected(render_scale): get_window().size_changed.connect(render_scale)
 	render_scale(i)
 	for lamp in get_tree().get_nodes_in_group("aquarium_sun"): lamp.shadow_enabled=i>0
@@ -249,6 +316,7 @@ func toggle():
 func close():
 	bind_key(0)
 	shade.hide()
+	show_camera(false)
 	get_tree().paused=paused
 	if resume_mouse:MouseLook.resume()
 	resume_mouse=false
@@ -263,7 +331,8 @@ func _input(e):
 	if e.keycode==KEY_F10: toggle()
 	elif not shade.visible: return
 	elif e.keycode==KEY_ESCAPE:
-		if pending: bind_key(0)
+		if camera_panel.visible: show_camera(false)
+		elif pending: bind_key(0)
 		else: close()
 	elif pending:
 		var key=e.keycode
