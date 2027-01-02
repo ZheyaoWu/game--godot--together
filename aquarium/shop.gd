@@ -758,9 +758,13 @@ func fill():
 	if elapsed>=0 or viewing: return
 	if not state.wet:
 		state.wet=true
+		for item in state.decor:
+			if item.kind==3: preload("res://soak.gd").resume(item,state.playtime)
 		state.tint_elapsed=0.
 		if not save_game():
 			state.wet=false
+			for item in state.decor:
+				if item.kind==3: preload("res://soak.gd").pause(item,state.playtime)
 			state.tint_elapsed=0
 		refresh()
 		return

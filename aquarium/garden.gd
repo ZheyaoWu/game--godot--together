@@ -817,6 +817,9 @@ func update_growth():
 	for i in models.size():
 		var e=shop.state.decor[i]
 		var k=int(e.kind)
+		if k==3:
+			var age=Soak.tone(e,s.playtime) if s.wet else -.2
+			models[i].get_child(0).set_instance_shader_parameter("wood_age",age)
 		if k<4: continue
 		var progress=clampf(1.0-float(e.ready-now)/TIME[k],0,1)
 		var obj=models[i]
@@ -1040,6 +1043,7 @@ func harvest(i,sell):
 	care_header.text="打理水草     ·     %d 金币"%shop.state.coins
 	update_growth()
 
+const Soak=preload("res://soak.gd")
 const Hard=preload("res://hardscape.gd")
 var bar=Panel.new()
 var menu=OptionButton.new()
@@ -1181,6 +1185,10 @@ func replace_shape(id):
 	change.text="换一块" if kind==3 or id==0 else "换形 "+["Ⅰ","Ⅱ","Ⅲ"][form]
 	change.tooltip_text="可反复换形，撤销可找回上一块"
 	Hard.new().build(ghost,kind,id,form,specimen)
+	if kind==3:
+		var s=shop.state
+		var age=Soak.tone(s.decor[target],s.playtime) if target>=0 else 0.
+		ghost.get_child(0).set_instance_shader_parameter("wood_age",age if s.wet else -.2)
 	adjust(0)
 
 func price():
@@ -1211,6 +1219,9 @@ func purchase():
 		return
 	var before=state.duplicate(true)
 	var e=state.decor[target] if target>=0 else {"kind":kind,"ready":0}
+	if target<0 and kind==3:
+		e.soaked=0.
+		if state.wet: Soak.resume(e,state.playtime)
 	if target<0 and gathered_key!="":
 		if state.gathered.get(gathered_key,0)<=0: return
 		state.gathered[gathered_key]-=1

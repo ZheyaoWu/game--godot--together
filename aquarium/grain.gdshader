@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform bool timber;
+instance uniform float wood_age=1.;
 uniform vec2 film=vec2(0.);
 uniform vec4 bites[16];
 uniform int bite_count=0;
@@ -61,7 +62,24 @@ void fragment(){
 	ALBEDO=COLOR.rgb*tint_shift.rgb*(.36+ridge*1.05+.21*roughness_detail)*mix(.65,1.,cavity);
 	AO=clamp(.29+.35*cavity+.43*ridge,0.,1.);
 	AO_LIGHT_AFFECT=.55;
-	if(timber) ALBEDO*=vec3(.68,.61,.55);
+	if(timber){
+		float age=clamp(wood_age,0.,1.);
+		float wear=smoothstep(.39,.78,ridge+.24*stone);
+		float strip=grain(vec2(p.x*4.+p.y*1.72,p.y*2.));
+		float sap=species==6?smoothstep(.38,.67,strip):.13*wear;
+		vec3 dry=mix(vec3(.119,.068,.034),vec3(.27,.158,.071),sap);
+		if(species==5 || species==2) dry+=vec3(.063,.046,.018);
+		vec3 dark=mix(vec3(.028,.014,.009),vec3(.064,.035,.018),sap);
+		vec3 pigment=mix(dry,dark,age);
+		float relief=.53*ridge+.12*roughness_detail+.24*stone;
+		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+		vec3 rx=cross(dy,NORMAL),ry=cross(NORMAL,dx);
+		float det=dot(dx,rx);
+		vec3 slope=sign(det)*(dFdx(relief)*rx+dFdy(relief)*ry)/max(abs(det),1.e-9);
+		NORMAL=normalize(NORMAL-.012*slope/(1.+.015*length(slope)));
+		ALBEDO=pigment*(.11+.37*wear+1.19*ridge*ridge+.24*roughness_detail)*mix(.61,1.,cavity);
+		ALBEDO*=mix(vec3(1.),tint_shift.rgb,.44)*(wood_age<0.?1.42:1.);
+	}
 	if(film.x+film.y>.01){
 		float coat=smoothstep(.22,.79,stone+.24*roughness_detail)*clamp(film.x+film.y,0.,1.)*.64;
 		for(int i=0;i<bite_count;i++){
@@ -71,5 +89,5 @@ void fragment(){
 		vec3 hue=mix(vec3(.245,.102,.028),vec3(.151,.244,.037),film.y/(film.x+film.y));
 		ALBEDO=mix(ALBEDO,hue*(.45+ridge),coat);
 	}
-	SPECULAR=timber?.065:.115; ROUGHNESS=.84+.11*roughness_detail;
+	SPECULAR=timber?.094:.115; ROUGHNESS=timber && wood_age>=0.?.72-.15*ridge:.84+.11*roughness_detail;
 }

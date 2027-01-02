@@ -214,13 +214,13 @@ func limb(a,b,c,d,r,col,tip_radius=0.):
 		if fine:
 			center=weather(center)
 			if i==0: start=center
-		var tip=maxf(tip_radius,r*(.28+.09*sin(phase)))
+		var tip=maxf(tip_radius,r*((.32 if fine else .53)+.084*sin(phase)))
 		var collar=exp(-pow(absf(t-.61)*10.,2.))
 		var radius=lerpf(r,tip,t)* (1.+.28*exp(-t*10.)+.14*collar+.065*sin(11.*t+phase))
 		center.y=maxf(.014 if fine else .024,center.y)
 		radius=maxf(.016 if fine else .032,radius*.94)
 		if i%2==0:
-			if i: lines.append([sample,center,previous_radius,radius,i==steps and tip>.045])
+			if i: lines.append([sample,center,previous_radius,radius,i==steps and d.y>.04 and tip>.019])
 			sample=center
 			previous_radius=radius
 		if i:
@@ -312,14 +312,14 @@ func wood(id):
 		if id==1: foot=Vector3(.84*cos(a),0,.53*sin(a))
 		var start=base.bezier_interpolate(joint,shoulder,end,.33 if id==1 else .26)
 		limb(start,joint+Vector3(.21*cos(a),-.13,.18*sin(a)),foot*.77,foot,.139 if id==1 else .076,col.darkened(.12))
-	for j in (7 if id==2 else 4)+form:
+	for j in (2 if id==1 else 3)+form:
 		var sign_x=1 if j%2 else -1
 		var start=base.bezier_interpolate(joint,shoulder,end,.34+.11*(j%4))
 		var tip=start+Vector3(sign_x*rng.randf_range(.35,.83),rng.randf_range(.3,.75),rng.randf_range(-.45,.45))
-		if id==1: tip=start+Vector3(.11*sign_x,.81,.11*sign_x)
+		if id==1: tip=start+Vector3(.29*sign_x,.46+.14*sin(2.4*j),.19*sign_x)
 		if id==4: tip=Vector3(sign_x*(.98+.07*j),.54+.12*j,.14*j-.23)
 		var control=start.lerp(tip,.39)+Vector3(.09*sign_x,-.09,.13*sin(j*4.))
-		limb(start,control,tip-Vector3.UP*.28,tip,.082 if id!=1 else .12,col)
+		limb(start,control,tip.lerp(start,.25),tip,.096 if id!=1 else .133,col)
 		if id==4:
 			var p=start.bezier_interpolate(control,tip-Vector3.UP*.28,tip,.6)
 			limb(p,p+Vector3.UP*.13,tip+Vector3(.11*sign_x,-.18,0),tip+Vector3(.24*sign_x,-.06,-.16),.033,col)
@@ -352,10 +352,10 @@ func rootwood(id):
 		var elbow=tip+Vector3(-.22*side+.21*rhythm,-.33-.16*rhythm,.19)
 		if id==7: elbow=tip*.71+Vector3(lean,.18+.18*rhythm,-.13*rhythm)
 		limb(hub,knee,elbow,tip,.084,tone)
-		for m in (2 if id==5 else 5):
+		for m in (1 if id==5 else 3):
 			var start=hub.bezier_interpolate(knee,elbow,tip,.35+m*.135)
 			var twig=start+Vector3(side*rng.randf_range(-.21,.32),rng.randf_range(.18,.54),rng.randf_range(-.24,.24))
-			limb(start,start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.031,tone.lightened(.08))
+			limb(start,start.lerp(tip,.2),twig.lerp(start,.31),twig,.036,tone.lightened(.08))
 			if id==7:
 				var fork=start.bezier_interpolate(start.lerp(tip,.2),twig-Vector3.UP*.22,twig,.59)
 				var turn=sin(j*4.31+m*2.87+variation.y*TAU)
@@ -381,7 +381,7 @@ func antler():
 		var c=start.lerp(end,.65)+Vector3(.19,.17*sin(i*2.7),-.09)
 		var tone=bark.lightened(.06*(i%4))
 		limb(start,b,c,end,.045-.002*i,tone,.006)
-		for j in 3:
+		for j in 2:
 			var t=.24+.22*j+rng.randf_range(-.05,.05)
 			var a=start.bezier_interpolate(b,c,end,t)
 			var v=Vector3(rng.randf_range(.27,.68),maxf(.105-a.y,rng.randf_range(-.29,.24)),side*rng.randf_range(-.19,.19))

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D field : repeat_enable,filter_linear_mipmap;
 uniform int kind=0;
+instance uniform float wood_age=1.;
 uniform vec3 bases[72];
 uniform int count;
 uniform vec3 light_dye : source_color=vec3(.87,.97,1.);
@@ -69,17 +70,67 @@ void fragment(){
 		dye=mix(dye,vec3(.065,.213,.018)*(.19+grain),patina);
 		rough=.68;
 	}else if(kind==2){
-		vec2 bark=vec2(UV.x*3.2,UV.y*.57);
-		float ridges=n(bark+vec2(.06*n(bark*2.4),0.));
-		dye*=.17+1.42*ridges*ridges+.39*grain+.23*n(bark*6.);
-		float flutes=sin(UV.x*119.+n(bark*1.65)*9.5+UV.y*6.);
-		float pores=n(vec2(UV.x*9.,UV.y*1.1));
-		float cut=pow(.5+.5*flutes,7.)*(1.-smoothstep(.002,.021,fwidth(UV.x)));
-		dye*=vec3(1.31,1.14,.87)*(.57+pores+cut*.55);
-		float moss=smoothstep(.54,.71,.48*broad+.37*grain+.21*up);
-		sun=vec3(.93,.53,.09)*(.14+.86*gate)*(.13+cut*.34+1.28*rim)*(.12+up);
-		rough=.52;
-		dye=mix(dye,vec3(.116,.293,.023)*(.42+grain),moss*.86);
+		// The sweep transports U around each trunk. Use integer repeats at
+		// the UV seam, with narrow fibres carried by longer eroded ridges.
+		vec2 log_uv=vec2(UV.x,UV.y+.27*UV2.y);
+		float warp=n(log_uv*vec2(1.,.37));
+		log_uv.x+=.022*(warp-.5)+.004*(n(log_uv*vec2(3.,1.6))-.5);
+		float flute=n(log_uv*vec2(2.,.43));
+		float cleft=n(log_uv*vec2(5.,.89));
+		float split=1.-smoothstep(.004,.048+.32*fwidth(cleft),abs(cleft-.48));
+		float fibre=n(log_uv*vec2(17.,2.2));
+		float lint=n(log_uv*vec2(41.,6.1));
+		float pore=n(log_uv*vec2(74.,14.));
+		float fissure=split*smoothstep(.38,.68,flute+.17*grain);
+		float wear=smoothstep(.44,.73,.52*flute+.24*fibre+.24*warp);
+		float relief=.59*flute+.21*cleft+.23*fibre+.14*lint+.09*pore-.32*fissure;
+		float face=step(.5,UV2.x);
+		vec2 end_uv=vec2(UV.x,UV.y+.29*UV.x);
+		float tear=n(end_uv*vec2(.72,4.1)+.043*grain);
+		float chip=n(end_uv*vec2(2.1,6.7));
+		float endcut=.19+.33*tear+.27*chip+.16*grain+.18*broad;
+		endcut*=.35+.65*smoothstep(.14,.48,tear+.13*chip);
+		relief=mix(relief,endcut,face);
+		// Screen derivatives give geometric grain relief without relying
+		// on a tangent at the seam, or on a tangent for the broken heart.
+		vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+		vec3 rx=cross(dy,NORMAL),ry=cross(NORMAL,dx);
+		float det=dot(dx,rx);
+		vec3 slope=sign(det)*(dFdx(relief)*rx+dFdy(relief)*ry)/max(1e-8,abs(det));
+		NORMAL=normalize(NORMAL-.079*slope/(1.+.076*length(slope)));
+		up=max(0.,dot(NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
+		float soaked=clamp(wood_age+.14*(.5-broad)*wood_age*(1.-wood_age),0.,1.);
+		vec3 heart=mix(vec3(.97,.93,.86),vec3(.41,.35,.36),soaked);
+		float ribbon=sin(log_uv.x*169.+7.*flute+2.2*fibre+5.*warp);
+		float fine=1.-smoothstep(.002,.024,fwidth(log_uv.x));
+		float deep=(1.-smoothstep(.012,.125,abs(ribbon)))*smoothstep(.29,.61,cleft)*fine;
+		float eroded=smoothstep(.49,.69,flute+.24*(fibre-.47)+.09*lint)*fine;
+		float open_grain=pow(max(.025,relief),2.1);
+		dye*=1.-.73*deep;
+		dye*=heart*(.18+1.63*open_grain+wear*.41)*(.65+.64*grain);
+		dye+=vec3(.067,.039,.021)*wear*open_grain*(1.-.37*soaked);
+		dye+=vec3(.053,.031,.017)*eroded*smoothstep(.31,.79,lint)*(.32+.91*wear);
+		dye*=.87+.31*lint;
+		dye+=vec3(.024,.015,.008)*face*endcut;
+		// Tapered fissures with a worn, lighter lip on just one edge.
+		float band=log_uv.x*19.+.14*fibre+.09*grain+.35*warp;
+		float seam=fract(band)-.5;
+		float width_aa=clamp(fwidth(band)*.62,.005,.13);
+		float gap=smoothstep(.29,.72,flute+.26*cleft-.14*grain);
+		float trench=1.-smoothstep(.022*gap,.049*gap+width_aa,abs(seam));
+		float lip=1.-smoothstep(.01,.035+width_aa,abs(seam-.065));
+		float visibility=gap*(1.-face)*fine;
+		dye*=1.-.91*trench*visibility;
+		dye+=vec3(.062,.034,.015)*lip*visibility*(.3+lint);
+		dye+=vec3(.028,.017,.011)*smoothstep(.59,.74,pore)*fine*(.24+wear);
+		dye*=mix(1.,.47+.81*chip,face);
+		float patina=smoothstep(.55,.77,.53*broad+.28*grain+.2*up);
+		dye=mix(dye,vec3(.034,.068,.012)*(.27+grain),patina*soaked*.75);
+		float mat=smoothstep(.22,.61,COLOR.a+.48*(broad-.56)+.37*(grain-.5))*(1.-face);
+		vec3 moss=mix(vec3(.015,.036,.004),vec3(.16,.264,.021),smoothstep(.29,.83,.58*grain+.47*pore));
+		dye=mix(dye,moss,mat*.93);
+		sun=dye*.32+vec3(.09,.071,.047)*(.19+.81*gate)*(.07+.76*rim)*(.12+up)*open_grain;
+		rough=.72-.16*wear-.098*soaked;
 	}else if(kind==3){
 		float mid=abs(UV.x-.5)*2.;
 		float strap=1.-step(.5,abs(floor(UV2.y)-3.));
@@ -88,10 +139,22 @@ void fragment(){
 		float edge=smoothstep(.77,1.,mid)*smoothstep(.07,.91,UV.y);
 		float core=exp(-22.*mid)*(1.-smoothstep(.05,.44,fwidth(mid)));
 		float young=fract(UV2.y)*.26+UV.y*.74;
+		vec2 lamina=vec2(mid,UV.y)+fract(UV2.y)*2.;
+		float cell=n(lamina*vec2(1.1,2.1));
+		float fade=smoothstep(.68,.91,cell)*smoothstep(.46,.83,mid);
+		dye*=vec3(.71,.89,.92)*(.82+.29*cell-.4*fade);
+		float forks=pow(.5+.5*cos(rib*2.+4.*cell+5.*mid),11.)*(1.-smoothstep(.38,1.4,fwidth(rib)));
+		float ribbed=core+.43*veins+.23*forks;
+		dye+=vec3(.037,.057,.009)*ribbed*young;
+		vec3 lx=dFdx(VERTEX),ly=dFdy(VERTEX);
+		vec3 lrx=cross(ly,NORMAL),lry=cross(NORMAL,lx);
+		float area=dot(lx,lrx);
+		vec3 grad=sign(area)*(dFdx(ribbed)*lrx+dFdy(ribbed)*lry)/max(1e-8,abs(area));
+		NORMAL=normalize(NORMAL-.014*grad/(1.+.043*length(grad)));
 		dye*=vec3(.96,1.25,.94)*(.47+.51*young+.26*grain+.14*veins+.41*core);
-		dye+=vec3(.041,.05,.008)*edge;
+		dye+=vec3(.018,.022,.003)*edge;
 		float back=max(0.,dot(-NORMAL,mat3(VIEW_MATRIX)*normalize(vec3(-.27,.98,.32))));
-		sun=(vec3(.55,.65,.073)*edge+vec3(.16,.24,.02)*rim+dye*back*.84)*(.19+.89*gate)*(.28+.72*young);
+		sun=(vec3(.23,.31,.063)*edge+vec3(.16,.24,.02)*rim+dye*back*.84)*(.19+.89*gate)*(.28+.72*young);
 		rough=.52;
 	}
 	float pool=.47+.38*n(q*.42)+.46*gate+lines*(.24+.77*up)*(.53+.79*gate);
@@ -102,5 +165,5 @@ void fragment(){
 	ALBEDO=dye*.31;
 	EMISSION=(dye*pool*(.31+up*1.21)+sun)*light_dye*shade;
 	ROUGHNESS=rough;
-	SPECULAR=.21;
+	SPECULAR=kind==2?.112:.21;
 }

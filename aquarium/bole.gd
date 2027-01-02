@@ -1,7 +1,7 @@
 extends RefCounted
 # Surface nets for the coarse root system. Work in specimen space so the
 # topology and fibres stay identical at different tank sizes and rotations.
-var H=.034
+var H=.026
 var blend_width=.038
 var left=PackedInt32Array()
 var right=PackedInt32Array()
@@ -22,6 +22,8 @@ func paint(a:Vector3,b:Vector3,r:float,s:float,cut:bool):
 	var axis=b-a
 	var tangent=axis.normalized()
 	var vertical=absf(tangent.y)
+	var side=tangent.cross(Vector3.RIGHT if vertical>.86 else Vector3.UP).normalized()
+	var cross=tangent.cross(side)
 	var inv=axis/maxf(axis.length_squared(),.000001)
 	for z in range(lo.z,hi.z):
 		for y in range(lo.y,hi.y):
@@ -35,7 +37,10 @@ func paint(a:Vector3,b:Vector3,r:float,s:float,cut:bool):
 				var t=clampf(p.dot(inv),0.,1.)
 				var d=p.distance_to(axis*t)-lerpf(r,s,t)
 				if cut:
-					d=maxf(d,(p-axis).dot(tangent)-s*.09+.18*p.z)
+					var u=(p-axis).dot(side)/s
+					var v=(p-axis).dot(cross)/s
+					var chip=.15*sin(8.*u+v)+.09*cos(14.*v-2.*u)+.11*signf(sin(5.*v+u))
+					d=maxf(d,(p-axis).dot(tangent)+s*(chip+.31*u-.19*v))
 				var influence=clampf(.5+(field[i]-d)*7.,0.,1.)
 				grain[i]=lerpf(grain[i],vertical,influence)
 				var blend=maxf(0.,blend_width-absf(field[i]-d))

@@ -14,7 +14,7 @@ var orbit_side=0
 
 func composition(index):
 	var rocks=[
-		[[12,-2.,.4,1.,-19],[6,4.5,-2.,.97,125],[6,-9.,1.,.8,-14],[6,6.,1.8,.63,-129],[7,-6.,-.6,.67,131],[7,6.6,-1.8,.63,28],[7,1.,2.5,.42,42],[3,4.,-4.,.81,0],[3,-5.,3.,.74,49],[3,-8.,-3.,.93,4]],
+		[[12,-5.1,-.71,.95,-13],[0,9.34,-1.35,.69,171],[13,-9.46,2.01,1.1,3],[13,8.3,-3.1,.84,163],[6,-9.86,-2.7,.79,-31],[6,7.84,2.3,.64,163],[7,-6.,-.6,.67,131],[7,6.6,-1.8,.63,28],[7,1.,2.5,.42,42],[3,4.,-4.,.81,0],[3,-5.,3.,.74,49],[3,-8.,-3.,.93,4]],
 		[[7,-4.8,-1.,1.47,-17],[7,-8.6,.6,.98,146],[7,-3.1,2.8,.69,-51],[7,-1.,-3.,.72,54],[7,6.4,1.,1.12,167],[7,9.8,-.9,.73,35],[7,4.3,-2.3,.58,116],[7,8.,3.8,.46,132],[7,-11.,-2.8,.46,-35],[3,6.1,.5,.8,0]],
 		[[6,-6.,0.,1.13,-22],[6,1.,.4,.76,159],[7,1.7,-1.,.61,36],[7,-5.7,1.,.53,14],[7,-2.,-1.6,.81,161],[3,-2.,-.5,1.23,57],[3,1.6,1.,.8,-15],[3,-5.5,-1.5,.95,126],[5,-1.,2.9,1.16,0],[5,2.,-3.,1.14,37]]
 	]
@@ -30,7 +30,7 @@ func composition(index):
 			var z=side*(3.86+1.54*sin(j*2.+side))
 			var mid=[[11,4,2,11,5,11],[10,4,11,2,11,10],[5,11,11,5,11,5]][index][j if side>0 else 5-j]
 			var size=rng_s.randf_range(.62,1.21)
-			if index==0 and mid==11: size*=.77
+			if index==0: size*=.52 if mid==11 or side>0 else .75
 			if index==1: size*=.68
 			out.append([mid,x,z*.61,size,j*51.])
 			out.append([8,x+.56,z,rng_s.randf_range(.55,1.02),j*85.])
@@ -41,8 +41,8 @@ func composition(index):
 		for j in 4:
 			out.append([[4,8,9,10][j],side*(11.+.76*j),-3.5+2.*j,.68,j*96.])
 		if index==0:
-			out.append([0,side*8.2,side*1.44,.73,161. if side>0 else -13.])
-			out.append([11,side*7.,-side*3.,1.36,55.])
+			out.append([4,side*8.2,side*3.44,.68,161. if side>0 else -13.])
+			out.append([11,side*9.4,-side*3.,.91,55.])
 			out.append([8,side*8.7,side*4.8,1.12,98.])
 		if index==1:
 			out.append([1,side*3.7,side*5.33,.61,43.])
@@ -52,6 +52,7 @@ func composition(index):
 func preview_bed(index):
 	record()
 	layout.bed=composition(index)
+	layout.wood_ids=wood_ids(layout.bed)
 	selected=-1
 	tool=-1
 	drag=false
@@ -138,9 +139,72 @@ var last_stamp=-1
 var notice_until=0.
 var water_fraction=1.
 
+# Each reusable timber piece owns a slot. Keep IDs separate from the
+# five-value bed records, so migrating a layout cannot move an anchor.
+const Soak=preload("res://soak.gd")
+const TIMBER=[0,6,12,13]
+func wood_ids(bed):
+	var used={}
+	var ids=[]
+	for item in bed:
+		var k=int(item[0])
+		ids.append(used.get(k,0) if k in TIMBER else -1)
+		used[k]=used.get(k,0)+1
+	return ids
+
+func spare_slot(k):
+	if k not in TIMBER: return -1
+	var used={}
+	for i in layout.bed.size():
+		if int(layout.bed[i][0])==k: used[int(layout.wood_ids[i])]=true
+	var id=0
+	while used.has(id): id+=1
+	return id
+
 func draft():
 	var r=shop.state.river
-	return {"bed":r.bed.duplicate(true),"light":int(r.light)}
+	var ids=r.get("wood_ids",[])
+	if ids.size()!=r.bed.size(): ids=wood_ids(r.bed)
+	return {"bed":r.bed.duplicate(true),"light":int(r.light),"wood_ids":ids.duplicate()}
+
+func timber_stock():
+	var r=shop.state.river
+	if r.has("timber_stock"): return r.timber_stock
+	# Existing material inventories, including the supplied bed, are seasoned.
+	var stock={}
+	for items in [RIVER,r.bed]:
+		var counts=quantities(items)
+		for k in TIMBER:
+			var amounts=r.get("materials",[])
+			var n=maxi(counts[k],int(amounts[k]) if amounts.size()>k else 0)
+			var pieces=stock.get(str(k),[])
+			while pieces.size()<n: pieces.append({})
+			stock[str(k)]=pieces
+	return stock
+
+func settle_wood(now):
+	var stock=timber_stock().duplicate(true)
+	for pieces in stock.values():
+		for piece in pieces: Soak.pause(piece,now)
+	for i in layout.bed.size():
+		var k=int(layout.bed[i][0])
+		if k not in TIMBER: continue
+		var pieces=stock[str(k)]
+		var slot=int(layout.wood_ids[i])
+		while pieces.size()<=slot: pieces.append({"soaked":0.})
+		Soak.resume(pieces[slot],now)
+	return stock
+
+func color_wood():
+	var now=room.sky_time.playtime
+	var stock=timber_stock()
+	for i in fitted.size():
+		var k=fitted[i][0]
+		if k not in TIMBER: continue
+		var pieces=stock[str(k)]
+		var slot=int(layout.wood_ids[i])
+		var age=Soak.tone(pieces[slot],now) if slot<pieces.size() else 0.
+		garden.get_child(i).set_instance_shader_parameter("wood_age",age)
 
 const School=preload("res://river_school.gd")
 var school=School.new()
@@ -400,7 +464,7 @@ func adjust(item):
 	item[0]=int(item[0])
 	var k=item[0]
 	prepare_form(k)
-	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39,1.55,1.91,1.76,1.87,1.87,1.][k])
+	var s=clampf(item[3],.32,[1.,1.89,1.88,1.66,2.,2.,1.39,1.55,1.91,1.76,1.87,1.87,1.,1.31][k])
 	var rot=Basis(Vector3.UP,deg_to_rad(item[4]))
 	var box_bounds=forms[k].get_aabb()
 	if k in foliage: box_bounds=box_bounds.merge(foliage[k].get_aabb())
@@ -427,7 +491,7 @@ func rebuild():
 		fitted.append(placed)
 		var k=placed[0]
 		part.mesh=forms[k]
-		part.material_override=mats[2 if k in [0,6,12] else 4 if k in [7,8] else 1 if k==1 else 3]
+		part.material_override=mats[2 if k in TIMBER else 4 if k in [7,8] else 1 if k==1 else 3]
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		garden.add_child(part)
 		if k in foliage:
@@ -436,6 +500,7 @@ func rebuild():
 			fern.material_override=mats[3]
 			fern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.add_child(fern)
+	color_wood()
 	shade_bed()
 	set_light()
 	update_panel()
@@ -472,6 +537,7 @@ func _process(dt):
 	if active and tracking>=0: follow_fish()
 	if last_stamp!=shop.now():
 		last_stamp=shop.now()
+		color_wood()
 		condition()
 		if active: refresh_care()
 
@@ -527,6 +593,7 @@ func close(save):
 		next.coins-=bill[0]
 		next.river=shop.state.river.duplicate()
 		next.river.materials=bill[1]
+		next.river.timber_stock=settle_wood(room.sky_time.playtime)
 		next.river.merge(layout.duplicate(true),true)
 		next.saved_at=shop.now()
 		next.playtime=room.sky_time.playtime
@@ -772,6 +839,7 @@ func undo():
 func restore():
 	record()
 	layout.bed=RIVER.duplicate(true)
+	layout.wood_ids=wood_ids(layout.bed)
 	selected=-1
 	tool=-1
 	rebuild()
@@ -797,6 +865,7 @@ func modify(i):
 		2,3: a[3]+=(-.1 if i==2 else .1)
 		4:
 			layout.bed.remove_at(selected)
+			layout.wood_ids.remove_at(selected)
 			selected=-1
 	rebuild()
 
@@ -819,6 +888,7 @@ func event(e):
 				return
 			record()
 			selected=layout.bed.size()
+			layout.wood_ids.append(spare_slot(tool))
 			layout.bed.append([tool,pos.x,pos.z,1.,0.])
 			tool=-1
 			rebuild()

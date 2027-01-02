@@ -2,6 +2,7 @@ extends RefCounted
 
 # A temporary bed is rendered beside the editor, without putting its
 # materials or its coordinates in the simulation until the player accepts.
+const Soak=preload("res://soak.gd")
 const Hard=preload("res://hardscape.gd")
 const Flora=preload("res://flora.gd")
 const NAMES=["苔木幽径","云岭石谷","花溪草甸"]
@@ -25,6 +26,7 @@ var old={}
 var applied={}
 var refund=0
 var baseline={}
+var preview_time=0.
 var originals=[]
 
 func snapshot(state):
@@ -114,6 +116,11 @@ func structure(row):
 	var entry={"kind":k,"x":x,"z":z,"height":pivot.y,"rot":node.rotation.y,"form":0,"model":id,"specimen":specimen,
 		"factor":factor,"unit":unit,"limit":maxf(cap,factor),"paid":prev.get("paid",0)+due,"ready":0,"burial":0,
 		"anchor_id":"scape-"+str(s.decor.size())}
+	if k==3:
+		var now=preview_time
+		entry.soaked=Soak.duration(prev,now) if prev else 0.
+		Soak.resume(entry,now)
+		node.get_child(0).set_instance_shader_parameter("wood_age",Soak.tone(entry,now))
 	s.decor.append(entry)
 	# Locate an exposed shoulder directly on the individual rock or root.
 	if row.size()>6:
@@ -206,6 +213,7 @@ func compose(g,index):
 	dz=g.dz
 	unit=g.unit
 	ground=Node3D.new()
+	preview_time=g.shop.state.playtime
 	baseline=snapshot(g.shop.state)
 	var s=baseline.duplicate(true)
 	shop={"state":s}
@@ -222,6 +230,7 @@ func compose(g,index):
 	arrange(g)
 	s.scape_spares=[]
 	for item in stock:
+		if item.kind==3: Soak.pause(item,preview_time)
 		var sample=item.get("sample","")
 		if sample!="": s.gathered[sample]=s.gathered.get(sample,0)+1
 		else: s.scape_spares.append(item)
@@ -263,6 +272,8 @@ func accept(g):
 	if state.decor==shop.state.decor and state.sand==shop.state.sand and state.strata==shop.state.strata:
 		dismiss(g)
 		return
+	for item in shop.state.decor:
+		if item.kind==3: item.wet_since=state.playtime
 	var before=snapshot(state)
 	var next=state.duplicate()
 	next.merge(shop.state,true)
