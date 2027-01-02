@@ -449,7 +449,7 @@ func travel(input,heading,fast,dt):
 	var target=input.normalized()
 	target.x*=.87
 	if target.z>0.: target.z*=.77
-	target=target.rotated(Vector3.UP,heading)*lerpf(16.4 if fast else 8.6,3.8,crouch)
+	target=target.rotated(Vector3.UP,heading)*lerpf(19.2 if fast else 8.6,3.8,crouch)
 	var rate=15. if fast else 18.
 	if target.is_zero_approx(): rate=27.
 	elif velocity.dot(target)<0.: rate=23.

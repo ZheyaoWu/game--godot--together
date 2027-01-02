@@ -52,7 +52,7 @@ func plant():
 func stock():
 	for n in 15:
 		await get_tree().process_frame
-		var data=preload("res://shop.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
+		var data=preload("res://fish_models.gd").STOCK[[44,17,16,11,28,17,16,19,50,10,17,28,16,19,17][n]]
 		var f=preload("res://fish_models.gd").make(data[0])
 		f.palette=data
 		await preload("res://scene_work.gd").run(self,f.build_fish)

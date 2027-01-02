@@ -278,21 +278,20 @@ func route(f:Swimmer)->Vector3:
 		q-=f.habits[2]*f.pace*(off.x+5.5)
 		off.y-=forage*f.habits[1]*3.1
 		off.z+=forage*cos(f.phase)*1.6
+	if f.kind==SHOAL and members.size()>44:
+		var travel:=clock*(.187+.008*sin(f.route*4.))+.109*sin(clock*.53+f.route)
+		var progress:=f.route+travel+.086*off.x+.051*sin(f.phase+clock*.51)
+		var u:=fposmod(progress+.097*sin(progress*2.+clock*.32),TAU)/TAU
+		var point:=circuit.sample_baked(u*circuit.get_baked_length(),true)
+		var turn:=sin(progress*3.+clock*.32)
+		point.z+=off.z+.37*sin(wave*.71)+.49*cos(progress+clock*.38)
+		point.y+=off.y+.18*sin(wave)+.74*sin(2.*progress+clock*.47)
+		point.x+=.34*cos(wave*.8)+.54*off.z*turn
+		return point
 	var x:=11.72*sin(q)+1.3*sin(q*2.+f.route)
 	var z:=2.74+3.88*cos(q)+off.z+.5*cos(wave*.7)
 	var y:=13.+3.9*sin(q*1.91+f.route)+off.y+.61*sin(wave)*bend
 	match f.kind:
-		SHOAL:
-			if members.size()>44:
-				var travel:=clock*(.187+.008*sin(f.route*4.))+.109*sin(clock*.53+f.route)
-				var progress:=f.route+travel+.086*off.x+.051*sin(f.phase+clock*.51)
-				var u:=fposmod(progress+.097*sin(progress*2.+clock*.32),TAU)/TAU
-				var point:=circuit.sample_baked(u*circuit.get_baked_length(),true)
-				var turn:=sin(progress*3.+clock*.32)
-				point.z+=off.z+.37*sin(wave*.71)+.49*cos(progress+clock*.38)
-				point.y+=off.y+.18*sin(wave)+.74*sin(2.*progress+clock*.47)
-				point.x+=.34*cos(wave*.8)+.54*off.z*turn
-				return point
 		SURFACE:
 			x+=1.34*sin(wave*.71)
 			y=18.23+off.y+2.33*cos(q*1.78)+1.19*sin(wave*.58)
@@ -478,11 +477,12 @@ func plan(food,water:float,initial:bool,first:int,last:int):
 		var nearby_wood=wood_cells.get(Vector3i((here/4.).floor()))
 		var close_to_wood=false
 		if nearby_wood:
+			var clearance_pad:=.77*f.scale.x+.41
 			var probe:=here+f.speed*.23
 			var lift:=Vector3.ZERO
 			for stem:Vector4 in nearby_wood:
 				var away:=probe-Vector3(stem.x,stem.y,stem.z)
-				var width:=stem.w+.77*f.scale.x+.41
+				var width:=stem.w+clearance_pad
 				var d:=away.length_squared()
 				if d>=width*width: continue
 				var dir:=away.normalized() if d>.00001 else Vector3.BACK

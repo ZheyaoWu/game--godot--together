@@ -156,7 +156,7 @@ func setup_camera():
 	var aa=options(p,89,["自动","时域 · TAA","清晰 · 2× MSAA + FXAA","轻量 · FXAA"],aa_mode,set_aa)
 	aa.position.x=263
 	aa.size.x=508
-	label(p,"自动随画质切换，流畅使用 FXAA，其余使用 TAA。",36,136,746,16)
+	label(p,"自动随画质切换，流畅使用 FXAA，其余使用 SMAA。",36,136,746,16)
 	label(p,"转动时细线闪烁可选时域，游鱼有拖影可换清晰。",36,167,746,16)
 	label(p,"转向平滑",36,236,215)
 	MouseLook.damping=clampi(int(option("damping",1)),0,2)
@@ -192,11 +192,11 @@ func set_aa(index):
 
 func apply_aa(i):
 	var viewport=get_viewport()
-	var mode=aa_mode if aa_mode!=0 else (3 if i==0 else 1)
+	var mode=aa_mode if aa_mode!=0 else (3 if i==0 else 4)
 	viewport.set_meta("lighting_quality",i>0)
 	viewport.use_taa=mode==1
 	viewport.msaa_3d=Viewport.MSAA_2X if mode==2 else Viewport.MSAA_DISABLED
-	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED if mode==1 else Viewport.SCREEN_SPACE_AA_FXAA
+	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA if mode==4 else Viewport.SCREEN_SPACE_AA_DISABLED if mode==1 else Viewport.SCREEN_SPACE_AA_FXAA
 
 func set_steps(amount,value,persist=true):
 	value.text="%d%%"%roundi(amount)

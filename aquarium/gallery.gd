@@ -44,6 +44,31 @@ var corner=0.
 var salon=preload("res://salon.gd").new()
 var hidden_main=[]
 var awake=[]
+var previews=[]
+var visibility_timer=0.
+
+# Only the room's display copies can sleep. Leave husbandry and timers alone.
+# Use a padded sphere, so fish wake before their glass reaches the frame.
+func refresh_previews(dt):
+	visibility_timer-=dt
+	if visibility_timer>0.: return
+	visibility_timer=.065
+	var planes=cam.get_frustum()
+	for entry in previews:
+		var tank=entry[0]
+		var center=tank.to_global(Vector3(0,1.95,0))
+		var padding=entry[2]+(7. if tank.water.can_process() else 4.)
+		var visible_now=true
+		if not editor.visible and cam.global_position.distance_squared_to(center)>784.:
+			for plane:Plane in planes:
+				if plane.distance_to(center)>padding:
+					visible_now=false
+					break
+		var mode=Node.PROCESS_MODE_ALWAYS if visible_now else Node.PROCESS_MODE_DISABLED
+		if tank.water.process_mode!=mode:
+			tank.water.process_mode=mode
+			entry[1].process_mode=mode
+
 var displays=[]
 var built=false
 var locked=false
@@ -242,8 +267,9 @@ func _ready():
 
 		var tank=load("res://Main.tscn").instantiate()
 		tank.display_data=shop.snapshot(tier,true)
-		if curtain: curtain.advance("布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()],.04+.5*tanks.size()/shop.state.order.size())
+		if curtain: curtain.advance("布置鱼缸   ·   %d / %d"%[tanks.size()+1,shop.state.order.size()],(.28+.26*tanks.size()/shop.state.order.size() if opening else .04+.5*tanks.size()/shop.state.order.size()))
 		tank.set_meta("staged",true)
+		if main.has_meta("arrival"): tank.set_meta("bake_fish",true)
 		tank.process_mode=Node.PROCESS_MODE_DISABLED
 		add_child(tank)
 		await tank.portrait_ready
@@ -259,6 +285,9 @@ func _ready():
 		for layer in tank.get_children():
 			if layer is CanvasLayer and "garden" in layer:
 				awake.append(layer.clearance)
+				previews.append([tank,layer.clearance,Vector3(width,height,depth).length()*.5])
+				tank.water.process_mode=Node.PROCESS_MODE_DISABLED
+				layer.clearance.process_mode=Node.PROCESS_MODE_DISABLED
 				displays.append(layer.gear)
 				for plant in layer.garden.models:
 					if not plant.has_meta("points") and not plant.has_meta("sheet"):
@@ -292,6 +321,11 @@ func _ready():
 	if editor.plan(shop.state,shop.gear.SIZE).has("X"): bench(34.,1)
 	await get_tree().process_frame
 	if curtain: curtain.advance("推开窗，迎接清风",.56)
+	var river_cache={}
+	var river_job
+	if suite.has_river:
+		var snapshot=shop.state.river.bed.duplicate(true)
+		river_job=preload("res://scene_work.gd").start(self,preload("res://river_bank.gd").bake_bed.bind(snapshot,river_cache))
 	await build_room()
 	await get_tree().process_frame
 	add_child(ui)
@@ -306,7 +340,7 @@ func _ready():
 	row.add_theme_constant_override("separation",4 if shop.state.order.size()>5 else 9)
 	for tier in shop.state.order:
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
-	editor.setup(self)
+	await editor.setup(self)
 	add_child(annex)
 	await get_tree().process_frame
 	if curtain: curtain.advance("打理庭院与池塘",.72)
@@ -329,10 +363,12 @@ func _ready():
 		shell.append(folio)
 		folio.install(self)
 	if suite.has_river:
+		await river_job.finish()
 		river=preload("res://river.gd").new()
+		river.adopt_bed(river_cache)
 		add_child(river)
 		shell.append(river)
-		river.install(self)
+		await river.install(self)
 	button(row,"装潢",salon.open).custom_minimum_size.x=66
 	button(row,"布置",editor.begin,true)
 	button(row,"全景",overview)
@@ -351,6 +387,7 @@ func _ready():
 	tip.tooltip_text="Tab 切换光标 · 按住 Alt 临时操作"
 	tip.add_theme_stylebox_override("normal",shop.style("fff9ddeb","dfc49a"))
 	restore_view(focus,not opening)
+	refresh_previews(0.)
 	await get_tree().process_frame
 	ui.add_child(nav)
 	nav.setup(self)
@@ -363,7 +400,16 @@ func _ready():
 		locked=true
 		follow(false)
 		ui.hide()
-	shop.photos.capture_room(self)
+	else:
+		shop.photos.capture_room(self)
+
+func prime_arrival():
+	# Reassert the walk camera after loading the individual tank cameras.
+	cam.make_current()
+	walker.preview_walk=true
+	move_player(Vector3.ZERO,false,.016)
+	walker.preview_walk=false
+	refresh_room(0.)
 
 var lamps=[]
 
@@ -755,32 +801,7 @@ func greet_tanks(dt):
 			for f in tank.water.get_children():
 				if f.has_method("greet"): f.greet(local.x,.68)
 
-func _process(dt):
-	if leaving or not built or locked: return
-	if river and river.active: sky_time.playtime+=dt
-	shop.RiverLife.tick(shop,sky_time.playtime)
-	shop.alerts.tick(self)
-	if salon.panel.visible or (river and river.active): return
-	# Accumulate raw screen pixels, independent of render scale and mouse
-	# polling rate. Integrate once before calculating player movement.
-	if nav.menu.visible or editor.visible or climate.visible or meter.visible:
-		view_input.clear()
-	elif orbit:
-		var drag=view_input.consume(dt)
-		if drag!=Vector2.ZERO:
-			yaw-=drag.x
-			tilt=clampf(tilt+drag.y,-.28,1.52)
-			frame()
-	else:
-		view_input.turn_camera(cam,dt,1.52)
-	if alt_return and not Input.is_key_pressed(KEY_ALT):
-		alt_return=false
-		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
-	greet_tanks(dt)
-	hud_time-=dt
-	if hud_time<=0.: direction_buttons()
-	annex.tick(dt,feet)
-	if folio: folio.tick(dt,not orbit and not editor.visible and feet.y>17. and feet.x>suite.left+21. and feet.z>suite.edge-11.)
+func refresh_room(dt):
 	hinge.rotation.x=move_toward(hinge.rotation.x,1.36 if opened else 0.,dt*1.25)
 	var wind=smoothstep(0.,1.36,hinge.rotation.x)
 	if coast: coast.breeze(wind)
@@ -802,6 +823,7 @@ func _process(dt):
 	sky_time.playtime+=dt
 	for tank in tanks.values(): tank.display_data.playtime=sky_time.playtime
 	for gear in displays:
+		if not gear.tank.water.can_process(): continue
 		if gear.devices[6].visible:
 			gear.instruments.diffusion.update(gear.shop.state,dt,gear.tank.surface[1].position.y,gear)
 	climate.tick()
@@ -833,6 +855,7 @@ func _process(dt):
 		for fish in tanks[tier].water.get_children():
 			if "skins" in fish: shop.Models.light_skin(fish,key,shop.Models.saved_glow(shop.state),tint)
 	for pair in schools:
+		if not pair[0].can_process(): continue
 		if not orbit and pair[0].has_method("notice_player"):
 			var water=pair[0].get_parent()
 			var observer=water.to_local(cam.global_position)
@@ -841,6 +864,35 @@ func _process(dt):
 			pair[0].notice_player(observer)
 		var basis_f=pair[0].basis
 		pair[1].basis=basis_f.inverse()*pair[2]*basis_f
+
+func _process(dt):
+	if leaving or not built or locked: return
+	if river and river.active: sky_time.playtime+=dt
+	shop.RiverLife.tick(shop,sky_time.playtime)
+	shop.alerts.tick(self)
+	if salon.panel.visible or (river and river.active): return
+	# Accumulate raw screen pixels, independent of render scale and mouse
+	# polling rate. Integrate once before calculating player movement.
+	if nav.menu.visible or editor.visible or climate.visible or meter.visible:
+		view_input.clear()
+	elif orbit:
+		var drag=view_input.consume(dt)
+		if drag!=Vector2.ZERO:
+			yaw-=drag.x
+			tilt=clampf(tilt+drag.y,-.28,1.52)
+			frame()
+	else:
+		view_input.turn_camera(cam,dt,1.52)
+	if alt_return and not Input.is_key_pressed(KEY_ALT):
+		alt_return=false
+		if not orbit and not editor.visible and not climate.visible and not meter.visible and not nav.menu.visible: follow(true)
+	refresh_previews(dt)
+	greet_tanks(dt)
+	hud_time-=dt
+	if hud_time<=0.: direction_buttons()
+	annex.tick(dt,feet)
+	if folio: folio.tick(dt,not orbit and not editor.visible and feet.y>17. and feet.x>suite.left+21. and feet.z>suite.edge-11.)
+	refresh_room(dt)
 	if following and (editor.visible or climate.visible or meter.visible): follow(false)
 	if editor.visible:
 		get_parent().beams.hide()

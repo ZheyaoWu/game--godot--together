@@ -456,6 +456,7 @@ func install(host):
 	position=room.suite.river_center()
 	rotation.y=-PI*.5
 	scaffold()
+	await get_tree().process_frame
 	for x in [-8.,8.]:
 		var lamp=OmniLight3D.new()
 		lamp.position=Vector3(x,23.,3.)
@@ -467,7 +468,9 @@ func install(host):
 		lamps.append(lamp)
 	layout=draft()
 	populate()
+	await get_tree().process_frame
 	build_ui()
+	await get_tree().process_frame
 	rebuild()
 	page(0)
 	condition()

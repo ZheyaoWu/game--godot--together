@@ -6,6 +6,7 @@ var inbox=Button.new()
 var lottery=RandomNumberGenerator.new()
 var heart=Button.new()
 var shade=ColorRect.new()
+var back_button=Button.new()
 var paper=Panel.new()
 var scroll=ScrollContainer.new()
 var list=VBoxContainer.new()
@@ -59,7 +60,7 @@ func _ready():
 	shop.caption(shop.put(paper,summary,52,497,365,40),"",16,"fff6db")
 	shop.btn(shop.put(paper,take_all,422,497,204,41),"一键领取补给",collect.bind(0),true)
 	shop.btn(shop.put(paper,expand,422,497,204,41),"",upgrade,true)
-	shop.btn(shop.put(paper,Button.new(),638,497,134,41),"回到鱼缸",shade.hide,true)
+	shop.btn(shop.put(paper,back_button,638,497,134,41),"回到鱼缸",shade.hide,true)
 	show_tab(0)
 
 func upgrade():

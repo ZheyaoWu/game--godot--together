@@ -1,60 +1,7 @@
 extends CanvasLayer
 const SalePrice=preload("res://shoal_store.gd")
 const Models=preload("res://fish_models.gd")
-const STOCK = preload("res://guppy.gd").COATS + [
-	["红绿灯",1,22,0,"439ec1","dfd8c6","363d42"],
-	["宝莲灯",2,38,1,"4388b3","dfd8c6","363d42"],
-	["绿莲灯",2,35,1,"58a99a","dfd8c6","363d42"],
-	["红鼻剪刀",1,32,0,"a3b0bd","dfd8c6","363d42"],
-	["黑莲灯",2,29,1,"434952","dfd8c6","363d42"],
-	["火焰灯",1,22,0,"ed6021","dfd8c6","363d42"],
-	["黑裙鱼",2,38,1,"383942","dfd8c6","363d42"],
-	["柠檬灯",2,40,1,"dacd69","dfd8c6","363d42"],
-	["红眼灯",2,35,1,"9ca6b6","dfd8c6","363d42"],
-	["刚果灯",4,115,3,"4985a4","dfd8c6","363d42"],
-	["钻石灯",3,80,2,"938bae","dfd8c6","363d42"],
-	["玻璃血鳍",3,69,2,"b4c6c9","dfd8c6","363d42"],
-	["洛雷托灯",2,36,1,"ebc761","ef552d","302728"],
-	["红扯旗",2,42,1,"de4329","fff0cf","251d26"],
-	["宽鳍鱲",3,80,2,"339dad","fa7661","173d5e"],
-	["子陵吻虾虎鱼",2,46,1,"bd995e","ebca86","463526"],
-	["戴氏吻虾虎鱼",3,72,2,"927457","e09c57","423431"],
-	["黄河鲤",5,135,3,"d69c39","f66126","563619"],
-	["翘嘴鲌",5,145,3,"7bacc8","e4f9ff","23435c"],
-	["七彩雷龙",2,185,1,"377690","f59147","152837"],
-	["月鳢",3,280,2,"654943","abebff","241920"],
-	["黄金眼镜蛇雷龙",5,590,3,"493831","ffbb43","271e16"],
-	["乌鳢",4,320,2,"787454","e7cc8a","332d20"],
-	["冰火雷龙",3,238,2,"26619b","ef5236","17243d"],
-	["蓝月光雷龙",4,338,2,"39668a","bccbea","1a2731"],
-	["巴卡雷龙",6,880,3,"629e92","192d33","e99f3b"],
-	["七彩海象雷龙",5,460,3,"427891","efae34","151e25"],
-	["鬼王雷龙",4,388,3,"7e9f9a","152028","3875bd"],
-	["银燕神仙",2,115,0,"c2d6dc","92edfa","283049"],
-	["金头神仙",2,168,1,"ffbd43","92edfa","283049"],
-	["墨燕神仙",3,188,1,"273042","92edfa","283049"],
-	["大理石神仙",3,218,2,"eaeee8","92edfa","283049"],
-	["蓝神仙",4,245,2,"569eda","92edfa","283049"],
-	["埃及神仙",5,420,3,"b3a68e","92edfa","283049"],
-	["黑格尔七彩",5,380,3,"b48f6b","92edfa","283049"],
-	["红松石七彩",3,285,1,"c6372e","92edfa","283049"],
-	["蓝钻七彩",4,315,2,"2cbded","92edfa","283049"],
-	["鸽子红七彩",4,335,2,"ed5028","92edfa","283049"],
-	["红盖七彩",3,260,1,"e23120","92edfa","283049"],
-	["豹点七彩",5,425,3,"fff5cf","ba2622","283049"],
-	["鲫鱼",2,98,1,"b29865","92edfa","283049"],
-	["白条",2,85,1,"abcdda","92edfa","283049"],
-	["中华鳑鲏",3,116,2,"deb85b","43ceed","423751"],
-	["麦穗鱼",2,62,1,"b4a676","ede4a9","362f28"],
-	["红尾旗灯",3,92,2,"cf966c","fcc743","38272e"],
-	["光唇鱼",3,138,2,"c89e62","ed7332","48362a"],
-	["双斑吻虾虎鱼",3,104,2,"b88555","df532f","483131"],
-	["周氏吻虾虎鱼",4,195,3,"d9b167","f34f30","624d36"],
-	["紫身枝牙虾虎鱼",4,164,3,"29969e","54efdf","142c48"],
-	["西蒙氏枝牙虾虎鱼",4,185,3,"387b88","37e0d4","213044"],
-	["线纹平鳍鳅",3,142,2,"ceb56d","ffe087","2a2723"],
-	["星点腹吸鳅",4,196,3,"282337","70b9eb","f2dc95"],
-	["大斑小精灵",2,95,1,"b59b69","f9e9ae","382c24"]]
+const STOCK = Models.STOCK
 const RANK = ["普通","少见","稀有","珍稀"]
 var sill_button=Button.new()
 var shop_footer=Label.new()
@@ -480,9 +427,17 @@ func _ready():
 	if not preview and get_parent().has_meta("prepare_room"):
 		pending_room=preload("res://gallery.gd").new()
 		pending_room.prepare(self)
+	var bake_fish=get_parent().has_meta("prepare_room") or get_parent().has_meta("bake_fish")
 	var spawn_start=Time.get_ticks_usec()
 	for i in state.owned.size():
-		if state.owned[i].inside: spawn(i)
+		if state.owned[i].inside:
+			var fish=prepare_fish(i)
+			# Only bake detached models, one at a time because species share mesh caches.
+			if bake_fish and fish.get_script() not in [preload("res://dragon.gd"),preload("res://riffle.gd")]:
+				await preload("res://scene_work.gd").run(self,fish.build_fish)
+				fish.model_built=true
+				spawn_start=Time.get_ticks_usec()
+			place_fish(i,fish)
 		if staged and Time.get_ticks_usec()-spawn_start>4600:
 			await get_tree().process_frame
 			spawn_start=Time.get_ticks_usec()
@@ -644,12 +599,19 @@ func fish_scale(fish):
 	return Models.size_for(fish,gear.LENGTH[int(state.tier)])
 
 func spawn(i):
+	place_fish(i,prepare_fish(i))
+
+func prepare_fish(i):
 	var fish = Models.make(STOCK[int(state.owned[i].id)][0])
 	fish.palette = family.palette(state.owned[i])
 	fish.female=state.owned[i].female
 	var entry=state.owned[i]
 	fish.set_meta("record",entry)
 	fish.tag_number=int(entry.uid)
+	return fish
+
+func place_fish(i,fish):
+	var entry=state.owned[i]
 	water.add_child(fish)
 	fish.temperament(int(entry.nature),entry.stride)
 	fish.scale=fish_scale(fish)

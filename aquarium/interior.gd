@@ -329,7 +329,10 @@ func setup(host):
 	for k in room.tanks:
 		data["T"+str(k)][1]=int(data["T"+str(k)][1])
 	for id in kinds:
-		if id in data and not nodes.has(id): model(id)
+		if id in data and not nodes.has(id):
+			var part=make_part(id)
+			await preload("res://scene_work.gd").run(room,build_part(part,kinds[id]))
+			room.add_child(part)
 	apply()
 	room.ui.add_child(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -370,9 +373,8 @@ func setup(host):
 	guide.mouse_filter=MOUSE_FILTER_IGNORE
 	guide.add_theme_stylebox_override("normal",shop.style("173e3bcf","74af96"))
 
-func model(id):
+func make_part(id):
 	var n=preload("res://joinery.gd").new()
-	room.add_child(n)
 	nodes[id]=n
 	if kinds[id]==16:
 		n.print_id=[0,3,2,0,1,3,1][int(shop.state.finish)]
@@ -380,7 +382,15 @@ func model(id):
 			if key==id: break
 			if kinds[key]==16: n.print_id=(n.print_id+1)%4
 	n.finish_index=int(shop.state.finish)
-	n.build(kinds[id],ITEMS[kinds[id]],room.coast.flecks if int(shop.state.vista)==3 else null)
+	return n
+
+func build_part(part,kind):
+	return part.build.bind(kind,ITEMS[kind],room.coast.flecks if int(shop.state.vista)==3 else null)
+
+func model(id):
+	var part=make_part(id)
+	build_part(part,kinds[id]).call()
+	room.add_child(part)
 
 func point(id):
 	return Vector2(data[id][0],data[id][1])

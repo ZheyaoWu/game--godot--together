@@ -5,21 +5,23 @@ var foam=preload("res://foam.gd").new()
 var prompt=Label.new()
 var world=Node3D.new()
 var clock=0.
-var dive=-1.
+enum Phase { BOOT, TITLE, DIVE, LOADING, READY, BUBBLES, NEWS, ARRIVAL, PLAY, ERROR }
+var phase=Phase.BOOT
+var dive=0.
+var travel=0.
+var eye:Transform3D
+var normal_fov:float
 var start=Vector3.ZERO
 var focus=Vector3.ZERO
 var game
 var stage=SubViewportContainer.new()
 var inside=SubViewport.new()
 var requested=false
-var warmed=false
-var progress=ColorRect.new()
-var handed_over=false
+var glow=ColorRect.new()
 const WALL=.10 # 10 mm, 1 scene unit = 10 cm
 const INNER=Vector2(10.-2.*WALL,6.6-2.*WALL)
 const MAIN="res://Main.tscn"
 var page
-var swimming=false
 var grove
 var book
 var lounge
@@ -28,12 +30,9 @@ var bgm=AudioStreamPlayer.new()
 
 func _ready():
 	page=preload("res://passage.gd").show_on(self,"唤醒水草与鱼群")
-	page.hint.text="按任意键，准备好后自动入缸"
-	prepare_room()
+	prepare_title()
 
 func setup_title():
-	# Separate worlds let us draw the room behind the title for two warm-up
-	# frames without leaking its lights, cameras or controls into the orbit.
 	add_child(overlay)
 	overlay.layer=120
 	overlay.add_child(stage)
@@ -88,7 +87,6 @@ func setup_title():
 	for side in [-1,1]:
 		wall(Vector3(side*(5.-WALL*.5),1.795,0),Vector3(WALL,3.57,INNER.y))
 		wall(Vector3(0,1.795,side*(3.3-WALL*.5)),Vector3(10,3.57,WALL))
-	var glow=ColorRect.new()
 	overlay.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	glow.material=ShaderMaterial.new()
@@ -98,23 +96,12 @@ func setup_title():
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	prompt.text="即将入缸…" if requested else "正在布置鱼缸房间…"
-	prompt.add_theme_font_size_override("font_size",21)
+	prompt.text="按下任意按钮开始游戏"
+	prompt.add_theme_font_size_override("font_size",29)
 	prompt.add_theme_color_override("font_color",Color("fff7df"))
 	prompt.add_theme_color_override("font_shadow_color",Color("06242d"))
 	prompt.add_theme_constant_override("shadow_offset_y",3)
 	prompt.add_theme_constant_override("shadow_outline_size",6)
-	var track=ColorRect.new()
-	prompt.add_child(track)
-	track.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	track.color=Color("b8e4d850")
-	track.set_anchors_preset(Control.PRESET_CENTER)
-	track.position=prompt.size*.5+Vector2(-100.,28.)
-	track.size=Vector2(200.,2.)
-	track.add_child(progress)
-	progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	progress.color=Color("ffdc9c")
-	progress.size=Vector2(4.,2.)
 	add_child(bgm)
 	bgm.stream=preload("res://soundscape.gd").recording("res://view0.ogg")
 	if bgm.stream:
@@ -126,59 +113,102 @@ func setup_title():
 		bgm.set_meta("intro",intro)
 		intro.tween_property(bgm,"volume_linear",db_to_linear(-12.),1.35)
 	orbit()
-	swimming=true
 
 var loader=Thread.new()
 
+func prepare_title():
+	await RenderingServer.frame_post_draw
+	page.advance("铺好河床，种下水草",.25)
+	var status=loader.start(func(): return load("res://shoal.gd"))
+	while loader.is_alive(): await get_tree().process_frame
+	var shoal=loader.wait_to_finish() if status==OK else load("res://shoal.gd")
+	if not shoal:
+		load_error()
+		return
+	grove=shoal.new()
+	await preload("res://scene_work.gd").run(self,grove.plant)
+	page.advance("小鱼游进来了",.64)
+	await setup_title()
+	await grove.stock()
+	for i in 3: await RenderingServer.frame_post_draw
+	page.finish()
+	await page.tree_exited
+	phase=Phase.TITLE
+
+# Start expensive work only once the title camera has finished its dive.
 func prepare_room():
+	phase=Phase.LOADING
+	page=preload("res://passage.gd").show_on(self,"布置鱼缸房间")
+	page.panel.modulate.a=0.
+	var fade=create_tween()
+	fade.tween_property(page.panel,"modulate:a",1.,.32)
+	await fade.finished
+	stage.queue_free()
+	glow.queue_free()
+	prompt.queue_free()
+	get_viewport().disable_3d=true
 	await RenderingServer.frame_post_draw
 	var status=loader.start(func(): return load(MAIN))
 	while loader.is_alive(): await get_tree().process_frame
 	var room_scene=loader.wait_to_finish() if status==OK else load(MAIN)
 	if not room_scene:
-		page.advance("房间资源读取失败",0.)
-		page.hint.text="请检查游戏文件后重新启动"
+		load_error()
 		return
-	page.advance("铺好河床，种下水草",.25)
-	grove=load("res://shoal.gd").new()
-	await preload("res://scene_work.gd").run(self,grove.plant)
-	page.advance("小鱼游进来了",.64)
-	await setup_title()
-	await grove.stock()
-	for i in 2: await RenderingServer.frame_post_draw
-	page.finish()
+	page.advance("整理水草与设备",.11)
 	game=room_scene.instantiate()
 	game.set_meta("staged",true)
 	game.set_meta("prepare_room",true)
+	game.set_meta("arrival",page)
 	game.process_mode=Node.PROCESS_MODE_DISABLED
-	get_viewport().disable_3d=true
 	add_child(game)
 	while not game.get_meta("assembled",false): await get_tree().process_frame
 	for node in game.get_children():
 		if node is CanvasLayer and "journal" in node:
 			book=node.journal
 			book.shade.hide()
+	if not book:
+		load_error()
+		return
+	page.advance("布置鱼缸房间",.26)
 	book.shop.enter_room()
 	lounge=book.shop.gallery_cache
 	game.remove_meta("staged")
 	game.remove_meta("prepare_room")
-	if lounge:
-		await lounge.assembled
-		news.layer=75
-		add_child(news)
-		book.shade.reparent(news,false)
-		book.process_mode=Node.PROCESS_MODE_ALWAYS
+	if not lounge:
+		load_error()
+		return
+	while not lounge.built: await get_tree().process_frame
+	game.remove_meta("arrival")
+	page.advance("点亮房间",.96)
+	news.layer=75
+	add_child(news)
+	book.shade.reparent(news,false)
+	book.process_mode=Node.PROCESS_MODE_ALWAYS
+	# Resolve the real walking pose and camera before warming either view.
+	lounge.prime_arrival()
+	eye=lounge.cam.transform
+	normal_fov=lounge.cam.fov
 	get_viewport().disable_3d=false
-	for i in 2: await RenderingServer.frame_post_draw
-	warmed=true
-	get_viewport().disable_3d=not requested
-	progress.get_parent().hide()
-	prompt.add_theme_font_size_override("font_size",29)
-	prompt.text="按下任意按钮开始游戏"
+	await book.shop.photos.capture_room(lounge)
+	for i in 3: await RenderingServer.frame_post_draw
+	arrival_view(0.)
+	for i in 4: await RenderingServer.frame_post_draw
+	# The waiting page needs only the lightweight canvas.
+	get_viewport().disable_3d=true
+	page.advance("房间已就绪",1.)
+	while page.shown<.995: await get_tree().process_frame
+	page.hint.text="点击或按任意键进入"
+	page.hint.add_theme_font_size_override("font_size",19)
+	phase=Phase.READY
+
+func load_error():
+	phase=Phase.ERROR
+	page.advance("房间资源读取失败",0.)
+	page.hint.text="请检查游戏文件后重新启动"
 
 func _exit_tree():
 	if loader.is_started(): loader.wait_to_finish()
-	if not handed_over: get_viewport().disable_3d=false
+	if phase!=Phase.PLAY: get_viewport().disable_3d=false
 
 func wall(p,s):
 	var panel=box(p,s,"65dee30b")
@@ -215,98 +245,117 @@ func orbit():
 	prompt.modulate.a=.92+.08*cos(clock*1.75)
 
 func _input(event):
-	if event is InputEventMouseMotion and swimming and dive<0 and stage.size.x>0 and stage.size.y>0:
+	if event is InputEventKey and event.keycode==KEY_F10: return
+	if phase==Phase.NEWS or phase==Phase.PLAY: return
+	var button=event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch
+	if button and event.is_pressed() and not event.is_echo():
+		if phase in [Phase.BOOT,Phase.TITLE]: requested=true
+		elif phase==Phase.READY: begin_bubbles()
+		elif phase==Phase.ARRIVAL and travel>.25: finish_arrival()
+	elif phase==Phase.TITLE and event is InputEventMouseMotion and stage.size.x>0 and stage.size.y>0:
 		var pixel=event.position*Vector2(inside.size)/stage.size
 		grove.entice(camera.project_ray_origin(pixel),camera.project_ray_normal(pixel))
-	if event is InputEventKey and event.keycode==KEY_F10: return
-	if not requested and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
-		requested=true
-		if not warmed:
-			prompt.text="即将入缸…"
-			if is_instance_valid(page): page.hint.text="准备好后自动入缸"
-	if requested: get_viewport().set_input_as_handled()
+	get_viewport().set_input_as_handled()
 
-func begin_dive():
-	dive=0.
+func begin_bubbles():
+	phase=Phase.BUBBLES
+	overlay.layer=150
 	get_viewport().disable_3d=false
-	start=camera.position
-	prompt.hide()
+	foam.time=.48
 	for i in 24:
-		get_tree().create_timer(.81+i*.036).timeout.connect(blip.bind(220.+fmod(i*317.,738.),.14+i*.004,-20.))
+		get_tree().create_timer(.18+i*.036).timeout.connect(blip.bind(220.+fmod(i*317.,738.),.14+i*.004,-20.))
 	if bgm.has_meta("intro"): bgm.get_meta("intro").kill()
-	create_tween().tween_property(bgm,"volume_linear",0.,1.35)
+	create_tween().tween_property(bgm,"volume_linear",0.,.72)
+
+func show_news():
+	phase=Phase.NEWS
+	book.back_button.text="进入房间"
+	overlay.queue_free()
+	bgm.queue_free()
+	book.shade.show()
+	book.shade.visibility_changed.connect(start_arrival,CONNECT_ONE_SHOT)
+	book.paper.pivot_offset=book.paper.size*.5
+	book.paper.scale=Vector2.ONE*.72
+	book.shade.modulate.a=0.
+	var anim=book.create_tween()
+	anim.tween_property(book.shade,"modulate:a",1.,.18)
+	anim.parallel().tween_property(book.paper,"scale",Vector2.ONE,.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	blip(575.,.22,-8.)
+
+func start_arrival():
+	book.back_button.text="回到鱼缸"
+	book.shade.reparent.call_deferred(book.shop,false)
+	book.process_mode=Node.PROCESS_MODE_INHERIT
+	news.queue_free()
+	phase=Phase.ARRIVAL
+	arrival_view(0.)
+
+# Swing from a high three-quarter view down past the shoulder. Level the
+# gaze before crossing eye height so the avatar exits below the frame.
+func arrival_view(t:float):
+	var cam=lounge.cam
+	var u=smoothstep(0.,1.,t)
+	var remaining=1.-u
+	var yaw=eye.basis.get_euler().y
+	var right=Vector3.RIGHT.rotated(Vector3.UP,yaw)
+	var back=Vector3.BACK.rotated(Vector3.UP,yaw)
+	var rise=maxf(3.,lounge.taller+8.-eye.origin.y)
+	var arc=1.12-.74*u
+	var radius=10.*remaining*remaining
+	var side=-1. if eye.origin.x<24. else 1.
+	var swing=back*cos(arc)+right*side*sin(arc)
+	cam.position=eye.origin+swing*radius+Vector3.UP*(rise*remaining)
+	var center=eye.origin-Vector3.UP*(3.7*remaining)-back*lerpf(1.8,15.,u*u)
+	var view=Basis.looking_at(center-cam.position,Vector3.UP)
+	cam.basis=view.slerp(eye.basis,smoothstep(.32,.96,u))
+	cam.fov=lerpf(42.,normal_fov,u)
+	cam.set_cull_mask_value(18,u<.84)
+
+func finish_arrival():
+	phase=Phase.PLAY
+	lounge.cam.set_cull_mask_value(18,false)
+	lounge.cam.transform=eye
+	lounge.cam.fov=normal_fov
+	lounge.cam.make_current()
+	lounge.locked=false
+	lounge.ui.show()
+	lounge.follow(true,true)
+	set_process_input(false)
+	set_process(false)
 
 func _process(dt):
-	# Keep the opening composition steady through first-use pipeline compilation.
-	# A press during this establishing shot is remembered, never replayed to the room.
-	if not swimming: return
-	clock+=minf(.05,dt)
-	if not warmed:
-		orbit()
-		foam.animate()
-		var fraction=.02
-		var task="安顿水草和小鱼"
-		if game: fraction=.08+.29*minf(1.,game.get_child_count()/48.)
-		if lounge:
-			task="点亮房间里的鱼缸"
-			fraction=.4+.29*lounge.tanks.size()/maxi(1,book.shop.state.order.size())
-			if lounge.coast:
-				task="等一阵海风"
-				fraction=.74
-			if lounge.annex.is_inside_tree(): fraction=.83
-			if lounge.built:
-				task="准备入缸"
-				fraction=.96
-		prompt.text=task+("   ·   准备好后自动进入" if requested else "   ·   按任意键开始")
-		progress.size.x=lerpf(progress.size.x,maxf(progress.size.x,200.*fraction),1.-exp(-dt*6.))
-		return
-	if requested and dive<0: begin_dive()
-	if dive<0:
-		orbit()
-	else:
-		dive+=minf(dt,.05)
-		foam.time=dive
-		foam.fade=maxf(0.,foam.fade-dt*4.)
-		if not handed_over:
+	var step=minf(.05,dt)
+	match phase:
+		Phase.TITLE:
+			clock+=step
+			orbit()
+			if requested:
+				phase=Phase.DIVE
+				start=camera.position
+				prompt.hide()
+		Phase.DIVE:
+			dive+=step
 			var u=smoothstep(0.,1.22,dive)
 			var dir=Vector3(start.x,0,start.z).normalized()
 			camera.position=start.lerp(Vector3.UP*2.32-dir*.74,u)+Vector3.UP*sin(u*PI)*lerpf(2.35,.67,smoothstep(3.6,7.,start.y))
 			camera.look_at(focus-dir*(u*2.2))
 			camera.fov=47.+23.*u
-			if dive>=1.21:
-				handed_over=true
-				get_viewport().disable_3d=false
-				stage.hide()
-				overlay.get_child(1).hide()
-				bgm.stop()
-				game.process_mode=Node.PROCESS_MODE_INHERIT
-				book.shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
-				book.shop.soundscape.change(int(book.shop.state.vista))
-		if handed_over: foam.reveal+=minf(dt,.04)
-		if handed_over and foam.reveal>=1.46 and dive>=3.05:
-			book.shade.show()
-			book.shade.visibility_changed.connect(func():
-				if not book.shade.visible and lounge:
-					book.shade.reparent.call_deferred(book.shop,false)
-					book.process_mode=Node.PROCESS_MODE_INHERIT
-					news.queue_free()
-					lounge.locked=false
-					lounge.ui.show()
-					lounge.follow(true,true)
-			,CONNECT_ONE_SHOT)
-			book.paper.pivot_offset=book.paper.size*.5
-			book.paper.scale=Vector2.ONE*.55
-			book.shade.modulate.a=0.
-			var anim=book.create_tween()
-			anim.tween_property(book.shade,"modulate:a",1.,.18)
-			anim.parallel().tween_property(book.paper,"scale",Vector2.ONE,.39).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			blip(575.,.22,-8.)
-			overlay.queue_free()
-			bgm.queue_free()
-			set_process_input(false)
-			set_process(false)
-			return
-	foam.animate()
+			if dive>=1.22: prepare_room()
+		Phase.BUBBLES:
+			foam.time+=step
+			if foam.time>=1.2:
+				if is_instance_valid(page):
+					page.queue_free()
+					game.process_mode=Node.PROCESS_MODE_INHERIT
+					book.shop.soundscape.process_mode=Node.PROCESS_MODE_ALWAYS
+					book.shop.soundscape.change(int(book.shop.state.vista))
+				foam.reveal+=step
+			foam.animate()
+			if foam.reveal>=1.39: show_news()
+		Phase.ARRIVAL:
+			travel+=step
+			arrival_view(minf(1.,travel/2.8))
+			if travel>=2.8: finish_arrival()
 
 func blip(hz,duration,volume):
 	var cue=AudioStreamPlayer.new()

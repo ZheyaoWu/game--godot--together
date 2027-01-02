@@ -131,7 +131,9 @@ func build_yard():
 		court.block(p+Vector3.UP*.448,Vector3(.91,.065,1.07),"604c39")
 		for level in [.09,.36]:
 			court.block(p+Vector3.UP*level,Vector3(.88,.04,1.044),"af8a55")
-	for e in shop.state.outdoor: add_resident(e)
+	for e in shop.state.outdoor:
+		add_resident(e)
+		await get_tree().process_frame
 
 func add_resident(e):
 	var f=shop.Models.make(shop.STOCK[int(e.id)][0])
@@ -159,14 +161,18 @@ func choose_opening():
 	# Prefer a free section of rear wall without moving existing furniture.
 	opening=2.
 	var best=INF
+	var footprints=[]
+	for id in gallery.editor.kinds:
+		if not id in gallery.editor.data: continue
+		var bounds=Rect2(gallery.editor.point(id),Vector2.ZERO)
+		for p in gallery.editor.corners(id): bounds=bounds.expand(p)
+		if bounds.end.y>back-5. and bounds.position.y<back+.1:
+			footprints.append([bounds,100. if gallery.editor.kinds[id] in [16,17] else 10.])
 	for x in range(-4,int(gallery.extent)+5):
 		var score=absf(x-4.)*.01
-		for id in gallery.editor.kinds:
-			if not id in gallery.editor.data: continue
-			var bounds=Rect2(gallery.editor.point(id),Vector2.ZERO)
-			for p in gallery.editor.corners(id): bounds=bounds.expand(p)
-			if bounds.intersects(Rect2(x-5.6,back-5.,11.2,5.1)):
-				score+=100. if gallery.editor.kinds[id] in [16,17] else 10.
+		var door=Rect2(x-5.6,back-5.,11.2,5.1)
+		for piece in footprints:
+			if piece[0].intersects(door): score+=piece[1]
 		if score<best:
 			best=score
 			opening=float(x)

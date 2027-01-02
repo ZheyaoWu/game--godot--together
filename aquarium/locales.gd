@@ -6,7 +6,9 @@ const ROWS="""
 时域 · TAA|時域 · TAA|Temporal · TAA|時間軸 · TAA|시간축 · TAA|Temporal · TAA
 清晰 · 2× MSAA + FXAA|清晰 · 2× MSAA + FXAA|Crisp · 2× MSAA + FXAA|鮮明 · 2× MSAA + FXAA|선명하게 · 2× MSAA + FXAA|Nítido · 2× MSAA + FXAA
 轻量 · FXAA|輕量 · FXAA|Light · FXAA|軽量 · FXAA|가볍게 · FXAA|Ligero · FXAA
-自动随画质切换，流畅使用 FXAA，其余使用 TAA。|自動隨畫質切換，流暢使用 FXAA，其餘使用 TAA。|Auto uses FXAA on the lowest quality setting and TAA on the others.|自動では最低画質に FXAA、その他に TAA を使います。|자동은 최저 화질에 FXAA, 나머지에 TAA를 적용합니다.|Auto usa FXAA en la calidad más baja y TAA en el resto.
+自动随画质切换，流畅使用 FXAA，其余使用 SMAA。|自動隨畫質切換，流暢使用 FXAA，其餘使用 SMAA。|Auto uses FXAA on the lowest quality setting and SMAA on the others.|自動では最低画質に FXAA、その他に SMAA を使います。|자동은 최저 화질에 FXAA, 나머지에 SMAA를 적용합니다.|Auto usa FXAA en la calidad más baja y SMAA en el resto.
+房间已就绪|房間已就緒|Room ready|部屋の準備ができました|방이 준비되었습니다|Sala lista
+点击或按任意键进入|點擊或按任意鍵進入|Click or press any key to enter|クリックまたはキーを押して入室|클릭하거나 아무 키나 눌러 입장|Haz clic o pulsa una tecla para entrar
 转动时细线闪烁可选时域，游鱼有拖影可换清晰。|轉動時細線閃爍可選時域，游魚有殘影可換清晰。|Try Temporal for shimmer when turning, or Crisp if fish leave trails.|旋回時のちらつきには時間軸、魚の残像には鮮明をお試しください。|회전 시 깜빡이면 시간축, 물고기 잔상이 보이면 선명하게를 선택하세요.|Prueba Temporal si hay parpadeos al girar o Nítido si los peces dejan estelas.
 转向平滑|轉向平滑|Look smoothing|視点の滑らかさ|시점 보정|Suavizado de giro
 直接响应|直接回應|Direct|即時|즉시|Directo
@@ -127,6 +129,7 @@ Tab 切换光标 · 按住 Alt 临时操作|Tab 切換游標 · 按住 Alt 暫�
 更新公告|更新公告|News|お知らせ|새 소식|Noticias
 家族血统|家族血統|Lineage|血統|혈통|Linajes
 定向选育|定向選育|Selection|選別|선별|Selección
+进入房间|進入房間|Enter room|部屋に入る|방에 들어가기|Entrar
 回到鱼缸|回到魚缸|Return|水槽へ|돌아가기|Volver
 常规商店|一般商店|Fish|生体|물고기|Peces
 每日商店|每日商店|Daily|日替り|오늘|Diario

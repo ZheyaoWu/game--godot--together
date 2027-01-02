@@ -74,6 +74,28 @@ func box(parent,pos,dims,hue,lit=false):
 	parent.add_child(node)
 	return node
 
+# Bake on a detached bank. Only meshes and collision data cross back to
+# the scene thread, after the worker joins. Never read the live save here.
+static func bake_bed(items,cache):
+	var bank=new()
+	for item in items:
+		var k=int(item[0])
+		bank.prepare_form(k)
+		if k>=14 and item.size()>5: bank.quarried(k,int(item[5]))
+	cache.forms=bank.forms
+	cache.foliage=bank.foliage
+	cache.spines=bank.spines
+	cache.stones=bank.stone_meshes
+	bank.garden.free()
+	bank.canopy.free()
+	bank.free()
+
+func adopt_bed(cache):
+	forms=cache.forms
+	foliage=cache.foliage
+	spines=cache.spines
+	stone_meshes=cache.stones
+
 func scaffold():
 	add_child(garden)
 	add_child(canopy)
@@ -152,7 +174,6 @@ func scaffold():
 	water_top.add_child(underside)
 	underside.position=Vector3.ZERO
 	gravel()
-	for k in 7: prepare_form(k)
 
 # Keep cold-start cost independent of the size of the palette.
 const QUARRY=[4.8,4.3,4.4,4.7,4.,4.45,4.51]
