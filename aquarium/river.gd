@@ -310,13 +310,16 @@ func clear_focus():
 
 func condition():
 	var r=shop.state.river
+	var speeds={}
 	var stamp=shop.now()
 	volume.material_override.set_shader_parameter("stain",Vector2(Gear.tint(r,stamp)*.01,r.waste*.01))
 	for j in occupants.size():
 		var f=occupants[j]
 		var e=r.owned[j]
 		f.familiar=clampf(float(e.get("hand_meals",0))/6.,0.,1.)
-		f.comfort=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
+		if not speeds.has(e.id):
+			speeds[e.id]=1.-minf(.22,absf(shop.Climate.comfort(int(e.id),r.temp))*.04)
+		f.comfort=speeds[e.id]
 		if not f.model: continue
 		f.model.set_meta("record",e)
 		f.model.pregnancy(clampf(1.-float(e.due-stamp)/maxf(1.,e.span),0.,1.) if e.due>0 else 0.)
@@ -455,7 +458,6 @@ func install(host):
 	shop=host.shop
 	position=room.suite.river_center()
 	rotation.y=-PI*.5
-	scaffold()
 	await get_tree().process_frame
 	for x in [-8.,8.]:
 		var lamp=OmniLight3D.new()
@@ -469,7 +471,7 @@ func install(host):
 	layout=draft()
 	populate()
 	await get_tree().process_frame
-	build_ui()
+	await build_ui()
 	await get_tree().process_frame
 	rebuild()
 	page(0)
@@ -782,7 +784,9 @@ func build_ui():
 	observe.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	observe.add_theme_font_size_override("font_size",15)
 	shop.paint(observe,false)
+	await get_tree().process_frame
 	list_fish()
+	await get_tree().process_frame
 	observe.item_selected.connect(watch)
 	info.append(words("",10,218,268,14))
 	info.append(words("",10,275,268,14))

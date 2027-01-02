@@ -46,7 +46,7 @@ const RIVER=[
 	[2,8.64,3.28,.87,19.],[2,13.3,5.83,.68,69.]]
 var mats=[]
 var shingle:ShaderMaterial
-var noise_map=NoiseTexture2D.new()
+var noise_map:ImageTexture
 var volume
 var canopy=Node3D.new()
 var wash
@@ -76,12 +76,26 @@ func box(parent,pos,dims,hue,lit=false):
 
 # Bake on a detached bank. Only meshes and collision data cross back to
 # the scene thread, after the worker joins. Never read the live save here.
+# Generate the first seamless field on the bed worker. NoiseTexture2D's
+# deferred initial bake would otherwise land on the scene thread at arrival.
+static func water_field():
+	var noise=FastNoiseLite.new()
+	noise.seed=SEED
+	noise.frequency=.023
+	noise.fractal_octaves=5
+	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	var pixels=noise.get_seamless_image(512,512)
+	pixels.generate_mipmaps()
+	return pixels
+
 static func bake_bed(items,cache):
+	cache.field=water_field()
 	var bank=new()
 	for item in items:
 		var k=int(item[0])
 		bank.prepare_form(k)
 		if k>=14 and item.size()>5: bank.quarried(k,int(item[5]))
+	cache.gravel=bank.make_gravel()
 	cache.forms=bank.forms
 	cache.foliage=bank.foliage
 	cache.spines=bank.spines
@@ -90,27 +104,25 @@ static func bake_bed(items,cache):
 	bank.canopy.free()
 	bank.free()
 
+var gravel_cache=[]
+
 func adopt_bed(cache):
+	noise_map=ImageTexture.create_from_image(cache.field)
+	gravel_cache=cache.gravel
 	forms=cache.forms
 	foliage=cache.foliage
 	spines=cache.spines
 	stone_meshes=cache.stones
 
-func scaffold():
+func scaffold(center,ceiling):
 	add_child(garden)
 	add_child(canopy)
-	var noise=FastNoiseLite.new()
-	noise.seed=SEED
-	noise.frequency=.023
-	noise.fractal_octaves=5
-	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise_map.noise=noise
-	noise_map.seamless=true
+	if not noise_map: noise_map=ImageTexture.create_from_image(water_field())
 	for i in 5:
 		var m=ShaderMaterial.new()
 		m.shader=preload("res://river_bed.gdshader")
 		m.set_shader_parameter("field",noise_map)
-		m.set_shader_parameter("center",global_position)
+		m.set_shader_parameter("center",center)
 		m.set_shader_parameter("kind",i)
 		mats.append(m)
 	wash=MeshInstance3D.new()
@@ -141,7 +153,6 @@ func scaffold():
 		box(self,Vector3(0,26.997,side*11.),Vector3(34.,.065,.149),"ffe8b2",true)
 		box(self,Vector3(side*17.,26.85,0),Vector3(.13,.21,22.14),"294343")
 		box(self,Vector3(0,26.85,side*11.),Vector3(34.,.21,.13),"294343")
-		var ceiling=11.+get_parent().taller-position.y
 		box(canopy,Vector3(0.,ceiling-.46,side*7.),Vector3(35.,.86,1.05),"553a2a")
 		for x in [-14.,14.]:
 			box(canopy,Vector3(x,(30.3+ceiling)*.5,side*7.),Vector3(.087,ceiling-30.3,.087),"231a18")
@@ -195,10 +206,24 @@ func prepare_form(k):
 		foliage[k]=epiphytes(CROWNS[k])
 
 func gravel():
+	if not gravel_cache: gravel_cache=make_gravel()
+	mats[0].set_shader_parameter("contact_map",ImageTexture.create_from_image(gravel_cache[0]))
+	for mm in [gravel_cache[1],gravel_cache[2]]:
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=mm
+		node.material_override=shingle
+		node.extra_cull_margin=2.
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+	gravel_cache.clear()
+
+func make_gravel():
+	var result=[]
 	# Loose washes leave the channel open, with fine scree caught in
 	# pockets around larger cobbles. Footprints move with the same bed.
 	rng.seed=SEED
 	var contact=Image.create(510,330,true,Image.FORMAT_L8)
+	result.append(contact)
 	var anchors=[]
 	for large in [true,false]:
 		var mm=MultiMesh.new()
@@ -233,14 +258,9 @@ func gravel():
 					var d=Vector2(x+.5,y+.5).distance_squared_to(pixel)/(radius*radius)
 					var ao=(1.-smoothstep(.04,1.,d))*minf(1.,w*8.)
 					if ao>contact.get_pixel(x,y).r: contact.set_pixel(x,y,Color(ao,0,0))
-		var node=MultiMeshInstance3D.new()
-		node.multimesh=mm
-		node.material_override=shingle
-		node.extra_cull_margin=2.
-		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
+		result.append(mm)
 	contact.generate_mipmaps()
-	mats[0].set_shader_parameter("contact_map",ImageTexture.create_from_image(contact))
+	return result
 
 func surface():
 	var st=SurfaceTool.new()

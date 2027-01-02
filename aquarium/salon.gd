@@ -37,6 +37,9 @@ var prior=false
 var selected=-1
 
 var decorated=false
+var screen_sites=[]
+var partitions=[]
+var partition_button
 var staircase
 var cut
 var shades
@@ -46,6 +49,7 @@ var homes=[]
 func setup(host):
 	room=host
 	staircase=room.suite
+	screen_sites=room.editor.sites.duplicate()
 	cut=room.corner
 	shop=room.shop
 	room.shell.append(design)
@@ -66,6 +70,7 @@ func setup(host):
 			walls.append([lime])
 	await apply(int(shop.state.finish))
 	room.add_child(design)
+	sync_partitions()
 	align_shades()
 	room.ui.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -80,6 +85,8 @@ func setup(host):
 	box.add_theme_stylebox_override("panel",shop.style("fff7e7","bb9966",21))
 	credit=shop.caption(shop.put(box,Label.new(),22,13,653,42),"",21)
 	credit.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	partition_button=shop.btn(shop.put(box,Button.new(),524,14,159,41),"",toggle_partitions)
+	partition_button.tooltip_text="仅调整当前居所的通顶隔断，保留家具摆放，免费切换"
 	shop.btn(shop.put(box,Button.new(),696,14,109,41),"完成",close)
 	for h in Plan.HOMES.size():
 		var button=shop.btn(shop.put(box,Button.new(),20+h*265,60,257,49),"",preview_home.bind(h))
@@ -160,9 +167,41 @@ func preview_home(h):
 	selected=-1
 	update()
 
+func sync_partitions():
+	for i in partitions.size():
+		partitions[i].visible=room.editor.ScreenPlan.bases(screen_sites[i])[0] in room.editor.occupied
+
+func toggle_partitions():
+	if room.locked or not partitions or home!=shop.state.home: return
+	var editor=room.editor
+	var enable=editor.occupied.is_empty()
+	if enable:
+		for site in screen_sites:
+			if not editor.wall_fits(site):
+				credit.text="隔断位置已有家具或吊饰，请先移开"
+				return
+			for base in editor.ScreenPlan.bases(site):
+				if base.grow(1.2).has_point(Vector2(room.feet.x,room.feet.z)):
+					credit.text="请先离开隔断位置，再安装"
+					return
+	var next=shop.state.duplicate()
+	next.room_screens=next.get("room_screens",{}).duplicate()
+	next.room_screens[Plan.key(next)]=enable
+	next.playtime=room.sky_time.playtime
+	next.saved_at=shop.now()
+	if not shop.write_state(next):
+		credit.text="保存失败，房间保持原样"
+		return
+	shop.state.room_screens=next.room_screens
+	editor.plan_walls()
+	sync_partitions()
+	update()
+
 func update():
 	var s=shop.state
 	reset_button.disabled=home!=s.home
+	partition_button.visible=not partitions.is_empty() and home==s.home
+	partition_button.text="装回通顶隔断" if room.editor.occupied.is_empty() else "撤下通顶隔断"
 	credit.text="居所装潢   /   %s   ·   %s      %d 金币"%[Plan.HOMES[s.home],NAMES[int(s.finish)],s.coins]
 	for h in homes.size():
 		var cost=maxi(0,Plan.LICENSE[h]-Plan.LICENSE[s.home_level])
@@ -299,6 +338,12 @@ func decorate(a,h,extent,rear,taller):
 	preload("res://atelier.gd").new().light(self,top)
 	preload("res://salon_bays.gd").dress(self,x,top,rear,a.opening)
 	dress_lounge(x,top,back)
+	partitions.clear()
+	for site in screen_sites:
+		var screen=Node3D.new()
+		zone.add_child(screen)
+		preload("res://room_screen.gd").new().install(screen,site,palette,16.01+taller)
+		partitions.append(screen)
 	preload("res://house_lights.gd").new().dress(self,x,top,back,a.opening)
 	bake()
 

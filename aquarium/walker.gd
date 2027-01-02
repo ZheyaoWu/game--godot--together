@@ -266,6 +266,9 @@ func dress(index):
 					shoe.material_override.set_shader_parameter("dye",Color(["dfdad2","31293c","dfdad2","302728","dedaca","342823","282022"][index] if dark else ["60867f","714550","435270","634339","315674","905735","4c3531"][index]))
 
 func _ready():
+	if not body.get_parent(): assemble()
+
+func assemble():
 	add_child(body)
 	body.position.z=.135
 	garment(body,[[.918,.177,.128],[.922,.191,.137],[.955,.185,.134],[.962,.176,.121]],"2e4254")

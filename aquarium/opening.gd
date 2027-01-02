@@ -149,7 +149,9 @@ func prepare_room():
 	get_viewport().disable_3d=true
 	await RenderingServer.frame_post_draw
 	var status=loader.start(func(): return load(MAIN))
-	while loader.is_alive(): await get_tree().process_frame
+	while loader.is_alive():
+		page.advance("准备房间与光影",.1)
+		await get_tree().process_frame
 	var room_scene=loader.wait_to_finish() if status==OK else load(MAIN)
 	if not room_scene:
 		load_error()
@@ -188,8 +190,8 @@ func prepare_room():
 	lounge.prime_arrival()
 	eye=lounge.cam.transform
 	normal_fov=lounge.cam.fov
-	get_viewport().disable_3d=false
 	await book.shop.photos.capture_room(lounge)
+	get_viewport().disable_3d=false
 	for i in 3: await RenderingServer.frame_post_draw
 	arrival_view(0.)
 	for i in 4: await RenderingServer.frame_post_draw

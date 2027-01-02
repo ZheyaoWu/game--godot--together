@@ -116,6 +116,7 @@ func _ready():
 		if m is MeshInstance3D and m.position.z<-.3: filter_box.append(m)
 	# Replace the hang-on housing while retaining the inlet and return tubes.
 	for model_id in 2:
+		if tank.has_meta("staged"): await get_tree().process_frame
 		var head=Node3D.new()
 		filter_heads.append(head)
 		f.add_child(head)

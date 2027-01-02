@@ -7,6 +7,7 @@ var hint=Label.new()
 var elapsed=0.
 var goal=0.
 var shown=0.
+var painted=-1.
 var end_at=-1.
 var sea=GradientTexture2D.new()
 var emblem=ColorRect.new()
@@ -65,17 +66,21 @@ func _process(dt):
 		if elapsed-end_at>.34:
 			queue_free()
 			return
+	emblem.material.set_shader_parameter("seconds",elapsed)
+	if absf(shown-painted)>.0005 or (goal==1. and painted<1. and shown>.9995):
+		if shown>.9995: shown=1.
+		panel.queue_redraw()
+
+func place_emblem():
 	text_line.position.y=panel.size.y*.655
 	hint.position.y=panel.size.y*.807
 	panel.queue_redraw()
-
-func place_emblem():
 	var size=panel.size
 	emblem.size=Vector2.ONE*248.*minf(size.y/680.,size.x/960.)
 	emblem.position=Vector2(size.x*.5,size.y*.418)-emblem.size*.5
 
 func paint():
-	emblem.material.set_shader_parameter("seconds",elapsed)
+	painted=shown
 	var size=panel.size
 	var s=minf(size.y/680.,size.x/960.)
 	if s<=0.: return

@@ -207,7 +207,7 @@ func _ready():
 	divider.setup(self)
 	for key in shop.state.sand:
 		if typeof(shop.state.sand[key])==TYPE_BOOL: shop.state.sand[key]=0
-		sand(key)
+		beds[key]=true
 	if tank.has_meta("staged"):
 		await get_tree().process_frame
 		await rebuild(true)
@@ -492,7 +492,11 @@ func cell(p):
 	return "%d,%d"%[clampi(floori(p.x/dx+cols*.5),0,cols-1),clampi(floori(p.z/dz+rows_z*.5),0,rows_z-1)]
 
 var films=preload("res://periphyton.gd").new()
+static func bake_plants(jobs):
+	for job in jobs: job[1].call()
+
 func rebuild(staged=false):
+	var jobs=[]
 	for n in models: n.queue_free()
 	models.clear()
 	terrain.sync(self)
@@ -521,8 +525,7 @@ func rebuild(staged=false):
 			var builder=Hard.new()
 			var build=builder.build.bind(obj,k,model,int(e.get("form",0)),int(e.get("specimen",0)))
 			if background:
-				await preload("res://scene_work.gd").run(self,build)
-				root.add_child(obj)
+				jobs.append([obj,build,builder])
 			else:
 				build.call()
 			obj.scale=Vector3.ONE*e.get("factor",1.)*e.get("unit",1.)
@@ -530,12 +533,20 @@ func rebuild(staged=false):
 			if k in Flora.GUIDE and not e.has("cutting"): e.cutting=models.size()%4
 			if background:
 				var flora=Flora.new()
-				await preload("res://scene_work.gd").run(self,flora.clump.bind(obj,k,int(e.cutting)))
-				root.add_child(obj)
+				jobs.append([obj,flora.clump.bind(obj,k,int(e.cutting)),flora])
 			else:
 				prepare(obj,k,int(e.get("cutting",0)),int(e.get("mount",0)))
 			if e.has("attached_y"): obj.position.y=e.attached_y
 			if k in [15,16]: obj.position.y=waterline()
+	# Keep the builders alive and retain the same specimen order on one worker.
+	if jobs:
+		await preload("res://scene_work.gd").run(self,bake_plants.bind(jobs))
+		planting_start=Time.get_ticks_usec()
+		for job in jobs:
+			root.add_child(job[0])
+			if Time.get_ticks_usec()-planting_start>4000:
+				await get_tree().process_frame
+				planting_start=Time.get_ticks_usec()
 	# Old anchors were sampled on individual tubes. Project only their
 	# rendered roots onto the new skin, preserving the saved coordinates.
 	var support_by_id={}

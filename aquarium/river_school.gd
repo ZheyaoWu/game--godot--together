@@ -27,6 +27,10 @@ class Swimmer:
 	var curiosity:float
 	var watch:float
 	var route:float
+	var spread_rate:float
+	var travel_rate:float
+	var forage_rate:float
+	var forage_z:float
 	var response:float
 	var habits=[]
 	var pace:float
@@ -75,6 +79,8 @@ var hash_shift:=0.
 const Grain=preload("res://ration_particle.gd")
 var wood_cells={}
 var circuit:=Curve3D.new()
+var loop_length:=0.
+var pursuing:=false
 
 func build_circuit():
 	# Smooth rising run past the wood, with a deeper return via the far bank.
@@ -93,6 +99,7 @@ func build_circuit():
 
 func setup(owner_tank):
 	build_circuit()
+	loop_length=circuit.get_baked_length()
 	var shop=owner_tank.shop
 	var count={}
 	var lod={}
@@ -126,6 +133,11 @@ func setup(owner_tank):
 		var pack=floori(j/float(size))
 		var slot=j%size
 		f.route=fposmod(group*2.71+pack*2.39996,TAU)
+		f.spread_rate=.446+.043*cos(f.route)
+		f.travel_rate=.187+.008*sin(f.route*4.)
+		if f.habits:
+			f.forage_rate=TAU/f.habits[0]
+			f.forage_z=cos(f.phase)*1.6
 		# Neighbours along the arc peel off in small bands, with the
 		# change in formation rippling from the leaders to the tail.
 		f.wing=sin(floorf(slot/9.)*2.4+f.route*2.)
@@ -261,8 +273,8 @@ func route(f:Swimmer)->Vector3:
 	var wave:=clock*.78+f.phase
 	var off:=f.offset
 	var bend:=1.-f.response*.64
-	if f.kind in [SHOAL,STREAM]:
-		var beat:=clock*(.446+.043*cos(f.route))+2.*f.route+f.lag
+	if f.kind==SHOAL or f.kind==STREAM:
+		var beat:=clock*f.spread_rate+2.*f.route+f.lag
 		var opening:=smoothstep(-.41,.84,sin(beat)+.39*sin(beat*1.63+f.route))
 		var crowd:=smoothstep(.75,4.6,f.density)
 		f.spread=clampf(.84*opening+.28*crowd+.073*f.bold,0.,1.)
@@ -274,15 +286,17 @@ func route(f:Swimmer)->Vector3:
 	# Use the same species-specific excursion and turning data as the small tanks.
 	var q:=a+off.x*.074+.13*sin(wave*.61)*bend
 	if f.habits:
-		var forage=pow(maxf(0.,cos(clock*TAU/f.habits[0]+f.phase)),6.)
+		var forage:=maxf(0.,cos(clock*f.forage_rate+f.phase))
+		forage*=forage*forage
+		forage*=forage
 		q-=f.habits[2]*f.pace*(off.x+5.5)
 		off.y-=forage*f.habits[1]*3.1
-		off.z+=forage*cos(f.phase)*1.6
+		off.z+=forage*f.forage_z
 	if f.kind==SHOAL and members.size()>44:
-		var travel:=clock*(.187+.008*sin(f.route*4.))+.109*sin(clock*.53+f.route)
+		var travel:=clock*f.travel_rate+.109*sin(clock*.53+f.route)
 		var progress:=f.route+travel+.086*off.x+.051*sin(f.phase+clock*.51)
 		var u:=fposmod(progress+.097*sin(progress*2.+clock*.32),TAU)/TAU
-		var point:=circuit.sample_baked(u*circuit.get_baked_length(),true)
+		var point:=circuit.sample_baked(u*loop_length,true)
 		var turn:=sin(progress*3.+clock*.32)
 		point.z+=off.z+.37*sin(wave*.71)+.49*cos(progress+clock*.38)
 		point.y+=off.y+.18*sin(wave)+.74*sin(2.*progress+clock*.47)
@@ -382,6 +396,9 @@ func hunt(f:Swimmer,p:Vector3,food,water:float)->Vector3:
 			return bit.position-muzzle*.84
 	if f.next_bite-clock>.81: return f.goal+f.recoil
 	var since=clock-visitor_at
+	if since>8.:
+		f.approach=false
+		return p
 	var arrival=.23+(1.-f.bold)*3.+1.27*f.curiosity
 	var leave=4.88+2.31*f.curiosity+.74*cos(f.watch)
 	f.approach=since>arrival and since<leave and f.bold>.79-.093*f.familiar and f.kind in [SHOAL,SURFACE,STREAM]
@@ -400,9 +417,11 @@ func hunt(f:Swimmer,p:Vector3,food,water:float)->Vector3:
 func prepare(food,initial:bool):
 	tick+=1
 	if food and not initial: notice(food)
+	pursuing=false
 	var bins={}
 	hash_shift=fposmod(hash_shift+.618,1.)
 	for f in members:
+		if is_instance_valid(f.pursuit): pursuing=true
 		f.separation=Vector3.ZERO
 		f.alertness=maxf(0.,f.alertness-.078)
 		f.align=Vector3.ZERO
@@ -412,7 +431,8 @@ func prepare(food,initial:bool):
 		var key:=Vector3i((point/2.3+Vector3.ONE*hash_shift).floor())
 		if not initial:
 			if not bins.has(key): bins[key]=[]
-			for other:Swimmer in bins[key]:
+			var neighbours:Array=bins[key]
+			for other:Swimmer in neighbours:
 				var v:=point-other.goal
 				var d:=v.length_squared()
 				if food:
@@ -430,7 +450,7 @@ func prepare(food,initial:bool):
 					var push:=v*(span/sqrt(d)-1.)*(4.9 if food else 2.62)
 					f.separation+=push
 					other.separation-=push
-			bins[key].append(f)
+			neighbours.append(f)
 
 func plan(food,water:float,initial:bool,first:int,last:int):
 	for index in range(first,last):
@@ -445,7 +465,8 @@ func plan(food,water:float,initial:bool,first:int,last:int):
 		f.spacing=f.spacing.lerp(f.separation,.52 if food else .36)
 		f.separation=f.spacing
 		var p:=route(f)
-		if not initial: p=hunt(f,p,food,water)
+		if not initial and (pursuing or not food.is_empty() or clock-visitor_at<=8. or f.approach or f.next_bite-clock>.81):
+			p=hunt(f,p,food,water)
 		var feeding=is_instance_valid(f.pursuit)
 		var margin:=1.18*f.scale.x
 		# Steer on approach as well as checking the target across a root.
@@ -539,6 +560,18 @@ func plan(food,water:float,initial:bool,first:int,last:int):
 # through the school. Keep food arbitration on a single tick.
 var cursor:=-1
 
+# prepare() finishes all pair interactions first. Each range then owns its
+# swimmers and only reads the baked curve, obstacle bins and height map.
+# Join before publishing endpoints. Bites and pursuit always run in order.
+func steer_range(food,water:float,first:int,last:int):
+	if last-first<148 or pursuing or not food.is_empty():
+		plan(food,water,false,first,last)
+		return
+	var mid:=(first+last)>>1
+	var task:=WorkerThreadPool.add_task(plan.bind(food,water,false,first,mid),true)
+	plan(food,water,false,mid,last)
+	WorkerThreadPool.wait_for_task_completion(task)
+
 func advance(dt:float,food,water:float,focus):
 	if not initialized:
 		prepare(food,true)
@@ -548,11 +581,11 @@ func advance(dt:float,food,water:float,focus):
 	while accumulator>0.:
 		var due:=accumulator>=STEP
 		if cursor<0:
-			if not due and (accumulator<.002 or members.size()<80): break
+			if not due and (accumulator<.007 or members.size()<80): break
 			prepare(food,false)
 			cursor=0
-		var stop:=members.size() if due else floori(members.size()*maxf(0.,(accumulator/STEP-.17)/.83))
-		plan(food,water,false,cursor,stop)
+		var stop:=members.size() if due else floori(members.size()*maxf(0.,(accumulator/STEP-.105)/.895))
+		steer_range(food,water,cursor,stop)
 		cursor=stop
 		if not due: break
 		for f in members:

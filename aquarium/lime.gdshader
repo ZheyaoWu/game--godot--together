@@ -19,6 +19,11 @@ void fragment(){
 	float d=abs(height-local.y);
 	float foot=abs(height+local.y);
 	float lime=.9+.064*grain(p*2.)+.045*grain(p*13.)+.046*grain(p*38.);
+	float near_detail=1.-smoothstep(.015,.11,length(fwidth(p)));
+	float plaster=grain(p*vec2(.65,1.51)+grain(p*.46)*.43);
+	float pore=grain(p*vec2(41.,77.));
+	lime*=.91+.143*plaster+.052*near_detail*(pore-.5);
+	NORMAL=normalize(NORMAL+vec3(grain(p*8.)-.5,pore-.5,0.)*.13*near_detail);
 	ALBEDO=wash*lime*mix(.47,1.,smoothstep(0.,1.4,foot));
 	ROUGHNESS=.87;
 	EMISSION=wash*vec3(1.,.64,.32)*(.39*exp(-.87*d)+.047*exp(-.18*d));

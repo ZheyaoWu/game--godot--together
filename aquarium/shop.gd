@@ -59,7 +59,7 @@ const RiverLife=preload("res://river_life.gd")
 var batches
 var alerts
 var batch_button=Button.new()
-const COMMON=["home","home_level","style_levels","old_shells","batch_plans","care_log","care_unread","batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
+const COMMON=["room_screens","home","home_level","style_levels","old_shells","batch_plans","care_log","care_unread","batch_fish","batch_serial","river","quiet_view","strand","window_ajar","tributaries","finish","finishes","fry","pools","lotus_pool","lotus_open","outdoor","records","huanghe","outfit","xiaogang","gathered","creek","meter","meter_live","climates","thermal_time","movable_views","furnishings","layouts","holding","pond_up","blue","coins","xp","day","daily","book","serial","journals","letters","gifts","step","done","born","playtime","vista","views","cloud_seed","food","media","sands","wards","bays","photo","look","amazon","reward_day","reward_date","tank_schema","order","racks","saved_at"]
 
 # Active owned holds all patients plus the active tank residents. Inactive
 # racks contain residents only. Remove old per-tank fields before snapshot().
@@ -324,6 +324,7 @@ func paint(b,on):
 	hover.shadow_size=4
 	for face in [pressed,ring,muted]: face.shadow_size=0
 	ring.set_border_width_all(2)
+	b.begin_bulk_theme_override()
 	b.add_theme_stylebox_override("normal",normal)
 	b.add_theme_stylebox_override("hover",hover)
 	b.add_theme_stylebox_override("pressed",pressed)
@@ -333,6 +334,7 @@ func paint(b,on):
 	for key in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color","font_focus_color"]:
 		b.add_theme_color_override(key,Color("fffdf1" if accent else "214b45"))
 	b.add_theme_color_override("font_disabled_color",Color("5c7069"))
+	b.end_bulk_theme_override()
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 
 func btn(b,s,cb,on=false):
@@ -428,17 +430,27 @@ func _ready():
 		pending_room=preload("res://gallery.gd").new()
 		pending_room.prepare(self)
 	var bake_fish=get_parent().has_meta("prepare_room") or get_parent().has_meta("bake_fish")
+	var school={}
+	var batch=[]
 	var spawn_start=Time.get_ticks_usec()
 	for i in state.owned.size():
-		if state.owned[i].inside:
-			var fish=prepare_fish(i)
-			# Only bake detached models, one at a time because species share mesh caches.
-			if bake_fish and fish.get_script() not in [preload("res://dragon.gd"),preload("res://riffle.gd")]:
-				await preload("res://scene_work.gd").run(self,fish.build_fish)
-				fish.model_built=true
-				spawn_start=Time.get_ticks_usec()
-			place_fish(i,fish)
-		if staged and Time.get_ticks_usec()-spawn_start>4600:
+		if not state.owned[i].inside: continue
+		if not staged:
+			spawn(i)
+			continue
+		var fish=prepare_fish(i)
+		school[i]=fish
+		if bake_fish and fish.get_script() not in [preload("res://dragon.gd"),preload("res://riffle.gd")]:
+			batch.append(fish)
+		if staged and Time.get_ticks_usec()-spawn_start>4000:
+			await get_tree().process_frame
+			spawn_start=Time.get_ticks_usec()
+	if batch:
+		await preload("res://scene_work.gd").run(self,bake_models.bind(batch))
+		spawn_start=Time.get_ticks_usec()
+	for i in school:
+		place_fish(i,school[i])
+		if staged and Time.get_ticks_usec()-spawn_start>4000:
 			await get_tree().process_frame
 			spawn_start=Time.get_ticks_usec()
 	put(self,hud,22,19,575,57)
@@ -507,20 +519,26 @@ func _ready():
 	setup_breeding()
 	add_child(garden)
 	if staged: await garden.planted
-	if pending_room: pending_room.prepare_view()
+	if pending_room:
+		if get_parent().has_meta("arrival"): get_parent().get_meta("arrival").advance("接通水循环",.16)
+		pending_room.prepare_view()
 	add_child(gear)
 	if staged: await gear.built
+	if staged: await get_tree().process_frame
 	add_child(med)
 	if staged: await get_tree().process_frame
 	if not staged or preview: get_parent().illuminate(state)
 	if staged: await get_tree().process_frame
 	add_child(guide)
+	if staged: await get_tree().process_frame
 	add_child(feeding)
+	if staged: await get_tree().process_frame
 	add_child(hatch)
 	if preview: soundscape.free()
 	elif not staged: add_child(soundscape)
 	day_clock=preload("res://dayclock.gd").new()
 	add_child(day_clock)
+	if staged: await get_tree().process_frame
 	add_child(clearance)
 	var spawning=preload("res://spawning.gd").new()
 	spawning.name="SpawnSite"
@@ -555,12 +573,16 @@ func _ready():
 	if staged: await get_tree().process_frame
 	if not get_parent().has_meta("portrait"): hatch.resume_game()
 	if catches>0 or away>0 or not state.has("saved_at"): save_game()
-	if pending_room: pending_room.prepare_shore()
+	if pending_room:
+		if get_parent().has_meta("arrival"): get_parent().get_meta("arrival").advance("整理水族日记",.21)
+		pending_room.prepare_shore()
+	if staged: await get_tree().process_frame
 	rotate_stock(day_key())
 	show_page(-1)
 	if preview:
 		assembled.emit()
 		return
+	if staged: await get_tree().process_frame
 	add_child(journal)
 	if staged: await get_tree().process_frame
 	add_child(diary)
@@ -578,10 +600,13 @@ func _ready():
 		gear.message="野采归来 · %d 尾检疫中"%catches
 		gear.message_end=now()+8
 	storage=preload("res://stockroom.gd").new()
+	if staged: await get_tree().process_frame
 	add_child(storage)
 	batches=preload("res://batch_pool.gd").new()
+	if staged: await get_tree().process_frame
 	add_child(batches)
 	alerts=preload("res://fish_alerts.gd").new()
+	if staged: await get_tree().process_frame
 	add_child(alerts)
 	if staged: await get_tree().process_frame
 	if staged: add_child(soundscape)
@@ -600,6 +625,12 @@ func fish_scale(fish):
 
 func spawn(i):
 	place_fish(i,prepare_fish(i))
+
+# One worker per tank. Detached fish share their species' geometry cache.
+static func bake_models(batch):
+	for fish in batch:
+		fish.build_fish()
+		fish.model_built=true
 
 func prepare_fish(i):
 	var fish = Models.make(STOCK[int(state.owned[i].id)][0])

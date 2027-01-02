@@ -12,7 +12,7 @@ const BUNDLES=[
 	[[41,15.,32.,180.],[42,15.,25.,0.],[1,-7.,24.,90.],[12,35.,27.,0.],[30,24.,32.,0.],[39,-6.,16.,0.]],
 	[[35,-5.,23.,0.],[36,26.,36.,0.],[33,17.,36.,0.],[38,12.,21.,0.],[4,9.,35.,180.],[0,9.,29.,0.],[40,-6.,15.,0.]],
 	[[43,-7.,28.,90.],[8,-7.,20.,90.],[3,13.,32.,180.],[15,26.,29.,-55.],[14,13.,22.,0.],[4,13.,23.,0.],[37,1.,32.,0.]],
-	[[47,24.,41.,180.],[48,24.,32.,0.],[44,12.,41.,180.],[45,36.,41.,0.],[46,0.,26.,0.],[35,40.,24.,0.],[43,-7.,35.,90.],[42,4.,32.,0.]],
+	[[47,24.,41.,180.],[48,24.,32.,0.],[44,12.,41.,180.],[45,36.,41.,0.],[46,0.,26.,0.],[35,36.,24.,0.],[43,-7.,35.,90.],[42,4.,32.,0.]],
 	[[41,5.,34.,90.],[47,35.,34.,-90.],[48,20.,34.,0.],[45,5.,44.,0.],[43,-7.,34.,90.],[36,36.,46.,0.]],
 	[[49,19.,30.,0.],[50,14.,24.,0.],[50,19.,24.,0.],[50,24.,24.,0.],[43,-7.8,33.,90.],[41,35.,35.,-90.],[46,35.,44.,0.],[33,-6.,23.,0.]]
 ]
@@ -84,36 +84,38 @@ static func suite(i,h):
 		# the spawn aisle and towards the centre as the room grows.
 		if row[1]>0.: row[1]+=h*3.
 		row[2]+=5.+h*3.
-	# A reading corner, a tea garden and an island dining table.
-	var x=[60.,68.,78.][h]
-	var z=[33.,37.,43.][h]
-	var spin=[0.,-6.,7.,-4.,5.,0.,-5.][i]
-	rows.append([54,x+[-1.,1.,0.,2.,0.,-2.,1.][i],z,spin])
-	rows.append([53,[96.,108.,106.][h],z-3.,90. if i in [0,3,6] else 0.])
-	rows.append([55,[43.,47.,51.][h],[65.,77.,91.][h],180.])
-	# Each focal wall has a companion piece on its open side.
-	var anchor=21.+h*3.
-	var rear=[62.,73.,86.][h]
+	# Each plan has its own dining axis and garden. Keep the full inventory
+	# available to the editor even when a piece is stored by default.
+	var dining=[[62.,35.,0.],[71.,36.,0.],[76.,42.,0.]][h]
+	var turn=[0.,-5.,5.,-4.,3.,0.,-4.][i]
+	rows.append([54,dining[0],dining[1],turn])
+	var garden=[[85.,33.,90.],[95.,34.,90.],[114.,30.,0.]][h]
+	rows.append([53,garden[0],garden[1],garden[2]])
+	rows.append([55,[58.,68.,81.][h],[67.,79.,94.][h],180.])
+	var anchor=[23.,26.,29.][h]
+	var rear=[63.,74.,88.][h]
 	var detail=[44,52,35,8,52,52,46][i]
 	var along=detail in [44,35,8,46]
 	rows.append([detail,anchor+13.2 if along else anchor,rear-2.8 if along else rear-8.2,180. if along else 0.])
-	var focal=[56,51,57,56,51,51,57][i]
-	rows.append([focal,anchor,rear,180.])
+	rows.append([[56,51,57,56,51,51,57][i],anchor,rear,180.])
 	if h>=1:
-		rows.append([51,69.+(h-1)*15.,[0.,69.,81.][h],180.])
-		rows.append([52,69.+(h-1)*15.,[0.,59.,71.][h],0.])
-		rows.append([35 if i in [1,2,4] else 44,91.+(h-1)*11.,[0.,69.,81.][h],0.])
-		rows.append([57,119.+(h-1)*17.,[0.,76.,91.][h],180.])
+		# A sofa facing the courtyard, backed by the display cabinet.
+		var cx=68. if h==1 else 81.
+		var cz=70. if h==1 else 83.
+		rows.append([51,cx,cz,180.])
+		rows.append([52,cx,cz-9.,0.])
+		rows.append([35 if i in [1,2,4] else 44,cx+(16. if h==2 else 19.5),cz-10.,-12.])
+		rows.append([57,112. if h==1 else 136.,75. if h==1 else 91.,180.])
 	if h==2:
-		rows.append([56,111.,93.,180.])
-		rows.append([53,54.,61.,-15.])
+		rows.append([56,110.,94.,180.])
+		rows.append([53,55.,73.,-90.])
 		rows.append([55,159.,92.,180.])
-		rows.append([46,123.,30.,0.])
-		rows.append([52,136.,84.,0.])
-		# Keep the central pane free. An arrival group faces the short side.
-		rows.append([[57,41,57,47,57,41,57][i],149.,17.,0.])
-		rows.append([[42,52,0,48,52,42,52][i],149.,24.6,0.])
-		rows.append([[33,45,35,43,37,44,35][i],161.,18.,-26.])
+		rows.append([46,123.,23.,0.])
+		rows.append([52,136.,83.,0.])
+		# Face the end pane. Nothing crosses the perimeter promenade.
+		rows.append([[57,41,57,47,57,41,57][i],148.,16.,0.])
+		rows.append([[42,52,0,48,52,42,52][i],148.,23.8,0.])
+		rows.append([[33,45,35,43,37,44,35][i],161.,17.,-26.])
 	return rows
 
 static func supply(s,i,h):
@@ -160,7 +162,7 @@ static func template(s):
 		var index=s.furnishings.find(item[0],cursor.get(item[0],0))
 		cursor[item[0]]=index+1
 		data["F"+str(index)]=item.slice(1)
-	var chair=[[96.,61.,0.],[112.,49.,0.],[114.,57.,0.]][int(s.home)]
+	var chair=[[96.,61.,0.],[110.,48.,0.],[117.,69.,0.]][int(s.home)]
 	data.Seat=chair.duplicate()
 	data.Coffee=[chair[0]-6.2,chair[1],0.]
 	data.Light=[chair[0],chair[1]+6.,0.]

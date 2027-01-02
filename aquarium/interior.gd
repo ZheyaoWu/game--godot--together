@@ -301,6 +301,30 @@ static func plan(s,sizes):
 		if berth: d[id]=berth
 	return d
 
+var occupied:Array[Rect2]=[]
+const ScreenPlan=preload("res://room_screen.gd")
+var sites=[]
+
+# Reserve a gate's head only for overhead fixtures, keeping the floor walkable.
+func wall_fits(site):
+	var safe=perimeter(site.grow(.7))
+	for id in data:
+		if not kinds.has(id) or id.begins_with("T"): continue
+		if Geometry2D.intersect_polygons(safe,corners(id)).size(): return false
+	return true
+
+func plan_walls():
+	occupied.clear()
+	var s=shop.state
+	var key=preload("res://home_plan.gd").key(s)
+	sites=[] if key in s.old_shells else ScreenPlan.panels(int(s.home))
+	if not s.get("room_screens",{}).get(key,true): return
+	for site in sites:
+		if wall_fits(site): occupied.append_array(ScreenPlan.bases(site))
+
+static func perimeter(box):
+	return PackedVector2Array([box.position,Vector2(box.end.x,box.position.y),box.end,Vector2(box.position.x,box.end.y)])
+
 func setup(host):
 	hide()
 	room=host
@@ -328,6 +352,7 @@ func setup(host):
 		if kinds[id] in WALL and id in data: data[id][1]=wall_z(kinds[id])
 	for k in room.tanks:
 		data["T"+str(k)][1]=int(data["T"+str(k)][1])
+	plan_walls()
 	for id in kinds:
 		if id in data and not nodes.has(id):
 			var part=make_part(id)
@@ -473,6 +498,9 @@ func valid(id):
 	if id.begins_with("T"): return support(id,data[id][0])
 	var poly=corners(id)
 	var i=kinds[id]
+	if occupied:
+		for site in sites:
+			if ScreenPlan.bases(site)[0] in occupied and Geometry2D.intersect_polygons(poly,perimeter(site.grow(.7))).size(): return "请给通顶隔断和门洞留出空间"
 	if int(shop.state.finish)==2 and bottom(id)<10.:
 		var length=room.back_z()-16.
 		var step=(length-room.corner)/maxi(2,roundi(length/10.))
@@ -822,7 +850,7 @@ func outline():
 	if room.suite:
 		var a=room.suite
 		var high=active in data and top(active)>13.
-		for rect in a.footprints(high):
+		for rect in a.footprints(high)+occupied:
 			var boundary=PackedVector2Array()
 			for point2 in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]:
 				boundary.append(room.cam.unproject_position(Vector3(point2.x,-5.04,point2.y)))
@@ -845,6 +873,8 @@ func outline():
 		draw_string(ThemeDB.fallback_font,text_pos+Vector2(-5,6),str(shop.state.order.find(k)+1),HORIZONTAL_ALIGNMENT_LEFT,-1,17)
 
 func obstructs(p,walking=false):
+	for wall in occupied:
+		if wall.grow(1.17 if walking else .35).has_point(Vector2(p.x,p.z)): return true
 	if room.corner>0. and room.extent+11.-p.x+room.back_z()-p.z<room.corner+2.1: return true
 	for id in kinds:
 		if id not in data or id=="Rug": continue

@@ -26,14 +26,22 @@ func caption(label,point,font_size,tint):
 	label.add_theme_font_size_override("font_size",font_size)
 	label.add_theme_color_override("font_color",Color(tint))
 
-func install(room):
+var first_job
+func prepare(room):
 	stocks=[]
 	for i in NOTES.size(): stocks.append(room.shop.family.palette({"id":i}))
+	fish=specimen()
+	first_job=preload("res://scene_work.gd").start(room,fish.build_fish)
+
+func install(room):
+	await first_job.finish()
+	fish.model_built=true
 	position=Vector3(room.suite.right-11.35,27.75,room.back_z()-1.05)
 	rotation.y=PI
 	view.size=Vector2i(1280,720)
 	view.own_world_3d=true
 	view.msaa_3d=Viewport.MSAA_2X
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(view)
 	view.add_child(camera)
 	camera.fov=34.
@@ -65,16 +73,23 @@ func install(room):
 	var hint=Label.new()
 	caption(hint,Vector2(862,34),23,"b5cdcb")
 	hint.text="双击左半侧换雌雄   ·   右半侧翻页"
-	show_fish()
+	mount_fish()
 	view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func show_fish():
 	if fish:
 		view.remove_child(fish)
 		fish.queue_free()
-	fish=preload("res://guppy.gd").new()
-	fish.palette=stocks[page].duplicate()
-	fish.female=female
+	fish=specimen()
+	mount_fish()
+
+func specimen():
+	var model=preload("res://guppy.gd").new()
+	model.palette=stocks[page].duplicate()
+	model.female=female
+	return model
+
+func mount_fish():
 	view.add_child(fish)
 	fish.set_process(false)
 	fish.courting=true

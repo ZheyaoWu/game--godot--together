@@ -18,7 +18,13 @@ const UP=Vector3.UP
 const GOLD="ca9b5a"
 const IVORY="efe5cb"
 
-func build(n,item,style):
+# Bake only the mesh, on a detached builder per item. Materials and
+# geometry are shared, but placement and lights belong to each instance.
+static func prepare(items,style):
+	for item in items:
+		new().bake(item,style)
+
+func bake(item,style):
 	var key=item*10+style
 	if not models.has(key):
 		cloth=CLOTH[style]
@@ -29,6 +35,12 @@ func build(n,item,style):
 		st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match item:
+			47:
+				# Follow the seat crowns and tuck the throw against the back cushions.
+				for x in [-4.52,0.,4.52]:
+					welt(Vector3(x,2.24,.48),Vector2(2.24,2.535),.43,"6b8194")
+				accent="ae8459"
+				throw_rug(Vector3(-3.85,2.825,3.03),3.49,.43,false)
 			51: divan()
 			52: tea()
 			53: court()
@@ -40,23 +52,36 @@ func build(n,item,style):
 		mat.shader=preload("res://house_surface.gdshader")
 		st.set_material(mat)
 		models[key]=st.commit()
+
+func build(n,item,style):
+	bake(item,style)
+	var key=item*10+style
 	var m=MeshInstance3D.new()
 	m.mesh=models[key]
 	n.add_child(m)
-	n.contact(0,0,m.mesh.get_aabb().size.x,m.mesh.get_aabb().size.z)
-	if item in [51,54,57]:
+	if item==47: n.contact(0,0,15.,5.6)
+	else: n.contact(0,0,m.mesh.get_aabb().size.x,m.mesh.get_aabb().size.z)
+	if item in [47,51,54,57]:
 		var rug=MeshInstance3D.new()
 		rug.mesh=PlaneMesh.new()
 		rug.mesh.size=Vector2(20.2,16.) if item==51 else Vector2(22.,15.6) if item==54 else Vector2(13.2,8.36)
 		rug.position=Vector3(0,.006,2.82 if item==51 else 0.)
+		if item==47:
+			rug.mesh.size=Vector2(19.6,12.8)
+			rug.position.z=2.51
 		rug.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var weave=ShaderMaterial.new()
 		weave.shader=preload("res://kilim.gdshader")
 		weave.set_shader_parameter("wool",Color(CLOTH[style]).lerp(Color("bb9c76"),.47))
 		weave.set_shader_parameter("border",Color(ACCENT[style]))
 		weave.set_shader_parameter("oval",item==51)
+		weave.set_shader_parameter("dining",item==54)
+		if item==47:
+			weave.set_shader_parameter("wool",Color("bba894"))
+			weave.set_shader_parameter("border",Color("434855"))
 		rug.material_override=weave
 		n.add_child(rug)
+	if item==47: return
 	var light=OmniLight3D.new()
 	n.add_child(light)
 	light.position=[Vector3(0,10.9,2.),Vector3(0,5.,0),Vector3(1.,12.,1.),Vector3(0,11.,0),Vector3(0,8.1,3.),Vector3(0,3.4,2.65),Vector3(0,9.3,1.6)][item-51]
@@ -355,7 +380,23 @@ func seat_back(p,side):
 		prior=at
 		last=row
 
+# Sew one continuous cord around each rounded cushion in the same draw call.
+func welt(p,half,r,hue):
+	var first
+	var prev
+	for j in 4:
+		var corner=Vector3(1. if j in [0,3] else -1.,0.,1. if j<2 else -1.)
+		var center=p+corner*Vector3(half.x-r,0,half.y-r)
+		for i in 9:
+			var a=(j+i/8.)*PI*.5
+			var b=center+Vector3(cos(a),0,sin(a))*r
+			if i or j: rod(prev,b,.032,hue,1)
+			else: first=b
+			prev=b
+	rod(prev,first,.032,hue,1)
+
 func chaise():
+	welt(Vector3(0,2.02,0),Vector2(5.78,3.34),.73,cloth)
 	block(Vector3(0,.46,0),Vector3(10.3,.88,5.6),.25,dark)
 	block(Vector3(0,1.,0),Vector3(11.85,.42,6.91),.19,walnut)
 	block(Vector3(0,1.95,0),Vector3(11.56,1.59,6.68),.73,cloth,1)

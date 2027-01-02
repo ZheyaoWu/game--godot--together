@@ -192,12 +192,16 @@ func park():
 		"nursery": shop.toggle_nursery()
 
 var garden_job
+var river_cache={}
+var river_job
+var furnishings_job
 var view_job
 var coast_job
 var drapes=preload("res://drapery.gd").new()
 var window_view
 
 # Compute the footprint from the save. No live room nodes are needed for these jobs.
+var walker_job
 func prepare(s):
 	shop=s
 	var dims=preload("res://home_plan.gd").shape(shop.state)
@@ -207,6 +211,22 @@ func prepare(s):
 	corner=dims.w
 	suite=preload("res://loft.gd").new().layout(dims.x,dims.y,int(shop.state.home)==2,corner)
 	annex.shore=preload("res://headland.gd").new()
+	# Start these independent jobs while the ordinary tanks are assembled.
+	if suite.has_river:
+		var snapshot=shop.state.river.bed.duplicate(true)
+		river_job=preload("res://scene_work.gd").start(shop,preload("res://river_bank.gd").bake_bed.bind(snapshot,river_cache))
+	walker_job=preload("res://scene_work.gd").start(shop,walker.assemble)
+	var kinds=[]
+	var plan=preload("res://home_plan.gd")
+	var layout=shop.state.layouts.get(plan.key(shop.state),{})
+	if layout.is_empty(): layout=plan.template(shop.state)
+	for id in layout:
+		if not id.begins_with("F") or id=="Frame": continue
+		var slot=int(id.substr(1))
+		if slot>=shop.state.furnishings.size(): continue
+		var kind=int(shop.state.furnishings[slot])
+		if (kind>=51 or kind==47) and kind not in kinds: kinds.append(kind)
+	furnishings_job=preload("res://scene_work.gd").start(shop,preload("res://house_collection.gd").prepare.bind(kinds,int(shop.state.finish)))
 
 # Offline hatching can add a column even with no change to the pool capacity.
 func prepare_shore():
@@ -240,7 +260,9 @@ func _ready():
 		await RenderingServer.frame_post_draw
 	suspend_main()
 	add_child(cam)
+	await walker_job.finish()
 	add_child(walker)
+	if curtain: await get_tree().process_frame
 	walker.field_face(cam,[0,0,0,0],false)
 	walker.dress(int(shop.state.outfit.get("daily",0)))
 	walker.scale=Vector3.ONE*6.8
@@ -317,15 +339,11 @@ func _ready():
 			if lamp[0]==tier: lamp[1].reparent(pivot)
 		key.reparent(pivot)
 		x+=10.
+		if curtain: await get_tree().process_frame
 	bench(14.,3)
 	if editor.plan(shop.state,shop.gear.SIZE).has("X"): bench(34.,1)
 	await get_tree().process_frame
 	if curtain: curtain.advance("推开窗，迎接清风",.56)
-	var river_cache={}
-	var river_job
-	if suite.has_river:
-		var snapshot=shop.state.river.bed.duplicate(true)
-		river_job=preload("res://scene_work.gd").start(self,preload("res://river_bank.gd").bake_bed.bind(snapshot,river_cache))
 	await build_room()
 	await get_tree().process_frame
 	add_child(ui)
@@ -340,6 +358,12 @@ func _ready():
 	row.add_theme_constant_override("separation",4 if shop.state.order.size()>5 else 9)
 	for tier in shop.state.order:
 		buttons[tier]=button(row,"%d cm"%shop.gear.LENGTH[tier],look.bind(tier))
+	if suite:
+		folio=preload("res://fish_folio.gd").new()
+		add_child(folio)
+		shell.append(folio)
+		folio.prepare(self)
+	await furnishings_job.finish()
 	await editor.setup(self)
 	add_child(annex)
 	await get_tree().process_frame
@@ -357,15 +381,15 @@ func _ready():
 	meter.setup(self)
 	if curtain: curtain.advance("点亮房间",.91)
 	while not salon.decorated: await get_tree().process_frame
-	if suite:
-		folio=preload("res://fish_folio.gd").new()
-		add_child(folio)
-		shell.append(folio)
-		folio.install(self)
+	if folio:
+		await folio.install(self)
+		if curtain: await get_tree().process_frame
 	if suite.has_river:
 		await river_job.finish()
 		river=preload("res://river.gd").new()
 		river.adopt_bed(river_cache)
+		var center=suite.river_center()
+		await preload("res://scene_work.gd").run(self,river.scaffold.bind(to_global(center),11.+taller-center.y))
 		add_child(river)
 		shell.append(river)
 		await river.install(self)
@@ -839,6 +863,7 @@ func refresh_room(dt):
 	annex.court.sunlight(weather.y)
 	for tier in bars:
 		var data=tanks[tier].display_data
+		if built and not tanks[tier].water.can_process(): continue
 		if data.get("hide_gear",false) or 2 in data.get("concealed",[]):
 			for part in lamps:
 				if part[0]==tier: part[1].hide()
